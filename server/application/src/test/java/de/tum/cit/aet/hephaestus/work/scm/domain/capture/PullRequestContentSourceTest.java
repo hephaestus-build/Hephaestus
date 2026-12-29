@@ -1018,6 +1018,25 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepAReplyToACommandAnswerWithoutClaimingFeedback() throws Exception {
+            var command = comment(1L, 81L, "/hephaestus review", "reviewer");
+            var answer = comment(2L, 82L, "Already running.", "hephaestus-app");
+            answer.setInReplyTo(command);
+            var note = reply(3L, 83L, answer);
+            deliveredComments =
+                    new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(82L), Set.of(), Set.of());
+            mirroredComments = List.of(command, answer, note);
+
+            var comments = capturedComments();
+
+            assertThat(comments).hasSize(1);
+            var kept = comments.get(0);
+            assertThat(kept.path("body").asString()).isEqualTo(note.getBody());
+            assertThat(kept.path("in_reply_to").asLong()).isEqualTo(2L);
+            assertThat(kept.path("in_reply_to_omitted_reason").asString()).isEqualTo("FEEDBACK_MARKER");
+        }
+
+        @Test
         void shouldNameDeliveredFeedbackAsTheReasonAReplysParentIsLeftOut() throws Exception {
             PullRequestReviewComment delivered = comment(1L, 81L, "Throw instead of returning zero.", "hephaestus-app");
             PullRequestReviewComment answer = reply(2L, 82L, delivered);
@@ -1286,7 +1305,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         @Test
         void shouldCaptureTheExactCommitMessageParentsAndFileChangesAsCitableText() throws Exception {
             stubGit();
-            String message = "feat: preserve words\n\n\nQuoted β\twords\n";
+            String message = "feat: preserve words\n\n\nQuoted β\twords #42\n";
             emitCommit(message);
             var captured = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
             var commits = objectMapper
@@ -1296,6 +1315,12 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             var commit = Objects.requireNonNull(commits.get(0));
             assertThat(commit.path("sha").asString()).isEqualTo(HEAD);
             assertThat(commit.path("message").asString()).isEqualTo(message);
+            var ref = commit.at("/references/0");
+            assertThat(ref.path("local").asBoolean()).isTrue();
+            assertThat(ref.path("field").asString()).isEqualTo("message");
+            assertThat(message.substring(
+                            ref.path("start").asInt(), ref.path("end").asInt()))
+                    .isEqualTo("#42");
             assertThat(commit.path("parents").path(0).asString()).isEqualTo(BASE);
             assertThat(commit.path("files").path(0).path("status").asString()).isEqualTo("R");
             assertThat(commit.path("files").path(0).path("path").asString()).isEqualTo("after.ts");

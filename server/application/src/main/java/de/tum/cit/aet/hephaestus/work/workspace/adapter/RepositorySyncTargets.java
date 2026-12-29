@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
@@ -37,8 +38,10 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     private final RepositorySyncScope scope;
     private final ActiveConnections sources;
+    private final SyncRunWriteCheck writeCheck;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources) {
+    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources, SyncRunWriteCheck writeCheck) {
+        this.writeCheck = writeCheck;
         this.scope = scope;
         this.sources = sources;
     }
@@ -69,12 +72,16 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt) {
+        writeCheck.checkWithConnection();
         scope.recordSynced(syncTargetId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
     @Override
+    @Transactional
     public void updateSyncError(Long syncTargetId, SyncPass pass, @Nullable String error) {
+        writeCheck.checkWithConnection();
         scope.recordSyncError(syncTargetId, ErrorPass.valueOf(pass.name()), error);
     }
 
@@ -89,7 +96,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void recordRepositoryLoss(ReadersRead read) {
+        writeCheck.checkWithConnection();
         scope.recordRepositoryLoss(read);
     }
 
@@ -99,12 +108,16 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void recordRepositoryReaders(ReadersRead read, ReaderListing listing) {
+        writeCheck.checkWithConnection();
         scope.recordRepositoryReaders(read, listing);
     }
 
     @Override
+    @Transactional
     public boolean deferUnavailableRepository(Long scopeId, Long syncTargetId) {
+        writeCheck.checkWithConnection();
         return scope.deferUnavailableRepository(scopeId, syncTargetId);
     }
 
@@ -114,33 +127,40 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void retryUnavailableRepository(Long scopeId, Long syncTargetId) {
+        writeCheck.checkWithConnection();
         scope.retryUnavailableRepository(scopeId, syncTargetId);
     }
 
     @Override
+    @Transactional
     public void recheckUnavailableRepositories(Long scopeId) {
+        writeCheck.checkWithConnection();
         scope.recheckUnavailableRepositories(scopeId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return scope.workspace(scopeId).map(workspace -> toSyncMetadata(workspace, scope.scopeTimes(scopeId)));
+        return scope.workspace(scopeId)
+                .flatMap(workspace -> Optional.ofNullable(workspace.accountLogin())
+                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId))));
     }
 
     @Override
+    @Transactional
     public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
+        writeCheck.checkWithConnection();
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
-    private static SyncMetadata toSyncMetadata(SyncedWorkspace workspace, WorkspaceSyncStates.Times times) {
-        // The organization login is the workspace's accountLogin, with no lookup of a linked organization.
-        // The accountLogin is always the GitHub account (org or user) that owns the repositories,
-        // so it's safe to use for organization-level operations like team sync.
-        // For user accounts, the team sync will simply find no teams (which is expected).
-        String orgLogin = workspace.accountLogin();
-
+    /**
+     * The account owns the repositories, even when the workspace has no linked organization. A personal account has no
+     * teams to sync.
+     */
+    private static SyncMetadata toSyncMetadata(
+            SyncedWorkspace workspace, String orgLogin, WorkspaceSyncStates.Times times) {
         return new SyncMetadata(
                 workspace.id(),
                 workspace.displayName(),
@@ -152,7 +172,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void updateTeamsSyncTimestamp(Long scopeId, Instant syncedAt) {
+        writeCheck.checkWithConnection();
         scope.recordTeamsSynced(scopeId, syncedAt);
     }
 
@@ -174,6 +196,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
             int providerCount,
             long storedCount,
             boolean repairIncompleteCoverage) {
+        writeCheck.checkWithConnection();
         if (!scope.restartCompletedBackfill(
                 workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage)) {
             return Optional.empty();
@@ -182,47 +205,61 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void updateIssueBackfillState(
             Long syncTargetId,
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
+        writeCheck.checkWithConnection();
         scope.recordBackfillState(syncTargetId, MonitoredWork.ISSUE, highWaterMark, checkpoint, lastRunAt);
     }
 
     @Override
+    @Transactional
     public void updatePullRequestBackfillState(
             Long syncTargetId,
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
+        writeCheck.checkWithConnection();
         scope.recordBackfillState(syncTargetId, MonitoredWork.PULL_REQUEST, highWaterMark, checkpoint, lastRunAt);
     }
 
     @Override
+    @Transactional
     public void removeSyncTarget(Long syncTargetId) {
+        writeCheck.checkWithConnection();
         scope.removeMonitor(syncTargetId);
     }
 
     @Override
+    @Transactional
     public boolean mergeSyncTarget(Long keptSyncTargetId, Long duplicateSyncTargetId) {
+        writeCheck.checkWithConnection();
         return scope.mergeMonitors(keptSyncTargetId, duplicateSyncTargetId);
     }
 
     @Override
+    @Transactional
     public void reconcileSyncTargetIdentity(
             Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
+        writeCheck.checkWithConnection();
         scope.reconcileMonitorIdentity(syncTargetId, resolvedNativeId, resolvedNameWithOwner);
     }
 
     @Override
+    @Transactional
     public void reconcileSyncTargetsForRepository(
             long providerId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
+        writeCheck.checkWithConnection();
         scope.reconcileMonitorsOfRepository(providerId, nativeId, newNameWithOwner);
     }
 
     @Override
+    @Transactional
     public void updateRecentWindow(Long syncTargetId, SyncCursorKind kind, @Nullable RecentWindow window) {
+        writeCheck.checkWithConnection();
         scope.recordRecentWindow(
                 syncTargetId,
                 MonitoredWork.valueOf(kind.name()),
@@ -231,7 +268,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    @Transactional
     public void updateSyncCursor(Long syncTargetId, SyncCursorKind kind, @Nullable String cursor) {
+        writeCheck.checkWithConnection();
         scope.recordSyncCursor(syncTargetId, MonitoredWork.valueOf(kind.name()), cursor);
     }
 
@@ -241,7 +280,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScopes(kind).stream()
                 .<SyncSession>mapMulti((ws, sessions) -> {
                     try {
-                        sessions.accept(toSyncSession(ws));
+                        toSyncSession(ws).ifPresent(sessions);
                     } catch (CredentialUnreadableException e) {
                         log.error(
                                 "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
@@ -257,10 +296,12 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind).map(this::toSyncSession);
+        return scope.syncScope(scopeId, kind).flatMap(this::toSyncSession);
     }
 
-    private SyncSession toSyncSession(SyncedWorkspace workspace) {
+    private Optional<SyncSession> toSyncSession(SyncedWorkspace workspace) {
+        String login = workspace.accountLogin();
+        if (login == null) return Optional.empty();
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
                 .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
                 .toList();
@@ -273,14 +314,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.slug(), workspace.displayName(), installationId);
 
-        return new SyncSession(
+        return Optional.of(new SyncSession(
                 workspaceId,
                 workspace.slug(),
                 workspace.displayName(),
-                workspace.accountLogin(),
+                login,
                 installationId,
                 serverUrl,
                 syncTargets,
-                syncContext);
+                syncContext));
     }
 }

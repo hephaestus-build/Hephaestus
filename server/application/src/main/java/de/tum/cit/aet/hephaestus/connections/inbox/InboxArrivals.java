@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /** Stores a verified event that an admission decides about in the transaction of the receiver. */
 @Component
@@ -38,7 +38,6 @@ public class InboxArrivals {
     private final ProviderEventStore queue;
     private final ProviderEventNotifications notifications;
     private final ProviderEventSubjects subjects;
-    private final ObjectMapper mapper;
 
     /**
      * Asks the admission about an event that the inbox does not hold yet, and does what it answers.
@@ -46,16 +45,23 @@ public class InboxArrivals {
      * @return whether the inbox holds one more row
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public <T> boolean receive(Arrival arrival, ProviderEventAdmission<T> admission) {
+    public boolean receive(Arrival arrival, EventAdmission admission) {
         long workspaceId = Objects.requireNonNull(arrival.workspaceId());
         events.boundLocks(admission.lockWait().toMillis() + "ms");
         // The row comes first, so a repeated delivery asks nobody. It gets the content only when the answer allows it.
         var stored = events.storeHandled(queue.row(withoutContent(arrival), null));
         if (stored.isEmpty()) return false;
         long id = stored.get().getId();
-        Answer answer = admission.receive(
-                mapper.readValue(arrival.payload(), admission.payloadType()),
-                new Received(workspaceId, stored.get().getReceivedAt()));
+        var key = subjects.parse(arrival.subject()).orElseThrow();
+        String tool = arrival.provider().path();
+        var event = new Event(
+                tool,
+                key.eventType(),
+                workspaceId,
+                stored.get().getReceivedAt(),
+                ProviderEvent.contentAsText(arrival.payload()),
+                null);
+        Answer answer = admission.receive(event);
         int changed = switch (answer) {
             case Answer.StoreNothing() -> events.deleteHandled(workspaceId, id);
             case Answer.Consumed() -> 1;
@@ -63,21 +69,19 @@ public class InboxArrivals {
                 enqueue(
                         workspaceId,
                         id,
-                        arrival.subject(),
-                        reduced == null ? arrival.payload() : mapper.writeValueAsBytes(reduced));
+                        key,
+                        reduced == null ? arrival.payload() : reduced.getBytes(StandardCharsets.UTF_8));
         };
         if (changed != 1) throw new IllegalStateException("The row " + id + " of an arriving event is gone");
         return !(answer instanceof Answer.StoreNothing);
     }
 
-    private int enqueue(long workspaceId, long id, String subject, byte[] payload) {
-        String handler = subjects.parse(subject).map(EventTypeKey::handlerKey).orElse(null);
-        int queued = events.enqueueHandled(workspaceId, id, handler, payload);
+    private int enqueue(long workspaceId, long id, EventTypeKey key, byte[] payload) {
+        int queued = events.enqueueHandled(workspaceId, id, key.handlerKey(), payload);
         if (queued > 0) notifications.queuedAfterCommit();
         return queued;
     }
 
-    private record Received(long workspaceId, Instant receivedAt) implements EventArrival {}
 
     private static Arrival withoutContent(Arrival arrival) {
         return new Arrival(

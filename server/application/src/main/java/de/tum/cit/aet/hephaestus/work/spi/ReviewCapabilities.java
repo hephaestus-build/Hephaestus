@@ -3,19 +3,13 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import java.util.List;
 import java.util.Set;
 
-/**
- * What a review of the item kind can do.
- *
- * @param triable whether an admin may try a practice on an item of this kind (ADR 0118). Say {@code true} only after a
- *     decision on who may read its source and what they consented to
- */
+/** What a review of the item kind can do. */
 public record ReviewCapabilities(
         List<ReviewLimitation> reviewLimitations,
         List<ReviewStateDimension> reviewOnStateDimensions,
         Set<String> appliesWhenSupportedAspects,
         Set<String> appliesWhenEvidenceCollections,
-        Set<ItemKind> scanItemKinds,
-        boolean triable) {
+        Set<ItemKind> scanItemKinds) {
     public ReviewCapabilities {
         reviewLimitations = List.copyOf(reviewLimitations);
         reviewOnStateDimensions = List.copyOf(reviewOnStateDimensions);

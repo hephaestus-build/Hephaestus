@@ -14,3 +14,5 @@ export const documentRecordSchema = z.object({
 	updatedByAccountId: decimalIdSchema.nullable(),
 	archived: z.boolean(),
 });
+
+export const document = { file: "document.json", schema: documentRecordSchema };

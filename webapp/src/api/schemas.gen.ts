@@ -866,7 +866,6 @@ export const AdminWorkspaceViewSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"createdAt",
 		"displayName",
 		"hasOwner",
@@ -1346,7 +1345,7 @@ export const AvailableWorkspaceProviderSchema = {
 			type: "string",
 			description:
 				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
-			example: "https://gitlab.lrz.de",
+			example: "https://git.example.com",
 		},
 	},
 	required: ["kind", "setupUrl"],
@@ -4319,6 +4318,28 @@ export const CreateWorkspaceRequestSchema = {
 		},
 	},
 	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
+} as const;
+
+export const CreateWorkspaceWithoutSourceRequestSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+			description: "Human-readable name of the workspace",
+			example: "My Workspace",
+			maxLength: 120,
+			minLength: 0,
+		},
+		workspaceSlug: {
+			type: "string",
+			description: "Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.",
+			example: "my-workspace",
+			maxLength: 51,
+			minLength: 3,
+			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
+		},
+	},
+	required: ["displayName", "workspaceSlug"],
 } as const;
 
 export const CurrentUserViewSchema = {
@@ -24782,7 +24803,6 @@ export const WorkspaceSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
@@ -24914,6 +24934,45 @@ export const WorkspaceGroupSplitSchema = {
 	],
 } as const;
 
+export const WorkspaceJoinLinkSchema = {
+	type: "object",
+	properties: {
+		available: {
+			type: "boolean",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		token: {
+			type: "string",
+		},
+	},
+	required: ["available"],
+} as const;
+
+export const WorkspaceJoinPreviewSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "workspaceSlug"],
+} as const;
+
+export const WorkspaceJoinRequestSchema = {
+	type: "object",
+	properties: {
+		token: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const WorkspaceListItemSchema = {
 	type: "object",
 	description: "Summary information about a workspace for list views",
@@ -24997,7 +25056,6 @@ export const WorkspaceListItemSchema = {
 		},
 	},
 	required: [
-		"accountLogin",
 		"createdAt",
 		"displayName",
 		"id",

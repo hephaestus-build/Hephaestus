@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
@@ -266,7 +267,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
             // Reading an answer builds the missing folder before the transaction that verifies the request.
             var staging = new Replica("answer", recorded);
-            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> {
+            assertThatThrownBy(() -> staging.answers.readAnswer(identity, _ -> () -> {
                         throw new StaleAttemptException();
                     }))
                     .isInstanceOf(StaleAttemptException.class);
@@ -706,6 +707,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         final List<String> builds = new ArrayList<>();
         final Server server;
         final ResultAdmissionService admission;
+        final AnswerAdmission answers;
 
         Replica(String name, ReviewJob job) {
             server = new Server(
@@ -715,6 +717,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         checkouts.copy(workspaceId, key, target, verified);
                     });
             admission = admission(server.receipts);
+            answers = new AnswerAdmission(
+                    jobs,
+                    context.getBean(ReviewJobAssignments.class),
+                    server.receipts,
+                    mapper,
+                    transactions,
+                    context.getBean(ReviewWriteGuard.class),
+                    context.getBean(ReviewCompletion.class),
+                    admission);
         }
     }
 
@@ -1024,7 +1035,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                                 server.files.archiveDirectory(job),
                                 Map.of(),
                                 captured.filesOnDisk(),
-                                captured.directories());
+                                captured.directoryPaths());
                 archive = input.path();
                 assertThat(archive).startsWith(server.folder(job));
                 var session = sessions.register(job.getId(), input);
@@ -1321,7 +1332,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     evidenceReceipts,
                     captures,
                     inputs);
-            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
+            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()));
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
                     captures,

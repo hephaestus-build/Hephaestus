@@ -402,6 +402,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It share-locks the account row of the person who connects, and reads that person's role again.
   A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
   It locks only an active account, because the steps of an erasure hold the account row while they wait for others.
+- A stored sync shares the workspace and connection before it records the readers of a repository.
+  It takes the person fence before the monitor lock, as erasure does.
+- A GitHub sync that records the token account shares the workspace and changes the connection settings before it checks the connection grant and the job.
+  The change takes the provider locks before the connection lock, and keeps the server address so it takes no copy fence.
 - A removal deletes a mirrored repository when no workspace uses it.
 - The Outline sync shares the collection row after the write fence and before it writes a document, so a collection removal, which locks the row first, never leaves a document behind.
 - The installation step of an erasure locks each selected workspace row `FOR UPDATE` before its account rows.

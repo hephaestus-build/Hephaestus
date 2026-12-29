@@ -182,6 +182,7 @@ enum TableScope {
                         "sync_job",
                         "work_copy_generation",
                         "workflow_version",
+                        "workspace_join_link",
                         "workspace_llm_connection",
                         "workspace_llm_model",
                         "workspace_model_assignment",

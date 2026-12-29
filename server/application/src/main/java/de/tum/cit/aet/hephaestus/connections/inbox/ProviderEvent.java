@@ -13,16 +13,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /** A stored delivery. A replay keeps the original time of receipt and the sender that the receiver verified. */
 @SuppressWarnings("ArrayRecordComponent") // The handler reads the payload once. No caller compares events.
-@NamedInterface(name = "inbox", propagate = false)
 public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
     /** Reads the stored UTF-8 content and skips a leading byte order mark. */
+    public String contentAsText() {
+        return contentAsText(payload);
+    }
+
     @SuppressWarnings(
             "PMD.PreserveStackTrace") // A cause would replace the inbox failure class in the failed events list.
-    public String contentAsText() {
+    static String contentAsText(byte[] payload) {
         try {
             String content = StandardCharsets.UTF_8
                     .newDecoder()
@@ -65,7 +67,6 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
     }
 
     /** The source server stays on the event after the connection is gone. Older deliveries can lack it. */
-    @NamedInterface(name = "inbox", propagate = false)
     public record Details(
             @Nullable String sourceServerUrl,
             @Nullable Sender sender,
@@ -77,17 +78,15 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
         }
     }
 
-    /** The proof that a handler must check again against the current connection. */
+    /** The sender that Connections checks before it calls a handler. */
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
     @JsonSubTypes({
         @JsonSubTypes.Type(value = Webhook.class, name = "WEBHOOK"),
         @JsonSubTypes.Type(value = Subscription.class, name = "SUBSCRIPTION")
     })
-    @NamedInterface(name = "inbox", propagate = false)
     public sealed interface Sender permits Webhook, Subscription {}
 
     /** Only a group webhook has no project. The lifecycle comes from the locked connection at receipt. */
-    @NamedInterface(name = "inbox", propagate = false)
     public record Webhook(
             String serverUrl,
             long workspaceId,
@@ -100,6 +99,5 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
             implements Sender {}
 
     /** The address of the subscription, without its secret. */
-    @NamedInterface(name = "inbox", propagate = false)
     public record Subscription(String route) implements Sender {}
 }

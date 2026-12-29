@@ -8,10 +8,16 @@ const run = fixture("changes-dependencies-deliberately");
 
 void test("a workspace lockfile may cover a member package, but a sibling lockfile cannot", async () => {
 	await run({
+		diff: null,
 		parts: [
 			{
 				title: "Dependency files",
-				paths: ["apps/invoices/package.json", "pnpm-lock.yaml", "apps/cart/package-lock.json"],
+				paths: [
+					"apps/invoices/package.json",
+					"apps/invoices/package.json",
+					"pnpm-lock.yaml",
+					"apps/cart/package-lock.json",
+				],
 				sources: ["scm.pull-request.diff"],
 				characters: 80,
 			},

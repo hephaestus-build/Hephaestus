@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -20,13 +21,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Applies channel consent and records deletions of the app's answers before acknowledgment. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
+class SlackMessageAdmission implements EventAdmission {
     private static final Logger log = LoggerFactory.getLogger(SlackMessageAdmission.class);
 
     /**
@@ -41,6 +43,7 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
+    private final ObjectMapper mapper;
     private final SlackAnswerDeletions deletions;
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
@@ -48,11 +51,13 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
     private final boolean conversationIngestEnabled;
 
     SlackMessageAdmission(
+            ObjectMapper mapper,
             SlackAnswerDeletions deletions,
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
+        this.mapper = mapper;
         this.deletions = deletions;
         this.slack = slack;
         this.channels = channels;
@@ -61,13 +66,13 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
     }
 
     @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
+    public String tool() {
+        return "slack";
     }
 
     @Override
-    public Class<JsonNode> payloadType() {
-        return JsonNode.class;
+    public @Nullable String onlyEvent() {
+        return null;
     }
 
     @Override
@@ -77,8 +82,9 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Answer receive(JsonNode envelope, EventArrival arrival) {
-        long workspaceId = arrival.workspaceId();
+    public Answer receive(Event delivery) {
+        var envelope = mapper.readValue(delivery.content(), JsonNode.class);
+        long workspaceId = Objects.requireNonNull(delivery.workspaceId());
         var connected = slack.findActive(workspaceId).orElse(null);
         String team = connected == null ? null : connected.teamId();
         var body = envelope.path("event");
@@ -181,7 +187,7 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
     }
 
     /** Slack quotes the deleted message with its author and words. The event keeps only which message it was. */
-    private static JsonNode deletion(String team, String channelId, JsonNode event) {
+    private String deletion(String team, String channelId, JsonNode event) {
         var kept = JsonNodeFactory.instance.objectNode().put("team_id", team);
         kept.putObject("event")
                 .put("type", "message")
@@ -193,6 +199,6 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
                                 .asString(event.path("previous_message")
                                         .path("ts")
                                         .asString("")));
-        return kept;
+        return new String(mapper.writeValueAsBytes(kept), StandardCharsets.UTF_8);
     }
 }

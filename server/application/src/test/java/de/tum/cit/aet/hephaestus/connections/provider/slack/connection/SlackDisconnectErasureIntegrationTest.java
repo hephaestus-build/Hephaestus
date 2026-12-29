@@ -33,10 +33,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
@@ -359,9 +359,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var handler = resolver.dispatch(claimed.event().subject()).orElseThrow();
         var meeting = meetings.meet(
-                Tx.stopping(
-                        () -> new IntegrationDispatchScope(workspaceId).call(() -> handleRemoval(claimed, handler)),
-                        "INSERT INTO provider_event_step"),
+                Tx.stopping(() -> handleRemoval(claimed, handler), "INSERT INTO provider_event_step"),
                 Tx.running(() -> {
                     disconnect(connection);
                     return stored().getState();
@@ -909,10 +907,12 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
-        new IntegrationDispatchScope(workspaceId).call(() -> {
-            botTokenRevocationService.onUninstall(team, eventType, eventId, EventSteps.untracked());
-            return null;
-        });
+        botTokenRevocationService.onUninstall(
+                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null),
+                team,
+                eventType,
+                eventId,
+                EventSteps.untracked());
     }
 
     private Connection stored() {

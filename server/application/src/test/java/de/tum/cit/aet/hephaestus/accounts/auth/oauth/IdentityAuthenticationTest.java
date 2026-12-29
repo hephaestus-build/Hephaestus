@@ -55,7 +55,7 @@ class IdentityAuthenticationTest extends BaseUnitTest {
                 : List.of());
         RecentSignInPolicy policy = new RecentSignInPolicy(
                 AuthPropertiesFixture.withStepUpMaxAge(MAX_AGE),
-                new AuthEventLogger(mock(AuthEventWriter.class)),
+                new AuthEventLogger(mock(AuthEventWriter.class), _ -> false),
                 new AuthMetrics(new SimpleMeterRegistry()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         identityLinkAuthentication = new IdentityAuthentication(

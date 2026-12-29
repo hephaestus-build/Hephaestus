@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Duration;
@@ -72,9 +73,9 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void recordEventProcessed_twoCallsWithinThrottleWindow_writesOnce() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
 
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
         clock.advance(Duration.ofSeconds(5)); // still inside the 15s throttle window
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
 
         verify(activityRepository, times(1)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
     }
@@ -83,9 +84,9 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void recordEventProcessed_secondCallAfterThrottleWindow_writesAgain() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
 
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
         clock.advance(Duration.ofSeconds(16)); // past the 15s throttle window
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "pull_request");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "pull_request"));
 
         verify(activityRepository, times(2)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), any());
     }
@@ -94,7 +95,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void recordEventProcessed_noActiveConnection_noOp() {
         when(connections.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
 
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
 
         verifyNoInteractions(activityRepository);
     }
@@ -106,7 +107,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
                 .when(activityRepository)
                 .upsertActivity(anyLong(), anyLong(), any(), any());
 
-        assertThatCode(() -> recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push"))
+        assertThatCode(() -> recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push")))
                 .doesNotThrowAnyException();
     }
 
@@ -116,14 +117,14 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        assertThatCode(() -> recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push"))
+        assertThatCode(() -> recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push")))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void invalidate_forcesReResolutionOfConnectionIdOnNextCall() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
         verify(connections, times(1)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
 
         var ended =
@@ -137,7 +138,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, OTHER_CONNECTION_ID);
         clock.advance(Duration.ofSeconds(16)); // past the throttle window so the write isn't swallowed
 
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
 
         verify(connections, times(2)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
         ArgumentCaptor<Long> connectionIdCaptor = ArgumentCaptor.forClass(Long.class);
@@ -155,9 +156,9 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     void shouldDiscardTheCachedConnectionWhenItIsNoLongerActive() {
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, CONNECTION_ID);
         when(locks.shareActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true, false);
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
         clock.advance(Duration.ofSeconds(16));
-        recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
+        recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push"));
 
         verify(locks, times(2)).shareActive(WORKSPACE_ID, CONNECTION_ID);
         verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));

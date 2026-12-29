@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Attachment;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
@@ -33,8 +34,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.NewWorkspacesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -118,6 +117,33 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         when(source.available()).thenReturn(List.of(gitlab));
 
         assertThat(service(policy).providers()).isEqualTo(new WorkspaceProvidersDTO(List.of(gitlab), policy));
+    }
+
+    @Test
+    void shouldCreateForTheCallerWithoutAnyProviderOperation() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(workspaces.createForAccount("design", "Design", null, null, 3L))
+                .thenReturn(TestEntities.workspace(11L, "design"));
+        assertThat(service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isEqualTo(11L);
+        InOrder order = inOrder(copies, removals, workspaces);
+        order.verify(copies).holdForCapture();
+        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.RECORD);
+        order.verify(workspaces).createForAccount("design", "Design", null, null, 3L);
+        verifyNoInteractions(source, followed);
+    }
+
+    @Test
+    void shouldRecheckAdminOnlyWithoutASource() {
+        service = service(WorkspaceProperties.CreationPolicy.ADMIN_ONLY);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(roles.hold(3L)).thenReturn(HeldRole.USER);
+        assertThatThrownBy(() ->
+                        service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isInstanceOf(AccessForbiddenException.class);
+        verifyNoInteractions(source, followed, workspaces);
     }
 
     @AfterEach

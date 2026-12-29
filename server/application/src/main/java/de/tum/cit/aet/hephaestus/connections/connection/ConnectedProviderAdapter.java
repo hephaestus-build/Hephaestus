@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ConnectedProviderAdapter implements ConnectedProvider {
     private final ActiveConnections sources;
-    private final IdentityProviderLookup identityProviders;
+    private final RepositorySources repositorySources;
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
 
@@ -55,14 +56,21 @@ class ConnectedProviderAdapter implements ConnectedProvider {
 
     @Override
     public Optional<Long> findIdentityProviderId(long workspaceId) {
-        return sources.findActive(workspaceId)
-                .flatMap(source -> identityProviders.findId(source.kind().scmProviderType(), source.serverUrl()));
+        return repositorySources.providerId(workspaceId);
     }
 
     @Override
     public Optional<Instant> findConnectedAt(long workspaceId) {
         return sources.findActive(workspaceId)
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
+    }
+
+    /** Two active source connections are no error here: a join by link then stays refused. */
+    @Override
+    public boolean syncsMembers(long workspaceId) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
+                        && connection.state() == ConnectionState.ACTIVE);
     }
 
     @Override

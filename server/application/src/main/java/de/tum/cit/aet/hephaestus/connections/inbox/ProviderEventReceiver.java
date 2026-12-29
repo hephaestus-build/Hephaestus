@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +56,7 @@ public class ProviderEventReceiver {
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
     /** By the event, for an admission that handles one alone, and otherwise by the provider. */
-    private final Map<Object, ProviderEventAdmission<?>> admissions = new HashMap<>();
+    private final Map<Object, EventAdmission> admissions = new HashMap<>();
 
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -66,7 +68,7 @@ public class ProviderEventReceiver {
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<ProviderEventAdmission<?>> admissions) {
+            List<EventAdmission> admissions) {
         this.store = store;
         this.inboxArrivals = inboxArrivals;
         this.resolver = resolver;
@@ -75,8 +77,9 @@ public class ProviderEventReceiver {
         this.traceContext = traceContext;
         this.transactions = transactions;
         for (var admission : admissions) {
-            Object decidesAbout =
-                    admission.onlyEvent().<Object>map(event -> event).orElse(admission.kind());
+            var kind = IntegrationKind.valueOf(admission.tool().toUpperCase(Locale.ROOT));
+            String only = admission.onlyEvent();
+            Object decidesAbout = only == null ? kind : new EventTypeKey(kind, only);
             if (this.admissions.putIfAbsent(decidesAbout, admission) != null) {
                 throw new IllegalArgumentException("Two event admissions for " + decidesAbout);
             }
@@ -176,9 +179,8 @@ public class ProviderEventReceiver {
         return resolver.parse(subject).filter(admissions::containsKey).isPresent();
     }
 
-    private @Nullable ProviderEventAdmission<?> admission(IntegrationKind kind, String subject) {
-        var only = resolver.parse(subject).<ProviderEventAdmission<?>>map(admissions::get);
-        return only.isPresent() ? only.get() : admissions.get(kind);
+    private @Nullable EventAdmission admission(IntegrationKind kind, String subject) {
+        return resolver.parse(subject).map(admissions::get).orElseGet(() -> admissions.get(kind));
     }
 
     private static Arrival arrival(

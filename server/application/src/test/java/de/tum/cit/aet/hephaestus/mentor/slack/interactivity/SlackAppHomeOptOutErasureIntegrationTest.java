@@ -28,13 +28,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -243,6 +243,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     /** The opt-out path from the App Home action to the erasure, with every Slack identity lookup on {@code resolver}. */
     private SlackInteractivityHandler handlerWith(SlackConversationIdentityResolver resolver) {
         return new SlackInteractivityHandler(
+                mapper,
                 resolver,
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
@@ -575,7 +576,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var optOut =
                 action(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, unlinkedSlackUser, "1793000010.000100");
         handleBlockActions(optOut);
-        transactions.executeWithoutResult(status -> handler.receive(optOut, EventArrivalFixture.of(workspaceId)));
+        transactions.executeWithoutResult(status ->
+                handler.receive(SlackEventFixture.click(workspaceId, optOut, Instant.now())));
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "unlinked.1"))
                 .isFalse();
@@ -617,7 +619,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleBlockActions(ObjectNode action) {
-        transactions.executeWithoutResult(status -> handler.receive(action, EventArrivalFixture.of(workspaceId)));
+        transactions.executeWithoutResult(status ->
+                handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now())));
     }
 
     private UUID seedOwnConversationDm() {

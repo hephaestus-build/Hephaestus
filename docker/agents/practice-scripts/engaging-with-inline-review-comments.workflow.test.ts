@@ -68,3 +68,20 @@ void test("one practice returns a separate judgment for each author", async () =
 		],
 	);
 });
+
+void test("missing decisions and general comments stay distinct from an empty inline discussion", async () => {
+	await run({
+		records: { "comments.json": [] },
+		reply(options) {
+			const schema = z.object({
+				discussion: z.object({ inline: z.array(z.never()), general: z.null() }),
+				reviews: z.null(),
+			});
+			assert.deepEqual(dataOf(options, schema), {
+				discussion: { inline: [], general: null },
+				reviews: null,
+			});
+			return met;
+		},
+	});
+});

@@ -1,16 +1,21 @@
 package de.tum.cit.aet.hephaestus.mentor.slack;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +23,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SlackPersonSourceIdentityContributor implements SourcePeople {
     private final SlackThreadRepository repository;
+    private final SlackParticipantConsentRepository consent;
+
+    @Override
+    public boolean withholdsCopy(
+            long workspaceId, Instant requestedAt, Supplier<Optional<List<PersonCopyIdentity>>> people) {
+        var copy = people.get();
+        if (copy.isEmpty()) return false;
+        var subjects = copy.orElseThrow().stream()
+                .filter(person -> "SLACK".equals(person.providerType()))
+                .map(PersonCopyIdentity::subject)
+                .distinct()
+                .toList();
+        return subjects.isEmpty() || consent.withholdsCopy(workspaceId, subjects, requestedAt);
+    }
 
     @Override
     public PersonSourceScope scope() {

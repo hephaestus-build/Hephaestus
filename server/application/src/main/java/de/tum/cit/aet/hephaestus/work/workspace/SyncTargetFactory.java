@@ -47,6 +47,7 @@ public final class SyncTargetFactory {
                 rtm.getPullRequestsSyncedAt(),
                 rtm.getCollaboratorsSyncedAt(),
                 rtm.getRepositorySyncedAt(),
+                rtm.getRecentSyncError(),
                 rtm.getIssueBackfillHighWaterMark(),
                 rtm.getIssueBackfillCheckpoint(),
                 rtm.getPullRequestBackfillHighWaterMark(),

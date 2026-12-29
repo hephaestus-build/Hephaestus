@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -23,11 +23,11 @@ public record EmailRateLimitProperties(
         }
     }
 
-    public Limit total() {
-        return new Limit(dailyCapacity, Duration.ofDays(1));
+    public BucketLimit total() {
+        return new BucketLimit(dailyCapacity, Duration.ofDays(1));
     }
 
-    public Limit optional() {
-        return new Limit(optionalDailyCapacity, Duration.ofDays(1));
+    public BucketLimit optional() {
+        return new BucketLimit(optionalDailyCapacity, Duration.ofDays(1));
     }
 }

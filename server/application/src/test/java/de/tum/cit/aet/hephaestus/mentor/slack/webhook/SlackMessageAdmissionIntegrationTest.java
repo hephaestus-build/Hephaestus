@@ -76,6 +76,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -197,7 +198,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private SlackMessageAdmission handoff(boolean conversationIngestEnabled) {
         return new SlackMessageAdmission(
-                context.getBean(SlackAnswerDeletions.class), slack, channels, consent, conversationIngestEnabled);
+                mapper, context.getBean(SlackAnswerDeletions.class), slack, channels, consent, conversationIngestEnabled);
     }
 
     private UUID answer(String channel, String key, boolean written) {
@@ -301,6 +302,28 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldKeepTheOriginalBytesOfAQueuedQuestion() throws Exception {
+        String ts = SlackTs.ofInstant(Instant.now());
+        byte[] question = ("\uFEFF  "
+                        + new String(delivery("EvOriginal", message(ts).put("text", "Grüße 👋")), StandardCharsets.UTF_8)
+                        + "\n")
+                .getBytes(StandardCharsets.UTF_8);
+        accept(question);
+        assertThat(state("EvOriginal")).isEqualTo("QUEUED");
+        assertThat(payload("EvOriginal")).isEqualTo(new String(question, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRollBackTheReceiptWhenTheMessageCannotBeRead() {
+        var signed = delivery("EvMalformed", message(SlackTs.ofInstant(Instant.now())));
+        var event = new SlackSubjectKeyDeriver().read(mapper.readTree(signed));
+        byte[] malformed = "{".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> receiver.receive(IntegrationKind.SLACK, event, "slack-EvMalformed", malformed))
+                .isInstanceOf(JacksonException.class);
+        assertThat(deliveries("EvMalformed")).isZero();
+    }
+
+    @Test
     void shouldStoreAChannelMessageOnlyWhileItsChannelHasConsent() throws Exception {
         for (var state : ConsentState.values()) {
             seedChannel("C" + state, state);
@@ -391,11 +414,18 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
         accept(channelDelivery("EvNeverDelete", "CNEVER", deletion(ts)));
 
+        var expected = mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
+                 "channel":"CONCE","deleted_ts":"%s"}}
+                """.formatted(ts));
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvOnceDelete"))))
-                .isEqualTo(mapper.readTree("""
-                        {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
-                         "channel":"CONCE","deleted_ts":"%s"}}
-                        """.formatted(ts)));
+                .isEqualTo(expected);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        byte[].class,
+                        workspaceId,
+                        rowId("EvOnceDelete")))
+                .isEqualTo(mapper.writeValueAsBytes(expected));
         assertThat(deliveries("EvNeverDelete")).isZero();
     }
 

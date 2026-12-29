@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -33,5 +36,21 @@ public interface OutlineContentClient {
     /** Reads each page of a list, so that a caller can wait for a limit and ask for the same page again. */
     interface PageReader {
         <T extends @Nullable Object> T read(Supplier<T> page);
+    }
+
+    /** Work's access to the subscription of a proved Outline delivery. */
+    interface Deliveries {
+        Optional<DocumentGrant> grant(Event.Connection connection);
+
+        Optional<Removal> removal(Event.Connection connection);
+
+        void requireCurrent(DocumentGrant grant);
+
+        /** A dated removal can use the stored account without a credential. */
+        record Removal(
+                WorkspaceConnectionRef source,
+                OutlineEventType type,
+                String id,
+                @Nullable Instant at) {}
     }
 }

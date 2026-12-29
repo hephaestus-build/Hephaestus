@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -15,6 +15,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ScmDiscussionEntries implements DiscussionEntries {
     private final ScmDiscussionEntryRepository store;
+
+    @Override
+    public Set<ItemKind> kinds() {
+        return Set.of(ScmItemEvents.ISSUE, ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW);
+    }
 
     @Override
     public Set<Entry> present(ItemRef item, Set<Entry> requested) {
@@ -30,10 +35,5 @@ class ScmDiscussionEntries implements DiscussionEntries {
                 .stream()
                 .map(row -> new Entry(Kind.valueOf(row.kind()), row.id()))
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    public Recording record() {
-        return new CapturedReferences();
     }
 }

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewOccasion;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Instant;
 import java.util.Collection;

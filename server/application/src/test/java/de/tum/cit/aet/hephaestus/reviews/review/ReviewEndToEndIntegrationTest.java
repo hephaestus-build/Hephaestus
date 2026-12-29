@@ -24,16 +24,24 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
+import de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -52,7 +60,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -87,6 +98,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -100,6 +112,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -138,6 +155,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.awaitility.core.ConditionTimeoutException;
@@ -318,6 +336,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
+
+    @Autowired
+    private GitLabProjectAdmission gitLabProjectAdmission;
+
+    @Autowired
+    private GitLabCalls gitLabCalls;
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -671,6 +701,62 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOne());
     }
 
+    @Test
+    void shouldDiscardEvidenceWhenTheBoardVersionIsWithdrawnDuringItsRead(
+            @Autowired ReviewJobRepository jobs,
+            @Autowired AnswerAdmission admission,
+            @Autowired EvidenceFileReads files) {
+        var board = capturedBoard();
+        String note = "Return cups by the service hatch";
+        var version = send(board, note);
+        var review = request(board, version);
+        var withdrawn = new AtomicBoolean();
+        sandbox.prepare(() -> {
+            var job = jobs.findByReviewIdAndWorkspaceIdAndStatusIn(
+                            review, board.workspace(), List.of(ReviewJobStatus.RUNNING))
+                    .orElseThrow();
+            var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
+
+            assertThat(admission.readAnswer(identity, snapshot -> () -> {
+                        var text = Objects.requireNonNull(snapshot.getCapture())
+                                .path("manifest")
+                                .path("citableTexts")
+                                .valueStream()
+                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
+                                .findFirst()
+                                .orElseThrow();
+                        var captured = files.readText(
+                                        snapshot,
+                                        text.path("stagedPath").asString(),
+                                        text.path("sha256").asString(),
+                                        true)
+                                .orElseThrow();
+                        assertThat(captured).contains(note);
+
+                        // The independent writer commits after the read and before admission checks the version again.
+                        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                        .update(
+                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                board.workspace(),
+                                                version))
+                                .isOne();
+                        withdrawn.set(true);
+                        return captured;
+                    }))
+                    .isEmpty();
+        });
+
+        runtime.settle(review);
+
+        assertThat(withdrawn).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM result WHERE workspace_id = ? AND review_id = ?",
+                        UUID.class,
+                        board.workspace(),
+                        review))
+                .isEmpty();
+    }
+
     private void assertWithheldWhenVersionEndsAfterCapture(Consumer<UUID> end) {
         var board = capturedBoard();
         var version = send(board, "Return cups at the counter");
@@ -849,6 +935,211 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(provider, Asked.BY_REQUEST, Between.A_REVIEW_COMMAND_ARRIVES);
         assertThat(reviewed.review()).containsEntry("stop_reason", null);
         assertMeasured(reviewed);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCompleteTheRunningReviewWhenACommandAndItsAnswerArrive(
+            IdentityProviderType provider,
+            @Autowired GitHubIssueCommentEventHandler githubComments,
+            @Autowired GitLabIssueCommentProcessor gitlabComments,
+            @Autowired JsonMapper json) {
+        var work = commandWork(provider);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {
+            long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
+            storeCommandAnswer(
+                    work,
+                    provider,
+                    command,
+                    "Hephaestus did not start a review: a review of this " + workName(provider)
+                            + " is already running.",
+                    githubComments,
+                    gitlabComments,
+                    json);
+        });
+
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldShowACurrentResultAfterTheReviewAnswersThatItHasNothingToPost(
+            IdentityProviderType provider,
+            @Autowired GitHubIssueCommentEventHandler githubComments,
+            @Autowired GitLabIssueCommentProcessor gitlabComments,
+            @Autowired JsonMapper json) {
+        var work = commandWork(provider);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
+        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.valueOf(provider.name()), command, null);
+        sandbox.prepare(() -> {});
+        UUID reviewId = requestedBy(work.developer(), work, answer, practice);
+        runtime.settle(reviewId);
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        long workspaceId = work.workspace().getId();
+        UUID result = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM result WHERE workspace_id=? AND review_id=?", UUID.class, workspaceId, reviewId));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM feedback WHERE workspace_id=? AND review_id=? AND destination='ON_WORK'",
+                        UUID.class,
+                        workspaceId,
+                        reviewId))
+                .isEmpty();
+        var before = commandResult(work, result);
+        assertThat(before.path("currentness").asString()).isEqualTo("CURRENT");
+
+        String postedAnswer = storeCommandAnswer(
+                work,
+                provider,
+                command,
+                "Hephaestus reviewed this " + workName(provider) + " and has no comment to post here.",
+                githubComments,
+                gitlabComments,
+                json);
+
+        var after = commandResult(work, result);
+        var stored = results.findByIdAndWorkspaceId(result, workspaceId).orElseThrow();
+        var validity = freshness.sourceValidity(workspaceId, List.of(stored)).get(result);
+        assertThat(List.of(after.path("currentness"), after.path("endReason"), after.path("summary")))
+                .as("the developer's result after the answer, source validity %s", validity)
+                .containsExactly(before.path("currentness"), before.path("endReason"), before.path("summary"));
+
+        remark(work.pull(), work.developer(), "> " + postedAnswer.replace("\n", "\n> "), "2026-10-01T12:02:00Z");
+        assertThat(commandResult(work, result).path("currentness").asString()).isEqualTo("STALE");
+    }
+
+    private JsonNode commandResult(Work work, UUID result) {
+        return Objects.requireNonNull(client.get()
+                .uri(
+                        "/workspaces/{slug}/practices/results/{result}",
+                        work.workspace().getWorkspaceSlug(),
+                        result)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(work.developer())))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private static String workName(IdentityProviderType provider) {
+        return provider == IdentityProviderType.GITHUB ? "pull request" : "merge request";
+    }
+
+    private Work commandWork(IdentityProviderType type) {
+        if (type == IdentityProviderType.GITHUB) return work(type);
+        // Webhook admission checks the connection and sender against the configured GitLab instance.
+        String url = gitLabCalls.defaultServerUrl();
+        var provider = gitProviderRepository
+                .findByTypeAndServerUrl(type, url)
+                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, url)));
+        return work(provider, false);
+    }
+
+    private String storeCommandAnswer(
+            Work work,
+            IdentityProviderType provider,
+            long command,
+            String text,
+            GitHubIssueCommentEventHandler githubComments,
+            GitLabIssueCommentProcessor gitlabComments,
+            JsonMapper json) {
+        long workspaceId = work.workspace().getId();
+        String key = "review-command:" + workspaceId + ":" + provider.name() + ":" + command;
+        var action = ActionRequest.keyedByIdempotency(
+                ActionKind.REVIEW_COMMAND_REPLY,
+                workspaceId,
+                key,
+                key,
+                json.createObjectNode(),
+                new ActionRequest.Options(null, 10, null, null, RestoreScope.NotNeeded.INSTANCE));
+        String body = text + "\n" + DeliveryKeys.replyMarker(action.deliveryKey());
+        var pull = work.pull();
+        var repository = Objects.requireNonNull(pull.getRepository());
+        long noteId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var bot = json.createObjectNode()
+                .put("id", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+                .put("login", "hephaestus[bot]")
+                .put("username", "project_bot")
+                .put("type", "Bot");
+        String at = "2026-10-01T12:01:00Z";
+        String url = pull.getHtmlUrl() + "#reply-" + noteId;
+        if (provider == IdentityProviderType.GITHUB) {
+            var delivery = json.createObjectNode().put("action", "created");
+            delivery.set("sender", bot);
+            delivery.putObject("repository")
+                    .put("id", repository.getNativeId())
+                    .put("full_name", repository.getNameWithOwner());
+            delivery.putObject("issue").put("number", pull.getNumber()).putObject("pull_request");
+            delivery.putObject("comment")
+                    .put("id", noteId)
+                    .put("node_id", "IC_" + noteId)
+                    .put("body", body)
+                    .put("html_url", url)
+                    .put("created_at", at)
+                    .put("updated_at", at)
+                    .set("user", bot);
+            var event = json.treeToValue(delivery, GitHubIssueCommentEventDTO.class);
+            handle(githubComments, event);
+        } else {
+            var delivery = json.createObjectNode().put("object_kind", "note").put("event_type", "note");
+            delivery.set("user", bot);
+            delivery.putObject("project")
+                    .put("id", repository.getNativeId())
+                    .put("path_with_namespace", repository.getNameWithOwner());
+            delivery.putObject("merge_request")
+                    .put("id", pull.getNativeId())
+                    .put("iid", pull.getNumber())
+                    .put("target_project_id", repository.getNativeId());
+            delivery.putObject("object_attributes")
+                    .put("id", noteId)
+                    .put("note", body)
+                    .put("noteable_type", "MergeRequest")
+                    .put("action", "create")
+                    .put("url", url)
+                    .put("created_at", at)
+                    .put("updated_at", at)
+                    .put("author_id", bot.path("id").asLong())
+                    .put("noteable_id", pull.getNativeId())
+                    .put("project_id", repository.getNativeId());
+            var event = json.treeToValue(delivery, GitLabNoteEventDTO.class);
+            new GitLabRouteTestFixtures.Deliveries(
+                            connections,
+                            connectionSettings,
+                            gitLabProjectAdmission,
+                            json,
+                            transactions,
+                            gitLabCalls.defaultServerUrl(),
+                            deliveryProofs)
+                    .handle(
+                            work.workspace(),
+                            repository,
+                            event,
+                            () -> transactions.executeWithoutResult(ignored -> {
+                                var context = ProcessingContext.forWebhook(
+                                        work.workspace().getId(), repository, "create", provider);
+                                var parent = Objects.requireNonNull(gitlabComments.resolveParent(event, context));
+                                gitlabComments.processNote(event, parent, context);
+                            }));
+        }
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM issue_comment WHERE issue_id=? AND provider_id=? AND native_id=?",
+                        String.class,
+                        pull.getId(),
+                        pull.getProviderId(),
+                        noteId))
+                .as("the provider's storage path mirrored the answer")
+                .containsExactly(body);
+        return body;
     }
 
     @Test
@@ -2244,7 +2535,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(boolean inline, @Autowired DiscussionEntries entries) {
+    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(
+            boolean inline, @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var pull = work.pull();
         var reviewer = member(work, "reviewer", Membership.WorkspaceRole.MEMBER);
@@ -2332,7 +2624,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(@Autowired DiscussionEntries entries) {
+    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(
+            @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var other = caseWork();
         var ownIssue = new Entry(Kind.LINKED_ISSUE, linkedIssue(work));
@@ -2727,6 +3020,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID requestedBy(User requester, Work work, Practice... practices) {
+        return requestedBy(requester, work, null, practices);
+    }
+
+    private UUID requestedBy(
+            User requester, Work work, ReviewRequest.@Nullable CommentAnswer commentAnswer, Practice... practices) {
         var pinned = itemSources.stream()
                 .filter(source -> source.supports(work.item()))
                 .findFirst()
@@ -2747,7 +3045,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Arrays.stream(practices).map(Practice::getId).toList(),
                 Set.of(),
                 Set.of(),
-                null,
+                commentAnswer,
                 null,
                 null,
                 null,
@@ -2877,19 +3175,21 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return pull;
     }
 
-    private void remark(PullRequest pull, User author, String body, String at) {
+    private long remark(PullRequest pull, User author, String body, String at) {
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         jdbc.update(
                 """
                 INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
                 VALUES (?,?,?,?,?,'MEMBER',?,?)
                 """,
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                nativeId,
                 pull.getProviderId(),
                 pull.getId(),
                 body,
                 pull.getHtmlUrl() + "#" + UUID.randomUUID(),
                 Timestamp.from(Instant.parse(at)),
                 author.getId());
+        return nativeId;
     }
 
     private Practice practice(Workspace workspace, Reads reads) {

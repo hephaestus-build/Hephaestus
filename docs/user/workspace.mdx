@@ -27,9 +27,15 @@ Creation permissions depend on the deployment.
 By default, only instance admins can create workspaces.
 If **Create workspace** is unavailable, ask an instance admin.
 
+To start without GitHub or GitLab, select **Create workspace**, then **Start without code**.
+Enter a display name and check the short name in the workspace address.
+Select **Create workspace**. You become the owner.
+You can invite people and connect Slack or Outline.
+If you need GitHub or GitLab, create a workspace with that provider.
+
 For GitHub:
 
-1. Select **Create workspace**, then **GitHub**.
+1. Select **Create workspace**, then **Start with GitHub**.
 2. Install the Hephaestus GitHub App on an organization or on your personal account.
 3. When GitHub returns you to Hephaestus, select **Continue**.
 
@@ -40,7 +46,7 @@ If your deployment lets everyone create workspaces, Hephaestus creates the works
 
 For GitLab:
 
-1. Select **Create workspace**, then **GitLab**.
+1. Select **Create workspace**, then **Start with GitLab**.
 2. Connect your account on the GitLab instance that your deployment uses.
 3. In **Access token**, enter a group access token with the **Owner** role and the **api** scope, then select **Validate token**.
 4. Choose a group. If it is not on the first page, search for its name or open the next page.
@@ -148,7 +154,21 @@ An answer about the repository that a member already has [stays in that member's
 
 Workspace admins and owners can see the list of members under **People**, on the **Members** tab.
 
-Members and teams come from the connected service:
+When a Git provider does not control membership, select **Create invitation link**, then **Copy link**.
+Share the link only with the people you want to invite.
+Anyone who signs in with it can see the workspace name and choose **Join workspace**.
+New members get the **Member** role. Existing members keep their roles.
+
+The link expires after 30 days. **Revoke link** stops it immediately.
+If you change the workspace short name, copied links use the old address. Copy and share the link again.
+After a database recovery, create a new link.
+
+A person who leaves can use the same link again.
+If you remove someone, the link stops working for everyone.
+Select **Create invitation link** to invite more people.
+To change an active link, select **Replace link**.
+
+If the workspace follows a Git provider, members and teams come from that service:
 
 - A GitHub App workspace mirrors organization members, teams, and repository access from GitHub.
 - A GitLab workspace mirrors the connected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.

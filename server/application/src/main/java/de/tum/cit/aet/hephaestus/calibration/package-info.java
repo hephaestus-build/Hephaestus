@@ -22,7 +22,6 @@
             "work::spi",
             "workspaces::authorization",
             "workspaces::context",
-            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.calibration;

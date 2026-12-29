@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -45,6 +47,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -237,7 +242,8 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
                         routeAdmissionReads,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .call(savedWorkspace, repository, event, handling);
     }
 

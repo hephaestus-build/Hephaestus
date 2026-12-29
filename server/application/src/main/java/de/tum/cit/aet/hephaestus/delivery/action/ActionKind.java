@@ -37,8 +37,7 @@ public enum ActionKind {
     REVIEW_COMMAND_REPLY(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /**
-     * Resolves or reopens the provider thread of one posted note, when the problems it cites are no longer present or
-     * come back. The thread's state is its readback, so an attempt whose write may have started reads it first.
+     * Resolves the provider thread of one posted note when the problems it cites are no longer present. An attempt reads the thread before it writes.
      */
     WORK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 

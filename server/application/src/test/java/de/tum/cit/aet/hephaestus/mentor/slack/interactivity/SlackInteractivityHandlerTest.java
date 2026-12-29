@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -95,6 +95,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new SlackInteractivityHandler(
+                mapper,
                 identityResolver,
                 appHomeService,
                 participantConsentService,
@@ -107,7 +108,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     private void handleBlockActions(ObjectNode payload) {
-        assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, RECEIVED_AT)))
+        assertThat(handler.receive(SlackEventFixture.click(WORKSPACE_ID, payload, RECEIVED_AT)))
                 .as("the row keeps no content and no header about the person")
                 .isEqualTo(new Answer.Consumed());
     }

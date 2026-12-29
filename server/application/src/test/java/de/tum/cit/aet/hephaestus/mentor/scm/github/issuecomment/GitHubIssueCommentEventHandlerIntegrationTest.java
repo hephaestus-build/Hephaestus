@@ -169,7 +169,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                         required(event.comment().id()), gitProviderId()))
                 .isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(event.comment().id()), gitProviderId()))
@@ -190,12 +190,12 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Load edited event
         GitHubIssueCommentEventDTO editEvent = loadPayload("issue_comment.edited");
 
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(editEvent.comment().id()), gitProviderId()))
@@ -212,11 +212,11 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
         GitHubIssueCommentEventDTO editEvent = loadPayload("issue_comment.edited");
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
-        handle(handler, loadPayload("issue_comment.created"));
+        handleIn(workspaceId, handler, loadPayload("issue_comment.created"));
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(editEvent.comment().id()), gitProviderId()))
@@ -237,7 +237,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
         assertThat(commentRepository.findByNativeIdAndProviderId(
@@ -253,7 +253,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                 testIssue,
                 gitProvider,
                 Objects.requireNonNull(deleteEvent.comment().nodeId()));
-        handle(handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
         shared.assertSeen("GONE");
         assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
@@ -277,12 +277,12 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
             var comment = (ObjectNode) earlier.get("comment");
             comment.put("body", "Never mind");
             comment.put("updated_at", "2025-10-28T21:46:30Z");
-            handle(handler, objectMapper.treeToValue(earlier, GitHubIssueCommentEventDTO.class));
+            handleIn(workspaceId, handler, objectMapper.treeToValue(earlier, GitHubIssueCommentEventDTO.class));
         }
         var command = json(created);
         ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
 
-        handle(handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
 
         assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
                 .hasSize(reviews);
@@ -302,7 +302,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         var pull = createTestPullRequest(1);
         items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
 
-        handle(handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
 
         assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
                 .hasSize(reviews);

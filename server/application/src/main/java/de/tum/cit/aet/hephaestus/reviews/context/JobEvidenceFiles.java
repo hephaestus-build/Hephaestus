@@ -557,6 +557,12 @@ public class JobEvidenceFiles {
         throw new AttemptFolderBusyException("The evidence folder is not on this server");
     }
 
+    /** The caller holds the copy fence. A missing folder can be rebuilt after that fence is released. */
+    void requireLocalAttemptFolder(ReviewJob job) {
+        if (!Files.exists(directory(jobsRoot, job), LinkOption.NOFOLLOW_LINKS))
+            throw new AttemptFolderBusyException("The evidence folder is not on this server");
+    }
+
     static void requireNoTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");

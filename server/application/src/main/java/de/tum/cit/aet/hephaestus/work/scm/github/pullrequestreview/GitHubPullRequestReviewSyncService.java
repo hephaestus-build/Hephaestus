@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestRevi
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -269,7 +270,7 @@ public class GitHubPullRequestReviewSyncService {
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for repository {}, skipping review sync", safeNameWithOwner);
@@ -337,7 +338,7 @@ public class GitHubPullRequestReviewSyncService {
         try {
             return sourceWrites.writeWithRetry(
                     grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (Exception e) {
             var classification = exceptionClassifier.recordFailure(e);

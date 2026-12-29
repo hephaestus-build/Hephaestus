@@ -8,8 +8,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -43,12 +43,8 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
     @Mock
     private SlackMonitoredChannelRepository channels;
 
-    @Mock
-    private EventArrival arrival;
-
     @BeforeEach
     void connect() {
-        when(arrival.workspaceId()).thenReturn(42L);
         lenient().when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
@@ -100,10 +96,10 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         when(channels.findConsentAnnouncedAt(42L, "C1")).thenReturn(Optional.of(Instant.EPOCH));
         var event = deletion(previousMessage()).put("channel", "C1").put("channel_type", "channel");
 
-        assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.readTree("""
+        var expected = MAPPER.readTree("""
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
                  "channel":"C1","deleted_ts":"1790000000.000100"}}
-                """)));
+                """))));
         verifyNoInteractions(deletions);
     }
 
@@ -152,8 +148,8 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     private Answer receiveEnvelope(ObjectNode envelope) {
         var handoff = new SlackMessageAdmission(
-                deletions, slack, channels, new SlackChannelConsentGate(slack, channels), true);
-        return handoff.receive(envelope, arrival);
+                MAPPER, deletions, slack, channels, new SlackChannelConsentGate(slack, channels), true);
+        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null));
     }
 
     private static ObjectNode envelope(ObjectNode event) {

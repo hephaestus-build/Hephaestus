@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Collection;
 import java.util.UUID;
@@ -41,7 +42,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     @Transactional(readOnly = true)
     public Currentness capturedCurrentness(long workspaceId, UUID reviewId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (review.getKind() == ReviewKind.SCAN) return Currentness.CURRENT;
+        if (readsCommit(review)) return Currentness.CURRENT;
         var combined = json.createObjectNode();
         var fingerprints = combined.putObject(ReviewCaptureDecision.SOURCE_FINGERPRINTS);
         for (var assignment : practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId)) {
@@ -65,7 +66,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     public PracticeStartCheck startCurrentness(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
         // A saved trial checked its own immutable bytes at preparation. ReviewPermission checks its access.
-        if (review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return PracticeStartCheck.current();
+        if (readsCommit(review) || review.isSavedTrial()) return PracticeStartCheck.current();
         var assignment = practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
@@ -92,7 +93,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     @Override
     public void syncSources(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElse(null);
-        if (review == null || review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return;
+        if (review == null || readsCommit(review) || review.isSavedTrial()) return;
         practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
@@ -104,6 +105,11 @@ public class ReviewFreshnessService implements ReviewFreshness {
     public void syncResults(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return;
         freshness.sync(workspaceId, results.findByWorkspaceIdAndIdIn(workspaceId, resultIds));
+    }
+
+    /** A scan, or a trial of a repository: the commit that it reads never changes, so no source can move. */
+    private boolean readsCommit(Review review) {
+        return review.getKind() == ReviewKind.SCAN || work.isScanScope(new ItemKind(review.getItemKind()));
     }
 
     private static @Nullable UUID occasion(Review review) {

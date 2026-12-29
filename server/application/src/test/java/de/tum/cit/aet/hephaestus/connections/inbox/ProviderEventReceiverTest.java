@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -149,9 +150,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     @Test
     void shouldAskTheAdmissionAboutTheEventOfEachConnectionAndCountTheRowsThatStay() {
         found(List.of(FIRST, SECOND), List.of());
-        ProviderEventAdmission<?> admission = mock(ProviderEventAdmission.class);
-        when(admission.kind()).thenReturn(KIND);
-        when(admission.onlyEvent()).thenReturn(Optional.empty());
+        EventAdmission admission = mock(EventAdmission.class);
+        when(admission.tool()).thenReturn(KIND.path());
+        when(admission.onlyEvent()).thenReturn(null);
         when(inboxArrivals.receive(any(), eq(admission))).thenReturn(true, false);
 
         assertThat(receive(receiver(admission), List.of())).isEqualTo(new Stored(1));
@@ -169,12 +170,12 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         found(List.of(FIRST), List.of());
         var click = new EventTypeKey(KIND, "click");
         when(resolver.parse(SUBJECT)).thenReturn(Optional.of(click));
-        ProviderEventAdmission<?> others = mock(ProviderEventAdmission.class);
-        when(others.kind()).thenReturn(KIND);
-        when(others.onlyEvent()).thenReturn(Optional.empty());
-        ProviderEventAdmission<?> clicks = mock(ProviderEventAdmission.class);
-        when(clicks.kind()).thenReturn(KIND);
-        when(clicks.onlyEvent()).thenReturn(Optional.of(click));
+        EventAdmission others = mock(EventAdmission.class);
+        when(others.tool()).thenReturn(KIND.path());
+        when(others.onlyEvent()).thenReturn(null);
+        EventAdmission clicks = mock(EventAdmission.class);
+        when(clicks.tool()).thenReturn(KIND.path());
+        when(clicks.onlyEvent()).thenReturn(click.eventType());
         when(inboxArrivals.receive(any(), eq(clicks))).thenReturn(true);
         var receiver = receiver(others, clicks);
         var withoutClicks = receiver(others);
@@ -195,7 +196,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         return receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, resources), "delivery", BODY);
     }
 
-    private ProviderEventReceiver receiver(ProviderEventAdmission<?>... admissions) {
+    private ProviderEventReceiver receiver(EventAdmission... admissions) {
         var manager = mock(PlatformTransactionManager.class);
         lenient().when(manager.getTransaction(any())).thenAnswer(ignored -> new SimpleTransactionStatus());
         lenient().when(resolver.dispatch(SUBJECT)).thenReturn(Optional.of(mock(EventHandler.class)));

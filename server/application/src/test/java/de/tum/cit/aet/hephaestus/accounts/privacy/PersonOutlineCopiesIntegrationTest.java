@@ -909,6 +909,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "outline-copies",
                         "display_name",
                         "Outline copies",
+                        "account_login",
+                        "outline-copies",
                         "status",
                         "ACTIVE",
                         "account_type",

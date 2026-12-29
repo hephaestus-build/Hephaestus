@@ -3,19 +3,22 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -23,8 +26,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -61,7 +64,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()));
     }
 
     private ReviewJob job() {
@@ -126,9 +129,13 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     private static final String RECORD = "context/core.json";
     private static final String CITED = "repos/reviewed/src/App.java";
 
-    private record Composition(EvidenceFileReads reader, AdmissionIdentity identity, Path folder) {}
+    private record Composition(EvidenceFileReads reader, ReviewJob job, Path folder) {}
 
     private Composition composition() throws IOException {
+        return composition(0);
+    }
+
+    private Composition composition(int treeFiles) throws IOException {
         var job = job();
         var json = new JsonMapper();
         var capture = EvidenceSnapshotFixtures.snapshot(json);
@@ -143,19 +150,80 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 .put("stagedPath", CITED)
                 .put("sha256", DIGEST);
         job.setCapture(capture);
-        var jobs = mock(ReviewJobRepository.class);
-        when(jobs.findByIdAndWorkspaceId(job.getId(), job.getWorkspaceId())).thenReturn(Optional.of(job));
         var layout = new FabricLayout(root.toString());
         var folder = EvidenceFolders.directory(layout.jobsRoot(), job);
         Files.createDirectories(folder.resolve(RECORD).getParent());
         Files.createDirectories(folder.resolve(CITED).getParent());
-        Files.write(folder.resolve("INDEX.json"), json.writeValueAsBytes(capture.path("manifest")));
         Files.write(folder.resolve(RECORD), BYTES);
         Files.write(folder.resolve(CITED), BYTES);
-        return new Composition(
-                new EvidenceFileReads(files(), layout, jobs),
-                new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), LEASE),
-                folder);
+        var texts = capture.withObject("manifest").withArray("citableTexts");
+        var content = "unquoted line\n".repeat(1024).getBytes(StandardCharsets.UTF_8);
+        var sha = ProvenanceDigest.sha256Hex(content);
+        for (int i = 0; i < treeFiles; i++) {
+            var path = "src/tree-" + i + ".java";
+            var staged = "repos/reviewed/" + path;
+            Files.write(folder.resolve(staged), content);
+            texts.addObject()
+                    .put("source", "scm.repository.tree")
+                    .put("path", path)
+                    .put("side", "NEW")
+                    .put("stagedPath", staged)
+                    .put("sha256", sha);
+        }
+        Files.write(folder.resolve("INDEX.json"), json.writeValueAsBytes(capture.path("manifest")));
+        return new Composition(new EvidenceFileReads(files(), layout), job, folder);
+    }
+
+    private static EvidenceCitation quote() {
+        return new EvidenceCitation(
+                new SourceKind("scm.repository.tree"),
+                CITED,
+                "src/App.java",
+                CitationSide.NEW,
+                null,
+                1,
+                1,
+                "Captured text",
+                new CitationProof(CitationVerificationStatus.VERIFIED, DIGEST, DIGEST),
+                null);
+    }
+
+    @Test
+    void shouldReadNoTreeTextWhenTheSealKeepsNoQuotes() throws IOException {
+        var capture = composition(1000);
+        var retained = capture.reader().originalCompositionInputs(capture.job()).orElseThrow();
+        long treeBytes = retained.entrySet().stream()
+                .filter(file -> file.getKey().startsWith("repos/"))
+                .mapToLong(file -> file.getValue().length)
+                .sum();
+        assertThat(treeBytes).isZero();
+    }
+
+    @Test
+    void shouldKeepOnlyTheQuotedTextFromALargeTree() throws IOException {
+        var capture = composition(1000);
+        Files.delete(capture.folder().resolve("repos/reviewed/src/tree-0.java"));
+        var retained = capture.reader()
+                .originalCompositionInputs(capture.job(), List.of(quote()))
+                .orElseThrow();
+        assertThat(retained).containsOnlyKeys("INDEX.json", RECORD, CITED);
+        assertThat(retained.get(CITED)).containsExactly(BYTES);
+        assertThat(new JsonMapper()
+                        .readTree(retained.get("INDEX.json"))
+                        .path("citableTexts")
+                        .size())
+                .isOne();
+    }
+
+    @Test
+    void shouldReadOnlyTheNewQuoteWhenCompositionAlreadyHoldsTheContext() throws IOException {
+        var capture = composition();
+        Files.delete(capture.folder().resolve(RECORD));
+        var retained = capture.reader()
+                .quotedCompositionInputs(capture.job(), List.of(quote()))
+                .orElseThrow();
+        assertThat(retained).containsOnlyKeys("INDEX.json", CITED);
+        assertThat(retained.get(CITED)).containsExactly(BYTES);
     }
 
     @Test
@@ -169,17 +237,16 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         Files.writeString(
                 Files.createDirectories(folder.resolve("inputs/practices")).resolve("rule"), "standard");
 
-        var original =
-                capture.reader().originalCompositionInputs(capture.identity()).orElseThrow();
+        var original = capture.reader()
+                .originalCompositionInputs(capture.job(), List.of(quote()))
+                .orElseThrow();
         assertThat(original)
                 .containsOnlyKeys(
                         "INDEX.json", "INDEX.md", RECORD, CITED, "inputs/practices/rule", "inputs/history/past");
         assertThat(new String(original.get("inputs/history/past"), StandardCharsets.UTF_8))
                 .isEqualTo("private");
-        var visible =
-                capture.reader().publicCompositionInputs(capture.identity()).orElseThrow();
-        assertThat(visible).containsOnlyKeys("INDEX.json", "INDEX.md", RECORD, CITED, "inputs/practices/rule");
-        assertThat(visible.get(CITED)).containsExactly(BYTES);
+        var visible = capture.reader().publicCompositionInputs(capture.job()).orElseThrow();
+        assertThat(visible).containsOnlyKeys("INDEX.json", "INDEX.md", RECORD, "inputs/practices/rule");
         assertThat(visible.get(RECORD)).containsExactly(BYTES);
     }
 
@@ -188,7 +255,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     void shouldWithholdAllInputsWhenARequiredFileDisappears(String path) throws IOException {
         var capture = composition();
         Files.delete(capture.folder().resolve(path));
-        assertThat(capture.reader().originalCompositionInputs(capture.identity()))
+        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote())))
                 .isEmpty();
     }
 
@@ -197,14 +264,14 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     void shouldWithholdAllInputsWhenBytesChangeWithoutChangingLength(String path) throws IOException {
         var capture = composition();
         Files.write(capture.folder().resolve(path), new byte[BYTES.length]);
-        assertThat(capture.reader().publicCompositionInputs(capture.identity())).isEmpty();
+        assertThat(capture.reader().originalCompositionInputs(capture.job(), List.of(quote())))
+                .isEmpty();
     }
 
     @Test
     void shouldRejectUnlistedContextEvenWhenItMatchesACitedFile() throws IOException {
         var capture = composition();
         Files.write(capture.folder().resolve("context/extra"), BYTES);
-        assertThat(capture.reader().originalCompositionInputs(capture.identity()))
-                .isEmpty();
+        assertThat(capture.reader().originalCompositionInputs(capture.job())).isEmpty();
     }
 }

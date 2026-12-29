@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -112,7 +112,7 @@ public class GitLabCommitMergeRequestLinker {
      */
     private int whileActive(GitLabProjectAdmission.ProjectRead read, IntSupplier write) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            var route = GitLabEventInterceptor.current();
+            var route = GitLabEventPreparation.current();
             if (route.isPresent() && !routeWrites.holdActive(route.get())) return 0;
             if (!admission.hold(read)) return 0;
             return write.getAsInt();

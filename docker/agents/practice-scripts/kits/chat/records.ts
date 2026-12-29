@@ -35,3 +35,5 @@ export const threadRecordSchema = z.object({
 	messageCount: z.int(),
 	truncated: z.boolean(),
 });
+
+export const thread = { file: "conversation_thread.json", schema: threadRecordSchema };

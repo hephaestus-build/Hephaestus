@@ -62,6 +62,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -204,6 +205,39 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
+    }
+
+    @Test
+    void shouldRevokeRestoredInvitationsInEveryWorkspaceEvenWithoutLaterFacts() throws Exception {
+        clearRestore();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long first = Objects.requireNonNull(workspace("restore-first").getId());
+        long second = Objects.requireNonNull(workspace("restore-second").getId());
+        for (long id : List.of(first, second)) {
+            owner.update(
+                    "INSERT INTO workspace_join_link(workspace_id, token, created_at, expires_at) VALUES (?, ?, now(), now() + interval '1 day')",
+                    id,
+                    UUID.randomUUID().toString());
+        }
+        var transaction = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        transaction.executeWithoutResult(status -> {
+            beans.getBean(OwnerScope.class).ofWorkspaceJob(first);
+            assertThat(jdbc.queryForList(
+                            "SELECT workspace_id FROM workspace_join_link WHERE workspace_id IN (?, ?)",
+                            Long.class,
+                            first,
+                            second))
+                    .containsExactly(first);
+        });
+
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM workspace_join_link WHERE workspace_id IN (?, ?)",
+                        Long.class,
+                        first,
+                        second))
+                .isEmpty();
     }
 
     /** #4968 U5: the recovery tells each client that the data it cached may be from before the restore. */
@@ -1766,10 +1800,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     publication.getKey(),
                     mapper.writeValueAsString(Map.of("subjectIdentity", publication.getValue())));
         }
-        var store = beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
-                .filter(contributor -> contributor.store().equals("event_publication"))
-                .findFirst()
-                .orElseThrow();
+        var store = publications();
         var selection = store.select(person);
         assertThat(selection.rows())
                 .singleElement()
@@ -1779,6 +1810,87 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
                 .containsExactly(unrelated);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "FAILED"})
+    void shouldExportTheReviewCommandsOfThePersonThatStillWait(String status) {
+        var commands = new WaitingCommands(status);
+        try {
+            var store = publications();
+            assertThat(PersonDataBundles.records(store, store.select(commands.person), commands.person))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("id").asString()).isEqualTo(commands.own.toString());
+                        assertThat(row.path("status").asString()).isEqualTo(status);
+                    });
+        } finally {
+            commands.remove();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "FAILED"})
+    void shouldEraseTheReviewCommandsOfThePersonThatStillWait(String status) {
+        var commands = new WaitingCommands(status);
+        try {
+            var store = publications();
+            assertThat(store.erase(store.select(commands.person), commands.person))
+                    .isEqualTo(1);
+            assertThat(commands.stored()).containsExactlyInAnyOrderElementsOf(commands.others);
+        } finally {
+            commands.remove();
+        }
+    }
+
+    private PersonDataContributor publications() {
+        return beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
+                .filter(contributor -> contributor.store().equals("event_publication"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** One command that the person wrote, and rows that each differ from it in one part of the match. */
+    private final class WaitingCommands {
+        private final String status;
+        private final String listener = "waiting-command-" + UUID.randomUUID();
+        private final PersonScope person = new PersonScope(
+                null,
+                List.of(new PersonIdentity(9_000_019L, "4711", null), new PersonIdentity(9_000_019L, "4713", "TEAM")),
+                List.of());
+        private final UUID own;
+        private final List<UUID> others;
+
+        WaitingCommands(String status) {
+            this.status = status;
+            own = store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4711L);
+            others = List.of(
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_020L, 4711L),
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4712L),
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4713L),
+                    store("test.AnotherEvent", 9_000_019L, 4711L));
+        }
+
+        private UUID store(String type, long provider, long author) {
+            var id = UUID.randomUUID();
+            var command = new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 2L, provider, author, 3L, null);
+            jdbc.update("""
+                    INSERT INTO event_publication(id, listener_id, event_type, publication_date, serialized_event, status)
+                    VALUES (?, ?, ?, clock_timestamp(), ?, ?)
+                    """, id, listener, type, mapper.writeValueAsString(command), status);
+            return id;
+        }
+
+        List<UUID> stored() {
+            return jdbc.query(
+                    "SELECT id FROM event_publication WHERE listener_id = ?",
+                    (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                    listener);
+        }
+
+        void remove() {
+            jdbc.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
+        }
     }
 
     @Test

@@ -177,7 +177,7 @@ public class OutlineMirrorTransactions {
 
     /**
      * Ends the events of a deleted document or collection that still wait, such as for the resume of the workspace, and
-     * empties them. The caller looks for the stored documents only after this: a step that stores one commits either
+     * empties them. For a document, the caller clears the stored copy only after this: a step that stores one commits either
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -191,39 +191,30 @@ public class OutlineMirrorTransactions {
      * suspended, and Outline can refuse the key.
      *
      * @param deletedAt when it was deleted: a newer copy stays. A copy with the same time is cleared,
-     *     because an earlier notice that Outline sent late already has the time of the deletion. {@code null} clears every
-     *     copy.
-     * @param collectionId the collection that was deleted with the document in it, or {@code null} when the document
-     *     itself was deleted. A document that is in another collection by now stays.
+     *     because an earlier notice that Outline sent late already has the time of the deletion.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void clearDocument(
-            WorkspaceConnectionRef source,
-            String documentId,
-            @Nullable Instant deletedAt,
-            @Nullable String collectionId,
-            EventSteps attempt) {
+    public void clearDocument(WorkspaceConnectionRef source, String documentId, Instant deletedAt, EventSteps attempt) {
         if (!sharesStored(source)) return;
         change(
                 source.workspaceId(),
                 source.connectionId(),
                 documentId,
-                doc -> !doc.isDeleted()
-                        && (deletedAt == null || !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()))
-                        && (collectionId == null || collectionId.equals(doc.getCollectionId())),
+                doc -> !doc.isDeleted() && !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()),
                 doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), deletedAt),
                 attempt);
     }
 
     /**
-     * Marks the registered collection as deleted in Outline. From the commit on, no write can put a document in it: this
-     * waits for the writes that share the registration, and a later one finds it deleted. So the caller clears the
-     * documents after it. Like {@link #clearDocument}, it needs no grant.
+     * Marks the registered collection as deleted in Outline and clears each of its documents in the same transaction. The
+     * mark comes first: it waits for the writes that share the registration, and a later one finds it deleted. So no
+     * write can put a document in the collection behind this. It also clears the documents of a collection that is marked
+     * already. Like {@link #clearDocument}, it needs no grant.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         if (!sharesStored(source)
-                || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
+                || !attempt.claim("outline.collection.cleared." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
                         source.workspaceId(), source.connectionId(), collectionId)
@@ -235,6 +226,7 @@ public class OutlineMirrorTransactions {
                     row.setLastSyncError("Collection was deleted in Outline");
                     collectionRepository.saveAndFlush(row);
                 });
+        erasure.collectionDeletedInOutline(source.workspaceId(), source.connectionId(), collectionId);
     }
 
     private @Nullable OutlineDocumentSnapshot change(

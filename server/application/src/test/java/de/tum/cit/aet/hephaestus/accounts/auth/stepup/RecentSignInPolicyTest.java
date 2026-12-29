@@ -57,7 +57,7 @@ class RecentSignInPolicyTest extends BaseUnitTest {
     private RecentSignInPolicy policyWith(AuthProperties properties) {
         return new RecentSignInPolicy(
                 properties,
-                new AuthEventLogger(authEventWriter),
+                new AuthEventLogger(authEventWriter, _ -> false),
                 new AuthMetrics(meterRegistry),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
