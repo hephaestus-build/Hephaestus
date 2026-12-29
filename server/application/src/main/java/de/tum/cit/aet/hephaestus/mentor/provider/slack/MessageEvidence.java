@@ -16,8 +16,12 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,7 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class MessageEvidence implements EvidenceReader {
+public class MessageEvidence implements EvidenceReader.Checked {
     private static final Pattern PATH =
             Pattern.compile("context/conversation_thread[.]json#/messages/(0|[1-9][0-9]?)/text");
     private final MessageTeams connections;
@@ -37,6 +41,8 @@ public class MessageEvidence implements EvidenceReader {
     private final SlackThreadProjector projection;
     private final ObjectMapper json;
     private final ThreadReferences references;
+    private final Optional<ChannelReaders> readers;
+    private final Clock clock;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -44,11 +50,19 @@ public class MessageEvidence implements EvidenceReader {
     }
 
     @Override
-    public EvidencePieceDTO read(Request request) {
+    public Optional<Supplier<EvidencePieceDTO>> authorize(Request request) {
         var citation = request.citation();
         var id = request.item().sourceId();
         if (id == null || citation == null || !ThreadItemDescriptor.RECORD_SOURCE.equals(citation.source()))
-            return UNAVAILABLE;
+            return Optional.empty();
+        var match = PATH.matcher(citation.path());
+        if (!match.matches()) return Optional.empty();
+        int at = Integer.parseInt(match.group(1));
+        return readers.flatMap(check -> check.check(request.item().workspaceId(), request.reader(), id))
+                .map(proof -> () -> read(request, id, citation, at, proof));
+    }
+
+    private EvidencePieceDTO read(Request request, long id, Citation citation, int at, ChannelReaders.Proof proof) {
         long ws = request.item().workspaceId();
         var team = connections.findUse(ws).allowed().orElse(null);
         var thread = threads.findConsentedCandidateRow(ws, id).orElse(null);
@@ -61,7 +75,8 @@ public class MessageEvidence implements EvidenceReader {
                 || !projection.permitsReader(ws, request.reader(), team.teamId())) return UNAVAILABLE;
         String channel = thread.getSlackChannelId();
         String ts = thread.getSlackThreadTs();
-        if (!messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)
+        if (!proof.permits(request.reader(), team, channel)
+                || !messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)
                 || !(references
                                 .references(ws, request.reader(), List.of(request.item()))
                                 .get(request.item().itemId())
@@ -72,9 +87,8 @@ public class MessageEvidence implements EvidenceReader {
         if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
                 .value()
                 .equals(request.version())) return UNAVAILABLE;
-        var match = PATH.matcher(citation.path());
-        if (!match.matches()) return citation.quoteOnly();
-        int at = Integer.parseInt(match.group(1));
+        var now = clock.instant();
+        var oldest = now.minus(Duration.ofDays(89));
         var all = payload.path("messages");
         var origin = source.origin();
         var turns = new ArrayList<EvidencePieceDTO.Turn>();
@@ -85,8 +99,20 @@ public class MessageEvidence implements EvidenceReader {
             String stamp = row.path("ts").asString("");
             String text = row.path("text").asString("");
             var sent = projection.sourceEffectiveAt(stamp);
-            if (sent == null
-                    || !author.matches("[A-Z0-9]{1,64}")
+            if (sent == null || sent.isAfter(now)) continue;
+            if (!sent.isAfter(oldest)) {
+                if (i == at && citation.matches(text))
+                    return new EvidencePieceDTO.Message(
+                            "MESSAGE",
+                            source,
+                            request.version(),
+                            request.observedAt(),
+                            List.of("This message is too old to show here."),
+                            List.of(),
+                            -1);
+                continue;
+            }
+            if (!author.matches("[A-Z0-9]{1,64}")
                     || text.isBlank()
                     || text.length() > 4096
                     || plain(text).length() > 4096) continue;

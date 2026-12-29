@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.provider.slack;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -20,7 +21,10 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadabili
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,8 +44,17 @@ class MessageEvidenceTest {
     private final SlackThreadProjector projection = mock();
     private final JsonMapper json = new JsonMapper();
     private final ThreadReferences references = mock();
-    private final MessageEvidence evidence =
-            new MessageEvidence(teams, threads, messages, projection, json, references);
+    private static final Instant NOW = Instant.ofEpochSecond(15);
+    private final ChannelReaders readers = mock();
+    private final MessageEvidence evidence = new MessageEvidence(
+            teams,
+            threads,
+            messages,
+            projection,
+            json,
+            references,
+            Optional.of(readers),
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
@@ -70,6 +83,9 @@ class MessageEvidenceTest {
 
     @BeforeEach
     void authorize() {
+        when(readers.check(1, 7, 3))
+                .thenReturn(Optional.of((account, team, channel) ->
+                        account == 7 && team.workspaceId() == 1 && team.teamId().equals("T") && channel.equals("C")));
         when(teams.findUse(1)).thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 1, "T", 20)));
         when(threads.findConsentedCandidateRow(1, 3)).thenReturn(Optional.of(thread));
         when(thread.getWorkspaceId()).thenReturn(1L);
@@ -86,9 +102,42 @@ class MessageEvidenceTest {
             when(projection.sourceEffectiveAt(Integer.toString(i))).thenReturn(Instant.ofEpochSecond(i));
     }
 
+    private EvidencePieceDTO open() {
+        return evidence.authorize(request).map(read -> read.get()).orElse(EvidencePieceDTO.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldRequireProofForTheSameChannelBeforeReadingBodies() {
+        when(thread.getSlackChannelId()).thenReturn("C2");
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(thread.getSlackChannelId()).thenReturn("C");
+        when(readers.check(1, 7, 3)).thenReturn(Optional.empty());
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(readers.check(1, 7, 3)).thenReturn(Optional.of((reader, team, channel) -> false));
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        verifyNoInteractions(messages);
+    }
+
+    @Test
+    void shouldExcludeOldOrFutureNeighborsAndWithholdAllTextForAnOldSelection() {
+        var limit = NOW.minus(Duration.ofDays(89));
+        when(projection.sourceEffectiveAt("1")).thenReturn(limit);
+        when(projection.sourceEffectiveAt("4")).thenReturn(NOW.plusSeconds(1));
+        assertThat(open()).isInstanceOfSatisfying(EvidencePieceDTO.Message.class, m -> {
+            assertThat(m.turns()).extracting(EvidencePieceDTO.Turn::text).containsExactly("Hello");
+            assertThat(m.selected()).isZero();
+        });
+        when(projection.sourceEffectiveAt("3")).thenReturn(limit.minusSeconds(1));
+        assertThat(open()).isInstanceOfSatisfying(EvidencePieceDTO.Message.class, m -> {
+            assertThat(m.turns()).isEmpty();
+            assertThat(m.selected()).isEqualTo(-1);
+            assertThat(m.omissions()).containsExactly("This message is too old to show here.");
+        });
+    }
+
     @Test
     void shouldSelectAfterFilteringWhenANeighborRefuses() {
-        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.Message.class, m -> {
+        assertThat(open()).isInstanceOfSatisfying(EvidencePieceDTO.Message.class, m -> {
             assertThat(m.selected()).isOne();
             assertThat(m.turns())
                     .extracting(EvidencePieceDTO.Turn::text)
@@ -100,36 +149,36 @@ class MessageEvidenceTest {
     @EnumSource(value = ThreadReadability.class, names = "READABLE", mode = EnumSource.Mode.EXCLUDE)
     void shouldWithholdWhenThreadIsClosed(ThreadReadability reason) {
         when(projection.threadReadability(1, "C", "1")).thenReturn(reason);
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 
     @Test
     void shouldWithholdWhenReaderLeavesOrOptsOut() {
         when(references.references(1, 7, List.of(item))).thenReturn(Map.of());
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         when(references.references(1, 7, List.of(item)))
                 .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(false);
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 
     @Test
     void shouldWithholdWhenTeamOrChannelOrWorkspaceChanges() {
         when(thread.getWorkspaceId()).thenReturn(2L);
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         when(thread.getWorkspaceId()).thenReturn(1L);
         when(thread.getSlackTeamId()).thenReturn("other");
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         when(threads.findConsentedCandidateRow(1, 3)).thenReturn(Optional.empty());
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 
     @Test
     void shouldWithholdWhenOverBudgetOrEdited() {
         when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(false);
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(true);
         when(thread.getLastTs()).thenReturn("7");
-        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(open()).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 }

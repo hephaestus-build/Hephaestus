@@ -16,10 +16,12 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -48,9 +50,44 @@ public class OpenEvidence {
     private final List<EvidenceReader> readers;
     private final JsonMapper json;
     private final ResultComment feedback;
+    private final Snapshot snapshot;
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
+    @Service
+    @ConditionalOnServerRole
+    static class Snapshot {
+        @Transactional(
+                readOnly = true,
+                isolation = Isolation.REPEATABLE_READ,
+                timeout = PageReadSnapshot.TIMEOUT_SECONDS)
+        public <T> T read(Supplier<T> read) {
+            return read.get();
+        }
+    }
+
+    private record Selection(UUID reviewId, EvidenceReader owner, EvidenceReader.Request request) {}
+
+    @Transactional(propagation = Propagation.NEVER)
     public EvidencePieceDTO own(
+            long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, boolean discussion) {
+        Supplier<@Nullable Selection> select = () -> select(workspaceId, id, piece, index, problemId, discussion);
+        Supplier<EvidencePieceDTO> finish = snapshot.read(() -> {
+            var selected = select.get();
+            if (selected == null) return () -> UNAVAILABLE;
+            if (selected.owner() instanceof EvidenceReader.Checked checked) {
+                if (selected.request().citation() == null) return () -> UNAVAILABLE;
+                return () -> checked.authorize(selected.request())
+                        .map(read -> snapshot.read(() -> selected.equals(select.get()) ? read.get() : UNAVAILABLE))
+                        .orElse(UNAVAILABLE);
+            }
+            if (!(selected.owner() instanceof EvidenceReader.Local local)) return () -> UNAVAILABLE;
+            var opened = local.read(selected.request());
+            var answer = piece == Piece.COMMENT ? comment(id, selected, opened) : opened;
+            return () -> answer;
+        });
+        return finish.get();
+    }
+
+    private @Nullable Selection select(
             long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, boolean discussion) {
         long reader = developer.currentDeveloperIdElseThrow();
         var result = results.findShown(id, workspaceId).orElse(null);
@@ -61,7 +98,7 @@ public class OpenEvidence {
                 || index < 0
                 || (piece == Piece.PROBLEM) != (problemId != null)
                 || !authorization.permits(workspaceId, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-            return UNAVAILABLE;
+            return null;
         var item = items.find(workspaceId, result.getItemId()).orElse(null);
         var version = result.getItemVersion();
         if (item == null
@@ -71,12 +108,12 @@ public class OpenEvidence {
                 || !item.kind().value().equals(result.getItemKind())
                 || version == null
                 || version.isBlank()
-                || version.length() > 1024) return UNAVAILABLE;
+                || version.length() > 1024) return null;
         var owners = readers.stream().filter(r -> r.supports(item.kind())).toList();
-        if (owners.size() != 1) return UNAVAILABLE;
+        if (owners.size() != 1) return null;
         var citation = citation(result, piece, index, problemId);
         if (citation == null && ((piece != Piece.HEADER && piece != Piece.COMMENT) || index != 0 || discussion))
-            return UNAVAILABLE;
+            return null;
         var capture =
                 practices
                         .sourceCaptures(workspaceId, new UUID[] {result.getReviewId()}, new Long[] {item.itemId()})
@@ -86,8 +123,10 @@ public class OpenEvidence {
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElse(null);
-        var opened = owners.getFirst()
-                .read(new EvidenceReader.Request(
+        return new Selection(
+                result.getReviewId(),
+                owners.getFirst(),
+                new EvidenceReader.Request(
                         item,
                         reader,
                         version,
@@ -95,15 +134,19 @@ public class OpenEvidence {
                         ResultFreshness.fingerprints(capture),
                         citation,
                         discussion));
-        if (piece != Piece.COMMENT) return opened;
+    }
+
+    private EvidencePieceDTO comment(UUID id, Selection selected, EvidencePieceDTO opened) {
         if (!(opened instanceof EvidencePieceDTO.Header header)) return UNAVAILABLE;
-        var copy = feedback.summary(workspaceId, reader, result.getReviewId(), item.itemId(), id)
+        var request = selected.request();
+        var item = request.item();
+        var copy = feedback.summary(item.workspaceId(), request.reader(), selected.reviewId(), item.itemId(), id)
                 .orElse(null);
         if (copy == null) return UNAVAILABLE;
         return new EvidencePieceDTO.Comment(
                 "COMMENT",
                 header.source(),
-                version,
+                request.version(),
                 copy.createdAt(),
                 List.of("This preview omits the delivery footer. The comment on the work may have changed."),
                 copy.text(),

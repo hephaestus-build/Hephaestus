@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class DocumentEvidence implements EvidenceReader {
+class DocumentEvidence implements EvidenceReader.Local {
     private static final Parser MARKDOWN =
             Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS).build();
     private final DocumentServers servers;

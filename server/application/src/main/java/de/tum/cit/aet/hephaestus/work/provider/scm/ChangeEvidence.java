@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ChangeEvidence implements EvidenceReader {
+class ChangeEvidence implements EvidenceReader.Local {
     private static final Pattern BODY = Pattern.compile("context/comments[.]json#/(0|[1-9][0-9]?)/body");
     private static final Pattern SUGGESTION = Pattern.compile("\\A```suggestion\\r?\\n([^`]+?)\\r?\\n```\\s*\\z");
     private final ScmEvidenceStore store;

@@ -8,13 +8,22 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** An adapter verifies the source and reader again before returning even the quote. */
 public interface EvidenceReader {
     boolean supports(ItemKind kind);
 
-    EvidencePieceDTO read(Request request);
+    interface Local extends EvidenceReader {
+        EvidencePieceDTO read(Request request);
+    }
+
+    interface Checked extends EvidenceReader {
+        /** Obtain proof outside the snapshot. Only the returned read runs in the new, authorized snapshot. */
+        Optional<Supplier<EvidencePieceDTO>> authorize(Request request);
+    }
 
     record Request(
             ItemRef item,

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,11 +32,20 @@ class OpenEvidenceTest {
     private final Result result = mock();
     private final EvidenceAuthorization authorization = mock();
     private final ProductItemQuery items = mock();
-    private final EvidenceReader adapter = mock();
+    private final EvidenceReader.Local adapter = mock();
     private final ResultComment feedback = mock();
     private final JsonMapper json = new JsonMapper();
     private final OpenEvidence evidence = new OpenEvidence(
-            developer, results, mock(), authorization, items, mock(), List.of(adapter), json, feedback);
+            developer,
+            results,
+            mock(),
+            authorization,
+            items,
+            mock(),
+            List.of(adapter),
+            json,
+            feedback,
+            new OpenEvidence.Snapshot());
     private final UUID id = UUID.randomUUID();
 
     OpenEvidenceTest() {
@@ -74,6 +84,53 @@ class OpenEvidenceTest {
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
                 .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         verifyNoInteractions(adapter, feedback);
+    }
+
+    @Test
+    void shouldRecheckResultAndVersionAfterAnIndependentReaderCheck() {
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null, null);
+        EvidenceReader.Checked checked = mock();
+        Supplier<EvidencePieceDTO> body = mock();
+        var guarded = new OpenEvidence(
+                developer,
+                results,
+                mock(),
+                authorization,
+                items,
+                mock(),
+                List.of(checked),
+                json,
+                feedback,
+                new OpenEvidence.Snapshot());
+        when(items.find(1, 3)).thenReturn(Optional.of(item));
+        when(checked.supports(item.kind())).thenReturn(true);
+        var stored = json.createObjectNode();
+        stored.putArray("citations")
+                .addObject()
+                .put("sourceKind", "test.source")
+                .put("sourcePath", "file")
+                .put("path", "file")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Text")
+                .putObject("verification")
+                .put("status", "VERIFIED")
+                .put("quoteSha256", CanonicalDigest.sha256Hex("Text"))
+                .put("itemSha256", "a".repeat(64));
+        when(result.getEvidence()).thenReturn(stored);
+        when(checked.authorize(any())).thenReturn(Optional.of(body));
+        when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(true, false, true);
+        assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(result.getItemVersion()).thenReturn("version", "changed");
+        assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        verifyNoInteractions(body);
+        var quote = new EvidencePieceDTO.Quote("QUOTE", "Text", List.of());
+        when(body.get()).thenReturn(quote);
+        assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(quote);
     }
 
     @Test
