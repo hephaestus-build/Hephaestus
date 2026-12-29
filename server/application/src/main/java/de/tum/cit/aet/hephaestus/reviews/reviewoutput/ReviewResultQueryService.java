@@ -164,7 +164,7 @@ public class ReviewResultQueryService {
                             summaries.getOrDefault(r.id(), List.of()),
                             notRead.get(r.id()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
-                            feedback.getOrDefault(r.id(), ReviewFeedbackCountsDTO.NONE));
+                            ReviewFeedbackCountsDTO.from(feedback.get(r.id())));
                 })
                 .toList();
     }
@@ -238,7 +238,7 @@ public class ReviewResultQueryService {
                         .map(p -> presentation.problem(p, permitted))
                         .toList(),
                 presentation.example(r, permitted),
-                presentation.coverage(r, permitted),
+                presentation.facts(r, permitted),
                 r.getEndedAt(),
                 r.getEndReason(),
                 r.getEvidenceVersion(),

@@ -369,14 +369,14 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /**
      * Requests a scan of the default branch as an admin does: of the {@code selected} practices, or of
-     * every scan practice when none is selected. Without {@code reuse} the sandbox judges every file again.
+     * every scan practice when none is selected.
      */
-    protected Scan scan(Upstream upstream, boolean reuse, Practice... selected) {
-        return scan(upstream, reuse, new BigDecimal("10"), selected);
+    protected Scan scan(Upstream upstream, Practice... selected) {
+        return scan(upstream, new BigDecimal("10"), selected);
     }
 
-    /** As {@link #scan(Upstream, boolean, Practice...)}, with the budget {@code budgetUsd}. */
-    protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
+    /** As {@link #scan(Upstream, Practice...)}, with the budget {@code budgetUsd}. */
+    protected Scan scan(Upstream upstream, BigDecimal budgetUsd, Practice... selected) {
         long workspace = upstream.workspace().getId();
         var id = reviewService.request(ReviewRequest.builder()
                 .workspaceId(workspace)
@@ -388,7 +388,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .requestKey(UUID.randomUUID())
                 .requestDigest("a".repeat(64))
                 .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
-                .reuse(reuse)
                 .build());
         return new Scan(workspace, id);
     }
@@ -453,7 +452,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     private String state(Scan scan) {
         return jdbc.queryForList(
-                        "SELECT status, processing_status, exit_code, error_message FROM review_job"
+                        "SELECT status, processing_status, error_message FROM review_job"
                                 + " WHERE review_id = ? ORDER BY id",
                         scan.id())
                 .toString();
@@ -476,7 +475,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                         scan.id(),
                         null,
                         200,
-                        new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                        new ScanMembershipQueries.ItemFilter(null, null, null, null))
                 .content();
     }
 
@@ -508,10 +507,11 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
             // One statement, because the application role may not create a temporary table for the new ids.
             jdbc.update("""
                     WITH copied AS MATERIALIZED (
-                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
+                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, saved.id AS source_result,
                         i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
                         gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
                       FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
+                      JOIN result saved ON (saved.workspace_id,saved.review_id,saved.practice_id,saved.item_id)=(m.workspace_id,m.review_id,m.practice_id,m.item_id)
                       CROSS JOIN generate_series(1, ?) g
                       WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
                     ), items AS (
@@ -536,7 +536,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                     JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
                       AND m.workspace_id = c.workspace_id
                     CROSS JOIN LATERAL jsonb_populate_record(m,
-                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path, 'result_id', c.result_id)) n
+                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path)) n
                     """, count, scan.workspaceId(), scan.id(), path, problems);
         });
         // Only the owner of a table may analyze it.

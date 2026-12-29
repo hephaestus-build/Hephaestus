@@ -90,8 +90,8 @@ if (!earlier) {
 	throw new Error("The fixtures carry a second review");
 }
 
-const [reused, ...unreused] = openProfileReviewDetail.results;
-if (!reused) {
+const [selected] = openProfileReviewDetail.results;
+if (!selected) {
 	throw new Error("The open review carries a result");
 }
 
@@ -559,23 +559,23 @@ describe("practice profile route", () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it("opens the exact observation of a review, returns to that review, and goes on to the earlier one", async () => {
+	it("opens the exact observation of a review, and returns to that review", async () => {
 		const results: string[] = [];
 		server.use(
 			http.get(REVIEW.replace(":reviewId", openProfileReview.review.id), () =>
 				HttpResponse.json({
 					...openProfileReviewDetail,
-					results: [{ ...reused, reviewId: earlier.review.id }, ...unreused],
+					results: openProfileReviewDetail.results,
 				}),
 			),
 			http.get(RESULT, ({ params }) => {
 				results.push(String(params.resultId));
 				return HttpResponse.json({
 					...observation,
-					id: reused.id,
-					item: reused.item,
-					practiceSlug: reused.practiceSlug,
-					practiceName: reused.practiceName,
+					id: selected.id,
+					item: selected.item,
+					practiceSlug: selected.practiceSlug,
+					practiceName: selected.practiceName,
 				});
 			}),
 		);
@@ -585,39 +585,26 @@ describe("practice profile route", () => {
 		);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open observation for ${reused.practiceName}` },
+			{ name: `Open observation for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(results).toStrictEqual([]);
 		fireEvent.click(link);
 
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
-		expect(stack(router)).toStrictEqual([...openReview, `practice:${reused.practiceSlug}`]);
+		expect(stack(router)).toStrictEqual([...openReview, `practice:${selected.practiceSlug}`]);
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
-			observation: reused.id,
-			observationQuery: reused.item.label,
-			observationWork: reused.item.id,
+			observation: selected.id,
+			observationQuery: selected.item.label,
+			observationWork: selected.item.id,
 		});
-		expect(results).toStrictEqual([reused.id]);
+		expect(results).toStrictEqual([selected.id]);
 
 		router.history.back();
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
 		expect(router.state.location.search.observation).toBeUndefined();
-
-		fireEvent.click(await screen.findByRole("link", { name: "Open the earlier review" }));
-		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${earlier.review.id}`]),
-		);
-		// The filter belonged to the review it replaced; the page's own tab is the reader's still.
-		expect(router.state.location.search.reviewPractice).toBeUndefined();
-		expect(router.state.location.search.feedback).toBe("resolved");
-		await within(await reviewTable()).findByRole(
-			"button",
-			{ name: "Explain each change" },
-			SETTLE_WAIT,
-		);
 	});
 
 	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
@@ -858,7 +845,7 @@ describe("a feedback card", () => {
 		await userEvent.click(helpful);
 		held.resolve();
 		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).not.toBe("true"));
-		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL" }]]);
+		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL", adminsMayRead: true }]]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
 		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
@@ -921,7 +908,8 @@ describe("a feedback card", () => {
 	it("answers the feedback on the work from a card that shows only its copy", async () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
 		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const recorded = { usefulness: "HELPFUL", comment: "Said before" };
+		const recorded = { usefulness: "HELPFUL", comment: "Said before", adminsMayRead: true };
+		const answerId = "00000000-0000-4000-8000-000000000404";
 		const written: unknown[] = [];
 		const answerWrites = (reply: () => HttpResponse<DefaultBodyType>) => {
 			server.use(
@@ -964,7 +952,7 @@ describe("a feedback card", () => {
 				}),
 			),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () =>
-				HttpResponse.json(recorded),
+				HttpResponse.json({ ...recorded, id: answerId }),
 			),
 		);
 		await renderProfile();
@@ -985,7 +973,10 @@ describe("a feedback card", () => {
 		await confirm();
 
 		// The answer that stands keeps its rating and note: the write replaces the whole response.
-		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
+		const answer = [
+			ON_WORK,
+			{ ...recorded, resolution: "DISAGREE", removeComment: true, replacesId: answerId },
+		];
 		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
 	});
 });

@@ -20,13 +20,8 @@ describe("LandingFaqSection", () => {
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
-		expect(answer.textContent).toContain("Workspace admins see practice results without names.");
 		expect(answer.textContent).toContain(
-			"Each result links to the work, and that link can identify you.",
-		);
-		expect(answer.textContent).not.toContain("names are hidden");
-		expect(answer.textContent).toContain(
-			"Your conversation with Hephaestus stays out of workspace admin pages",
+			"Workspace admins see practice results, and the feedback about you with your name and your answers to it.",
 		);
 		expect(answer.textContent).toContain("Feedback on the work is visible to everyone");
 		expect(answer.textContent).not.toContain("see who these records are about");
@@ -38,10 +33,7 @@ describe("LandingFaqSection", () => {
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
 		expect(answer.textContent).toContain(
-			"Instance admins cannot open your pages, your Practices page or your conversation.",
-		);
-		expect(answer.textContent).toContain(
-			"They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",
+			"Instance admins can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",
 		);
 		expect(answer.textContent).not.toContain("cannot download your data");
 		expect(answer.textContent).not.toContain("audited export");

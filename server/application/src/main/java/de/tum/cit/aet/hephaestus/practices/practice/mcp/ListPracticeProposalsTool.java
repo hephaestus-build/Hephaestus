@@ -20,9 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code list_practice_proposals}: what waits for an admin in Practice setup, as {@code
- * PracticeDraftController.proposals} reads it, in pages of 30. A row names a version and leaves the rest of its definition out, so that a page fits the size budget. The
- * trial id goes out only to the admin who ran that trial, as the handler gives it (ADR 0110: only the requester reads a
- * trial).
+ * PracticeDraftController.proposals} reads it, in pages of 30. A row names a version and leaves the rest of its definition out, so that a page fits the size budget.
  */
 @Component
 @McpToolFor(controller = PracticeDraftController.class, method = "proposals", scope = McpScope.PRACTICES_READ)
@@ -59,7 +57,7 @@ public class ListPracticeProposalsTool implements McpTool {
                    "trialState": {"type": "string", "enum": ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
                      "description": "What trials of this practice gave for what Hephaestus is asked to check, whoever ran them. A change that leaves that the same, such as another example in the guidance, keeps it. ANSWERED: a trial completed with an accepted answer. NO_ANSWER: each trial that ended was refused, stopped or failed"},
                    "trialId": {"type": ["string", "null"], "format": "uuid",
-                     "description": "The newest trial in that trialState, whoever ran it, for get_practice_trial. It can name another version that asks the same. Null when nobody has one"}}}}}}
+                     "description": "The newest trial in that trialState, whoever ran it, for get_practice_trial, which can refuse the details of a trial that another admin ran. It can name another version that asks the same. Null when nobody has one"}}}}}}
             """;
 
     private final PracticeDraftService drafts;

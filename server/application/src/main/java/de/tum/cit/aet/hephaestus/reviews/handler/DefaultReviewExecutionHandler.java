@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -122,28 +123,29 @@ public class DefaultReviewExecutionHandler {
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
         var occasion = review.occasion();
         boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
+        Instant expiresAt = saved ? assignments.checkSavedTrial(job) : review.evidenceExpiresAt();
+        // A saved result outlives its copy. Once dropLost clears the capture, pin the work again.
+        boolean hasAnswer = job.getCapture() != null && copies.holdsAnswer(job);
+        // A kept result belongs to this copy even when the provider has moved on. The claim has already verified
+        // access, and reuse verifies the writers of the copy before it restores their words.
+        if (hasAnswer) {
+            var kept = copies.reuse(job, review, pinned, expiresAt);
+            if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
+            if (copies.dropLost(job)) {
+                job.setCapture(null);
+                return prepareInputs(job);
+            }
+        }
+
         @Nullable ItemSnapshot snapshot = null;
-        @Nullable Instant expiresAt;
-        if (saved) {
-            expiresAt = assignments.checkSavedTrial(job);
-        } else {
+        if (!saved) {
             var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
-            // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
             if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
             snapshot = readable.orElseThrow();
-            expiresAt = review.evidenceExpiresAt();
         }
-        // The job may read the work now, as the pin or the check of the saved case has just decided.
-        var kept = copies.reuse(job, review, pinned, expiresAt);
-        if (kept.isPresent()) {
-            var prepared = kept.orElseThrow();
-            try {
-                if (!refused.isEmpty()) record(job, review.id(), null, refused.values());
-            } catch (RuntimeException failure) {
-                prepared.close();
-                throw failure;
-            }
-            return prepared;
+        if (!hasAnswer) {
+            var kept = copies.reuse(job, review, pinned, expiresAt);
+            if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
@@ -263,11 +265,8 @@ public class DefaultReviewExecutionHandler {
                                     itemEvidence.ordinaryGaps(),
                                     manifest)));
                 }
-                var reused = record(job, review.id(), copy, captureDecisions);
-                var report = captured.withReused(pinned.stream()
-                        .filter(a -> reused.contains(a.practice().practiceId()))
-                        .map(ReviewAssignmentSnapshot::practiceSlug)
-                        .collect(Collectors.toSet()));
+                record(job, review.id(), copy, captureDecisions);
+                var report = captured;
                 boolean runs = decisions.stream().anyMatch(report::runs);
                 var inputs = new CapturedInputs(
                         runs
@@ -292,6 +291,17 @@ public class DefaultReviewExecutionHandler {
         }
     }
 
+    private PreparedJobInputs kept(
+            ReviewJob job, UUID reviewId, PreparedJobInputs prepared, Collection<ReviewCaptureDecision> refused) {
+        try {
+            if (!refused.isEmpty()) record(job, reviewId, null, refused);
+            return prepared;
+        } catch (RuntimeException failure) {
+            prepared.close();
+            throw failure;
+        }
+    }
+
     private static boolean provenAbsent(ReviewJob job, String practiceSlug) {
         var earlier = job.getCapture();
         return earlier != null
@@ -303,10 +313,9 @@ public class DefaultReviewExecutionHandler {
     }
 
     /** Records capture's decisions; {@code copy} names what the ready practices are checked on. */
-    private Set<Long> record(
+    private void record(
             ReviewJob job, UUID reviewId, @Nullable UUID copy, Collection<ReviewCaptureDecision> decisions) {
-        return capture.capture(
-                job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), copy, List.copyOf(decisions));
+        capture.capture(job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), copy, List.copyOf(decisions));
     }
 
     /** The withheld decisions of practices that a person's consent kept capture from reading. */
@@ -496,7 +505,9 @@ public class DefaultReviewExecutionHandler {
                                     default -> {}
                                 }
                             }
-                        } else if (read.need() == ReadNeed.COMPLETE && !available.readsAsComplete())
+                        } else if (read.need() == ReadNeed.COMPLETE
+                                && !available.readsAsComplete()
+                                && CapturedEvidence.entriesCutOff(available.limitations()))
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(

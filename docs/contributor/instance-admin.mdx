@@ -217,27 +217,26 @@ audit trails say so.
 
 `WorkspaceContextFilter` makes this decision once per request.
 A route that refuses elevation answers first, as [Workspace context](./workspace-context.mdx#authorization) describes, and records nothing.
-For a non-member, it records the workspace in `WorkspaceElevationContext`, a request-local `ThreadLocal`.
+For a non-member, it records the workspace in `workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
 The same `finally` clears it and the workspace context.
 It is deliberately not inheritable, so a background executor task starts unelevated.
-Downstream code reads the flag from this context, not an argument.
 
 The owner appointment route also records the workspace in this context, for an instance admin who is a member too.
 Only instance-admin authority makes that change.
 
-`ConfigAuditActor` explains the actor-attribution reason: a producer can neither forget the flag nor assert one it did not earn.
+When Accounts writes a row for a workspace, it asks Workspaces through `ElevatedAccess` whether the request reached that workspace by elevation.
+A producer cannot omit the flag or claim elevation it did not earn.
 
 - `auth_event` gains a **`WORKSPACE_ELEVATION`** row.
   It marks an access *window*, not a request.
-  `WorkspaceElevationAuditAdapter` de-duplicates per `(account, workspace)` for 15 minutes in a bounded per-process cache.
+  `WorkspaceElevationRecorder` de-duplicates per `(account, workspace)` for 15 minutes in a bounded per-process cache.
   Thus, workspace reads do not obscure the role-change events that the viewer exists to show.
-  The adapter claims the cache only after it writes the row.
+  The recorder adds the window to the cache only after it writes the row.
   Eviction or a second replica can add a duplicate marker.
   An extra window marker is harmless, but a lost marker is not.
 - `config_audit_event` gains **`elevated_via_instance_admin`** per row, resolved for that row's own `workspaceId`.
   Thus, an instance-scoped change with no workspace never gets the wrong tag.
-  The adapter does not de-duplicate configuration changes.
-  Each carries its own bit.
+  Each configuration change carries its own flag.
 
 Both admin consoles surface it, and `GET /admin/audit/export` carries it alongside the viewed-user identifier in CSV exports.
 

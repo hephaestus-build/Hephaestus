@@ -119,6 +119,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 new ConnectionProblemDTO(
                                         ConnectionProblemType.CREDENTIAL_REFUSED,
                                         ConnectionProblemAction.REPLACE_TOKEN,
+                                        "Replace the token.",
                                         Instant.EPOCH,
                                         null),
                                 new DisconnectEffectsDTO(
@@ -389,11 +390,16 @@ class ConnectionCatalogTest extends BaseUnitTest {
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
-                .thenReturn(List.of(active(IntegrationKind.SLACK, false)));
+                .thenReturn(List.of(
+                        row(IntegrationKind.SLACK, ConnectionState.ACTIVE, ConnectionProblemType.CREDENTIAL_REFUSED)));
 
         assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
             assertThat(entry.nextAction()).isEqualTo(IntegrationNextAction.NONE);
             assertThat(entry.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
+            assertThat(entry.problem())
+                    .isNotNull()
+                    .extracting(ConnectionProblemDTO::repair)
+                    .isEqualTo("The connection can be repaired after Slack is enabled on this instance.");
             assertThat(entry.disconnectEffects()).isNull();
         });
     }
@@ -441,6 +447,20 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 IntegrationKind.GITLAB,
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.NOT_ENABLED));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConnectionProblemType.class)
+    void shouldRenderEveryActionOfferedForTheProblem(ConnectionProblemType cause) {
+        for (var tool : IntegrationKind.values()) {
+            var action = ConnectionFixtures.actionOf(cause, config(tool, false));
+            assertThat(action.repair(tool, cause))
+                    .as("%s %s", tool, action)
+                    .isNotBlank()
+                    .doesNotContain("{0}", "%1$s", "%s");
+        }
+        var appAction = ConnectionFixtures.actionOf(cause, config(IntegrationKind.GITHUB, true));
+        assertThat(appAction.repair(IntegrationKind.GITHUB, cause)).isNotBlank().doesNotContain("{0}", "%1$s", "%s");
     }
 
     @ParameterizedTest
@@ -547,6 +567,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
     @Test
     void shouldReportAnUnreadableCredentialOnlyForAConnectionThatUsesOne() {
+        offer(IntegrationKind.OUTLINE);
         Instant failed = Instant.EPOCH.plusSeconds(3);
         when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
                 .thenReturn(List.of(
@@ -603,6 +624,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 new ConnectionProblemDTO(
                                         ConnectionProblemType.CREDENTIAL_UNREADABLE,
                                         ConnectionProblemAction.REPLACE_TOKEN,
+                                        "Replace the API key.",
                                         failed,
                                         null),
                                 null,
@@ -644,6 +666,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         return new ConnectionProblemDTO(
                 ConnectionProblemType.WEBHOOK_UNAVAILABLE,
                 ConnectionProblemAction.GRANT_WEBHOOK_ACCESS,
+                "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
                 Instant.EPOCH,
                 projects);
     }

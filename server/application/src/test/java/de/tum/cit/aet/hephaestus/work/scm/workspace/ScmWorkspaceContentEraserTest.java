@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -38,8 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -106,10 +105,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         eraser = new ScmWorkspaceContentEraser(
                 roots,
                 roots,
-                new WorkspaceQueriesAdapter(
-                        workspaceRepository,
-                        mock(ReviewScopeRepositoryRepository.class),
-                        mock(WorkspaceQueryService.class)),
+                new WorkspaceQueriesAdapter(workspaceRepository, mock(WorkspaceQueryService.class)),
                 organizations,
                 new WorkspaceMirrorSources(monitors, repositoryRepository, connections, identityProviders),
                 monitors,

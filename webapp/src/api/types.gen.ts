@@ -407,6 +407,16 @@ export type AdminWorkspaceView = {
 	workspaceSlug: string;
 };
 
+export type AgentFacts = {
+	asked?: number;
+	failed?: number;
+};
+
+export type Agents = {
+	asked?: number;
+	failed?: number;
+};
+
 export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
@@ -472,6 +482,33 @@ export type AroundMilestonePlanMoment = Omit<PlanMoment, "type"> & {
 	milestone?: string;
 	time?: string;
 	type: "AROUND_MILESTONE";
+};
+
+export type Asked = {
+	args:
+		| number
+		| boolean
+		| string
+		| null
+		| Array<unknown>
+		| {
+				[key: string]: unknown;
+		  };
+	data:
+		| number
+		| boolean
+		| string
+		| null
+		| Array<unknown>
+		| {
+				[key: string]: unknown;
+		  };
+	parts: Array<Part>;
+	people: Array<string>;
+	practices: Array<string>;
+	prompt: string | null;
+	truncated: boolean;
+	workflow: string | null;
 };
 
 export type AssignRoleRequest = {
@@ -1269,6 +1306,10 @@ export type ConnectionProblem = {
 	 */
 	projects?: Array<string>;
 	/**
+	 * What an admin can do to repair the connection
+	 */
+	repair?: string;
+	/**
 	 * When Hephaestus found the problem; absent when it has no record of the time
 	 */
 	since?: Date;
@@ -1874,13 +1915,6 @@ export type CopyNote =
 export type CopyWords = {
 	notes: Array<CopyNote>;
 	summary?: string;
-};
-
-export type CoverageOmission = {
-	count?: number;
-	items?: Array<string>;
-	reason?: OmissionReason;
-	what?: string;
 };
 
 export type CreateConnectionRequest =
@@ -2637,6 +2671,12 @@ export type ExternalDelivery = {
 	workspaceId: number;
 };
 
+export type Facts = {
+	agents?: AgentFacts;
+	notCaptured?: Array<string>;
+	read?: Array<ReadSource>;
+};
+
 /**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
@@ -2652,6 +2692,12 @@ export type FailedEvent = {
 	receivedAt: Date;
 	replayedAt?: Date;
 	replayedBy?: number;
+};
+
+export type Failure = {
+	at: string | null;
+	message: string;
+	reason: ReviewCallFailureReason;
 };
 
 /**
@@ -2951,8 +2997,16 @@ export type FeedbackRequest = {
 export type FeedbackResolution = string;
 
 export type FeedbackResponse = {
+	/**
+	 * Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.
+	 */
+	adminsMayRead?: boolean;
 	comment?: string;
 	createdAt?: Date;
+	/**
+	 * The id of this response, which a change of it names as replacesId. Absent when there is no response.
+	 */
+	id?: string;
 	resolution?: FeedbackResolution;
 	usefulness?: FeedbackUsefulness;
 };
@@ -2962,13 +3016,21 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Optional note. Only the recipient reads it, a disagreement's included.
+	 * Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.
+	 */
+	adminsMayRead?: boolean;
+	/**
+	 * Optional note
 	 */
 	comment?: string;
 	/**
 	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
 	 */
 	removeComment?: boolean;
+	/**
+	 * The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.
+	 */
+	replacesId?: string;
 	/**
 	 * What the recipient decided to do with the feedback
 	 */
@@ -3147,7 +3209,7 @@ export type FirstLoginConsent = {
  */
 export type FolderWorkflow = {
 	/**
-	 * each text by its path in the package, such as <code>workflow.json</code>
+	 * each text by its path in the package, such as <code>workflow.ts</code>
 	 */
 	files?: {
 		[key: string]: string;
@@ -3639,16 +3701,6 @@ export type HostCapturedVersion = {
 	versionId: string;
 };
 
-export type HostCoverage = Omit<ResultCoverage, "source"> & {
-	complete?: boolean;
-	failedReads?: number;
-	omitted?: Array<CoverageOmission>;
-	reads?: number;
-	receipts?: Array<ReadReceipt>;
-	truncatedReads?: number;
-	source: "HostCoverage";
-};
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -3786,7 +3838,12 @@ export type Identity = {
 export type IdentityProviderType = string;
 
 /**
- * One row per sign-in option. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IdentityProviderUse = string;
+
+/**
+ * One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
  * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
  * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
  * accounts can match it to a linked identity's provider.
@@ -3801,6 +3858,7 @@ export type IdentityProviderView = {
 	displayName?: string;
 	providerType?: string;
 	registrationId?: string;
+	use: IdentityProviderUse;
 };
 
 export type IdentityView = {
@@ -3812,6 +3870,7 @@ export type IdentityView = {
 	linkedAt?: Date;
 	providerType: string;
 	subject: string;
+	use?: IdentityProviderUse;
 	username?: string;
 };
 
@@ -4610,6 +4669,11 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
+export type LogLine = {
+	at?: number;
+	text?: string;
+};
+
 /**
  * The accounts that depend on a login provider.
  */
@@ -4649,6 +4713,7 @@ export type LoginProviderView = {
 	seededFromEnv?: boolean;
 	type: string;
 	updatedAt: Date;
+	use: IdentityProviderUse;
 };
 
 export type MarkedCommentState = "ON_WORK" | "TAKEN_BACK";
@@ -5392,20 +5457,6 @@ export type OffsetPageDtoWorkspaceMembership = {
 	totalPages: number;
 };
 
-export type OmissionReason =
-	| "selection"
-	| "truncated"
-	| "no-access"
-	| "unavailable"
-	| "budget"
-	| "deadline"
-	| "too-large"
-	| "off-format"
-	| "refused"
-	| "error"
-	| "unchecked-answer"
-	| "cancelled";
-
 export type OpenQuestion = {
 	citation: EvidenceCitation | null;
 	openQuestion: string;
@@ -5689,6 +5740,13 @@ export type PackageRef = {
 	version: null | number;
 };
 
+export type Part = {
+	characters?: number;
+	paths?: Array<string>;
+	sources?: Array<string>;
+	title?: string;
+};
+
 export type PasskeyCredential = {
 	createdAt?: Date;
 	id: string;
@@ -5854,6 +5912,23 @@ export type PersonalGoal = {
 };
 
 export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNKNOWN";
+
+export type Phase = {
+	detail?: string;
+	title: string;
+};
+
+export type Place = {
+	by?: string;
+	call?: string;
+	change?: string;
+	endLine?: number;
+	label?: string;
+	line?: number;
+	path?: string;
+	quote?: string;
+	source?: string;
+};
 
 export type PlanAudience = "WORKSPACE" | "NAMED_PEOPLE";
 
@@ -6094,7 +6169,7 @@ export type PracticeFileCheck = {
  */
 export type PracticeFileCheckRequest = {
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports
 	 */
 	files: {
 		[key: string]: string;
@@ -6316,7 +6391,7 @@ export type PracticeProfileOverview = {
 	activeReview: ProfileReviewRef | null;
 	changes: Array<ProfileChange>;
 	/**
-	 * The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions and reused results. A review in progress or a later observation takes precedence. The time is when the review was ordered.
+	 * The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.
 	 */
 	finishedWithoutObservations: ProfileReviewRef | null;
 	latestReview: ProfileReviewRef | null;
@@ -7439,34 +7514,21 @@ export type RateLimitSnapshot = {
 	throttledUntil?: Date;
 };
 
-export type ReadNeed = "REQUIRED" | "COMPLETE" | "OPTIONAL";
-
-export type ReadReceipt = {
-	contentDigest?: string;
-	endLine?: number;
-	/**
-	 * how many matches a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search found; null on every other receipt
-	 */
-	matches?: number;
-	path?: string;
-	/**
-	 * what a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search looked for; null on every other receipt
-	 */
-	pattern?: string;
-	sourceKind?: string;
-	sourcePath?: string;
-	startLine?: number;
-	status?: ReadReceiptStatus;
-	version?: string;
+export type Read = {
+	missed?: Array<string>;
+	of?: number;
+	read?: number;
+	source: string;
 };
 
-export type ReadReceiptStatus =
-	| "COMPLETE"
-	| "TRUNCATED"
-	| "FAILED"
-	| "BINARY"
-	| "ABSENT"
-	| "SEARCHED";
+export type ReadNeed = "REQUIRED" | "COMPLETE" | "OPTIONAL";
+
+export type ReadSource = {
+	missed?: Array<string>;
+	of?: number;
+	read?: number;
+	source?: string;
+};
 
 export type ReadSourceOption = {
 	citation: CitationCapabilities;
@@ -7510,6 +7572,20 @@ export type RedeemHostPairingRequest = {
 	 * The code verifier that the host used for the S256 challenge (RFC 7636)
 	 */
 	codeVerifier: string;
+};
+
+export type RefusedAnswer = {
+	answer:
+		| number
+		| boolean
+		| string
+		| null
+		| Array<unknown>
+		| {
+				[key: string]: unknown;
+		  };
+	at: number;
+	reason: string;
 };
 
 /**
@@ -7895,23 +7971,19 @@ export type RestoreSend = {
 	workspaceSlug?: string;
 };
 
-export type ResultCoverage = {
-	source: string;
-};
-
 export type ResultDetail = {
 	acceptedAt: Date | null;
 	/**
 	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
-	coverage: HostCoverage | null;
 	currentness: Currentness;
 	endReason: ResultEndReason | null;
 	endedAt: Date | null;
 	evidence: ResultEvidence | null;
 	example: ResultExample | null;
 	explanation: string | null;
+	facts: WorkflowFacts | null;
 	feedback: Array<OwnFeedbackRef>;
 	id: string;
 	item: ItemRef;
@@ -8006,22 +8078,6 @@ export type ResultMarkKind = "INCORRECT" | "ACCEPTED";
 export type ResultOutcome = "MET" | "NOT_MET" | "DOES_NOT_APPLY" | "COULD_NOT_DETERMINE";
 
 export type ResultSort = "NEWEST" | "OLDEST" | "ACTIONABILITY";
-
-export type ReusedScanReportItem = {
-	currentness: Currentness;
-	item: ItemRef;
-	itemVersion: string;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	problemCount: number;
-	recordedAt: Date;
-	resultId: string;
-	severity: Severity | null;
-	sourceReviewId: string;
-	status: "REUSED";
-	summary: string | null;
-};
 
 export type Review = {
 	activeJobCount: number;
@@ -8156,6 +8212,100 @@ export type ReviewBucket = {
 };
 
 export type ReviewCadence = "DAILY" | "WEEKLY";
+
+export type ReviewCall = {
+	askedAt: Date;
+	attempt: null | number;
+	cachedTokens: null | number;
+	contentState: ReviewCallContentState;
+	cost: ReviewCost | null;
+	effort: ReviewCallEffort | null;
+	endedAt: Date | null;
+	failureReason: ReviewCallFailureReason | null;
+	id: string;
+	inputTokens: null | number;
+	key: string | null;
+	kind: ReviewStepKind;
+	label: string | null;
+	model: ReviewCallModel | null;
+	modelCalls: null | number;
+	modelName: string | null;
+	outputTokens: null | number;
+	parentId: string | null;
+	phase: string | null;
+	practiceSlugs: Array<string>;
+	refusedAnswers: null | number;
+	startedAt: Date | null;
+	state: ReviewCallState;
+};
+
+export type ReviewCallContentState = "KEPT" | "DELETED" | "HIDDEN";
+
+export type ReviewCallDetail = {
+	answer:
+		| number
+		| boolean
+		| string
+		| null
+		| Array<unknown>
+		| {
+				[key: string]: unknown;
+		  };
+	asked: Asked | null;
+	askedAt: Date;
+	attempt: null | number;
+	cachedTokens: null | number;
+	contentState: ReviewCallContentState;
+	cost: ReviewCost | null;
+	did: Array<ToolCall>;
+	effort: ReviewCallEffort | null;
+	endedAt: Date | null;
+	facts: Facts | null;
+	failure: Failure | null;
+	failureReason: ReviewCallFailureReason | null;
+	id: string;
+	inputTokens: null | number;
+	key: string | null;
+	kind: ReviewStepKind;
+	label: string | null;
+	log: Array<LogLine>;
+	model: ReviewCallModel | null;
+	modelCalls: null | number;
+	modelName: string | null;
+	outputTokens: null | number;
+	parentId: string | null;
+	phase: string | null;
+	places: Array<Place>;
+	practiceSlugs: Array<string>;
+	refused: Array<RefusedAnswer>;
+	refusedAnswers: null | number;
+	startedAt: Date | null;
+	state: ReviewCallState;
+};
+
+export type ReviewCallEffort = "LOW" | "MEDIUM" | "HIGH";
+
+export type ReviewCallFailureReason =
+	| "NOT_CAPTURED"
+	| "NO_ACCESS"
+	| "MODEL_FAILED"
+	| "TIME"
+	| "BUDGET"
+	| "LIMIT"
+	| "WORKFLOW_FAILED"
+	| "PROVIDER_AWAY"
+	| "INTERRUPTED";
+
+export type ReviewCallModel = "QUICK" | "STRONG";
+
+export type ReviewCallState = "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+
+export type ReviewCalls = {
+	calls: Array<ReviewCall>;
+	contentState: ReviewContentState;
+	reviewId: string;
+	workflows: Array<Workflow>;
+};
 
 /**
  * How a review differs from its baseline, the newest earlier closed review of the same setup and item (ADR 0167
@@ -8355,6 +8505,10 @@ export type ReviewFeedbackDetail = {
 	 */
 	person: ReviewPerson | null;
 	replacesId: string | null;
+	/**
+	 * The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it
+	 */
+	response: FeedbackResponse | null;
 	resultCount: number;
 	reviewId: string;
 	sends: Array<FeedbackSend>;
@@ -8444,12 +8598,11 @@ export type ReviewHealthSeverity = "CRITICAL" | "WARNING";
 
 /**
  * The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,
- * withheld or not reviewed. A reused pair is reviewed too, so <code>reused</code> is a part of <code>reviewed</code>.
+ * withheld or not reviewed.
  */
 export type ReviewItemCounts = {
 	listed: number;
 	notReviewed: number;
-	reused: number;
 	reviewed: number;
 	withheld: number;
 };
@@ -8459,7 +8612,6 @@ export type ReviewJob = {
 	availableAt: Date;
 	completedAt: Date | null;
 	errorMessage: string | null;
-	exitCode: null | number;
 	id: string;
 	processingStatus: ProcessingStatus;
 	startedAt: Date | null;
@@ -8622,17 +8774,17 @@ export type ReviewOverviewResultCounts = {
 export type ReviewPair = {
 	practiceSlug: string;
 	/**
-	 * The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged or reused pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.
+	 * The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.
 	 */
 	reason: string | null;
 	/**
-	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review or of a board review.
+	 * The observation of a judged pair. Null for every other status, and for an observation that the reader may not read: one of a personal review or of a board review.
 	 */
 	resultId: string | null;
 	status: ReviewPairStatus;
 };
 
-export type ReviewPairStatus = "LISTED" | "JUDGED" | "REUSED" | "WITHHELD" | "NOT_REVIEWED";
+export type ReviewPairStatus = "LISTED" | "JUDGED" | "WITHHELD" | "NOT_REVIEWED";
 
 export type ReviewPerson = {
 	accountId: string;
@@ -8672,16 +8824,9 @@ export type ReviewPracticeCounts = {
 };
 
 /**
- * The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.
+ * The one state a status display shows for a practice of a review. A practice is DONE or WITHHELD as soon as it ended, while the review can still run.
  */
-export type ReviewPracticeStage =
-	| "QUEUED"
-	| "READY"
-	| "RUNNING"
-	| "RESULT_PENDING"
-	| "DONE"
-	| "WITHHELD"
-	| "FAILED";
+export type ReviewPracticeStage = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
 export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
@@ -8899,7 +9044,6 @@ export type ReviewResultDetail = {
 	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
-	coverage: HostCoverage | null;
 	currentness: Currentness;
 	endReason: ResultEndReason | null;
 	endedAt: Date | null;
@@ -8908,6 +9052,7 @@ export type ReviewResultDetail = {
 	evidenceVersion: number;
 	example: ResultExample | null;
 	explanation: string | null;
+	facts: WorkflowFacts | null;
 	feedback: Array<ReviewBoundFeedback>;
 	id: string;
 	item: ItemRef;
@@ -9025,118 +9170,7 @@ export type ReviewStatusCounts = {
 	running: number;
 };
 
-/**
- * One step, without its contents. It is what the program of the review says about itself.
- */
-export type ReviewStep = {
-	/**
-	 * The last attempt of the job that ran the step, counted from 0
-	 */
-	attempt: number;
-	contents: ReviewStepContents;
-	/**
-	 * Null while the step runs, and when its attempt ended before the step
-	 */
-	endedAt: Date | null;
-	id: string;
-	/**
-	 * The job that the step belongs to
-	 */
-	jobId: string;
-	kind: ReviewStepKind;
-	/**
-	 * What the workflow package says that the step does, such as what it reads. Null for a step that the package does not describe
-	 */
-	label: string | null;
-	name: string;
-	/**
-	 * The step that this one runs in, or null
-	 */
-	parentPath: string | null;
-	/**
-	 * The place of the step in the workflow. A run of a workflow and a round of a loop have a number in brackets there, counted over the steps of the review.
-	 */
-	path: string;
-	/**
-	 * The practice of the review that the step checks. Null for every other step
-	 */
-	practice: ReviewStepPractice | null;
-	/**
-	 * Null unless the state is FAILED
-	 */
-	reason: ReviewStepReason | null;
-	startedAt: Date;
-	state: ReviewStepState;
-};
-
-/**
- * STORED: the step has at least one of them, and the reader may open it. EXPIRED: Hephaestus deleted them. NONE: the step stored none. UNAVAILABLE: the reader may not open them now.
- */
-export type ReviewStepContents = "STORED" | "EXPIRED" | "NONE" | "UNAVAILABLE";
-
-/**
- * One step with its contents. The contents can quote the reviewed work.
- */
-export type ReviewStepDetail = {
-	/**
-	 * One line of the program about a failure. Null unless the step failed and contents is STORED.
-	 */
-	error: string | null;
-	/**
-	 * What the round of the loop is about, such as a file path. Null when the step is no round, and unless contents is STORED.
-	 */
-	loopKey: string | null;
-	/**
-	 * What the step gave back: any JSON value. Null when the step gave back null or did not succeed, and unless contents is STORED.
-	 */
-	output:
-		| number
-		| boolean
-		| string
-		| null
-		| Array<unknown>
-		| {
-				[key: string]: unknown;
-		  };
-	step: ReviewStep;
-};
-
-export type ReviewStepKind = "WORKFLOW" | "READ" | "AGENT" | "CODE";
-
-/**
- * The practice that a step checks, with the name that its definition had in the review.
- */
-export type ReviewStepPractice = {
-	name: string;
-	slug: string;
-};
-
-export type ReviewStepReason =
-	| "READ_DENIED"
-	| "SOURCE_UNAVAILABLE"
-	| "TIMED_OUT"
-	| "MODEL_FAILED"
-	| "LIMIT"
-	| "INVALID_OUTPUT"
-	| "PROGRAM_FAILED"
-	| "CALL_UNKNOWN";
-
-export type ReviewStepState = "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED" | "CANCELLED";
-
-/**
- * The steps of a review, as its reader may read them.
- */
-export type ReviewSteps = {
-	/**
-	 * HIDDEN: a review whose team the reader may not read, or a personal review. UNAVAILABLE: the submitted version that the review read is no longer available. Both list no steps.
-	 */
-	contentState: ReviewContentState;
-	reviewId: string;
-	/**
-	 * Every step, in the order in which they began. Empty when the review has no stored steps, and unless contentState is SHOWN.
-	 */
-	steps: Array<ReviewStep>;
-};
+export type ReviewStepKind = "WORKFLOW" | "AGENT";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -9524,7 +9558,7 @@ export type SavePracticeDraftRequest = {
 	 */
 	expectedVersionId?: string;
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json. Without a workflow package, Hephaestus follows the instructions in practice.md
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports. Without a workflow package, Hephaestus follows the instructions in practice.md
 	 */
 	files?: {
 		[key: string]: string;
@@ -9571,7 +9605,6 @@ export type ScanCounts = {
 	openProblems: number;
 	practiceItemPairs?: number;
 	problems: number;
-	reused: number;
 	reviewed: number;
 	withheld: number;
 };
@@ -9637,7 +9670,6 @@ export type ScanReport = {
 
 export type ScanReportItem = (
 	| JudgedScanReportItem
-	| ReusedScanReportItem
 	| WithheldScanReportItem
 	| ListedScanReportItem
 	| NotReviewedScanReportItem
@@ -10320,6 +10352,13 @@ export type TeamSummary = {
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
+
+export type ToolCall = {
+	at?: number;
+	failed?: boolean;
+	on?: string;
+	tool?: string;
+};
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -11070,6 +11109,7 @@ export type VerifyPasskeyRequest = {
  * What checks the work for one practice version
  */
 export type VersionWorkflow = {
+	content?: WorkflowContent;
 	/**
 	 * The item kind that it checks
 	 */
@@ -11327,6 +11367,12 @@ export type WorkSource = {
 	usable: boolean;
 };
 
+export type Workflow = {
+	meta: WorkflowMeta;
+	name: string;
+	practiceSlugs: Array<string>;
+};
+
 /**
  * A workflow package of this workspace and the check in it that belongs to the practice
  */
@@ -11336,9 +11382,35 @@ export type WorkflowChoice = {
 };
 
 /**
+ * The files fixed for a practice version, or the default that the current release provides.
+ */
+export type WorkflowContent = {
+	digest: string;
+	files: {
+		[key: string]: string;
+	};
+	meta?: WorkflowMeta;
+	name: string;
+};
+
+export type WorkflowFacts = {
+	agents: Agents;
+	model?: string;
+	notCaptured: Array<string>;
+	read: Array<Read>;
+};
+
+export type WorkflowMeta = {
+	models: Array<string>;
+	name: string;
+	phases: Array<Phase>;
+};
+
+/**
  * One version of a workflow package, and the check in it that belongs to the practice
  */
 export type WorkflowPackage = {
+	content?: WorkflowContent;
 	/**
 	 * The key of the package in its workspace. The versions of one package share it
 	 */
@@ -11892,6 +11964,10 @@ export type WorkspaceNotice = {
 	cause: ConnectionProblemType;
 	closedAt?: Date;
 	openedAt: Date;
+	/**
+	 * What an admin can do about the problem. Absent for a closed notice
+	 */
+	repair?: string;
 	tool: IntegrationKind;
 };
 
@@ -24117,7 +24193,7 @@ export type ListMyReviewsResponses = {
 
 export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
 
-export type ListMyReviewStepsData = {
+export type ListMyReviewCallsData = {
 	body?: never;
 	path: {
 		/**
@@ -24129,10 +24205,10 @@ export type ListMyReviewStepsData = {
 	query: {
 		itemId: string;
 	};
-	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps";
+	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls";
 };
 
-export type ListMyReviewStepsErrors = {
+export type ListMyReviewCallsErrors = {
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -24143,17 +24219,17 @@ export type ListMyReviewStepsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListMyReviewStepsError = ListMyReviewStepsErrors[keyof ListMyReviewStepsErrors];
+export type ListMyReviewCallsError = ListMyReviewCallsErrors[keyof ListMyReviewCallsErrors];
 
-export type ListMyReviewStepsResponses = {
+export type ListMyReviewCallsResponses = {
 	/**
 	 * OK
 	 */
-	200: ReviewSteps;
+	200: ReviewCalls;
 };
 
-export type ListMyReviewStepsResponse =
-	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
+export type ListMyReviewCallsResponse =
+	ListMyReviewCallsResponses[keyof ListMyReviewCallsResponses];
 
 export type ListWorkspaceNoticesData = {
 	body?: never;
@@ -26524,7 +26600,7 @@ export type ReplaceOwnFeedbackResponseErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * A workspace admin withdrew this feedback
+	 * A workspace admin withdrew this feedback, or the response changed since the page showed it (problem type changed-since-shown)
 	 */
 	409: ProblemDetail;
 	/**
@@ -28499,6 +28575,77 @@ export type GetReviewResponses = {
 
 export type GetReviewResponse = GetReviewResponses[keyof GetReviewResponses];
 
+export type ListReviewCallsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls";
+};
+
+export type ListReviewCallsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListReviewCallsError = ListReviewCallsErrors[keyof ListReviewCallsErrors];
+
+export type ListReviewCallsResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewCalls;
+};
+
+export type ListReviewCallsResponse = ListReviewCallsResponses[keyof ListReviewCallsResponses];
+
+export type GetReviewCallData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+		callId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}";
+};
+
+export type GetReviewCallErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewCallError = GetReviewCallErrors[keyof GetReviewCallErrors];
+
+export type GetReviewCallResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewCallDetail;
+};
+
+export type GetReviewCallResponse = GetReviewCallResponses[keyof GetReviewCallResponses];
+
 export type CancelReviewData = {
 	body?: never;
 	path: {
@@ -28678,7 +28825,6 @@ export type ListReviewReportItemsData = {
 		practiceSlug?: string;
 		outcome?: ResultOutcome;
 		status?: string;
-		reused?: boolean;
 		path?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items";
@@ -28800,77 +28946,6 @@ export type ExportReviewSarifResponses = {
 
 export type ExportReviewSarifResponse =
 	ExportReviewSarifResponses[keyof ExportReviewSarifResponses];
-
-export type ListReviewStepsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps";
-};
-
-export type ListReviewStepsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewStepsError = ListReviewStepsErrors[keyof ListReviewStepsErrors];
-
-export type ListReviewStepsResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewSteps;
-};
-
-export type ListReviewStepsResponse = ListReviewStepsResponses[keyof ListReviewStepsResponses];
-
-export type GetReviewStepData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-		stepId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}";
-};
-
-export type GetReviewStepErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewStepError = GetReviewStepErrors[keyof GetReviewStepErrors];
-
-export type GetReviewStepResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewStepDetail;
-};
-
-export type GetReviewStepResponse = GetReviewStepResponses[keyof GetReviewStepResponses];
 
 export type GetReviewTraceData = {
 	body?: never;

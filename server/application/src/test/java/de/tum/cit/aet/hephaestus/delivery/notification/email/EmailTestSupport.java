@@ -27,6 +27,9 @@ public final class EmailTestSupport {
         engine.addTemplateResolver(html);
         engine.setTemplateEngineMessageSource(messages);
         return new EmailRenderer(
-                engine, messages, new ApplicationProperties(null, new ApplicationProperties.Webapp(WEBAPP_URL)));
+                engine,
+                messages,
+                new ApplicationProperties(null, new ApplicationProperties.Webapp(WEBAPP_URL)),
+                slug -> WEBAPP_URL + "/w/" + slug);
     }
 }

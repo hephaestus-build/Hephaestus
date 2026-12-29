@@ -85,7 +85,7 @@ public class ConnectionCatalog {
                 row == null ? null : row.state(),
                 managed,
                 row != null && !managed && row.credentialPresent(),
-                row == null ? null : problem(workspaceId, row.problem()),
+                row == null ? null : problem(workspaceId, kind, row.problem()),
                 row == null ? null : disconnectEffects(row, tokenEnds),
                 row == null ? null : row.eraseAfter(),
                 row == null
@@ -108,10 +108,9 @@ public class ConnectionCatalog {
     }
 
     private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
-        boolean offered = connectable.all().contains(kind);
         if (row != null && row.state() == ConnectionState.ACTIVE) {
             // Source control still syncs its connection when an admin cannot connect it here any more.
-            if (!offered && kind.family() != IntegrationFamily.SCM) return IntegrationNoActionReason.NOT_ENABLED;
+            if (disabled(kind)) return IntegrationNoActionReason.NOT_ENABLED;
             boolean stopped =
                     row.problems().stream().anyMatch(problem -> problem.type().stopsSync());
             return stopped ? IntegrationNoActionReason.PROBLEM : null;
@@ -119,7 +118,7 @@ public class ConnectionCatalog {
         boolean source = kind.family() == IntegrationFamily.SCM;
         // The way back can need less than a new workspace: a token needs no app of the provider.
         if (source && row != null && connectable.reconnects(kind, row.managedAtProvider())) return null;
-        if (!offered) return IntegrationNoActionReason.NOT_ENABLED;
+        if (!connectable.all().contains(kind)) return IntegrationNoActionReason.NOT_ENABLED;
         return source ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE : null;
     }
 
@@ -131,7 +130,8 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
         return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
-                .map(row -> ConnectionSummaryDTO.from(row, tokenEnds(row), problem(workspaceId, row.problem())))
+                .map(row ->
+                        ConnectionSummaryDTO.from(row, tokenEnds(row), problem(workspaceId, row.kind(), row.problem())))
                 .toList();
     }
 
@@ -142,13 +142,22 @@ public class ConnectionCatalog {
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
         boolean tokenEnds = connection.getState() == ConnectionState.ACTIVE
                 && endingTokens.endsWith(id, connection.getKind(), connection.getConfig());
-        return ConnectionDetailDTO.from(connection, tokenEnds, problem(workspaceId, connection.problem()));
+        return ConnectionDetailDTO.from(
+                connection, tokenEnds, problem(workspaceId, connection.getKind(), connection.problem()));
+    }
+
+    private boolean disabled(IntegrationKind kind) {
+        return kind.family() != IntegrationFamily.SCM && !connectable.all().contains(kind);
     }
 
     /** The connection stores only the ids of projects. Their names belong to the workspace, which renames and erases them. */
-    private @Nullable ConnectionProblemDTO problem(long workspaceId, @Nullable ConnectionProblem problem) {
+    private @Nullable ConnectionProblemDTO problem(
+            long workspaceId, IntegrationKind kind, @Nullable ConnectionProblem problem) {
         Set<Long> projects = problem == null ? Set.of() : problem.projectIds();
         return ConnectionProblemDTO.from(
-                problem, projects.isEmpty() ? List.of() : repositories.names(workspaceId, projects));
+                kind,
+                problem,
+                projects.isEmpty() ? List.of() : repositories.names(workspaceId, projects),
+                disabled(kind));
     }
 }

@@ -29,7 +29,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRe
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -64,7 +65,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     private SlackParticipantConsentService participantConsentService;
 
     @Mock
-    private WorkspaceSummaryQuery workspaceSummaryQuery;
+    private Workspaces workspaceSummaryQuery;
 
     @Mock
     private SlackPersonalContextGrantRepository grants;
@@ -301,8 +302,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     }
 
     private void givenWorkspaceSummary() {
-        when(workspaceSummaryQuery.findById(1L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Hephaestus")));
+        when(workspaceSummaryQuery.find(1L))
+                .thenReturn(
+                        Optional.of(new WorkspaceFacts(1L, "acme", "Hephaestus", false, WorkspaceFacts.State.ACTIVE)));
     }
 
     private static StoredTeam slackConnection() {

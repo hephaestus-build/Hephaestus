@@ -56,6 +56,7 @@ import {
 	useRequestPracticeReview,
 } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
+import { useReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { useReviewController } from "@/areas/reviews/hooks/use-review-controller";
 import {
 	type ReviewLineageTarget,
@@ -489,6 +490,15 @@ function ReviewLevelRead({
 	// The sheet shows the work, so a refusal is said on it.
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const review = controller.review.status === "ready" ? controller.review.review : undefined;
+	const callDetail = useReviewCallDetail(
+		{ workspaceSlug, reviewId },
+		review?.contentState === "SHOWN" &&
+			review.audience !== "PERSONAL" &&
+			controller.calls.status === "ready" &&
+			controller.calls.journal.contentState === "SHOWN"
+			? controller.calls.journal.calls
+			: undefined,
+	);
 	const item = review?.item;
 	const readTrial =
 		review?.id === reviewId &&
@@ -525,6 +535,7 @@ function ReviewLevelRead({
 	return (
 		<ReviewLevel
 			trial={checked}
+			callDetail={callDetail}
 			{...props}
 			{...controller}
 			workspaceSlug={workspaceSlug}

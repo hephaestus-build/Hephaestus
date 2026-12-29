@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalIdSchema } from "../../lib/core/contract.ts";
+import { decimalIdSchema } from "../../lib/core/record.ts";
 
 export const documentRecordSchema = z.object({
 	id: decimalIdSchema,
@@ -14,3 +14,5 @@ export const documentRecordSchema = z.object({
 	updatedByAccountId: decimalIdSchema.nullable(),
 	archived: z.boolean(),
 });
+
+export const document = { file: "document.json", schema: documentRecordSchema };

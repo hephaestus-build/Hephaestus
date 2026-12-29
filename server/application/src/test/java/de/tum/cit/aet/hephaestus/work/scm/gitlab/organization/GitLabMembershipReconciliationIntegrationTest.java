@@ -25,11 +25,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepositoryTarget;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -93,12 +97,8 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -285,7 +285,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private WorkspaceRepositoryMonitors monitorPort;
 
     @Autowired
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Autowired
     private AutowireCapableBeanFactory beanFactory;
@@ -379,7 +379,13 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
-                workspaceLookup, providerAccounts, syncStates, monitorPort, connectionLocks, sources, actorSelector);
+                workspaceLookup,
+                providerAccounts,
+                syncStates,
+                monitorPort,
+                connectionLocks,
+                sources,
+                repositorySources);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
@@ -1404,7 +1410,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 users,
                 erasure,
                 organizationLinkService,
-                actorSelector,
+                repositorySources,
                 gitLabProperties,
                 organizationMembershipListener,
                 sourceWrites);

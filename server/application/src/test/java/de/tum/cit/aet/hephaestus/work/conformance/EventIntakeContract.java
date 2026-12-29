@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
 import java.util.Optional;
@@ -25,8 +24,6 @@ import org.junit.jupiter.api.Test;
 /** Connected tools opt into webhook tests independently of their ability to read or place a copy. */
 interface EventIntakeContract {
     IntegrationManifest manifest();
-
-    List<ItemDescriptor> descriptors();
 
     Webhook webhook();
 
@@ -43,12 +40,9 @@ interface EventIntakeContract {
         assertThat(manifest.capabilities().declared()).contains(Capability.WEBHOOK_INGEST);
         var key = new EventTypeKey(manifest.kind(), delivery.eventType());
         if (delivery.reviewEvent() != null) {
-            assertThat(descriptors().stream()
-                            .flatMap(descriptor -> descriptor.events().stream())
-                            .filter(event -> event.name().equals(delivery.reviewEvent()))
-                            .flatMap(event -> event.producedBy().stream()))
+            assertThat(manifest.reviewContribution().raises().get(delivery.reviewEvent()))
                     .as("the parsed route must produce the review event the manifest advertises")
-                    .contains(key);
+                    .contains(delivery.eventType());
         }
         var handler = FixtureIntegration.handler(key);
         var registry = new ProviderEventHandlerRegistry(List.of(handler));

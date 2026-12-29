@@ -194,6 +194,11 @@ The flow is in `docs/auth-architecture.md`.
 
 ### Server surface
 
+- `GET /identity-providers` reports a `use` for each provider.
+  The extension offers `SIGN_IN` registrations for sign-in and shows a separate form for `DEV_SIGN_IN`.
+  It skips `LINK_ONLY` and unknown values.
+  If all rows omit `use`, the extension checks the version on the same server.
+  It uses the old provider types only for published 1.0.0 release candidates through `1.0.0-rc.31`.
 - `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) answers which workspaces of the caller know the work of a page.
   It belongs to the account, not to a workspace.
   It asks each workspace where the caller is an active member and that has a GitHub or GitLab connection.

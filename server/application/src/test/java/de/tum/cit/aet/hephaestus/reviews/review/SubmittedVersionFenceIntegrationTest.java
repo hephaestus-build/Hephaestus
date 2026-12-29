@@ -169,7 +169,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     }
 
     @Test
-    void shouldEndWhatTheAttemptHoldsOpenWithItsPracticeAndDropWhatItStaged() {
+    void shouldEndWhatTheAttemptHoldsOpenWithItsPractice() {
         var pending = submitted(version());
         UUID review = pending.review().getId();
         admissions.running(pending, 1);
@@ -183,13 +183,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
-        jdbc.sql("UPDATE review_item SET state = 'STAGED', staged_attempt = 1, staged_payload ="
-                        + " '{\"digest\":\"d\",\"candidate\":{\"summary\":\"a quote\"},\"evidence\":{}}'::jsonb"
-                        + " WHERE review_id = :review")
-                .param("review", review)
-                .update();
 
         var withheld =
                 transactions.execute(status -> assignments.withholdEndedVersion(workspace, review, pending.jobId(), 1));
@@ -197,11 +191,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         assertThat(withheld)
                 .singleElement()
                 .satisfies(item -> assertThat(item.reason()).isEqualTo("VERSION_UNAVAILABLE"));
-        assertThat(count(
-                        "review_item",
-                        "state = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'"
-                                + " AND staged_payload IS NULL AND staged_attempt IS NULL",
-                        review))
+        assertThat(count("review_item", "state = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'", review))
                 .isOne();
         // Closure decides the practice from its members, so it stays open until the review ends.
         assertThat(count("review_practice", "status IN ('DONE', 'WITHHELD', 'FAILED')", review))

@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -60,9 +62,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -651,6 +651,43 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/explAIner");
+    }
+
+    @Test
+    void shouldRollBackBothMonitorAndBranchSelectionWhenMergeRollsBack() {
+        var workspace = persistWorkspace(RepositorySelection.SELECTED);
+        var kept = monitorWithScope(workspace, "HephaestusTest/current", 78L);
+        var duplicate = monitorWithScope(workspace, "HephaestusTest/old", 79L);
+        var keptKey = new ReviewScopeRepository.Key(workspace.getId(), kept.getId());
+        var duplicateKey = new ReviewScopeRepository.Key(workspace.getId(), duplicate.getId());
+        reviewScopeRepositoryRepository.saveAndFlush(
+                new ReviewScopeRepository(workspace.getId(), duplicate.getId(), List.of("release")));
+
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(workspaceSyncTargetProvider.mergeSyncTarget(kept.getId(), duplicate.getId()))
+                    .isTrue();
+            assertThat(repositoryToMonitorRepository.findById(duplicate.getId()))
+                    .isEmpty();
+            assertThat(reviewScopeRepositoryRepository.findById(duplicateKey)).isEmpty();
+            assertThat(reviewScopeRepositoryRepository
+                            .findById(keptKey)
+                            .orElseThrow()
+                            .getBaseBranches())
+                    .containsExactly("main", "release");
+            status.setRollbackOnly();
+        });
+
+        assertThat(repositoryToMonitorRepository.findById(duplicate.getId())).isPresent();
+        assertThat(reviewScopeRepositoryRepository
+                        .findById(duplicateKey)
+                        .orElseThrow()
+                        .getBaseBranches())
+                .containsExactly("release");
+        assertThat(reviewScopeRepositoryRepository
+                        .findById(keptKey)
+                        .orElseThrow()
+                        .getBaseBranches())
+                .containsExactly("main");
     }
 
     @Test

@@ -52,7 +52,8 @@ public class FeedbackResponseController {
             content = @Content(schema = @Schema(hidden = true)))
     @ApiResponse(
             responseCode = "409",
-            description = "A workspace admin withdrew this feedback",
+            description = "A workspace admin withdrew this feedback, or the response changed since the page showed it"
+                    + " (problem type changed-since-shown)",
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<FeedbackResponseDTO> replace(
             WorkspaceContext workspaceContext,

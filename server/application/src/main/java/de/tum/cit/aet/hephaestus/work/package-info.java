@@ -39,11 +39,11 @@
             "workspaces",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::dto",
             "workspaces::event",
             "workspaces::public-activity",
             "workspaces::resource",
-            "workspaces::settings",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

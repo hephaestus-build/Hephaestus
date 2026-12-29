@@ -16,12 +16,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -43,6 +47,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.hibernate.SessionFactory;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,6 +55,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -379,7 +385,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         // What the erasure's review_item step leaves: no review item names whose words the result copied.
-        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        jdbc.update(
+                "DELETE FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                workspaceId,
+                result.getId());
         // Each read that the stopped erasure closes below serves the row before any request exists.
         assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
                 .containsExactly(result.getId());
@@ -438,7 +447,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND result_id=?",
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                         Long.class,
                         workspaceId,
                         result.getId()))
@@ -459,7 +468,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
         long workspaceId = scenario.workspace().getId();
-        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        jdbc.update(
+                "DELETE FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                workspaceId,
+                result.getId());
         var read = facts(List.of(stored(result)));
 
         historical("DELETE FROM result WHERE workspace_id=? AND id=?", workspaceId, result.getId());
@@ -594,11 +606,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 legacy.getId());
         var ended = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(1));
         historical(
-                "UPDATE result SET coverage=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                "UPDATE result SET facts=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
                 ws,
                 ended.getId());
         var missing = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(2));
-        historical("UPDATE result SET coverage=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
+        historical("UPDATE result SET facts=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
         for (var state : Currentness.values()) {
             var filter = new ResultQueryFilter(
                     null,
@@ -720,7 +732,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var rows = chain(4);
         // The newest keeps current proof; complete custody lets processing purposes admit it too.
         historical(
-                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 retainedCustody(true),
                 workspaceId,
                 rows.getLast().getId());
@@ -771,35 +783,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class);
         when(source.permits(any(), any(), any())).thenReturn(false);
         assertThat(authorization.permitsHumanStanding(workspaceId, facts(rows))).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseOnlyTheResultWhoseRetainedCustodyConflictsWhenReadTogether() {
-        long workspaceId = scenario.workspace().getId();
-        var rows = chain(2);
-        var older = rows.getFirst();
-        var newer = rows.getLast();
-        migrated(newer, Objects.requireNonNull(newer.getEvidence()).toString());
-        historical(
-                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
-                retainedCustody(true),
-                workspaceId,
-                older.getId());
-        var both = List.of(stored(older), stored(newer));
-        assertThat(authorization.permitsHumanStanding(workspaceId, facts(both)))
-                .containsExactlyInAnyOrder(older.getId(), newer.getId());
-
-        // Another review's assignment reuses the older result with a different receipt, and stops producing the newer.
-        historical(
-                "UPDATE review_item SET result_id=?,detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
-                older.getId(),
-                retainedCustody(false),
-                workspaceId,
-                newer.getId());
-        var conflicted = List.of(stored(older), stored(newer));
-        assertThat(authorization.permitsHumanStanding(workspaceId, facts(conflicted)))
-                .containsExactly(newer.getId());
-        assertThat(singleReads(workspaceId, conflicted)).containsExactly(newer.getId());
     }
 
     @Test
@@ -933,12 +916,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                             destination == FeedbackDestination.ON_WORK ? body : null,
                             destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null);
         }
-        var other = data.member(scenario.workspace().getId());
-        jdbc.update(
-                "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?",
-                scenario.workspace().getId(),
-                other.getId());
-        var operator = new Scenario(scenario.workspace(), other, scenario.practice(), scenario.item());
+        var operator = admin();
         var list = get(operator, "/practices/reviews/feedback?reviewId=" + result.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -998,6 +976,148 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** Two tabs show the closed answer. One clears it, and the other then saves what it still shows. */
+    @Test
+    void shouldNotShowAdminsAClosedAnswerThatAnOldTabSavesAgain() {
+        var feedback = readableFeedback();
+        var closed = closedAnswer(feedback);
+        var admin = admin();
+        clear(feedback);
+
+        refusesAsChanged(answer(feedback, "Only for me.", false, closed));
+        refusesAsChanged(answer(feedback, "Only for me.", true, closed));
+        adminReads(admin, feedback, null);
+        // A page from before the mark names no answer and says nothing about admins.
+        answer(feedback, "Only for me.", null, null).expectStatus().isOk().expectBody(Void.class);
+        adminReads(admin, feedback, null);
+
+        clear(feedback);
+        answer(feedback, "For everyone.", true, null).expectStatus().isOk().expectBody(Void.class);
+        adminReads(admin, feedback, "For everyone.");
+    }
+
+    /** One tab clears the closed answer and gives a new one before the other saves. */
+    @Test
+    void shouldKeepTheNewAnswerWhenAnOldTabSavesTheOneBefore() {
+        var feedback = readableFeedback();
+        var closed = closedAnswer(feedback);
+        var admin = admin();
+        clear(feedback);
+        var open = Objects.requireNonNull(answer(feedback, "For everyone.", true, null)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(FeedbackResponseDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .id();
+
+        refusesAsChanged(answer(feedback, "Only for me.", false, closed));
+        refusesAsChanged(answer(feedback, "Only for me.", true, null));
+        adminReads(admin, feedback, "For everyone.");
+
+        answer(feedback, "For everyone, again.", true, open)
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        adminReads(admin, feedback, "For everyone, again.");
+    }
+
+    @Test
+    void shouldShowAnAnswerToAnAdminOnlyWhileTheWorkIsReadable() {
+        var feedback = readableFeedback();
+        var admin = admin();
+        answer(feedback, "For everyone.", true, null).expectStatus().isOk().expectBody(Void.class);
+        adminReads(admin, feedback, "For everyone.");
+
+        when(source.permits(any(), any())).thenReturn(false);
+        adminReads(admin, feedback, null);
+    }
+
+    /** Delivered feedback on a practice page, whose work an admin may read. */
+    private UUID readableFeedback() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        receipt(producingJob(result), "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[]}");
+        identity(scenario.account());
+        var id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,checks) "
+                        + "SELECT ?,workspace_id,?,id,kind,?,'PRACTICE_PAGE','DELIVERED','Feedback',now(),now(),'{}' FROM item WHERE id=?",
+                id,
+                result.getReviewId(),
+                scenario.account().getId(),
+                scenario.item().getId());
+        jdbc.update(
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                id,
+                result.getId(),
+                scenario.account().getId());
+        return id;
+    }
+
+    /** An answer that the last release stored. */
+    private UUID closedAnswer(UUID feedback) {
+        var id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_response(id,workspace_id,feedback_id,usefulness,comment,created_at) VALUES (?,?,?,'UNHELPFUL','Only for me.',now())",
+                id,
+                scenario.workspace().getId(),
+                feedback);
+        return id;
+    }
+
+    private Scenario admin() {
+        var account = data.member(scenario.workspace().getId());
+        jdbc.update(
+                "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?",
+                scenario.workspace().getId(),
+                account.getId());
+        return new Scenario(scenario.workspace(), account, scenario.practice(), scenario.item());
+    }
+
+    private String answerTo(UUID feedback) {
+        return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/feedback/" + feedback
+                + "/response";
+    }
+
+    private void clear(UUID feedback) {
+        http.delete()
+                .uri(answerTo(feedback))
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    private WebTestClient.ResponseSpec answer(
+            UUID feedback, String comment, @Nullable Boolean adminsMayRead, @Nullable UUID replacesId) {
+        return http.put()
+                .uri(answerTo(feedback))
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(new FeedbackResponseRequestDTO(
+                        FeedbackUsefulness.HELPFUL, null, comment, null, adminsMayRead, replacesId))
+                .exchange();
+    }
+
+    private static void refusesAsChanged(WebTestClient.ResponseSpec response) {
+        response.expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.CHANGED_SINCE_SHOWN.uri().toString());
+    }
+
+    private void adminReads(Scenario admin, UUID feedback, @Nullable String comment) {
+        var detail = get(admin, "/practices/reviews/feedback/" + feedback)
+                .expectStatus()
+                .isOk()
+                .expectBody();
+        if (comment == null) detail.jsonPath("$.response").isEmpty();
+        else detail.jsonPath("$.response.comment").isEqualTo(comment);
+    }
+
     private WebTestClient.ResponseSpec get(Scenario viewer, String path) {
         return http.get()
                 .uri("/workspaces/" + viewer.workspace().getWorkspaceSlug() + path)
@@ -1026,7 +1146,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     private UUID producingJob(Result result) {
         var job = data.job(result);
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 job,
                 scenario.workspace().getId(),
                 result.getId());

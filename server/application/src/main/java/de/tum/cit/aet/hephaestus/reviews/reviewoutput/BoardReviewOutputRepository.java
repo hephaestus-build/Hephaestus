@@ -7,12 +7,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** The results of a board review, each its own or reused. */
+/** The results of a board review. */
 interface BoardReviewOutputRepository extends Repository<Result, UUID> {
     @Query(value = """
-        SELECT s.* FROM review_item m
-        JOIN result s ON s.id = m.result_id AND s.workspace_id = m.workspace_id
-        WHERE m.workspace_id = :workspaceId AND m.review_id = :reviewId
+        SELECT s.* FROM result s
+        WHERE s.workspace_id = :workspaceId AND s.review_id = :reviewId
         ORDER BY s.recorded_at DESC, s.id DESC LIMIT :limit
         """, nativeQuery = true)
     List<Result> findNewest(

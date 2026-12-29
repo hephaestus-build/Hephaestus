@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.AdoptCatalogGroupTool;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
@@ -25,15 +26,22 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -102,6 +110,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private McpClientGrants grants;
+
+    @Autowired
+    private ReviewSummaryQueryService reviews;
+
+    @Autowired
+    private ReviewIntegrationData reviewData;
+
+    @Autowired
+    private MonitoredPullRequestData pulls;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -304,6 +321,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
                 Long.class,
                 workspace.getId());
+        return insertTrial(versionId, running, requester, Objects.requireNonNull(item));
+    }
+
+    private UUID insertTrial(String versionId, boolean running, long requester, long item) {
         var id = UUID.randomUUID();
         jdbc.update(
                 """
@@ -414,6 +435,115 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result.at("/citations/0/untrustedWorkText").asString()).isEqualTo(QUOTE);
     }
 
+    @Test
+    void shouldRefuseAClientWhoseGrantTheUpgradeEndedUntilAnAdminConnectsItAgain() throws Exception {
+        var request = request("list_practice_proposals", Map.of());
+        answer(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request));
+
+        jdbc.update(PracticeMigrationFixture.statement("-feat-admins-see-feedback-answers.xml", 2));
+
+        flow.callTool(writeToken, workspace.getWorkspaceSlug(), request)
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody()
+                .isEmpty();
+        String again = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
+                .accessToken();
+        assertThat(answer(flow.callTool(again, workspace.getWorkspaceSlug(), request))
+                        .at("/result/structuredContent/proposals")
+                        .isArray())
+                .isTrue();
+    }
+
+    @Test
+    void shouldAskForTheScopeAndTheRoleOfATrialBeforeACallOfOneIsRead() {
+        UUID trial = insertTrial(draftVersion(), false, accountId, monitoredPullRequest());
+        UUID step = storeCall(trial);
+        String readToken = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
+                .accessToken();
+
+        assertThat(answer(getCall(writeToken, trial, step))
+                        .at("/result/structuredContent/answer")
+                        .asString())
+                .isEqualTo(QUOTE);
+        getCall(readToken, trial, step)
+                .expectStatus()
+                .isForbidden()
+                .expectHeader()
+                .valueEquals(
+                        HttpHeaders.WWW_AUTHENTICATE,
+                        "Bearer error=\"insufficient_scope\", scope=\"practices:write\", " + resourceMetadata())
+                .expectBody()
+                .isEmpty();
+
+        MethodInterceptor endsTheRole = invocation -> {
+            var result = invocation.proceed();
+            if (invocation.getMethod().getName().equals("requireForTrialReader")) {
+                jdbc.update(
+                        "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                        workspace.getId(),
+                        accountId);
+            }
+            return result;
+        };
+        var proxy = (Advised) reviews;
+        proxy.addAdvice(0, endsTheRole);
+        try {
+            var refused = answer(getCall(writeToken, trial, step));
+            assertThat(refused.at("/result/content/0/text").asString()).contains("Your role in this workspace");
+            assertThat(refused.toString()).doesNotContain(QUOTE);
+        } finally {
+            proxy.removeAdvice(endsTheRole);
+        }
+    }
+
+    @Test
+    void shouldNotReadACallOfAnotherAdminsTrialWithoutAccessToTheWork() {
+        long otherAdmin = McpAuthorizationFlow.accountId(
+                flow.signIn("mcp-step-admin-" + UUID.randomUUID().toString().substring(0, 8)));
+        UUID trial = insertTrial(draftVersion(), false, otherAdmin);
+
+        var refused = answer(getCall(writeToken, trial, storeCall(trial)));
+
+        assertThat(refused.at("/result/isError").asBoolean()).isTrue();
+        assertThat(refused.toString()).doesNotContain(QUOTE);
+    }
+
+    private String draftVersion() {
+        return structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())))
+                .path("versionId")
+                .asString();
+    }
+
+    /** Work whose sources Hephaestus may read, because the contents of a call open only then. */
+    private long monitoredPullRequest() {
+        var seed = reviewData.scenario();
+        var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
+        var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
+        return Objects.requireNonNull(work.item().getId());
+    }
+
+    private UUID storeCall(UUID trial) {
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        var assignment = jdbc.queryForObject(
+                """
+                SELECT p.practice_id, r.item_id
+                FROM review_practice p JOIN review r ON r.id = p.review_id AND r.workspace_id = p.workspace_id
+                WHERE p.workspace_id = ? AND p.review_id = ?
+                """, (rs, i) -> new ReviewAssignmentId(trial, rs.getLong(1), rs.getLong(2)), workspaceId, trial);
+        var job = reviewData.job(workspaceId, Objects.requireNonNull(assignment));
+        ReviewStepFixtures.copied(workspaceId, job, "[]", "[]");
+        return ReviewStepFixtures.store(
+                workspaceId, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"" + QUOTE + "\"}");
+    }
+
+    private WebTestClient.ResponseSpec getCall(String token, UUID review, UUID step) {
+        return flow.callTool(
+                token,
+                workspace.getWorkspaceSlug(),
+                request("get_review_call", Map.of("reviewId", review.toString(), "callId", step.toString())));
+    }
+
     private String resourceMetadata() {
         return "resource_metadata=\"" + McpAuthorizationFlow.ISSUER
                 + "/.well-known/oauth-protected-resource/api/workspaces/" + workspace.getWorkspaceSlug() + "/mcp\"";
@@ -510,12 +640,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "Explanation",
                 new ResultEvidence(List.of(citation), null, null, List.of()),
                 null,
-                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of(problem));
         jdbc.update(
                 """
                 INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,detail)
-                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
+                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',NULL)
                 """,
                 workspace.getId(),
                 trial,
@@ -524,8 +654,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 row.item(),
                 workspace.getId(),
                 row.item(),
-                workspace.getId(),
-                accountId);
+                workspace.getId());
+        ReviewPeopleFixtures.author(jdbc, trial, accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
                 JSON.writeValueAsString(TrialReport.empty().with(finding)),
@@ -637,15 +767,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("STANDARD");
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .path("workflow/prompts/check.md")
+                        .path("prompts/check.ts")
                         .asString())
-                .isEqualTo("Read all.");
+                .isEqualTo("// Read all.");
 
         practice(use("mcp-package", packaged, standard));
         assertThat(currentVersion("mcp-package")).isEqualTo(standard);
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .has("workflow/prompts/check.md"))
+                        .has("prompts/check.ts"))
                 .isFalse();
     }
 
@@ -841,8 +971,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return files.write(
                 new CatalogPracticeDocument(
                         new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition()),
-                new FolderWorkflow(
-                        "hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
+                new FolderWorkflow("hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     private void putInUseInTheApp(String slug, String expected) {
@@ -1745,16 +1874,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(customized.path("localEdits").size()).isPositive();
         var practice = practices.getPractice(context(), slug);
         var definition = versions.definitionOf(practice.getCurrentVersion());
-        var packageFiles = DefinitionTestFixtures.workflowFiles(
-                "Private prompt.", practice.getKind().value());
+        var packageFiles = DefinitionTestFixtures.workflowFiles("Private prompt.");
         long workflow = packages.save(workspace.getId(), "hand-off", packageFiles, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "names-issue"), null);
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
         var changes = resetPreview.path("packageChanges");
         assertThat(changes.path("before").path("key").asString()).isEqualTo("hand-off");
         assertThat(changes.path("after").isNull()).isTrue();
-        assertThat(changes.path("removed"))
-                .isEqualTo(JSON.valueToTree(List.of("prompts/check.md", "workflow.json", "workflow.ts")));
+        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("prompts/check.ts", "workflow.ts")));
         assertThat(resetPreview.toString()).doesNotContain("Private prompt.");
         JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, resetPreview)));
         AuditedRequestCheck.acceptBulk(

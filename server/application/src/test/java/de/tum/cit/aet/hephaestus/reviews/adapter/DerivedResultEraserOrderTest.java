@@ -81,7 +81,7 @@ class DerivedResultEraserOrderTest {
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()), "CANCELLED");
+        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId(), resumed.getId()));
         verifyNoMoreInteractions(termination, items);
     }
 

@@ -116,7 +116,6 @@ public class BoardReviewRequestService {
                 .requestKey(key(version.versionId(), practiceVersions, retries))
                 .requestDigest(CanonicalDigest.sha256Hex(item.itemId() + ":" + accountId + ":" + practiceVersions))
                 .practiceIds(chosen.stream().map(PracticeFacts::id).toList())
-                .reuse(false)
                 .audience(ReviewAudience.BOARD)
                 .build();
     }

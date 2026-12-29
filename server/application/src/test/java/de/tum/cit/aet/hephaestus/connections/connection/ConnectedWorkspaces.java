@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,11 +56,10 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     private final AtomicInteger tokenReads = new AtomicInteger();
 
     public ConnectedWorkspaces() {
-        this(mock(ConnectionRepository.class), mock(CredentialReader.class), mock(WorkspaceSummaryQuery.class));
+        this(mock(ConnectionRepository.class), mock(CredentialReader.class), mock(Workspaces.class));
     }
 
-    private ConnectedWorkspaces(
-            ConnectionRepository connections, CredentialReader credentials, WorkspaceSummaryQuery workspaces) {
+    private ConnectedWorkspaces(ConnectionRepository connections, CredentialReader credentials, Workspaces workspaces) {
         super(connections, credentials, workspaces);
         repository = connections;
         lenient()
@@ -108,10 +107,14 @@ public final class ConnectedWorkspaces extends StoredCredentials {
             return tokenOf(call.getArgument(0));
         });
         lenient().when(credentials.readWithoutRecording(any())).thenAnswer(call -> tokenOf(call.getArgument(0)));
-        lenient().when(workspaces.findState(anyLong())).thenAnswer(call -> {
+        lenient().when(workspaces.find(anyLong())).thenAnswer(call -> {
             long workspaceId = call.getArgument(0);
-            return Optional.of(new WorkspaceState(
-                    workspaceId, "workspace-" + workspaceId, "ANY", !suspended.contains(workspaceId)));
+            return Optional.of(new WorkspaceFacts(
+                    workspaceId,
+                    "workspace-" + workspaceId,
+                    "Team",
+                    false,
+                    suspended.contains(workspaceId) ? WorkspaceFacts.State.SUSPENDED : WorkspaceFacts.State.ACTIVE));
         });
     }
 
