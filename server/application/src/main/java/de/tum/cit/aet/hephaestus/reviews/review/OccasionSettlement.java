@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Objects;
 import java.util.Optional;

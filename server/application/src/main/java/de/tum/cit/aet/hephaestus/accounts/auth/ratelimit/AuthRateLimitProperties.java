@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.ratelimit;
 
-import io.github.bucket4j.BucketConfiguration;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -35,55 +35,27 @@ import org.springframework.validation.annotation.Validated;
 public record AuthRateLimitProperties(
         // A Boolean, not a boolean: an absent key would read as false and turn every limit off without a word.
         @NotNull Boolean enabled,
-        @Valid @NotNull Limit oauthAuthorization,
-        @Valid @NotNull Limit refresh,
-        @Valid @NotNull Limit clientSession,
-        @Valid @NotNull Limit deleteUser,
-        @Valid @NotNull Limit export,
-        @Valid @NotNull Limit conversationTurns,
-        @Valid @NotNull Limit reviewRequest,
-        @Valid @NotNull Limit syncTrigger,
-        @Valid @NotNull Limit gitlabTokenValidation,
-        @Valid @NotNull Limit mcpCall,
-        @Valid @NotNull Limit publicActivity,
-        @Valid @NotNull Limit publicUsage,
-        @Valid @NotNull Limit browserReports,
-        @Valid @NotNull Limit hostPairing,
-        @Valid @NotNull Limit hostCodeEntry,
-        @Valid @NotNull Limit hostSession,
-        @Valid @NotNull Limit hostSubmission,
-        @Valid @NotNull Limit hostReviewRead,
-        @Valid @NotNull Limit openRequest,
-        @Valid @NotNull Limit providerCall,
-        @Valid @NotNull Limit modelCheck,
-        @Valid @NotNull Limit startWork,
-        @Valid @NotNull Limit fileExport) {
-
-    /**
-     * A single token-bucket limit: {@code capacity} requests per {@code period}.
-     *
-     * @param capacity Most requests that one key may send within one period. Must be at least 1.
-     * @param period   Refill window of the limit. Must be positive.
-     */
-    public record Limit(long capacity, Duration period) {
-        public Limit {
-            if (capacity < 1) {
-                throw new IllegalArgumentException("rate-limit capacity must be >= 1, got: " + capacity);
-            }
-            if (period == null || period.isZero() || period.isNegative()) {
-                throw new IllegalArgumentException("rate-limit period must be positive, got: " + period);
-            }
-        }
-
-        /**
-         * This limit as a Bucket4j configuration: one bandwidth with an interval refill, so a caller
-         * gets a fresh budget each window rather than a trickle. Every limiter in the instance builds
-         * its buckets from here, so two limits with the same numbers behave the same way.
-         */
-        public BucketConfiguration bucketConfiguration() {
-            return BucketConfiguration.builder()
-                    .addLimit(limit -> limit.capacity(capacity).refillIntervally(capacity, period))
-                    .build();
-        }
-    }
-}
+        // Spring's metadata processor needs this marker on each external record to list capacity and period.
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit oauthAuthorization,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit refresh,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit clientSession,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit deleteUser,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit export,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit conversationTurns,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit reviewRequest,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit syncTrigger,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit gitlabTokenValidation,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit mcpCall,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit publicActivity,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit publicUsage,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit browserReports,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit hostPairing,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit hostCodeEntry,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit hostSession,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit hostSubmission,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit hostReviewRead,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit openRequest,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit providerCall,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit modelCheck,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit startWork,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit fileExport) {}

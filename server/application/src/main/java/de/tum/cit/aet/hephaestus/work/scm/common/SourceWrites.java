@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
@@ -17,6 +20,8 @@ import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -25,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @RequiredArgsConstructor
-public class SourceWrites {
+public class SourceWrites implements SyncRunWriteCheck {
     /** How often a write that another transaction blocks is tried again. Use it only outside a transaction. */
     public static final RetryPolicy CONTENTION = RetryPolicy.builder()
             .includes(PessimisticLockingFailureException.class)
@@ -39,7 +44,9 @@ public class SourceWrites {
     private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionLocks locks;
+    private final WorkspaceLocks workspaceLocks;
     private final TransactionTemplate transactions;
+    private final SyncRunFence fence;
     private final RetryTemplate retries = new RetryTemplate(CONTENTION);
 
     /** The connection of one workspace that authorizes one read. */
@@ -112,6 +119,48 @@ public class SourceWrites {
             if (!locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
             }
+            fence.check();
+            return write.get();
+        });
+    }
+
+    /**
+     * A change of connection settings takes the connection for update after it has locked the provider resources.
+     * Sharing it first would invert that order. Check the grant and the job before the transaction can commit.
+     * The change must keep the server address because a move would take the copy fence after the workspace lock.
+     */
+    public void writeSettings(SourceGrant grant, Runnable change) {
+        transactions.executeWithoutResult(status -> {
+            if (!workspaceLocks.holdActive(grant.workspaceId()))
+                throw new ConnectionEndedException(grant.workspaceId());
+            change.run();
+            if (!locks.share(grant.workspaceId(), grant.connection()))
+                throw new ConnectionEndedException(grant.workspaceId());
+            fence.check();
+        });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void checkWithConnection() {
+        checkActiveRun();
+    }
+
+    private void checkActiveRun() {
+        var connection = fence.heldConnection();
+        if (connection.isEmpty()) return;
+        var held = connection.get();
+        if (!workspaceLocks.holdActive(held.workspaceId())
+                || !locks.shareActive(held.workspaceId(), held.connectionId())) {
+            throw new ConnectionEndedException(held.workspaceId());
+        }
+        fence.check();
+    }
+
+    /** A write from stored data, without a provider answer. A sync must still own its job and connection. */
+    public <T extends @Nullable Object> T writeLocal(Supplier<T> write) {
+        return transactions.execute(status -> {
+            checkActiveRun();
             return write.get();
         });
     }

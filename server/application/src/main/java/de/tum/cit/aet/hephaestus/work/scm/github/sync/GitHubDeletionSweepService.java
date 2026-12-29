@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigInteger;
@@ -309,7 +310,7 @@ public class GitHubDeletionSweepService {
             SweepOutcome outcome;
             try {
                 outcome = sweepRepository(scopeId, repository, handle);
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (RuntimeException e) {
                 // sweepRepository is not expected to throw, but a sweep failure must never abort the

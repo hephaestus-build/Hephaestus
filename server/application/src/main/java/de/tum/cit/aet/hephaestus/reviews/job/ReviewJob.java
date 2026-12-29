@@ -316,7 +316,7 @@ public class ReviewJob {
     }
 
     /** Whether the current attempt saved the end of a practice. Such an attempt spends no retry when it is lost. */
-    boolean progressed() {
+    public boolean progressed() {
         return capture != null && capture.path("answerAttempt").asInt(-1) == attempt;
     }
 

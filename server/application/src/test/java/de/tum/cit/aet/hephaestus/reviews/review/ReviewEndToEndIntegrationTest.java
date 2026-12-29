@@ -52,7 +52,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -138,6 +141,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.awaitility.core.ConditionTimeoutException;
@@ -669,6 +673,62 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertWithheldWhenVersionEndsAfterCapture(version -> assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .update("DELETE FROM captured_version WHERE id = ?", version))
                 .isOne());
+    }
+
+    @Test
+    void shouldDiscardEvidenceWhenTheBoardVersionIsWithdrawnDuringItsRead(
+            @Autowired ReviewJobRepository jobs,
+            @Autowired AnswerAdmission admission,
+            @Autowired EvidenceFileReads files) {
+        var board = capturedBoard();
+        String note = "Return cups by the service hatch";
+        var version = send(board, note);
+        var review = request(board, version);
+        var withdrawn = new AtomicBoolean();
+        sandbox.prepare(() -> {
+            var job = jobs.findByReviewIdAndWorkspaceIdAndStatusIn(
+                            review, board.workspace(), List.of(ReviewJobStatus.RUNNING))
+                    .orElseThrow();
+            var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
+
+            assertThat(admission.readAnswer(identity, snapshot -> () -> {
+                        var text = Objects.requireNonNull(snapshot.getCapture())
+                                .path("manifest")
+                                .path("citableTexts")
+                                .valueStream()
+                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
+                                .findFirst()
+                                .orElseThrow();
+                        var captured = files.readText(
+                                        snapshot,
+                                        text.path("stagedPath").asString(),
+                                        text.path("sha256").asString(),
+                                        true)
+                                .orElseThrow();
+                        assertThat(captured).contains(note);
+
+                        // The independent writer commits after the read and before admission checks the version again.
+                        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                        .update(
+                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                board.workspace(),
+                                                version))
+                                .isOne();
+                        withdrawn.set(true);
+                        return captured;
+                    }))
+                    .isEmpty();
+        });
+
+        runtime.settle(review);
+
+        assertThat(withdrawn).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM result WHERE workspace_id = ? AND review_id = ?",
+                        UUID.class,
+                        board.workspace(),
+                        review))
+                .isEmpty();
     }
 
     private void assertWithheldWhenVersionEndsAfterCapture(Consumer<UUID> end) {

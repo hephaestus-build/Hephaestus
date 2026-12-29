@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredentia
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.BoardReviewPrompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;

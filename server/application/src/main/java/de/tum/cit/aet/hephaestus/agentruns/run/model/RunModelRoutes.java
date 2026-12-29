@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

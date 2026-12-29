@@ -107,7 +107,7 @@ final class CompositionEvidence {
         basis.setCopies(copies);
     }
 
-    private static List<EvidenceCitation> citations(ResultCandidate candidate) {
+    static List<EvidenceCitation> citations(ResultCandidate candidate) {
         var citations = new ArrayList<>(candidate.evidence().citations());
         var example = candidate.example();
         if (example != null) citations.add(example.citation());
