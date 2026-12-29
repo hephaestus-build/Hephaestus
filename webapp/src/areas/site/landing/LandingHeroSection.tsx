@@ -46,7 +46,7 @@ export function LandingConversation() {
 					<HephaestusMark size={36} />
 					Hephaestus
 				</p>
-				<p className="mt-2 leading-relaxed">
+				<p className="mt-2">
 					You were clear about what you can finish today. Now find out which part the customer needs
 					to see.
 				</p>
@@ -61,7 +61,7 @@ export function LandingHeroSection() {
 	const providersId = useId();
 	return (
 		<section aria-labelledby={headingId} className="w-full bg-background text-foreground">
-			<div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+			<div className="mx-auto w-full max-w-6xl px-4 min-[1200px]:px-0 sm:px-6">
 				<div className={styles.stage}>
 					<div>
 						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
@@ -71,7 +71,7 @@ export function LandingHeroSection() {
 						>
 							Your personal <span className={styles.underlined}>AI mentor.</span>
 						</h1>
-						<p className="mt-7 max-w-xl text-lg leading-relaxed text-pretty sm:text-xl">
+						<p className="mt-7 max-w-xl text-lg text-pretty sm:text-xl">
 							<strong className="mb-2 block">
 								Hephaestus gets to know you and helps you grow.
 							</strong>{" "}

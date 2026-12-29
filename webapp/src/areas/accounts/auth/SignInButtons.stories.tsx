@@ -96,7 +96,7 @@ export const Loading = meta.story({ args: { options: { status: "loading" } } });
 export const Empty = meta.story({
 	args: { options: { status: "ready", providers: [] } },
 	play: async () => {
-		await screen.findByText(/No sign-in options are configured/u);
+		await screen.findByText(/No sign-in options available/u);
 		await expect(screen.queryByRole("button")).toBeNull();
 	},
 });

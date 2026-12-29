@@ -78,6 +78,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".accounts.auth.spi",
                     BASE_PACKAGE + ".accounts.authority.spi",
                     BASE_PACKAGE + ".accounts.privacy.spi",
+                    BASE_PACKAGE + ".agentruns.contract",
                     BASE_PACKAGE + ".agentruns.spi",
                     BASE_PACKAGE + ".delivery.spi",
                     BASE_PACKAGE + ".practices.spi",
@@ -157,7 +158,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
-            "de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",
             "de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport",
             "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
@@ -212,8 +212,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty",
             "tools.jackson.databind.json.JsonMapper",
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder",
-            // A new workspace gets its settings in the transaction that creates it.
-            "de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent",
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
             // Which board reviews still wait for feedback, by id, and the kind of a refused write.

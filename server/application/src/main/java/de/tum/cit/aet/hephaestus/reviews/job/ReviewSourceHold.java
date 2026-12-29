@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -19,10 +18,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reviews wait for a temporary refusal or a pause of their source. A composition can continue from stored results
- * during a provider suspension, but a channel pause stops further use of its messages. Trials also wait for access to
- * a saved case or for room in the workspace. Dispatch checks before it starts a sandbox. The claim checks again
- * because the wait can start while the sandbox starts.
+ * Reviews wait for a temporary refusal, provider suspension or channel pause. A trial also waits while access to its
+ * saved case is paused or its workspace runs as many trials as it may. Dispatch checks before it starts a sandbox.
+ * The claim checks again because the wait can start while the sandbox starts.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -79,12 +77,8 @@ class ReviewSourceHold {
         // The permission check decides on a saved trial. A live-source hold would defer it for an hour.
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
-        if (paused) {
-            // Before the next claim the job can still have the attempt number that admitted its results.
-            if (ResultAdmissionService.isAdmitted(job)
-                    && assignments.caseState(job.getWorkspaceId(), job.getReviewId())
-                            != SavedTrialInputs.State.LIVE_PAUSED) return null;
-        } else if (job.getSubmittedAt() != null
+        if (!paused
+                && job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(MAX_JOB_AGE) > 0) return null;
         log.info(
                 "Holding review: {}: jobId={}, workspaceId={}, retryIn={}",

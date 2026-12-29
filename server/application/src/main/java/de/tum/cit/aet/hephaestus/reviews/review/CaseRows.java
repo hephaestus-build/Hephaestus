@@ -5,8 +5,9 @@ import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
-import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Note;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -49,14 +50,14 @@ class CaseRows {
     record Listed(
             UUID id,
             Instant capturedAt,
-            @Nullable Note note,
+            Details details,
             @Nullable Capture data) {
         SavedCaseDTO dto() {
-            return shown(Objects.requireNonNull(data), note);
+            return shown(Objects.requireNonNull(data), details);
         }
     }
 
-    private static SavedCaseDTO shown(Capture capture, @Nullable Note note) {
+    private static SavedCaseDTO shown(Capture capture, Details details) {
         return new SavedCaseDTO(
                 capture.id(),
                 Long.toString(capture.item()),
@@ -64,8 +65,14 @@ class CaseRows {
                 capture.capturedAt(),
                 capture.expiresAt(),
                 capture.dependencies().limitations(),
-                note == null ? null : note.note(),
-                note == null ? null : note.editedAt());
+                details.note(),
+                details.noteEditedAt(),
+                details.expectedOutcome() == null
+                        ? null
+                        : new SavedCaseDTO.ExpectedAnswerDTO(
+                                ResultOutcome.valueOf(details.expectedOutcome()),
+                                capture.account(),
+                                Objects.requireNonNull(details.expectedAt())));
     }
 
     private static @Nullable String text(@Nullable String note) {
@@ -76,10 +83,14 @@ class CaseRows {
         store.updateNote(c.workspace(), c.account(), c.id(), text(note));
     }
 
-    /** The case with its note, as only its owner sees it. */
+    void editExpected(Capture c, @Nullable ResultOutcome outcome) {
+        store.updateExpected(c.workspace(), c.account(), c.id(), outcome == null ? null : outcome.name());
+    }
+
+    /** The case with its note and expected answer, as only its owner sees it. */
     Optional<SavedCaseDTO> saved(Capture capture) {
-        return store.findNote(capture.workspace(), capture.account(), capture.id())
-                .map(note -> shown(capture, note));
+        return store.findDetails(capture.workspace(), capture.account(), capture.id())
+                .map(details -> shown(capture, details));
     }
 
     private Capture capture(CaptureRow row) {
@@ -115,8 +126,7 @@ class CaseRows {
                         cursor == null ? null : cursor.id(),
                         limit)
                 .stream()
-                .map(row -> new Listed(
-                        row.id(), row.capturedAt(), new Note(row.note(), row.noteEditedAt()), readable(row.capture())))
+                .map(row -> new Listed(row.id(), row.capturedAt(), row.details(), readable(row.capture())))
                 .toList();
     }
 

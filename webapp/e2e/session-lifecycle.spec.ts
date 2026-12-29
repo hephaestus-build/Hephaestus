@@ -7,8 +7,11 @@ import type {
 } from "@playwright/test";
 import { z } from "zod";
 
-import { expect, loginAsDevAdmin, test } from "./fixtures";
+import { accountRow, expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_API_URL, E2E_BASE_URL } from "./urls.ts";
+
+/** A page that needs a sign-in and no workspace, with the sidebar in reach. */
+const ACCOUNT_PAGE = "/product-feedback";
 
 const userSchema = z.looseObject({ accessTokenExpiresAt: z.number() });
 
@@ -62,8 +65,8 @@ async function shortenRenewalDeadline(page: Page) {
 
 async function scheduleRenewal(page: Page) {
 	await shortenRenewalDeadline(page);
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
+	await page.goto(ACCOUNT_PAGE);
+	await expect(page.getByRole("heading", { name: "Feedback you sent", exact: true })).toBeVisible();
 }
 
 async function holdRenewal(context: BrowserContext, request: APIRequestContext) {
@@ -151,8 +154,8 @@ test("two tabs renew without losing their shared session and old tokens stay rev
 		),
 	).toBe(401);
 	await Promise.all([page.reload(), other.reload()]);
-	await expect(page).toHaveURL(/\/settings$/u);
-	await expect(other).toHaveURL(/\/settings$/u);
+	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
+	await expect(other).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 });
 
 // Observe the original nodes before navigation replaces the document. A detached node cannot
@@ -177,7 +180,7 @@ test("an account switch removes cached identity and unsaved edits before reload"
 	await loginAsDevAdmin(page, "alice-session");
 	await shortenRenewalDeadline(page);
 	await page.goto("/admin/catalog");
-	const account = page.getByRole("button", { name: "Account, AS", exact: true });
+	const account = accountRow(page, "alice-session");
 	await expect(account).toBeVisible();
 	await recordAtUnload(account, "old-account");
 	await page.getByRole("link", { name: "Create group" }).click();
@@ -187,8 +190,8 @@ test("an account switch removes cached identity and unsaved edits before reload"
 	await recordAtUnload(name, "old-draft");
 
 	const other = await context.newPage();
-	await other.goto("/settings");
-	await other.getByRole("button", { name: /^Account/u }).click();
+	await other.goto(ACCOUNT_PAGE);
+	await accountRow(other, "alice-session").click();
 	await other.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 	await other.waitForURL((url) => url.pathname === "/");
 	await loginAsDevAdmin(other, "bob-session");
@@ -212,9 +215,7 @@ test("an account switch removes cached identity and unsaved edits before reload"
 		)
 		.toEqual(["detached", "detached"]);
 	expect(dismissed).toEqual([]);
-	await expect(
-		page.getByRole("button", { name: "Account, BS", includeHidden: true }),
-	).toBeAttached();
+	await expect(accountRow(page, "bob-session")).toBeAttached();
 	await expect(name).toHaveValue("");
 });
 
@@ -231,13 +232,13 @@ test("a temporary renewal outage preserves the page and later activity recovers"
 	const failed = waitForRefresh(page, 503);
 	await page.clock.fastForward(61_000);
 	await failed;
-	await expect(page).toHaveURL(/\/settings$/u);
+	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	expect(await statusOf(context.request.get(`${E2E_API_URL}/user`))).toBe(200);
 	const renewed = waitForRefresh(page, 204);
 	await page.clock.fastForward(11_000);
 	await page.mouse.click(5, 5);
 	await renewed;
-	await expect(page).toHaveURL(/\/settings$/u);
+	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	expect(await statusOf(context.request.get(`${E2E_API_URL}/user`))).toBe(200);
 });
 
@@ -290,12 +291,14 @@ test("signing out in another tab cannot be undone by a delayed renewal response"
 	const held = await holdRenewal(context, request);
 	await scheduleRenewal(page);
 	const other = await context.newPage();
-	await other.goto("/settings");
-	await expect(other.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
+	await other.goto(ACCOUNT_PAGE);
+	await expect(
+		other.getByRole("heading", { name: "Feedback you sent", exact: true }),
+	).toBeVisible();
 	await page.clock.fastForward(61_000);
 	await held.processed;
 	try {
-		await other.getByRole("button", { name: /^Account/u }).click();
+		await accountRow(other, "session-logout-race").click();
 		await other.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 	} finally {
 		held.release();
@@ -309,16 +312,16 @@ test("failed sign-out reports the failure and allows a successful retry", async 
 	context,
 }) => {
 	await loginAsDevAdmin(page, "session-logout-retry");
-	await page.goto("/settings");
+	await page.goto(ACCOUNT_PAGE);
 	await page.route("**/auth/logout", async (route) => route.fulfill({ status: 503 }), { times: 1 });
-	await page.getByRole("button", { name: /^Account/u }).click();
+	await accountRow(page, "session-logout-retry").click();
 	await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 	await expect(
 		page.getByText("We could not confirm that you signed out. Try again."),
 	).toBeVisible();
-	await expect(page).toHaveURL(/\/settings$/u);
+	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	expect(await statusOf(context.request.get(`${E2E_API_URL}/user`))).toBe(200);
-	await page.getByRole("button", { name: /^Account/u }).click();
+	await accountRow(page, "session-logout-retry").click();
 	await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 	await expect(page).toHaveURL((url) => url.pathname === "/");
 	expect(await statusOf(context.request.get(`${E2E_API_URL}/user`))).toBe(401);
@@ -329,14 +332,14 @@ test("a cold identity outage shows the existing retry screen instead of signing 
 }) => {
 	await loginAsDevAdmin(page, "session-cold-outage");
 	await page.route("**/user", async (route) => route.fulfill({ status: 503 }));
-	await page.goto("/settings");
+	await page.goto(ACCOUNT_PAGE);
 	await expect(
-		page.getByRole("heading", { name: "We could not load this page", exact: true }),
+		page.getByRole("heading", { name: "Couldn’t load this page", exact: true }),
 	).toBeVisible();
-	await expect(page).toHaveURL(/\/settings$/u);
+	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	await page.unroute("**/user");
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect(page.getByRole("heading", { name: "Your settings", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Feedback you sent", exact: true })).toBeVisible();
 });
 
 async function postRetiredEndpoint(page: Page, context: BrowserContext, path: string) {

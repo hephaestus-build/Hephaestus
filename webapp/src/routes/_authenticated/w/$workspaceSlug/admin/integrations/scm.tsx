@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
@@ -102,6 +102,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 		const details = await context.queryClient
 			.query({ ...getWorkspaceOptions({ path: params }), staleTime: "static", retry: false })
 			.catch(() => undefined);
+		if (details !== undefined && details.accountLogin === undefined) {
+			throw redirect({ to: "/w/$workspaceSlug/admin/integrations", params });
+		}
 		return { workspaceKind: details?.kind };
 	},
 	head: ({ loaderData }) => workspaceAdminHead(scmProviderOf(loaderData?.workspaceKind).label)(),

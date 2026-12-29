@@ -112,7 +112,7 @@ export function WorkspaceResetToCatalogDialog({
 	const practice = ready?.comparison.kind !== "group";
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			<AlertDialogContent className="data-[size=default]:sm:max-w-3xl">
+			<AlertDialogContent className="sm:max-w-3xl">
 				<AlertDialogHeader>
 					<AlertDialogTitle>Reset “{name}” to the catalog?</AlertDialogTitle>
 					<AlertDialogDescription>

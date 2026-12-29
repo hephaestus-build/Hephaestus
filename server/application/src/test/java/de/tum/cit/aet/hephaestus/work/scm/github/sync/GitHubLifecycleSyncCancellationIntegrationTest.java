@@ -440,7 +440,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldReadTeamsAgainAfterAnInterruptedFirstRead() {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, stopping, 15);
-        when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForOrganization(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenAnswer(call -> {
                     stopping.stop();
                     Thread.currentThread().interrupt();
@@ -452,7 +452,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         server(jobs, run.runner()).tick();
 
-        verify(teams, times(2)).syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin());
+        verify(teams, times(2))
+                .syncTeamsForOrganization(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin()));
         assertSuccessful(run);
     }
 
@@ -692,7 +693,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @ValueSource(booleans = {false, true})
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesInPostLoopTeamsPhase(boolean app) {
         Run run = connect(app);
-        when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForOrganization(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenAnswer(invocation -> {
                     requestCancellation(run.connection());
                     return OptionalInt.of(0);

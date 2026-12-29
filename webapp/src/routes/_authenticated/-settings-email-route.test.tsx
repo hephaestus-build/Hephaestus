@@ -12,7 +12,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/notifications"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -61,10 +61,10 @@ describe("account email choices", () => {
 				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"0-1-0"' });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/notifications");
 		const product = await screen.findByRole(
 			"switch",
-			{ name: "Workspace connection alerts" },
+			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
 		);
 		await user.click(product);
@@ -111,10 +111,10 @@ describe("account email choices", () => {
 				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"2"' });
 			}),
 		);
-		const queryClient = renderRouteAt("/settings");
+		const queryClient = renderRouteAt("/settings/notifications");
 		const product = await screen.findByRole(
 			"switch",
-			{ name: "Workspace connection alerts" },
+			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
 		);
 		try {
@@ -181,7 +181,7 @@ describe("account email choices", () => {
 					return HttpResponse.json(preferences);
 				}),
 			);
-			const queryClient = renderRouteAt("/settings");
+			const queryClient = renderRouteAt("/settings/notifications");
 			await waitFor(
 				() =>
 					expect(queryClient.getQueryData(getNotificationPreferencesQueryKey())).toMatchObject({
@@ -189,8 +189,8 @@ describe("account email choices", () => {
 					}),
 				ROUTE_RENDER_WAIT,
 			);
-			expect(screen.queryByRole("region", { name: "Email notifications" })).toBeNull();
-			expect(screen.queryByRole("switch", { name: "Workspace connection alerts" })).toBeNull();
+			expect(screen.getByText("This server does not send emails.")).not.toBeNull();
+			expect(screen.queryByRole("switch", { name: "Connection alerts" })).toBeNull();
 			expect(writes).toStrictEqual([]);
 		},
 	);
@@ -218,17 +218,11 @@ describe("account email choices", () => {
 				});
 			}),
 		);
-		renderRouteAt("/settings");
-		const feedback = await screen.findByRole(
-			"switch",
-			{ name: "New product feedback" },
-			ROUTE_RENDER_WAIT,
-		);
+		renderRouteAt("/settings/notifications");
+		const feedback = await screen.findByRole("switch", { name: "New feedback" }, ROUTE_RENDER_WAIT);
 		expect(feedback.getAttribute("aria-checked")).toBe("true");
 		await user.click(feedback);
-		await waitFor(() =>
-			expect(screen.queryByRole("switch", { name: "New product feedback" })).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByRole("switch", { name: "New feedback" })).toBeNull());
 		expect(writes).toStrictEqual([
 			{
 				productFeedback: false,
@@ -250,10 +244,10 @@ describe("account email choices", () => {
 				return HttpResponse.json(current);
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/notifications");
 		const updates = await screen.findByRole(
 			"switch",
-			{ name: "Your product feedback updates" },
+			{ name: "Updates to your feedback" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(updates.getAttribute("aria-checked")).toBe("true");
@@ -290,10 +284,10 @@ describe("account email choices", () => {
 				return HttpResponse.json({ status: 412 }, { status: 412 });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/notifications");
 		const toggle = await screen.findByRole(
 			"switch",
-			{ name: "Workspace connection alerts" },
+			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
 		);
 		try {
@@ -327,15 +321,13 @@ describe("account email choices", () => {
 					HttpResponse.json({ ...preferences, emailAvailable: false }),
 				),
 			);
-			renderRouteAt("/settings");
-			await screen.findByRole("switch", { name: "Workspace connection alerts" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("switch", { name: "New product feedback" })).toBeNull();
+			renderRouteAt("/settings/notifications");
+			await screen.findByRole("switch", { name: "Connection alerts" }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("switch", { name: "New feedback" })).toBeNull();
 			expect(
-				screen
-					.getByRole("switch", { name: "Workspace connection alerts" })
-					.getAttribute("aria-disabled"),
+				screen.getByRole("switch", { name: "Connection alerts" }).getAttribute("aria-disabled"),
 			).toBe("true");
-			await screen.findByText(/connect a sign-in provider with a verified email address/u);
+			await screen.findByText(/connect an account that has a verified email address/u);
 		},
 	);
 });

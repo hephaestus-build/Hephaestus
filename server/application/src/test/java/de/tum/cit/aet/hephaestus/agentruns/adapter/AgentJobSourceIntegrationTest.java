@@ -6,9 +6,12 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -29,6 +32,12 @@ class AgentJobSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ObjectMapper mapper;
+
+    @Autowired
+    PersonalConversations mentor;
+
+    @Autowired
+    ReportDrafts instance;
 
     @Test
     void shouldMatchTheScanMemberOnlyAsADirectSourceInTheSameWorkspace() {
@@ -59,7 +68,9 @@ class AgentJobSourceIntegrationTest extends BaseIntegrationTest {
                 mock(ReviewJobCancellation.class),
                 mock(ReviewJobSettlement.class),
                 mock(AgentRuns.class),
-                (issues, threads, documents) -> List.of(match));
+                new ReviewPersonalSources(jdbc, (issues, threads, documents) -> List.of(match)),
+                mentor,
+                instance);
         return catalog.contributors().stream()
                 .filter(store -> store.store().equals("review_job"))
                 .findFirst()

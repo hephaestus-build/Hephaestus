@@ -37,9 +37,7 @@ connections.connection.ConnectionProblemType	Connections	published
 connections.connection.CredentialUnreadableException	Connections	published
 connections.connection.DocumentServer	Connections	published
 connections.connection.ErasureProgress	Connections	published
-connections.inbox.EventArrival	Connections	published
 connections.inbox.EventTypeKey	Connections	published
-connections.inbox.ProviderEventAdmission	Connections	published
 connections.inbox.StoredEvents	Connections	published
 connections.provider.AuthMode	Connections	published
 connections.provider.DisconnectEffects	Connections	published
@@ -87,14 +85,9 @@ platform	platform
 practices	Practices
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
-reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.FeedbackProducerSelection	Mentor
-reviews.job.CompositionAttemptEnded	Mentor
-reviews.job.FeedbackProducerReason	Mentor
-reviews.job.ReviewCompositionBasis	Mentor
-reviews.job.ReviewCompositionBasisRepository	Mentor
+reviews.handler.BoardReviewSeal	Reviews
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
@@ -112,13 +105,12 @@ reviews.review.ReviewFeedbackTabCount	Mentor
 reviews.review.model.ReviewCommand	Mentor
 reviews.spi.ConversationFeedbackErasure	Mentor
 reviews.spi.FeedbackErasure	Mentor
-reviews.spi.FeedbackProducer	Mentor
 reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedBoardReviewHandoff	Mentor
-reviews.spi.BoardFeedbackPort	Mentor
+reviews.spi.SealedBoardReviewHandoff	Reviews
+reviews.spi.BoardFeedbackPort	Reviews
 work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces

@@ -6,6 +6,7 @@
 import { HttpResponse, http } from "msw";
 
 import type {
+	AccountAiChoice,
 	ConnectionSyncStatus,
 	ConsentStatus,
 	Conversation,
@@ -15,12 +16,15 @@ import type {
 	ItemRef,
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
+	PasskeyStatus,
+	PersonalAiReadiness,
 	PracticeGroupStanding,
 	PracticePageFeedback,
 	PracticeProfileOverview,
 	PracticeProposal,
 	PracticeStanding,
 	PracticeStandingResult,
+	ProductFeedbackSharing,
 	ReviewedPractice,
 	WorkOptions,
 	Workspace,
@@ -415,6 +419,19 @@ export const onboarding: WorkspaceOnboarding = {
 	getStartedHidden: true,
 };
 
+const aiChoice: Wire<AccountAiChoice> = { choice: "IN_HOUSE_ONLY", updatedAt: daysAgo(30) };
+const personalAi: PersonalAiReadiness = { readiness: "NOT_SET_UP" };
+const sharing: ProductFeedbackSharing = { filesToGitHub: false, mention: false };
+const passkeys: PasskeyStatus = {
+	assuranceEnforced: false,
+	protectionEnabled: false,
+	recoveryRequired: false,
+	instanceAdminRequired: false,
+	workspaceAdminRequired: false,
+	verified: false,
+	credentials: [],
+};
+
 const consent: ConsentStatus = {
 	completed: true,
 	noticeVersion: "2026-10-04",
@@ -672,6 +689,15 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
+	// What the settings read.
+	http.get("*/user/ai-choice", () => HttpResponse.json(aiChoice)),
+	http.get("*/user/personal-ai", () => HttpResponse.json(personalAi)),
+	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
+	http.get("*/user/passkeys", () => HttpResponse.json(passkeys)),
+	http.get("*/user/identities", () => HttpResponse.json([])),
+	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
+	http.get("*/identity-providers", () => HttpResponse.json([])),
+	http.get("*/product-feedback/sharing", () => HttpResponse.json(sharing)),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),

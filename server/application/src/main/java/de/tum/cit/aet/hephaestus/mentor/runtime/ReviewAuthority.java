@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedBoards;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +31,7 @@ class ReviewAuthority {
     public Optional<Reason> openRefusal(ReviewScope.Board board, SealedReviewRef review) {
         var gone = standing(board, review);
         if (gone.isPresent()) return gone;
-        return seals.sealedFor(review, FeedbackProducer.BOARD) ? Optional.empty() : Optional.of(Reason.EVENT_MISMATCH);
+        return seals.sealedForBoard(review) ? Optional.empty() : Optional.of(Reason.EVENT_MISMATCH);
     }
 
     /** Holds the board's row: why the board is not there to have the review, or empty when it is. */
@@ -55,7 +54,7 @@ class ReviewAuthority {
                         case AUTHORIZATION_CHANGED, WAIT -> Reason.UNAUTHORIZED;
                     });
         }
-        if (!seals.sealedFor(review, FeedbackProducer.BOARD)) return Optional.of(Reason.EVENT_MISMATCH);
+        if (!seals.sealedForBoard(review)) return Optional.of(Reason.EVENT_MISMATCH);
         return Optional.empty();
     }
 }

@@ -120,7 +120,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     void shouldKeepATiedWebhookWriteThatCommittedDuringTheBackfillRequest(boolean writeDuringRequest) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("backfill-" + UUID.randomUUID()));
         var provider = IdentityProviderFixtures.gitHub(providers);
-        var repository = repository(workspace.getAccountLogin());
+        var repository = repository(Objects.requireNonNull(workspace.getAccountLogin()));
         var savedRepository = repositories.saveAndFlush(repository);
         var issue = new Issue();
         issue.setNativeId(repository.getNativeId());
@@ -183,7 +183,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 connections,
                 WorkspaceTestFixtures.installationWorkspace(installation, "backfill-" + UUID.randomUUID()),
                 installation);
-        var repository = repositories.saveAndFlush(repository(workspace.getAccountLogin()));
+        var repository = repositories.saveAndFlush(repository(Objects.requireNonNull(workspace.getAccountLogin())));
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var target = SyncTargetTestBuilder.syncTarget()

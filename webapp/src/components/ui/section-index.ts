@@ -61,11 +61,12 @@ const sectionIndex = definePrimitive({
 				"aria-current": current === props.targetId ? "location" : undefined,
 			}),
 		}),
+		current: slot({ state: ({ current }) => ({ current }) }),
 	}),
 	agent: { actions: [] },
 });
 
-const parts = createParts(sectionIndex, { root: "div", body: "div", link: "a" });
+const parts = createParts(sectionIndex, { root: "div", body: "div", link: "a", current: "span" });
 
 /**
  * **Use it** to navigate sections of one page. The current link follows the reading position.
@@ -81,3 +82,6 @@ export const SectionIndexBody = parts.Body;
 
 /** Pass the destination ID without the leading hash. The current link has aria-current="location". */
 export const SectionIndexLink = parts.Link;
+
+/** Its children are a function that gets `current`, the ID of the section at the reading position. */
+export const SectionIndexCurrent = parts.Current;

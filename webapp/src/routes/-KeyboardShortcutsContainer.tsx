@@ -11,7 +11,7 @@ import { APPLE, useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;
 	onSheetOpenChange: (open: boolean) => void;
-	/** Opens the feedback composer, which the header owns. */
+	/** Opens the feedback composer, which the shell owns. */
 	onSendFeedback: () => void;
 }
 

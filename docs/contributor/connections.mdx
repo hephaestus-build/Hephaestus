@@ -111,6 +111,8 @@ See [how the server retries](./ingest-durability.mdx).
   For GitLab, Work calls `EventConnections.holds` in the write transaction. The lock lasts until the transaction ends.
   For Outline, the adapter gives Work the grant for that reference or the details of a dated deletion.
   `EventSteps` keeps each step with its writes. The inbox skips a step that already committed.
+  After the inbox completes a workspace event, `Event.Processed` tells Work the workspace, tool and event name.
+  Work records the time of the last event in a separate transaction.
 - **Data Erasure.** Connection decides when to erase the data of an ended connection.
   Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
   Return `MORE` if you erased some rows and more remain. Return `DONE` if no rows remain, also on a retry.
@@ -151,9 +153,9 @@ A function of another module that reads or writes the table has its reason as a 
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
 | A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
 | The end of the active state of a workspace also raises `authorization_generation`. | The trigger `workspace_status_ends_slack_authorization` on `workspace`. It is the only trigger of another table that writes to a connection. |
-| Statements of other modules find the active GitHub or GitLab connection of a workspace. The functions in the next two rows read the table itself. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
-| Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work |
-| Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work |
+| Statements of other modules find the active GitHub or GitLab connection of a workspace. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
+| Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work read the view `active_connection_access` of Connections. For an observation with a workspace credential or a complete list of readers, Work locks the connection row until the transaction ends. An observation for the whole provider and an incomplete listing take no such lock. |
+| Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work reads `active_connection_access`. It can distinguish a workspace without an active source from one whose provider has no registration. |
 
 The checks, the unique indexes and the keys between the tables of Connections are in the migrations. `\d <table>` shows them.
 
@@ -165,7 +167,8 @@ The checks, the unique indexes and the keys between the tables of Connections ar
 - **The questions of the cleanup about a token.** Before the cleanup revokes an access token, it asks Connection through Token Holders whether the token is still stored and whether another connection needs it.
 - **Event Erasure.** Connection asks the Event Inbox to end the queued, leased and failed events of the tool.
   The inbox empties their payloads in the transaction of the last owner. Before that, the Mentor deletes the Slack events through `StoredEvents`.
-- **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `ProviderEventAdmission`. It can handle the event there.
+- **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `EventAdmission`.
+  It gets the `Event` and a `Receipt` for the connection and the new row. It can handle the event there.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
 - **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection. When an account installs our GitHub App, Connection asks Workspaces for the workspace of the account (`AccountWorkspaces`). It then starts the connection, and gives the first repositories to Work through Connected Repositories. One transaction holds all of this. Workspaces asks back through `ConnectedProvider`: which provider a workspace uses, and which connections a member can link an account to. No answer contains a credential. When the server starts or an admin resumes a workspace, Workspaces asks Work through `WorkspaceSyncStart` to start the sync.
 - **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.

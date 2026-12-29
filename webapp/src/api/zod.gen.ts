@@ -972,6 +972,15 @@ export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
 });
 
+export const zCreateWorkspaceWithoutSourceRequest = z.object({
+	displayName: z.string().min(0).max(120),
+	workspaceSlug: z
+		.string()
+		.min(3)
+		.max(51)
+		.regex(/^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$/),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -2814,6 +2823,7 @@ export const zMcpConsentRequestMcpConsentRefusal = z.enum([
 export const zMcpConsentRequest = z.object({
 	clientHost: z.string(),
 	clientName: z.string(),
+	currentScopes: z.array(z.string()),
 	id: z.uuid(),
 	loopbackRedirect: z.boolean(),
 	passkeyRequired: z.boolean(),
@@ -5041,6 +5051,16 @@ export const zResultMark = z.object({
 
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
 
+export const zExpectedAnswer = z.object({
+	outcome: zResultOutcome,
+	setAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	setByAccountId: z.int().nullable(),
+});
+
+export const zExpectedAnswerRequest = z.object({
+	outcome: zResultOutcome,
+});
+
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
 export const zReviewAudience = z.enum(["OPERATIONAL", "BOARD", "PERSONAL"]);
@@ -5300,6 +5320,8 @@ export const zFeedbackAfterReview = z.object({
 });
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
+
+export const zReviewFeedbackWriting = z.enum(["WRITTEN", "NOTHING_TO_SAY", "FAILED"]);
 
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
@@ -6021,9 +6043,10 @@ export const zReview = z.object({
 });
 
 /**
- * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
  */
 export const zReviewLive = z.object({
+	feedbackWriting: zReviewFeedbackWriting.optional(),
 	practices: z.array(zReviewLivePractice),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
@@ -6273,6 +6296,7 @@ export const zSavePersonalGoal = z.object({
 export const zSavedCase = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	caseRef: z.uuid(),
+	expected: zExpectedAnswer.nullable(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	itemId: z.string(),
 	itemVersion: z.string(),
@@ -8872,6 +8896,21 @@ export const zWorkspaceAiOption = z.object({
 	practiceReviewsReady: z.boolean(),
 });
 
+export const zWorkspaceJoinLink = z.object({
+	available: z.boolean(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	token: z.string().optional(),
+});
+
+export const zWorkspaceJoinPreview = z.object({
+	displayName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+export const zWorkspaceJoinRequest = z.object({
+	token: z.string().optional(),
+});
+
 /**
  * Your AI provider connection (API key redacted)
  */
@@ -9223,7 +9262,7 @@ export const zWorkspaceStatus = z.string();
  * Metadata-only workspace summary for the instance-admin overview
  */
 export const zAdminWorkspaceView = z.object({
-	accountLogin: z.string(),
+	accountLogin: z.string().optional(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
@@ -9250,7 +9289,7 @@ export const zUpdateWorkspaceStatusRequest = z.object({
  * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export const zWorkspace = z.object({
-	accountLogin: z.string(),
+	accountLogin: z.string().optional(),
 	boardReviewsEnabled: z.boolean(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -9275,7 +9314,7 @@ export const zWorkspace = z.object({
  * Summary information about a workspace for list views
  */
 export const zWorkspaceListItem = z.object({
-	accountLogin: z.string(),
+	accountLogin: z.string().optional(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),

@@ -1,7 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getProvidersOptions,
+	createWorkspaceWithoutSourceMutation,
+	listWorkspacesQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import {
 	type WorkspaceProvider,
 	CreateWorkspacePage,
@@ -9,6 +13,8 @@ import {
 import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
+import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/")({
@@ -17,6 +23,20 @@ export const Route = createFileRoute("/_authenticated/workspaces/new/")({
 });
 
 function ProviderSelectionPage() {
+	const navigate = useNavigate();
+	const client = useQueryClient();
+	const create = useMutation({
+		...createWorkspaceWithoutSourceMutation(),
+		onSuccess: async ({ workspaceSlug }) => {
+			await client.invalidateQueries({ queryKey: listWorkspacesQueryKey(), refetchType: "all" });
+			void navigate({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
+		},
+		onError: (error) => {
+			if (!stepUpChallengeOf(error)) {
+				toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
+			}
+		},
+	});
 	const { isAppAdmin } = useAuth();
 	const query = useQuery({
 		...getProvidersOptions(),
@@ -25,6 +45,8 @@ function ProviderSelectionPage() {
 
 	return (
 		<CreateWorkspacePage
+			pending={create.isPending}
+			onCreate={(body) => create.mutate({ body })}
 			state={panelState(query, ({ creationPolicy, available }) => {
 				if (workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only") {
 					return { status: "ready", adminOnly: true };

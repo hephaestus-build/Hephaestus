@@ -93,7 +93,13 @@ public class ReviewPermission {
     public record Never(Why why, @Nullable EndReason cause) implements Decision {
         @Override
         public RunOwner.Answer answer() {
-            return new RunOwner.End(cause);
+            // The run owner needs these causes to cancel the job and writes a generic stop message.
+            return new RunOwner.End(
+                    switch (why) {
+                        case ERASED -> EndReason.PERSON_GONE;
+                        case UNATTRIBUTED -> EndReason.UNATTRIBUTED;
+                        default -> cause;
+                    });
         }
     }
 
@@ -126,14 +132,6 @@ public class ReviewPermission {
     public Decision ask(AgentRunRef run) {
         return timed(
                 "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, policy::permitsSharedWork)));
-    }
-
-    /**
-     * As {@link #ask}, for a step of a claim that only withholds feedback. The claim calls no model, so what keeps the
-     * models from the work does not end it: that is the cause that it records. Every other reason still ends it.
-     */
-    Decision askToWithhold(AgentRunRef run) {
-        return timed("plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, null)));
     }
 
     /**

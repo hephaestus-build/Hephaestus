@@ -1,6 +1,7 @@
-import { BotMessageSquareIcon, MessageSquareQuoteIcon, UserRoundIcon } from "lucide-react";
+import { MessageSquareQuoteIcon, UserRoundIcon } from "lucide-react";
 
 import type { ReviewFeedback } from "@/api/types.gen";
+import { ConversationIcon } from "@/components/icons/concept-icons";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
@@ -15,7 +16,7 @@ export const FEEDBACK_DESTINATION_DEFS = {
 	},
 	CONVERSATION: {
 		label: "In conversation",
-		icon: BotMessageSquareIcon,
+		icon: ConversationIcon,
 		badgeVariant: "outline",
 		description:
 			"Held back until the developer’s next conversation with Hephaestus, then raised there.",

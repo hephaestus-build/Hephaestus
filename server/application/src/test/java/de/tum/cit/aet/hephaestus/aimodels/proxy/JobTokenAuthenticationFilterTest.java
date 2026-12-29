@@ -108,6 +108,7 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
     @Test
     void admissionAuthenticatesWithoutConfigurationOrSpendQueries() throws Exception {
         var job = running();
+        var configuration = job.getConfigSnapshot().deepCopy();
         var jwt = jwt(job);
         when(verifier.verify("valid-token")).thenReturn(jwt);
         when(jobs.findCall(job.getId(), job.getWorkspaceId()))
@@ -126,7 +127,7 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         assertThat(principal.get()).isInstanceOf(JobTokenAuthentication.class);
         assertThat(((JobTokenAuthentication) principal.get()).getPrincipal().job())
                 .isEqualTo(ProxyAttempt.of(jwt));
-        assertThat(job.getConfigSnapshot()).isNull();
+        assertThat(job.getConfigSnapshot()).isEqualTo(configuration);
         verify(jobs).findCall(job.getId(), job.getWorkspaceId());
         verify(runs)
                 .isCurrent(new AgentRunRef(jwt.runId(), job.getWorkspaceId()), ReviewRunKind.epoch(job.getAttempt()));

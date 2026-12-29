@@ -46,6 +46,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	ClearPracticeCaseExpectedResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -55,6 +56,7 @@ import type {
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
 	CreateWorkspaceResponse,
+	CreateWorkspaceWithoutSourceResponse,
 	DeadlinePassedCard,
 	DeclineGitHubInstallationResponse,
 	DismissRestoreNoticeResponse,
@@ -84,6 +86,7 @@ import type {
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -126,6 +129,7 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	JudgedScanReportItem,
@@ -203,6 +207,7 @@ import type {
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
+	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
 	ReplayInstanceFailedEventResponse,
 	RequestReviewResponse,
@@ -221,6 +226,7 @@ import type {
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
 	SetOwnMilestoneResponse,
+	SetPracticeCaseExpectedResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1438,6 +1444,13 @@ export const createWorkspaceResponseTransformer = async (
 	return data;
 };
 
+export const createWorkspaceWithoutSourceResponseTransformer = async (
+	data: any,
+): Promise<CreateWorkspaceWithoutSourceResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getWorkspaceResponseTransformer = async (data: any): Promise<GetWorkspaceResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
 	return data;
@@ -2280,6 +2293,27 @@ export const assignMemberRoleResponseTransformer = async (
 	return data;
 };
 
+const workspaceJoinLinkSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	return data;
+};
+
+export const getWorkspaceJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceJoinLinkResponse> => {
+	data = workspaceJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replaceWorkspaceJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<ReplaceWorkspaceJoinLinkResponse> => {
+	data = workspaceJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getOwnMembershipResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnMembershipResponse> => {
@@ -2373,6 +2407,24 @@ export const listMyReviewCallsResponseTransformer = async (
 	data: any,
 ): Promise<ListMyReviewCallsResponse> => {
 	data = reviewCallsSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewCallDetailSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+export const getMyReviewCallResponseTransformer = async (
+	data: any,
+): Promise<GetMyReviewCallResponse> => {
+	data = reviewCallDetailSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2669,8 +2721,16 @@ export const startPracticeTrialResponseTransformer = async (
 	return data;
 };
 
+const expectedAnswerSchemaResponseTransformer = (data: any) => {
+	data.setAt = new Date(data.setAt);
+	return data;
+};
+
 const savedCaseSchemaResponseTransformer = (data: any) => {
 	data.capturedAt = new Date(data.capturedAt);
+	if (data.expected) {
+		data.expected = expectedAnswerSchemaResponseTransformer(data.expected);
+	}
 	data.expiresAt = new Date(data.expiresAt);
 	if (data.noteEditedAt) {
 		data.noteEditedAt = new Date(data.noteEditedAt);
@@ -2693,6 +2753,20 @@ export const listPracticeCasesResponseTransformer = async (
 export const savePracticeCaseResponseTransformer = async (
 	data: any,
 ): Promise<SavePracticeCaseResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<ClearPracticeCaseExpectedResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeCaseExpectedResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
@@ -3810,17 +3884,6 @@ export const listReviewCallsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewCallsResponse> => {
 	data = reviewCallsSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewCallDetailSchemaResponseTransformer = (data: any) => {
-	data.askedAt = new Date(data.askedAt);
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
 	return data;
 };
 

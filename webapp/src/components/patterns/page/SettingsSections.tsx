@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { SectionStack } from "./SectionStack";
+import { StickyBar } from "./StickyBar";
 
 export interface SettingsSection {
 	/** Keep the fragment stable. Sign-in can return the reader to this section. */
@@ -20,7 +21,10 @@ export interface SettingsSection {
 	content: ReactNode;
 }
 
-/** Give long settings pages one ordered list of sections and a way to jump between them. */
+/**
+ * Give long settings pages one ordered list of sections and a way to jump between them. The page
+ * around it is `<PageLayout width="sections">`, which centres the links and the sections as a pair.
+ */
 export function SettingsSections({
 	sections,
 	cards = false,
@@ -32,9 +36,9 @@ export function SettingsSections({
 	return (
 		<SectionIndex className="@container/settings">
 			<div className="grid items-start gap-4 @4xl/settings:grid-cols-[14rem_minmax(0,1fr)] @4xl/settings:gap-10">
-				<nav
-					aria-label="Settings sections"
-					className="sticky top-0 z-10 min-w-0 bg-background py-2 @4xl/settings:top-4 @4xl/settings:max-h-[calc(100dvh-6rem)] @4xl/settings:overflow-y-auto @4xl/settings:p-1"
+				<StickyBar
+					render={<nav aria-label="Settings sections" />}
+					className="@4xl/settings:top-4 @4xl/settings:max-h-[calc(100dvh-6rem)] @4xl/settings:overflow-y-auto @4xl/settings:p-1 @4xl/settings:after:hidden"
 				>
 					<DropdownMenu>
 						<DropdownMenuTrigger
@@ -61,7 +65,7 @@ export function SettingsSections({
 									className={buttonVariants({
 										variant: "quiet",
 										className:
-											"w-full justify-start text-start aria-[current=location]:bg-highlight-wash aria-[current=location]:font-semibold aria-[current=location]:text-highlight",
+											"w-full justify-start text-start aria-[current=location]:bg-highlight-wash aria-[current=location]:text-highlight",
 									})}
 								>
 									{icon}
@@ -70,9 +74,9 @@ export function SettingsSections({
 							</li>
 						))}
 					</ul>
-				</nav>
+				</StickyBar>
 				<SectionIndexBody
-					className="max-w-3xl min-w-0"
+					className="min-w-0"
 					render={cards ? <div className="space-y-5" /> : <SectionStack />}
 				>
 					{sections.map(({ id, content }) => (

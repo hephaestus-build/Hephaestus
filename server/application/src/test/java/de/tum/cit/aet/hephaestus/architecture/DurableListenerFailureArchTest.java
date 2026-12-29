@@ -65,7 +65,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "workspaces.WorkspaceActivationService.onResumed(workspaces.WorkspaceResumedEvent)",
+                    "workspaces.WorkspaceActivationService.onResumed(workspaces.contract.WorkspaceResumedEvent)",
                     new Escape(
                             Set.of(
                                     "platform.errors.EntityNotFoundException",

@@ -23,6 +23,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
@@ -577,6 +579,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(PersonalReviews.class)
+                        || javaClass.isAssignableTo(ReportDrafts.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
                         || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)

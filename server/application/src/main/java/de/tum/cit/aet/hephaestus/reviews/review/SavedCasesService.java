@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
@@ -80,10 +81,23 @@ class SavedCasesService implements SavedCases {
     @Override
     @Transactional
     public SavedCaseDTO editNote(PersonAct act, long ws, UUID id, String note) {
-        var capture = rows.find(ws, hold.hold(act, ws), id).orElseThrow(CaseHold::unknown);
-        if (access.check(capture, false) != Access.AVAILABLE) throw CaseHold.unknown();
+        var capture = editable(ws, hold.hold(act, ws), id);
         rows.editNote(capture, note);
         return rows.saved(capture).orElseThrow(CaseHold::unknown);
+    }
+
+    @Override
+    @Transactional
+    public SavedCaseDTO editExpected(PersonAct act, long ws, UUID id, @Nullable ResultOutcome outcome) {
+        var capture = editable(ws, hold.hold(act, ws), id);
+        rows.editExpected(capture, outcome);
+        return rows.saved(capture).orElseThrow(CaseHold::unknown);
+    }
+
+    private CaseAccess.Capture editable(long ws, long owner, UUID id) {
+        var capture = rows.find(ws, owner, id).orElseThrow(CaseHold::unknown);
+        if (access.check(capture, false) != Access.AVAILABLE) throw CaseHold.unknown();
+        return capture;
     }
 
     @Override

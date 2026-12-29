@@ -13,6 +13,8 @@ export interface TimeZoneSelectProps {
 	value: string;
 	zones: readonly string[];
 	disabled?: boolean;
+	/** A save is on its way to the server. The trigger keeps its focus, and the zone cannot change. */
+	pending?: boolean;
 	savesOnChange?: boolean;
 	onChange: (timeZone: string) => void;
 }
@@ -28,6 +30,7 @@ export function TimeZoneSelect({
 	value,
 	zones,
 	disabled = false,
+	pending = false,
 	savesOnChange = false,
 	onChange,
 }: TimeZoneSelectProps) {
@@ -53,8 +56,10 @@ export function TimeZoneSelect({
 				}
 			}}
 			disabled={disabled}
+			readOnly={pending}
 		>
 			<SelectTrigger
+				pending={pending}
 				icon={
 					<ChevronsUpDownIcon
 						aria-hidden

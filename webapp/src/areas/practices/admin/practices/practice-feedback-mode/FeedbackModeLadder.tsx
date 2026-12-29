@@ -68,7 +68,7 @@ export function FeedbackModeLadder({
 						key={feedbackMode}
 						className={cn(
 							"w-full min-w-0 cursor-pointer items-center gap-2 bg-background p-2 font-normal transition-colors",
-							"has-data-unchecked:hover:bg-muted/60",
+							"has-data-unchecked:hover:bg-muted/50",
 							"has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60",
 							full && "flex-col items-start gap-1.5 p-3",
 						)}
@@ -100,7 +100,7 @@ export function FeedbackModeLadder({
 								// Selected dark-theme rungs need stronger text contrast (WCAG 1.4.3).
 								className={cn(
 									"ps-6 text-xs",
-									selected ? "text-foreground/80" : "text-muted-foreground",
+									selected ? "text-foreground" : "text-muted-foreground",
 								)}
 							>
 								{FEEDBACK_MODE_DESCRIPTIONS[feedbackMode]}

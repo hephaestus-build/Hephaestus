@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { FingerprintIcon, KeyRoundIcon } from "lucide-react";
 
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { StepMarker } from "@/components/patterns/page/StepMarker";
 import { Alert, AlertDescription, AlertTitle, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function PasskeyChallengePage(props: PasskeyChallengePageProps) {
 			<Card className="w-full max-w-sm" aria-busy={props.state.status === "loading"}>
 				<ChallengeBody {...props} />
 			</Card>
+			<LegalLinks />
 		</div>
 	);
 }

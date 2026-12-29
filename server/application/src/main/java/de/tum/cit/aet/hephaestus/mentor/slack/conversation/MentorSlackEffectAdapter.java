@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
@@ -82,7 +82,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> messages;
     private final ObjectProvider<SlackHephaestusUiLinks> links;
     private final ObjectProvider<MentorEffectProof> runtime;
-    private final ModelLinkHosts linkHosts;
+    private final LinkHosts linkHosts;
     private final Workspaces workspaces;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -93,7 +93,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ObjectProvider<SlackMessageService> messages,
             ObjectProvider<SlackHephaestusUiLinks> links,
             ObjectProvider<MentorEffectProof> runtime,
-            ModelLinkHosts linkHosts,
+            LinkHosts linkHosts,
             Workspaces workspaces,
             ObjectMapper mapper,
             Clock clock,
@@ -351,7 +351,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
 
     private Optional<Rendered> answer(EffectIntent intent, RenderProjection.Answer answer) {
         long workspace = intent.route().workspaceId();
-        var blocks = new ArrayList<>(SlackConversationPosts.answer(answer.text(), linkHosts.forWorkspace(workspace)));
+        var blocks = new ArrayList<>(SlackConversationPosts.answer(answer.text(), linkHosts.of(workspace)));
         if (answer.appContinuation()) {
             var open = openInApp(workspace).orElse(null);
             if (open == null) return Optional.empty();

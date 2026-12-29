@@ -15,7 +15,7 @@ import { partClass } from "@/components/ui/part-class";
 
 /**
  * **Use it** to follow a history or a schedule. Arrow keys move between events.
- * **Not for** a task that someone completes in steps. Use Stepper. Use Waterfall to compare durations and overlapping calls.
+ * **Not for** a task that someone completes in steps. Use a numbered list. Use Waterfall to compare durations and overlapping calls.
  *
  * Put TimelineMarker, TimelineConnector, TimelineTitle, TimelineTime and TimelineDescription directly inside each TimelineItem.
  * Set `status="current"` on one milestone to start keyboard navigation there. State the outcome in words as well as an icon.
@@ -27,7 +27,7 @@ function Timeline({ className, ...props }: ComponentProps<typeof TimelinePrimiti
 	return (
 		<TimelinePrimitive
 			className={partClass(
-				"has-[>[data-slot=timeline-item]>[data-slot=timeline-marker]]:@container/timeline flex min-w-0 data-[orientation=horizontal]:flex-row data-[orientation=vertical]:flex-col",
+				"has-[>[data-slot=timeline-item]>[data-slot=timeline-marker]]:@container/timeline isolate flex min-w-0 data-[orientation=horizontal]:flex-row data-[orientation=vertical]:flex-col",
 				className,
 			)}
 			{...props}
@@ -52,14 +52,14 @@ function TimelineItem({ className, ...props }: ComponentProps<typeof TimelineIte
 const timelineMarkerVariants = cva(
 	[
 		"relative flex shrink-0 items-center justify-center rounded-full [[data-slot=timeline-item]:focus-visible>&]:outline-2 [[data-slot=timeline-item]:focus-visible>&]:outline-offset-2 [[data-slot=timeline-item]:focus-visible>&]:outline-ring",
-		"[[data-slot=timeline-item]>&]:absolute [[data-slot=timeline-item]>&]:top-3 [[data-slot=timeline-item]>&]:-translate-x-1/2 [[data-slot=timeline-item]>&]:-translate-y-1/2 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:start-1/2 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:start-3 rtl:[[data-slot=timeline-item]>&]:translate-x-1/2",
+		"[[data-slot=timeline-item]>&]:absolute [[data-slot=timeline-item]>&]:top-3 [[data-slot=timeline-item]>&]:z-1 [[data-slot=timeline-item]>&]:-translate-x-1/2 [[data-slot=timeline-item]>&]:-translate-y-1/2 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:start-1/2 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:start-3 rtl:[[data-slot=timeline-item]>&]:translate-x-1/2",
 		"data-current:bg-primary data-current:text-primary-foreground data-current:ring-3 data-current:ring-focus-halo",
 	],
 	{
 		variants: {
 			variant: {
-				dot: "size-2.5 border-2 border-background bg-muted-foreground data-complete:bg-success data-upcoming:border-control-edge data-upcoming:bg-transparent",
-				icon: "data-complete:bg-success-wash data-complete:text-success [&_svg:not([class*='size-'])]:size-3.5 [[data-slot=timeline-item]>&]:size-6 [[data-slot=timeline-item]>&]:not-data-current:not-data-complete:bg-muted [[data-slot=timeline-item]>&]:not-data-current:not-data-complete:text-muted-foreground",
+				dot: "size-2.5 border-2 border-background bg-muted-foreground data-complete:bg-success data-upcoming:border-control-edge data-upcoming:bg-background",
+				icon: "data-complete:bg-background data-complete:bg-linear-to-r data-complete:from-success-wash data-complete:to-success-wash data-complete:text-success [&_svg:not([class*='size-'])]:size-3.5 [[data-slot=timeline-item]>&]:size-6 [[data-slot=timeline-item]>&]:not-data-current:not-data-complete:bg-muted [[data-slot=timeline-item]>&]:not-data-current:not-data-complete:text-muted-foreground",
 			},
 		},
 		defaultVariants: { variant: "dot" },
@@ -83,8 +83,8 @@ function TimelineMarker({
 const timelineConnectorVariants = cva(
 	[
 		"data-[orientation=horizontal]:h-px data-[orientation=vertical]:w-px",
-		"[[data-slot=timeline-item]>&]:absolute data-[orientation=vertical]:[[data-slot=timeline-item]>&]:start-3 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:top-7 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:bottom-1",
-		"data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:start-[calc(50%+1rem)] data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:top-3 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:w-[calc(100%-2rem)]",
+		"data-[orientation=vertical]:[[data-slot=timeline-item]:last-child>&]:bottom-0 [[data-slot=timeline-item]>&]:absolute data-[orientation=vertical]:[[data-slot=timeline-item]>&]:start-3 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:top-3 data-[orientation=vertical]:[[data-slot=timeline-item]>&]:-bottom-3",
+		"data-[orientation=horizontal]:[[data-slot=timeline-item]:last-child>&]:w-1/2 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:start-1/2 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:top-3 data-[orientation=horizontal]:[[data-slot=timeline-item]>&]:w-full",
 	],
 	{
 		variants: {
@@ -145,7 +145,7 @@ function TimelineDescription({
 	return (
 		<TimelineDescriptionPrimitive
 			className={partClass(
-				"col-span-full max-w-prose text-sm leading-relaxed wrap-anywhere text-muted-foreground",
+				"col-span-full max-w-prose text-sm wrap-anywhere text-muted-foreground",
 				className,
 			)}
 			{...props}

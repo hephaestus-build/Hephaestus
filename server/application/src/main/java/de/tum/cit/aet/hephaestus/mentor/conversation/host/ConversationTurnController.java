@@ -116,37 +116,6 @@ public class ConversationTurnController {
         });
     }
 
-    /**
-     * {@code show_feedback}: the echo means this attempt holds the claim on the feedback's conversation copy, so the
-     * answer may show its words ({@link ConversationTurnContexts#showFeedback}).
-     */
-    public record FeedbackShow(@NotNull UUID feedbackId) {}
-
-    @PostMapping("/show-feedback")
-    @ApiResponse(
-            responseCode = "200",
-            description = "The answer may show the words of the feedback",
-            useReturnTypeSchema = true)
-    @ApiResponse(
-            responseCode = "422",
-            description = "The answer may not show this feedback",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
-    @ReadsContext
-    public FeedbackShow showFeedback(SandboxRun run, @Valid @RequestBody FeedbackShow request) {
-        return turns.write(run, false, turn -> {
-            return ConversationToolCalls.logged(
-                    turn,
-                    "show_feedback",
-                    () -> {
-                        if (!contexts.showFeedback(turn, request.feedbackId())) {
-                            throw refused("it is not conversation feedback that is ready for the developer now");
-                        }
-                        return request;
-                    },
-                    shown -> "ok");
-        });
-    }
-
     private static ResponseStatusException refused(String reason) {
         return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
     }
@@ -263,8 +232,7 @@ public class ConversationTurnController {
             @NotNull Outcome outcome,
             @NotNull @Size(max = 500) List<JsonNode> entries,
             @Nullable FailureReason reason,
-            @Nullable @Size(max = 500) String detail,
-            @Nullable JsonNode lastPartial) {}
+            @Nullable @Size(max = 500) String detail) {}
 
     @PostMapping("/end")
     @ApiResponse(responseCode = "204", description = "The attempt ended", content = @Content)
@@ -302,8 +270,7 @@ public class ConversationTurnController {
                             entries,
                             error,
                             cause,
-                            usage.latestFailure(turn.workspaceId(), turn.runId(), turn.attempt()),
-                            request.lastPartial()));
+                            usage.latestFailure(turn.workspaceId(), turn.runId(), turn.attempt())));
             return ResponseEntity.noContent().build();
         });
     }

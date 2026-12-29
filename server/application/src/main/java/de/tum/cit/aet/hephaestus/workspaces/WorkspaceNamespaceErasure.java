@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -44,11 +45,12 @@ public class WorkspaceNamespaceErasure {
     public Optional<State> lock(long workspaceId) {
         return workspaces
                 .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.getAccountLogin() != null)
                 .map(workspace -> new State(
                         workspaceId,
                         workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
                         workspace.getAccountType() == AccountType.USER,
-                        workspace.getAccountLogin(),
+                        Objects.requireNonNull(workspace.getAccountLogin()),
                         workspace.getWorkspaceSlug(),
                         workspace.getNamespaceErasedAt() != null));
     }

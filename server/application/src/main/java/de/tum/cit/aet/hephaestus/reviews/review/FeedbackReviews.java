@@ -47,8 +47,6 @@ public interface FeedbackReviews {
         public enum Did {
             /** It measured at least one practice. */
             REVIEWED,
-            /** Earlier records can say that the comment failed even when the writer never confirmed one was due. */
-            WRITING_UNCONFIRMED,
             /** It stopped, or no practice could be measured. */
             NOT_REVIEWED
         }

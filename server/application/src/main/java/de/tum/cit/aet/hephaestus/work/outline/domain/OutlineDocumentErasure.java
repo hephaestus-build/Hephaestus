@@ -35,6 +35,13 @@ public class OutlineDocumentErasure {
         tellModules(workspaceId, List.of(id), Reason.DELETED_AT_TOOL);
     }
 
+    /** As {@link #deletedInOutline}, for every document of a collection. It also clears the rows. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void collectionDeletedInOutline(long workspaceId, long connectionId, String collectionId) {
+        var ids = documents.tombstoneCollection(workspaceId, connectionId, collectionId);
+        if (!ids.isEmpty()) tellModules(workspaceId, ids, Reason.DELETED_AT_TOOL);
+    }
+
     /** Erases one collection's documents and returns how many it deleted. */
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseCollection(long workspaceId, long connectionId, String collectionId) {

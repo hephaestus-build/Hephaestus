@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { openFeedbackForm } from "@/test/open-feedback-form";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 // The composer's code does not load, as when a deploy replaced the file.
@@ -32,16 +33,9 @@ it("says the feedback form could not open and offers a page load", async () => {
 	const user = userEvent.setup();
 	renderRouteAt("/w/acme/work?view=yours");
 
-	await user.click(
-		await screen.findByRole(
-			"button",
-			{ name: "Send feedback about Hephaestus" },
-			ROUTE_RENDER_WAIT,
-		),
-	);
+	await openFeedbackForm(user);
 
 	await screen.findByText("We could not open the feedback form.", undefined, ROUTE_RENDER_WAIT);
 	screen.getByRole("button", { name: "Reload page" });
-	screen.getByRole("button", { name: "Send feedback about Hephaestus" });
 	expect(screen.queryByRole("dialog")).toBeNull();
 });

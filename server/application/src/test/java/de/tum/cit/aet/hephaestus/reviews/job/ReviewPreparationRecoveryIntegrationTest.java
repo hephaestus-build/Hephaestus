@@ -434,7 +434,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 mapper,
                 meters,
-                telemetry);
+                telemetry,
+                mock(ReviewFeedbackHandoff.class));
         var attemptCustody = new ReviewAttemptCustody(runs);
         var gatewaySessions = new SandboxGatewaySessions();
         return new ReviewSandboxRuns(
@@ -459,7 +460,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         runs,
                         context.getBean(ClusterLock.class)),
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class));
+                context.getBean(RunModelAdmission.class),
+                mock(ReviewSandboxBinding.class));
     }
 
     private static ConfigSnapshot snapshot() {

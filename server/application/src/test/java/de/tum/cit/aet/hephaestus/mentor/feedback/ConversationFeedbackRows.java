@@ -7,9 +7,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Conversation feedback for a developer, written as rows: the feedback, its review and item, and its conversation copy
- * as the claim of a running Hephaestus turn leaves it. The claim's own rules are tested in
- * {@code FeedbackConversationReceiptIntegrationTest}; a test of what settles a claim starts here.
+ * Conversation feedback stored by releases that prepared it before a question. The fixtures can keep a pending
+ * write, a settled unknown write, or the receipt of a delivered answer.
  */
 public final class ConversationFeedbackRows {
 
@@ -101,6 +100,40 @@ public final class ConversationFeedbackRows {
                 copy.toString(),
                 turnId);
         return feedback;
+    }
+
+    public static void delivered(JdbcTemplate jdbc, long workspace, UUID turn, UUID entry, UUID feedback) {
+        int posted = jdbc.update("""
+                UPDATE feedback_copy c SET chat_state='POSTED', chat_posted_at=clock_timestamp(),
+                    chat_readback=NULL, chat_last_error=NULL, stop_reason=NULL, conversation_entry_id=?
+                FROM feedback f JOIN conversation_entry e ON e.workspace_id=f.workspace_id
+                    AND e.account_id=f.person_account_id
+                WHERE c.workspace_id=? AND c.conversation_turn_id=? AND c.feedback_id=?
+                    AND (f.id,f.workspace_id)=(c.feedback_id,c.workspace_id) AND e.id=?
+                """, entry, workspace, turn, feedback, entry);
+        if (posted == 0) {
+            unconfirmed(jdbc, workspace, feedback);
+            return;
+        }
+        jdbc.update("""
+                UPDATE feedback SET state='DELIVERED', delivered_at=clock_timestamp(), stop_reason=NULL
+                WHERE workspace_id=? AND id=?
+                """, workspace, feedback);
+    }
+
+    public static void unconfirmed(JdbcTemplate jdbc, long workspace, UUID feedback) {
+        jdbc.update("""
+                UPDATE feedback_copy SET chat_last_error='Slack did not confirm what Hephaestus''s answer showed.'
+                WHERE workspace_id=? AND feedback_id=?
+                """, workspace, feedback);
+    }
+
+    /** A write that was still in doubt when the upgrade removed the conversation receipt listener. */
+    public static void unconfirmedAtUpgrade(JdbcTemplate jdbc, long workspace, UUID feedback) {
+        jdbc.update("""
+                UPDATE feedback_copy SET chat_last_error='The upgrade left this write unconfirmed.'
+                WHERE workspace_id=? AND feedback_id=?
+                """, workspace, feedback);
     }
 
     /** The feedback's state, and its conversation copy's state and the Hephaestus answer the copy names. */

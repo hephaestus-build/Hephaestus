@@ -22,7 +22,12 @@ import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 import { ObserverStub } from "@/test/observers";
 import { testReadRetry } from "@/test/read-retry";
-import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+	loadRouteCode,
+} from "@/test/router-harness";
 import { type Answer, failed, never, ok, serve, signInAgain } from "@/test/serve";
 
 beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
@@ -377,7 +382,7 @@ describe("silent mode", () => {
 const ACTIVITY = "*/admin/settings/public-activity";
 const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
-const USAGE_SWITCH = "Publish Hephaestus in numbers";
+const USAGE_SWITCH = "Publish statistics";
 
 /** The public usage policy without a withdrawal. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
@@ -559,24 +564,21 @@ describe("public activity pages", () => {
 	});
 });
 
-describe("Hephaestus in numbers", () => {
-	it("publishes only after a question, turns off while the read after the change is open, and links the page in the footer without reading the figures", async () => {
+describe("Statistics", () => {
+	it("publishes only after a question, turns off while the read after the change is open, and links the page in About without reading the figures", async () => {
 		const user = userEvent.setup();
 		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const changes = serve("put", USAGE, ok(usagePolicy(true)));
 		const figures = serve("get", "*/public/usage", ok({ periods: [] }));
-		const queryClient = renderRouteAt("/admin/settings");
+		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
 		const name = USAGE_SWITCH;
-		const link = { name: "Hephaestus in numbers" };
 
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
 		const publish = await screen.findByRole("button", { name: "Publish figures" });
 		expect(changes.requests).toStrictEqual([]);
-		expect(screen.queryByRole("link", { ...link, hidden: true })).toBeNull();
 		reads.answer = never;
 		await user.click(publish);
-		await screen.findByRole("link", link);
 		await waitFor(() => expect(isOn(name)).toBe("true"));
 
 		// The read after the change is still open while the admin turns it off again.
@@ -587,7 +589,6 @@ describe("Hephaestus in numbers", () => {
 		};
 		await user.click(screen.getByRole("switch", { name }));
 		await waitFor(() => expect(isOn(name)).toBe("false"));
-		await waitFor(() => expect(screen.queryByRole("link", link)).toBeNull());
 		await readsSettled(queryClient);
 
 		// Now the read after the change fails: the answer of the change is the saved choice.
@@ -606,7 +607,9 @@ describe("Hephaestus in numbers", () => {
 		// Passkey changes and session recovery read every query again; the confirmed answer stays.
 		reads.answer = ok(usagePolicy(true));
 		await act(async () => queryClient.invalidateQueries());
-		expect(screen.getByRole("link", link).getAttribute("href")).toBe("/usage");
+		await act(async () => router.navigate({ to: "/about" }));
+		const link = await screen.findByRole("link", { name: "Statistics" });
+		expect(link.getAttribute("href")).toBe("/usage");
 		expect(figures.requests).toStrictEqual([]);
 	});
 });

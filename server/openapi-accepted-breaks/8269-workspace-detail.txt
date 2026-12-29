@@ -1,0 +1,2 @@
+# #8269 A workspace without Git has no account login.
+in API GET /workspaces/{workspaceSlug} the response property `accountLogin` became optional for the status `200`

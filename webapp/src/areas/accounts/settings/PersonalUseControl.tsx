@@ -1,6 +1,7 @@
 import type { PersonalAiState } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
+
+import { SettingsRow } from "./SettingsGroup";
 
 export interface PersonalUseControlProps {
 	/** The person's AI readiness outside a workspace (`GET /user/personal-ai`). */
@@ -27,23 +28,22 @@ export function PersonalUseControl({
 	}
 	const confirmed = readiness !== "CONFIRM_SCOPE";
 	return (
-		<Item variant="outline">
-			<ItemContent>
-				<ItemDescription>
-					{confirmed
-						? "Your AI choice also covers the questions you ask outside a workspace."
-						: "Your AI choice covers your work in workspaces. It can also cover the questions you ask outside a workspace."}
-				</ItemDescription>
-			</ItemContent>
-			<ItemActions>
-				<Button
-					variant={confirmed ? "outline" : "default"}
-					pending={pending}
-					onClick={confirmed ? onWithdraw : onConfirm}
-				>
-					{confirmed ? "Stop using it outside a workspace" : "Use it outside a workspace too"}
-				</Button>
-			</ItemActions>
-		</Item>
+		<SettingsRow
+			label="Questions outside a workspace"
+			description={
+				confirmed
+					? "Your AI choice also covers the questions you ask outside a workspace."
+					: "Your AI choice covers your work in workspaces. It can also cover the questions you ask outside a workspace."
+			}
+		>
+			<Button
+				variant={confirmed ? "outline" : "default"}
+				size="sm"
+				pending={pending}
+				onClick={confirmed ? onWithdraw : onConfirm}
+			>
+				{confirmed ? "Stop using it outside a workspace" : "Use it outside a workspace too"}
+			</Button>
+		</SettingsRow>
 	);
 }

@@ -22,9 +22,6 @@ class ContentSourceContractTest extends BaseUnitTest {
     private static final Path SOURCES = resolveDir(
             "src/main/java/de/tum/cit/aet/hephaestus", "server/application/src/main/java/de/tum/cit/aet/hephaestus");
 
-    /** Each module can have its own folder of providers. */
-    private static final Path PROVIDERS = Path.of("context", "providers");
-
     @Test
     @DisplayName("no SCM content provider names a practice slug — connectors carry no practice-dependent logic")
     void noProviderNamesAPractice() throws IOException {
@@ -77,7 +74,7 @@ class ContentSourceContractTest extends BaseUnitTest {
 
     private static List<Path> scmProviderSources() throws IOException {
         List<Path> sources = providerSources().stream()
-                .filter(p -> p.getFileName().toString().endsWith("ContentSource.java"))
+                .filter(p -> p.startsWith(SOURCES.resolve(Path.of("work", "scm"))))
                 .toList();
         assertThat(sources).as("provider sources should be found").isNotEmpty();
         return sources;
@@ -85,7 +82,7 @@ class ContentSourceContractTest extends BaseUnitTest {
 
     private static List<Path> providerSources() throws IOException {
         try (Stream<Path> walk = Files.walk(SOURCES)) {
-            return walk.filter(p -> p.endsWith(PROVIDERS.resolve(p.getFileName())) && Files.isRegularFile(p))
+            return walk.filter(p -> p.getFileName().toString().endsWith("ContentSource.java") && Files.isRegularFile(p))
                     .toList();
         }
     }

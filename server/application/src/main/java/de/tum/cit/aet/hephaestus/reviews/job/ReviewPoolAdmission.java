@@ -43,7 +43,7 @@ import org.springframework.stereotype.Component;
  * <p>The dispatch asks this in the claim's order, so the workspace with the fewest leased runs goes first, and a held
  * review gets no sandbox. The claim asks it again under the pool's lock, so two servers never admit past the rule.
  *
- * <p>A review without an open practice only seals. It makes no measuring call, so no pool holds it and it takes no
+ * <p>A review without open practices or saved results takes no
  * pool's place.
  */
 @Component
@@ -140,7 +140,6 @@ public class ReviewPoolAdmission implements RunAdmission {
 
         @Override
         public boolean admits(AgentRuns.DueRun due) {
-            if (due.kind() == AgentRunKind.REVIEW_COMPOSE) return !heldForSource(due);
             if (due.kind() != AgentRunKind.REVIEW) return true;
             if (!poolOfRun.containsKey(due.run().id())) read(List.of(due));
             if (onlySeals.contains(due.run().id())) return !heldForSource(due);
@@ -208,6 +207,7 @@ public class ReviewPoolAdmission implements RunAdmission {
 
     /** What the claim asks {@link ReviewJobAssignments#nothingOpen} again; only a capture that needs it is read here. */
     private boolean nothingOpen(ReviewJobRepository.QueuedModel model, int ended) {
+        if (model.getHasSavedResults()) return false;
         if (remaining(model.getPractices(), ended) == 0) return true;
         if (!model.getInapplicable()) return false;
         try {
@@ -312,7 +312,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         }
     }
 
-    /** Rechecks dispatch's decision for a job with an open practice while holding the pool's admission lock. */
+    /** Rechecks dispatch's decision while holding the pool's admission lock. */
     Claim claim(ModelTarget model, ReviewJob job, AgentRunFence fence) {
         long poolId = pools.poolFor(model);
         pools.lockAdmission(poolId);
@@ -320,7 +320,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         var jobIds = new ArrayList<>(runningIds(load));
         jobIds.add(job.getId());
         var ended = progress.endedPracticeCounts(jobIds);
-        int practices = remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0));
+        int practices = Math.max(1, remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0)));
         long free = room(load) - reserved(load, ended);
         int limit = refusal(poolId, load, free) == null ? sessionLimit(practices, free) : 0;
         if (job.getAdmittedAt() != null && limit > 0 && limit >= free && hasEarlierFirstMeasurement(poolId, fence)) {
@@ -384,9 +384,9 @@ public class ReviewPoolAdmission implements RunAdmission {
         for (var measurement : load) {
             UUID id = measurement.getJobId();
             if (id == null) continue;
-            int open = remaining(measurement.getPractices(), ended.getOrDefault(id, 0));
             Integer limit = measurement.getSessionLimit();
-            slots += limit == null ? open : Math.min(open, limit);
+            // The same slots serve feedback after the last practice.
+            slots += limit == null ? remaining(measurement.getPractices(), ended.getOrDefault(id, 0)) : limit;
         }
         return slots;
     }

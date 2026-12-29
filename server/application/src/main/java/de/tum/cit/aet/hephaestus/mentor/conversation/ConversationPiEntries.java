@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,9 +10,6 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Reads Pi session entries (Pi {@code docs/session-format.md}) into ledger kinds, plain text and links. */
 final class ConversationPiEntries {
@@ -164,52 +160,6 @@ final class ConversationPiEntries {
      */
     static List<Link> links(@Nullable JsonNode piEntry) {
         return piEntry == null ? List.of() : messageLinks(piEntry.path("message"));
-    }
-
-    /**
-     * The feedback the host may have shown in an attempt: the {@code show_feedback} calls of the entries it appended
-     * and of its last partial answer, whatever their results. A stop or a failure can cut a call off after its words
-     * were on screen.
-     */
-    static Set<UUID> feedbackCalled(List<JsonNode> appended, @Nullable JsonNode partial) {
-        Set<UUID> called = new HashSet<>();
-        for (JsonNode piEntry : appended) {
-            links(piEntry).stream()
-                    .filter(link -> link.kind() == LinkKind.FEEDBACK)
-                    .forEach(link -> called.add(link.id()));
-        }
-        if (partial != null) {
-            for (JsonNode message : partial.path("messages")) {
-                messageLinks(message).stream()
-                        .filter(link -> link.kind() == LinkKind.FEEDBACK)
-                        .forEach(link -> called.add(link.id()));
-            }
-        }
-        return called;
-    }
-
-    /**
-     * The feedback a partial answer called, as a partial answer without words: each {@code show_feedback} call with its id
-     * and an empty text. A settlement reads it after the words are dropped ({@link #feedbackCalled}), so it still knows
-     * what the person may have seen.
-     */
-    static String feedbackCallsOnly(JsonNode partial) {
-        ArrayNode content = JsonNodeFactory.instance.arrayNode();
-        for (JsonNode message : partial.path("messages")) {
-            for (Link link : messageLinks(message)) {
-                if (link.kind() != LinkKind.FEEDBACK) continue;
-                ObjectNode call = content.addObject()
-                        .put("type", "toolCall")
-                        .put("id", link.callId())
-                        .put("name", LinkKind.FEEDBACK.tool);
-                call.putObject("arguments")
-                        .put(LinkKind.FEEDBACK.idArgument, link.id().toString())
-                        .put("text", "");
-            }
-        }
-        ObjectNode calls = JsonNodeFactory.instance.objectNode();
-        calls.putArray("messages").addObject().set("content", content);
-        return calls.toString();
     }
 
     private static List<Link> messageLinks(JsonNode message) {

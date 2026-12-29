@@ -5,7 +5,8 @@
 	flex-direction: column-reverse;
 	width: min(26rem, 100%);
 	height: var(--visual-viewport-height, 100dvh);
-	padding: 1rem;
+	padding: max(1rem, var(--safe-top)) max(1rem, var(--safe-right)) max(1rem, var(--safe-bottom))
+		max(1rem, var(--safe-left));
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 	pointer-events: none;

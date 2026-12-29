@@ -463,7 +463,7 @@ function afterEarlier({ entries, situation: text }: TurnContext): string {
 			);
 }
 
-const LINK_TOOLS: ReadonlySet<string> = new Set(["link_result", "link_problem", "show_feedback"]);
+const LINK_TOOLS: ReadonlySet<string> = new Set(["link_result", "link_problem"]);
 
 export interface Reply {
 	/** What the developer reads: the turn's text and the `text` of each feedback the worker admitted. */
@@ -703,42 +703,8 @@ function exchange(
 	];
 }
 
-const FEEDBACK_ID = "c7e19a42-5d80-4b3f-9a16-2e4f8b0d7c35";
-const PREPARED_PATH = "inputs/context/prepared_conversation_feedback.json";
-const RESULTS_LINE =
-	"- `inputs/context/results_history.json`: the observations of those practice reviews, what each recorded about " +
-	"one piece of their work: `results[]`, with fields such as `resultId`, `practiceName`, `outcome`, `summary`, " +
-	"`problems` and `work.number`";
-
-/**
- * The completed review of #46 and one piece of conversation feedback on it, as
- * PreparedConversationFeedbackContentSource lists it.
- */
-export const PREPARED: Folder = {
-	...folderOf([{ row: OBSERVATION, detail: OBSERVATION_DETAIL }], COMPLETE_ATTEMPT),
-	"INDEX.md": INDEX.replace(
-		RESULTS_LINE,
-		`${RESULTS_LINE}\n- \`${PREPARED_PATH}\`: practice feedback queued to raise in this conversation`,
-	),
-	[PREPARED_PATH]: json({
-		readAt: "Tue 2026-10-27 09:12 +01:00",
-		_meta: META,
-		preparedConversationFeedback: [
-			{
-				feedbackId: FEEDBACK_ID,
-				body:
-					"The description of pull request #46 says *Closes #3*, but #3 asks for paging the audit log. " +
-					"Merging would close the wrong issue: link the issue this change resolves.",
-				practiceSlugs: ["links-the-change-to-its-issue"],
-				resultIds: ["0a9d3e61-c4b7-4f28-8e05-b6f1d2a7c943"],
-				problemIds: ["f3b6c812-7e4a-4d19-a0c5-9d2e81b4f076"],
-			},
-		],
-		waiting: 1,
-	}),
-};
-
-export const WAITING =
-	`Prepared feedback waiting for them in this conversation: 1, among them ${FEEDBACK_ID} ` +
-	`(links-the-change-to-its-issue). Read ${PREPARED_PATH} before you raise one.\n` +
-	"Start with `read INDEX.md`: it lists what this turn can read.\n";
+/** The completed review of #46 and its result, as the conversation reads it. */
+export const REVIEWED: Folder = folderOf(
+	[{ row: OBSERVATION, detail: OBSERVATION_DETAIL }],
+	COMPLETE_ATTEMPT,
+);

@@ -47,14 +47,14 @@ export function WorkspaceDangerZoneSettings({
 					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:gap-6">
 						<div className="flex-1 space-y-2">
 							<h3 className="text-base font-medium">Delete this workspace</h3>
-							<p className="text-sm leading-relaxed text-muted-foreground">
+							<p className="text-sm text-muted-foreground">
 								This permanently deletes workspace content, settings, memberships, and locally
 								stored credentials. Audit and accounting records remain. You cannot undo this.
 							</p>
-							<p className="text-sm leading-relaxed text-muted-foreground">
+							<p className="text-sm text-muted-foreground">
 								Hephaestus has no workspace-level export. The{" "}
 								<InlineLink render={<Link to="/settings" />} tone="prose">
-									personal export in Your settings
+									personal export in your settings
 								</InlineLink>{" "}
 								covers your own account only.
 							</p>
