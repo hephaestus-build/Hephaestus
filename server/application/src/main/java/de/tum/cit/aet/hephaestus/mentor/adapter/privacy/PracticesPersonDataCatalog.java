@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.agentruns.spi.PersonalSources;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
@@ -60,7 +61,6 @@ import tools.jackson.databind.ObjectMapper;
     "review_feedback.account_id"
 })
 @PersonDataStores({
-    "practice_version",
     "feedback_response",
     "card_command",
     "feedback_thread_resolution",
@@ -88,7 +88,8 @@ import tools.jackson.databind.ObjectMapper;
     "review_batch",
     "review_schedule"
 })
-public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConversationCopySource {
+public class PracticesPersonDataCatalog
+        implements PersonDataCatalog, PersonConversationCopySource, PersonalSources.Mentor {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
                     + "resolve_written,stop_reason,changed_at";
@@ -262,6 +263,26 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
     private final ConversationContextLocks context;
     private final OwnerScope owners;
 
+    @Override
+    public Found of(PersonScope person) {
+        var account = person.accountId();
+        if (account == null) return new Found(Set.of(), Set.of());
+        var parameters = Map.of("account", account);
+        var reviews = jdbc.query(
+                "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
+                parameters,
+                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class)));
+        var turns = jdbc.query(
+                """
+            SELECT t.id,t.workspace_id FROM conversation_turn t JOIN conversation c
+              ON (c.id,c.workspace_id)=(t.conversation_id,t.workspace_id)
+            WHERE c.account_id=:account
+            """,
+                parameters,
+                (row, n) -> new CallSource(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)));
+        return new Found(Set.copyOf(reviews), Set.copyOf(turns));
+    }
+
     public void eraseAccount(long accountId) {
         jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
         owners.ofJob(accountId);
@@ -318,15 +339,6 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "workspace_id,copy_lane",
                                 ""),
                         new ReviewFeedbackPersonDataStore(jdbc, mapper),
-                        new JdbcPersonDataStore(
-                                jdbc,
-                                mapper,
-                                "practice_version",
-                                "practice_version",
-                                "t.created_by_account_id=:account",
-                                "id,workspace_id,practice_id,number,name,created_by_account_id,created_at",
-                                "id,workspace_id",
-                                "created_by_account_id=NULL"),
                         // A trial that read the person's work, or evidence derived from their copies, loses its
                         // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
                         // Its memberships go with the review_item store.
