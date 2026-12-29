@@ -494,6 +494,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         long workspace = result.getWorkspaceId();
         var reviewId = result.getReviewId();
         var now = Instant.now();
+        nameTheAuthorOfThePractice(workspace, reviewId);
         var counter = meters.get(PracticeMetrics.REVIEW_FEEDBACK_FAILED)
                 .tag("reason", "WORKFLOW_FAILED")
                 .counter();
@@ -526,6 +527,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
         long workspace = result.getWorkspaceId();
         var reviewId = result.getReviewId();
+        nameTheAuthorOfThePractice(workspace, reviewId);
         jdbc.update(
                 "UPDATE review SET origin='BACKFILL',requested_by_id=NULL WHERE workspace_id=? AND id=?",
                 workspace,
@@ -541,6 +543,11 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         workspace,
                         reviewId))
                 .isNull();
+    }
+
+    private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {
+        jdbc.update(
+                "UPDATE review_practice SET about='AUTHOR' WHERE workspace_id=? AND review_id=?", workspace, reviewId);
     }
 
     /** Only the practices that the review took up name the people who get a feedback record. */
