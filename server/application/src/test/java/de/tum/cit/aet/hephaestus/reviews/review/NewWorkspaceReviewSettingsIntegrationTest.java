@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

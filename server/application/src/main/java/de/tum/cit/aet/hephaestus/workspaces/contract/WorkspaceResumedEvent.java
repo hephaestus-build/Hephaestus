@@ -1,7 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces;
-
-import org.springframework.modulith.NamedInterface;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /** An admin's pause of the workspace ended. It is published inside the transaction that resumes the workspace. */
-@NamedInterface(name = "events", propagate = false)
 public record WorkspaceResumedEvent(long workspaceId) {}

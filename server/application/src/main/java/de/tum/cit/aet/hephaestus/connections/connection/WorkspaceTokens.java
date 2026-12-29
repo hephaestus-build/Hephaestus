@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +81,7 @@ class WorkspaceTokens {
                 account.type(),
                 tool.choosesRepositories()
                         ? new Choice(
-                                chosen == null,
+                                chosen == null ? RepositorySelection.ALL : RepositorySelection.SELECTED,
                                 confirmed.chosen().stream()
                                         .map(repository ->
                                                 new SelectedRepository(repository.nativeId(), repository.fullPath()))
@@ -115,7 +116,7 @@ class WorkspaceTokens {
         }
     }
 
-    record Choice(boolean all, List<SelectedRepository> repositories) {}
+    record Choice(RepositorySelection mode, List<SelectedRepository> repositories) {}
 
     /**
      * A source that the tool confirmed.

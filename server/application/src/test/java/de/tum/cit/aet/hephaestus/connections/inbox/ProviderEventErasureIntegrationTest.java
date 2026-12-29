@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -170,7 +170,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         });
         var registry = new SimpleMeterRegistry();
         try (var workers = Executors.newSingleThreadExecutor()) {
-            var consumer = consumer(handler, subject, registry, mock(ConnectionActivityRecorder.class));
+            var consumer = consumer(handler, subject, registry, mock(ApplicationEventPublisher.class));
             try {
                 var handling = workers.submit(() -> consumer.handle(held));
                 try {
@@ -504,7 +504,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                 }));
         var registry = new SimpleMeterRegistry();
-        var activity = mock(ConnectionActivityRecorder.class);
+        var activity = mock(ApplicationEventPublisher.class);
         var consumer = consumer(handler, subject, registry, activity);
         try {
             consumer.handle(event);
@@ -517,7 +517,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             .count())
                     .isEqualTo(1);
             assertThat(registry.find(InboxMetricNames.EVENT_DROPPED).counter()).isNull();
-            verify(activity).recordEventProcessed(workspace.getId(), IntegrationKind.SLACK, "channel_deleted");
+            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted"));
         } finally {
             consumer.close();
             registry.close();
@@ -630,7 +630,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer(
-            EventHandler handler, String subject, SimpleMeterRegistry registry, ConnectionActivityRecorder activity) {
+            EventHandler handler, String subject, SimpleMeterRegistry registry, ApplicationEventPublisher activity) {
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         return new ProviderEventConsumer(
@@ -641,10 +641,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
-                activity,
                 new ProviderEventNotifications(null),
                 properties,
-                mock(ApplicationEventPublisher.class),
+                activity,
                 clock);
     }
 

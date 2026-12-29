@@ -1151,6 +1151,7 @@ jobs:
               - 'server/application/src/main/java/**/agentruns/gateway/**'
               - 'server/application/src/main/java/**/reviews/{answers,step}/**'
               - 'scripts/sandbox-security*.ts'
+              - 'server/application/src/test/resources/agent/sandbox-security-fixtures.ts'
               - 'server/application/src/test/resources/agent/sandbox-security-runner.ts'
             kubernetes-recovery:
               - 'deploy/chart/**'

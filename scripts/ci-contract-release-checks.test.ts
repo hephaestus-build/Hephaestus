@@ -76,6 +76,11 @@ void test("each release-only check is selected by the change that broke it", () 
 	assert.ok(selects("sandbox-qualification", BROKE["sandbox-qualification"]));
 	// The qualification's own corpus and script select it too, and so does the drill for the upgrade.
 	assert.ok(selects("sandbox-qualification", ["scripts/sandbox-security.ts"]));
+	assert.ok(
+		selects("sandbox-qualification", [
+			"server/application/src/test/resources/agent/sandbox-security-fixtures.ts",
+		]),
+	);
 	assert.ok(selects("chart-upgrade", ["scripts/chart-upgrade-drill.ts"]));
 });
 
