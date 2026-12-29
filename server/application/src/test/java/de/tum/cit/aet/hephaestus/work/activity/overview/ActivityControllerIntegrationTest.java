@@ -857,14 +857,30 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(result.repositories()).hasSize(scm ? 1 : 0);
             assertThat(result.coverage().totalRepositories()).isEqualTo(scm ? 1 : 0);
             if (scm) {
-                assertThat(person(ada).person().login()).isEqualTo(ada.getLogin());
+                var detail = person(ada);
+                assertThat(detail.person().login()).isEqualTo(ada.getLogin());
+                assertThat(((ProviderReference.Visible) detail.person().reference()).id())
+                        .isEqualTo(ada.getLogin());
+                assertThat(detail.person().reference())
+                        .isEqualTo(result.people().getFirst().reference());
                 assertThat(personWork(ada, uri -> uri).content())
                         .singleElement()
                         .satisfies(entry -> {
-                            assertThat(((ProviderReference.Visible) entry.work().reference()).url())
-                                    .isEqualTo(work.getHtmlUrl());
-                            assertThat(((ProviderReference.Visible) entry.work().reference()).title())
-                                    .isEqualTo(work.getTitle());
+                            var published =
+                                    (ProviderReference.Visible) entry.work().reference();
+                            assertThat(published.url()).isEqualTo(work.getHtmlUrl());
+                            assertThat(published.id()).isEqualTo(monitored.getNameWithOwner() + "#" + work.getNumber());
+                            assertThat(published.origin().sourceKey())
+                                    .isEqualTo("public:" + type.name() + ":"
+                                            + published.origin().host());
+                            assertThat(published.place())
+                                    .isEqualTo(((ProviderReference.Visible)
+                                                    entry.work().repository().reference())
+                                            .asPlace());
+                            assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(published.place()))
+                                            .id())
+                                    .isEqualTo(monitored.getNameWithOwner());
+                            assertThat(published.title()).isEqualTo(work.getTitle());
                             assertThat(entry.actions())
                                     .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
                         });
@@ -973,8 +989,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody()
                     .jsonPath("$.people[0].id")
                     .doesNotExist()
+                    .jsonPath("$.people[0].reference.id")
+                    .isEqualTo(ada.getLogin())
+                    .jsonPath("$.people[0].reference.origin.sourceKey")
+                    .isEqualTo("public:GITHUB:github.com")
                     .jsonPath("$.repositories[0].id")
                     .doesNotExist()
+                    .jsonPath("$.repositories[0].reference.id")
+                    .isEqualTo(monitored.getNameWithOwner())
+                    .jsonPath("$.repositories[0].reference.origin.sourceKey")
+                    .isEqualTo("public:GITHUB:github.com")
                     .jsonPath("$.repositories[0].key")
                     .isEqualTo(monitored.getNameWithOwner());
             webTestClient
