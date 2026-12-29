@@ -255,22 +255,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
     }
 
-    @Test
-    void shouldFollowADisagreementToTheProblemQuoteAndCallAndLoseAccessWithTheRepository() {
-        var work = readableWork();
-        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now);
+    private UUID recordedJob(Result finding) {
         long ws = finding.getWorkspaceId();
         var job = data.job(finding);
         ReviewStepFixtures.copied(ws, job, "[]", "[]");
-        var origin = ReviewStepFixtures.store(ws, job, "judge", ReviewStepView.State.SUCCEEDED, """
-            {"asked":{"workflow":"review","practices":["%s"],"people":[]},
-             "answer":[{"practice":"%s","outcome":"NOT_MET","problems":[{"evidence":[{"path":"src/Main.java","line":1,"quote":"changed();"}]}]}]}
-            """.formatted(
-                        work.practice().getSlug(), work.practice().getSlug()));
-        var otherCopy = ReviewStepFixtures.store(ws, job, "later", ReviewStepView.State.SUCCEEDED, """
-            {"asked":{"workflow":"review","practices":["%s"],"people":[]},"answer":"unrelated"}
-            """.formatted(
-                        work.practice().getSlug()));
         jdbc.sql("""
             UPDATE review_item SET job_id=:job
             WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
@@ -281,10 +269,27 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("practice", finding.getPracticeId())
                 .param("item", finding.getItemId())
                 .update();
-        PostgreSQLTestContainer.ownerJdbc().update("""
-            UPDATE result r SET evidence_copy_id=s.evidence_copy_id FROM review_step s
-            WHERE r.workspace_id=? AND r.id=? AND s.workspace_id=r.workspace_id AND s.id=?
-            """, ws, finding.getId(), origin);
+        return job;
+    }
+
+    @Test
+    void shouldFollowADisagreementToTheProblemQuoteAndCallAndLoseAccessWithTheRepository() {
+        var work = readableWork();
+        var copyId = UUID.randomUUID();
+        var finding = data.operationalResult(work, ResultOutcome.NOT_MET, now, copyId);
+        long ws = finding.getWorkspaceId();
+        var job = recordedJob(finding);
+        var origin = ReviewStepFixtures.store(ws, job, "judge", ReviewStepView.State.SUCCEEDED, """
+            {"asked":{"workflow":"review","practices":["%s"],"people":[]},
+             "answer":[{"practice":"%s","outcome":"NOT_MET","problems":[{"evidence":[{"path":"src/Main.java","line":1,"quote":"changed();"}]}]}]}
+            """.formatted(
+                        work.practice().getSlug(), work.practice().getSlug()));
+        var otherCopy = ReviewStepFixtures.store(ws, job, "later", ReviewStepView.State.SUCCEEDED, """
+            {"asked":{"workflow":"review","practices":["%s"],"people":[]},"answer":"unrelated"}
+            """.formatted(
+                        work.practice().getSlug()));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE review_step SET evidence_copy_id=? WHERE workspace_id=? AND id=?", copyId, ws, origin);
         jdbc.sql("""
             UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
             WHERE workspace_id=:ws AND result_id=:result
@@ -358,6 +363,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldCheckWorkOutsideTheFilterBeforeCountingAnAnswer() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        recordedJob(finding);
         var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
         var filter = "\"signal\":\"DISAGREE\",\"reviewId\":\"%s\"".formatted(finding.getReviewId());
         assertThat(result(LIST, "{" + filter + "}").path("reviews").size()).isOne();
@@ -372,6 +378,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldWithholdTheAnswerFromTheSearchWhenItsEvidenceIsNoLongerReadable() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        recordedJob(finding);
         var shared = feedback(finding, "ON_WORK", true, "This guard is already present.");
         var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
         assertThat(result(FEEDBACK, request).path("response").isObject()).isTrue();

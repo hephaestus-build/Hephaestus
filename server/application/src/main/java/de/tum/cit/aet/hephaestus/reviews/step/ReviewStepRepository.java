@@ -19,7 +19,10 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     // A workflow can supply the call field. Bind it to the result's review and captured copy before using it.
     @NativeQuery("""
         SELECT s.id AS "callId", refs.problem_id AS "problemId", CAST(c.n - 1 AS integer) AS "citationIndex", refs.example
-        FROM result r
+        FROM (
+            SELECT r.workspace_id,r.id,r.review_id,r.evidence_copy_id,r.evidence,r.example
+            FROM result r WHERE r.workspace_id=:workspaceId AND r.id=:resultId AND\s""" + BoardAudience.STAFF_RESULT + """
+        ) r
         CROSS JOIN LATERAL (
             SELECT p.id AS problem_id,p.citations,false AS example FROM problem p
             WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id
@@ -30,8 +33,9 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         JOIN review_job j ON j.workspace_id=r.workspace_id AND j.review_id=r.review_id
         JOIN review_step s ON s.workspace_id=j.workspace_id AND s.job_id=j.id AND s.evidence_copy_id=r.evidence_copy_id
           AND CAST(s.id AS text)=c.citation->>'call'
-        WHERE r.workspace_id=:workspaceId AND r.id=:resultId AND s.status='SUCCEEDED' AND s.content IS NOT NULL
-          AND\s""" + BoardAudience.STAFF_RESULT + " ORDER BY refs.problem_id,refs.example,c.n")
+        WHERE s.status='SUCCEEDED' AND s.content IS NOT NULL
+        ORDER BY refs.problem_id,refs.example,c.n
+        """)
     List<ReviewStepQuery.CitationCall> citationCalls(long workspaceId, UUID resultId);
 
     interface OpenJob {
