@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.contract.Message;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -146,7 +147,7 @@ public class CommandAnswers {
         String tool = command.kind().name();
         String comment = Long.toString(command.commentId());
         messages.want(new Message(
-                "review-command:" + workspaceId + ":" + tool + ":" + comment,
+                DeliveryKeys.reviewCommandKey(workspaceId, tool, comment),
                 workspaceId,
                 new Message.Place(tool, itemId, address, comment),
                 text));

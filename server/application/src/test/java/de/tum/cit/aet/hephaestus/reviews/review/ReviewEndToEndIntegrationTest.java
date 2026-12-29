@@ -894,7 +894,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var before = commandResult(work, result);
         assertThat(before.path("currentness").asString()).isEqualTo("CURRENT");
 
-        storeCommandAnswer(
+        String postedAnswer = storeCommandAnswer(
                 work,
                 provider,
                 command,
@@ -909,6 +909,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(List.of(after.path("currentness"), after.path("endReason"), after.path("summary")))
                 .as("the developer's result after the answer, source validity %s", validity)
                 .containsExactly(before.path("currentness"), before.path("endReason"), before.path("summary"));
+
+        remark(work.pull(), work.developer(), "> " + postedAnswer.replace("\n", "\n> "), "2026-10-01T12:02:00Z");
+        assertThat(commandResult(work, result).path("currentness").asString()).isEqualTo("STALE");
     }
 
     private JsonNode commandResult(Work work, UUID result) {
@@ -930,7 +933,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return provider == IdentityProviderType.GITHUB ? "pull request" : "merge request";
     }
 
-    private void storeCommandAnswer(
+    private String storeCommandAnswer(
             Work work,
             IdentityProviderType provider,
             long command,
@@ -1023,6 +1026,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         noteId))
                 .as("the provider's storage path mirrored the answer")
                 .containsExactly(body);
+        return body;
     }
 
     @Test
