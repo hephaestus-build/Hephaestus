@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -18,21 +19,31 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The practice versions that the person published. A request spans workspaces and keeps its account binding, so it
+ * The practice versions that the person created or published. A request spans workspaces and keeps its account binding, so it
  * reaches the publications only through the functions that compare the bound account.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("practice_version_publication")
+@PersonDataStores({"practice_version", "practice_version_publication"})
 @ErasesColumns("practice_version_publication.published_by_account_id")
-public class PracticePublicationPersonDataCatalog implements PersonDataCatalog.PracticeStores {
+public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(new Publications(jdbc, mapper));
+        return List.of(
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "practice_version",
+                        "practice_version",
+                        "t.created_by_account_id=:account",
+                        "id,workspace_id,practice_id,number,name,created_by_account_id,created_at",
+                        "id,workspace_id",
+                        "created_by_account_id=NULL"),
+                new Publications(jdbc, mapper));
     }
 
     private record Publications(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper)

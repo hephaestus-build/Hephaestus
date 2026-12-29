@@ -46,11 +46,11 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
         assertThat(registry.stores())
                 .extracting(store -> store.owner().owner() + " " + store.store())
                 .containsExactlyElementsOf(recorded("erasure-order.txt"));
-        // A copied identity authorizes reads of the review item until every practice store has finished.
+        // A copied identity authorizes reads of the review item until every store that uses it has finished.
         assertThat(registry.stores())
-                .filteredOn(store -> store.owner().owner() == Owner.PRACTICES)
+                .filteredOn(store -> store.owner().owner() == Owner.MENTOR)
                 .extracting(PersonDataRegistry.Store::store)
-                .endsWith("review_item_copied_identity");
+                .endsWith("review_item_copied_identity", ErasureOrder.COPIES);
     }
 
     /** The first statement on a table of each module, in the one transaction that ends the account. */

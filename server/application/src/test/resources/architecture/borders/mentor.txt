@@ -4,7 +4,6 @@ Connections ConnectionLocks
 Connections PayloadParsingException
 Connections RecordedConnections
 Connections SlackEventResources
-Practices practice_version writes
 Reviews problem writes
 Reviews problem_lineage writes
 Reviews result writes
