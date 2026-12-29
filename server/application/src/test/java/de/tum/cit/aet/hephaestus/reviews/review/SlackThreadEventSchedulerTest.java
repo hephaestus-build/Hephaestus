@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.slack.item;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,14 +10,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -41,10 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
-    private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
-    private final ThreadItemSource source = mock(ThreadItemSource.class);
+    private final ThreadCandidateSource candidates = mock(ThreadCandidateSource.class);
+    private final ProductItemQuery source = mock(ProductItemQuery.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
@@ -52,13 +50,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     private SlackThreadEventScheduler scheduler() {
         return new SlackThreadEventScheduler(
-                candidates,
-                source,
-                items,
-                threads,
-                reviews,
-                new TransactionTemplate(manager),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                candidates, source, items, reviews, new TransactionTemplate(manager), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private ItemSnapshot snapshot(ItemVersion frozen) {
@@ -77,7 +69,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void settledThreadRecordsOneFrozenEventWithoutMovingItsWatermarkOrCloningParticipantReviews() {
-        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        Instant last = NOW.minusSeconds(1200);
         var candidate =
                 new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
@@ -101,7 +93,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldRecordTheOtherThreadsWhenOneThreadCannotBeRead() {
-        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        Instant last = NOW.minusSeconds(1200);
         var poisoned = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var healthy = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(poisoned, healthy));
@@ -123,7 +115,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldStopThePassWhenTheDatabaseIsUnavailable() {
-        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        Instant last = NOW.minusSeconds(1200);
         var first = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var second = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(first, second));
@@ -137,7 +129,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void aThreadWhoseConsentEndedRecordsNoEvent() {
-        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        Instant last = NOW.minusSeconds(1200);
         var candidate =
                 new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));

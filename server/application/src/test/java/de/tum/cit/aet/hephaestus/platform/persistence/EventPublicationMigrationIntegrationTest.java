@@ -459,7 +459,15 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
         assertThat(event.getName()).isEqualTo(stored.event());
         var method = requireNonNull(handlers.get(stored.listener()), stored.listener());
         assertThat(method.getParameterTypes()).containsExactly(event);
-        assertThat(stored.listener()).isEqualTo(ClassUtils.getQualifiedMethodName(method) + "(" + stored.event() + ")");
+        String handler = ClassUtils.getQualifiedMethodName(method);
+        if (stored.listener()
+                .equals("de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler."
+                        + "onReviewCompleted(de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted)")) {
+            assertThat(handler)
+                    .isEqualTo("de.tum.cit.aet.hephaestus.reviews.review.SlackThreadEventScheduler.onReviewCompleted");
+        } else {
+            assertThat(stored.listener()).isEqualTo(handler + "(" + stored.event() + ")");
+        }
     }
 
     private record Identity(String event, String listener) {

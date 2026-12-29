@@ -1,8 +1,5 @@
-package de.tum.cit.aet.hephaestus.mentor.slack.item;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -22,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,26 +40,23 @@ public class SlackThreadEventScheduler {
     private static final int MIN_TURNS = 4;
     private static final int MIN_GROWTH = 2;
     private static final Duration QUIESCENCE = Duration.ofMinutes(10);
-    private final SlackThreadCandidateSource candidates;
-    private final ThreadItemSource source;
+    private final ThreadCandidateSource candidates;
+    private final ProductItemQuery source;
     private final ItemIndexService items;
-    private final SlackThreadRepository threads;
     private final ReviewService reviews;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public SlackThreadEventScheduler(
-            SlackThreadCandidateSource candidates,
-            ThreadItemSource source,
+            ThreadCandidateSource candidates,
+            ProductItemQuery source,
             ItemIndexService items,
-            SlackThreadRepository threads,
             ReviewService reviews,
             TransactionTemplate transactions,
             Clock clock) {
         this.candidates = candidates;
         this.source = source;
         this.items = items;
-        this.threads = threads;
         this.reviews = reviews;
         this.transactions = transactions;
         this.clock = clock;
@@ -87,9 +81,8 @@ public class SlackThreadEventScheduler {
         long offered = 0;
         for (var candidate : candidates.settledCandidates(MIN_TURNS)) {
             try {
-                Long last = SlackTs.toEpochMicros(candidate.lastTs());
-                if (last == null || Instant.EPOCH.plus(last, ChronoUnit.MICROS).isAfter(now.minus(QUIESCENCE)))
-                    continue;
+                Instant last = candidate.lastMessageAt();
+                if (last == null || last.isAfter(now.minus(QUIESCENCE))) continue;
                 if (candidates.liveTurnCount(candidate.workspaceId(), candidate.channelId(), candidate.threadTs())
                                 < MIN_TURNS
                         || candidates.liveTurnCountSince(
@@ -128,19 +121,19 @@ public class SlackThreadEventScheduler {
         return offered;
     }
 
-    @ApplicationModuleListener
+    // Pending publications keep the listener ID that the Slack adapter registered before the move.
+    @ApplicationModuleListener(
+            id = "de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler."
+                    + "onReviewCompleted(de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted)")
     public void onReviewCompleted(ReviewCompleted event) {
         reviews.find(event.workspaceId(), event.reviewId()).ifPresent(review -> {
             var reviewed = review.version();
             if (!ThreadEvents.THREAD.equals(review.item().kind()) || reviewed == null) return;
             Long sourceId = review.item().sourceId();
             if (sourceId == null) return;
-            threads.findByWorkspaceIdAndId(event.workspaceId(), sourceId).ifPresent(thread -> {
-                String reviewedThrough = thread.getLastTs();
-                if (reviewedThrough == null) return;
-                if (readsAt(review.item(), reviewed))
-                    candidates.markReviewed(event.workspaceId(), sourceId, reviewedThrough);
-            });
+            String reviewedThrough = candidates.lastTimestamp(event.workspaceId(), sourceId);
+            if (reviewedThrough != null && readsAt(review.item(), reviewed))
+                candidates.markReviewed(event.workspaceId(), sourceId, reviewedThrough);
         });
     }
 

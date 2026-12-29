@@ -54,6 +54,7 @@
             "practices::group-ref",
             "practices::version",
             "practices::spi",
+            "work::chat-item",
             "work::contract",
             "work::evidence",
             "work::evidence-capture",
