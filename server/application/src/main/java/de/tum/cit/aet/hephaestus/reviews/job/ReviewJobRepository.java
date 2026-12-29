@@ -144,7 +144,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     /**
      * For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. The
      * assignments of a board review ({@link BoardReviews}) name nobody, so its one row holds the member who asked
-     * for it. It has no row once an erasure removed that member.
+     * for it. It has no row once an erasure removed that member. The workflow input still names the people of
+     * practices withheld at capture, so the permission check must lock their choices too.
      */
     interface ReviewedPerson {
         Instant getRequestedAt();
@@ -179,7 +180,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
         LEFT JOIN LATERAL (
             SELECT DISTINCT held.account_id FROM review_practice p
             LEFT JOIN public.review_people(v.workspace_id,v.id) held ON held.role = p.about
-            WHERE p.workspace_id = v.workspace_id AND p.review_id = v.id AND p.status <> 'WITHHELD') person ON true
+            WHERE p.workspace_id = v.workspace_id AND p.review_id = v.id) person ON true
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
             AND NOT (""" + BoardReviews.REVIEW_V + """
                      AND v.requested_by_id IS NULL)
