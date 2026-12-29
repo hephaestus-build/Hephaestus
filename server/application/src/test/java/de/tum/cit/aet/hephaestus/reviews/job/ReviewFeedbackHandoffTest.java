@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -21,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-class ReviewFeedbackHandoffTest {
+class ReviewFeedbackHandoffTest extends BaseUnitTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final AfterReview feedback = mock(AfterReview.class);
     private final ReviewRunKind runs = mock(ReviewRunKind.class);

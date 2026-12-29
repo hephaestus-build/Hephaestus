@@ -6,7 +6,10 @@ import { feedbackProof } from "./feedback-eval/workflow-proof.ts";
 void test("the live adapter sends one reader and keeps its output and model name", async (t) => {
 	const requests: string[] = [];
 	t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
-		const body = String(init?.body);
+		const body = init?.body;
+		if (typeof body !== "string") {
+			assert.fail("The adapter sent no JSON request.");
+		}
 		requests.push(body);
 		let answer: unknown = { text: "Record the retry outcome.", results: ["work-retry"], notes: [] };
 		if (body.includes("marigold-checkpoint")) {

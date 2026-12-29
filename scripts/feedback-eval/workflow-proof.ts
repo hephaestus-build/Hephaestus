@@ -1,5 +1,5 @@
 import type { Reader } from "../../docker/agents/practice-scripts/host/contract.ts";
-import { connection, writeSyntheticFeedback } from "./live.ts";
+import { type connection, writeSyntheticFeedback } from "./live.ts";
 
 const practice = {
 	key: "record-retry-outcomes",
@@ -31,6 +31,8 @@ function reader(id: string, place: Reader["place"], person: string, fact: string
 	};
 }
 
+const allow = async () => undefined;
+
 export async function feedbackProof(options: ReturnType<typeof connection>) {
 	const work = reader("work", "WORK", "1", "the public retry queue");
 	const first = reader("page-one", "PAGE", "1", "marigold-checkpoint");
@@ -47,7 +49,6 @@ export async function feedbackProof(options: ReturnType<typeof connection>) {
 			},
 		],
 	};
-	const allow = async () => undefined;
 	const rows = [
 		{ case: "work", ...(await writeSyntheticFeedback([work], options, allow)) },
 		{

@@ -21,7 +21,7 @@ const page = z.object({
 });
 const nothing = z.object({ nothing: z.literal(true) });
 
-function practice(key: string) {
+function practicePrompt(key: string) {
 	return { key, name: key.replaceAll("-", " "), text: "" };
 }
 
@@ -41,22 +41,26 @@ export function workReader(item: CompositionCase): Reader {
 		return {
 			id: result.id,
 			outcome: "NOT_MET",
-			practice: practice(result.practice),
+			practice: practicePrompt(result.practice),
 			reason: result.explanation,
 			problems: result.problems.map((problem) => ({
 				what: problem.summary,
 				why: problem.explanation,
 				severity: problem.severity,
-				evidence: problem.citations.map(({ path, startLine, endLine }) => ({
-					index: index++,
-					path,
-					startLine,
-					endLine,
-					quote: (item.files[path] ?? "")
-						.split("\n")
-						.slice(startLine - 1, endLine)
-						.join("\n"),
-				})),
+				evidence: problem.citations.map(({ path, startLine, endLine }) => {
+					const evidenceIndex = index;
+					index += 1;
+					return {
+						index: evidenceIndex,
+						path,
+						startLine,
+						endLine,
+						quote: (item.files[path] ?? "")
+							.split("\n")
+							.slice(startLine - 1, endLine)
+							.join("\n"),
+					};
+				}),
 			})),
 		};
 	});
@@ -70,19 +74,23 @@ export function workReader(item: CompositionCase): Reader {
 }
 
 export function checkWork(item: CompositionCase, answer: Json): string | undefined {
-	if (nothing.safeParse(answer).success) return undefined;
+	if (nothing.safeParse(answer).success) {
+		return undefined;
+	}
 	const parsed = work.safeParse(answer);
 	const results = new Map(item.results.map((result) => [result.id, result]));
-	if (!parsed.success || parsed.data.results.some((id) => !results.has(id)))
+	if (!parsed.success || parsed.data.results.some((id) => !results.has(id))) {
 		return "Choose results from this reader.";
+	}
 	for (const { result: id, evidence } of parsed.data.notes) {
 		const result = results.get(id);
 		if (
 			!parsed.data.results.includes(id) ||
 			result === undefined ||
 			anchors(result)[evidence]?.citation.anchorable !== true
-		)
+		) {
 			return "Choose notes.evidence on a changed line of a selected result.";
+		}
 	}
 	return undefined;
 }
@@ -123,7 +131,9 @@ export function pageReader(item: CompositionCase, support: number): Reader {
 }
 
 export function checkPage(reader: Reader, answer: Json): string | undefined {
-	if (nothing.safeParse(answer).success) return undefined;
+	if (nothing.safeParse(answer).success) {
+		return undefined;
+	}
 	const parsed = page.safeParse(answer);
 	const results = new Map(
 		reader.results.flatMap((value) => {
@@ -136,8 +146,9 @@ export function checkPage(reader: Reader, answer: Json): string | undefined {
 	if (
 		!parsed.success ||
 		parsed.data.cards.some((card) => card.results.some((id) => results.get(id) !== card.practice))
-	)
+	) {
 		return "Choose results from this reader's practice.";
+	}
 	return undefined;
 }
 

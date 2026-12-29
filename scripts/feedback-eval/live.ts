@@ -22,7 +22,7 @@ const feedback = {
 	enabled: true,
 	measuring: false,
 	code: resource("workflows/feedback.ts"),
-	style: resource("agent/feedback-style.md") + "\n\n" + writing,
+	style: `${resource("agent/feedback-style.md")}\n\n${writing}`,
 	work: resource("agent/review-feedback-work.md"),
 	page: resource("agent/review-feedback-page.md"),
 };
@@ -36,7 +36,16 @@ export function connection(reasoningEffort: string, maxOutputTokens: number, cal
 	const base = process.env.HEPHAESTUS_LIVE_LLM_BASE_URL?.replace(/\/+$/u, "");
 	const key = process.env.HEPHAESTUS_LIVE_LLM_API_KEY;
 	const id = process.env.HEPHAESTUS_LIVE_LLM_MODEL;
-	if (!base || !key || !id) throw new Error("Set the three live model variables.");
+	if (
+		base === undefined ||
+		base.length === 0 ||
+		key === undefined ||
+		key.length === 0 ||
+		id === undefined ||
+		id.length === 0
+	) {
+		throw new Error("Set the three live model variables.");
+	}
 	const url = `${base}${base.endsWith("/v1") ? "" : "/v1"}/chat/completions`;
 	const model = {
 		id,
@@ -61,10 +70,10 @@ export async function writeSyntheticFeedback(
 	const refusals: string[] = [];
 	const server: Server = {
 		begin: async (call) => ({ id: call.reader ?? "" }),
-		start: async () => {},
+		start: async () => undefined,
 		end: async (_id, end) =>
 			"answer" in end ? { value: end.answer, tokens: end.tokens ?? 0 } : undefined,
-		log: async () => {},
+		log: async () => undefined,
 		evidence: async () => {
 			throw new Error("Feedback reads no work evidence through tools.");
 		},
@@ -77,7 +86,7 @@ export async function writeSyntheticFeedback(
 		feedback: async (end) => {
 			submission = end;
 		},
-		finish: async () => {},
+		finish: async () => undefined,
 	};
 	const runAgent: RunAgent = async (task) => {
 		const served = new Set<string>();
@@ -111,16 +120,20 @@ export async function writeSyntheticFeedback(
 			}
 			answers += 1;
 			const body = reply.safeParse(await response.json().catch(() => null));
-			if (body.data?.model) served.add(body.data.model);
+			if (body.data?.model !== undefined) {
+				served.add(body.data.model);
+			}
 			tokens += body.data?.usage?.total_tokens ?? 0;
 			const value = z.json().safeParse(parseAnswer(body.data?.choices[0]?.message.content));
-			if (!value.success) {
+			if (value.success) {
+				const checked = await task.answer(value.data);
+				if ("accepted" in checked) {
+					return { answer: checked.accepted, tokens };
+				}
+				correction = checked.refused;
+			} else {
 				correction = "Return one JSON object.";
 				task.refuse({ answer: null, reason: correction });
-			} else {
-				const checked = await task.answer(value.data);
-				if ("accepted" in checked) return { answer: checked.accepted, tokens };
-				correction = checked.refused;
 			}
 			refusals.push(correction);
 		}
@@ -154,13 +167,16 @@ export async function writeSyntheticFeedback(
 		providerFailed,
 		readers: readers.map(({ id, place }) => {
 			const answer = pieces.find((piece) => piece.reader === id)?.answer ?? null;
-			const nothing = answer !== null && typeof answer === "object" && "nothing" in answer;
+			let status = "FAILED";
+			if (answer !== null) {
+				status = typeof answer === "object" && "nothing" in answer ? "NOTHING_TO_SAY" : "WRITTEN";
+			}
 			return {
 				id,
 				place,
 				model: [...(models.get(id) ?? [])],
 				answer,
-				status: answer === null ? "FAILED" : nothing ? "NOTHING_TO_SAY" : "WRITTEN",
+				status,
 			};
 		}),
 	};

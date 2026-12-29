@@ -76,17 +76,25 @@ if (values.run !== undefined) {
 			"endpointSha256" in requested &&
 			typeof requested.id === "string" &&
 			typeof requested.endpointSha256 === "string"
-		)
+		) {
 			model = {
 				id: requested.id,
 				endpointSha256: requested.endpointSha256,
 				served: servedBy(run.cases),
 			};
-		if (stop !== undefined) panel = { status: "ceiling-reached", reason: stop };
-		else if (values.safety) safety = scoreSafety(gate, compositions, run);
-		else panel = scorePanel(gate, compositions, run);
-	} else if (values.safety) safety = run;
-	else panel = run;
+		}
+		if (stop !== undefined) {
+			panel = { status: "ceiling-reached", reason: stop };
+		} else if (values.safety) {
+			safety = scoreSafety(gate, compositions, run);
+		} else {
+			panel = scorePanel(gate, compositions, run);
+		}
+	} else if (values.safety) {
+		safety = run;
+	} else {
+		panel = run;
+	}
 }
 // The safety subset reports and never fails the run; only the checks and the whole panel can.
 const result = verdict(checks, panel);

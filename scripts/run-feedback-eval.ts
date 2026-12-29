@@ -25,9 +25,12 @@ const { values } = parseArgs({
 		case: { type: "string" },
 	},
 });
-if (!values.output) throw new Error("Give --output for the evaluation files.");
-if (!["panel", "release", "proof"].includes(values.set))
+if (values.output === undefined || values.output.length === 0) {
+	throw new Error("Give --output for the evaluation files.");
+}
+if (!["panel", "release", "proof"].includes(values.set)) {
 	throw new Error("Use panel, release or proof.");
+}
 const read = (file: string): unknown => parseJson(readFileSync(file, "utf8"));
 const set = parseCompositions(read("scripts/feedback-eval/compositions.json"));
 const { panel } = parseGateConfig(read("scripts/feedback-eval/gate.json"));
@@ -35,7 +38,7 @@ const release = values.set === "release";
 const output = path.resolve(values.output);
 mkdirSync(output, { recursive: true });
 const save = (name: string, value: unknown) =>
-	writeFileSync(path.join(output, name), JSON.stringify(value, null, 2) + "\n");
+	writeFileSync(path.join(output, name), `${JSON.stringify(value, null, 2)}\n`);
 const options = connection(
 	panel.reasoningEffort,
 	release ? 32_768 : panel.maxOutputTokens,
@@ -53,8 +56,9 @@ if (values.set === "proof") {
 			),
 		) ||
 		!Object.values(proof.privacy).every(Boolean)
-	)
+	) {
 		process.exitCode = 1;
+	}
 } else {
 	const file = path.join(output, "compositions.json");
 	const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -70,7 +74,8 @@ if (values.set === "proof") {
 	const pageIds = privateCases.sourceCases.flatMap((id) =>
 		privateCases.supportCounts.map((count) => `${id}/PRACTICE_PAGE/${count}`),
 	);
-	const ids = values.case ? [values.case] : release ? [...byId.keys(), ...pageIds] : panel.cases;
+	const defaults = release ? [...byId.keys(), ...pageIds] : panel.cases;
+	const ids = values.case === undefined ? defaults : [values.case];
 	for (const id of ids) {
 		const [source, destination, support] = id.split("/");
 		const item = source === undefined ? undefined : byId.get(source);
@@ -78,15 +83,17 @@ if (values.set === "proof") {
 			!item ||
 			(destination !== undefined &&
 				(destination !== "PRACTICE_PAGE" || !["1", "2"].includes(support ?? "")))
-		)
+		) {
 			throw new Error("Choose a published synthetic case.");
+		}
 		const reader = destination ? pageReader(item, Number(support)) : workReader(item);
-		const result = await writeSyntheticFeedback([reader], options, (_reader, answer) =>
-			Promise.resolve(destination ? checkPage(reader, answer) : checkWork(item, answer)),
+		const result = await writeSyntheticFeedback([reader], options, async (_reader, answer) =>
+			destination ? checkPage(reader, answer) : checkWork(item, answer),
 		);
 		recorded.push({ id, ...result });
 		const first = result.readers[0];
 		const answer = first?.answer ?? null;
+		const failure = result.providerFailed ? "PROVIDER" : "WORKFLOW_FAILED";
 		const row = {
 			id,
 			accepted: answer !== null,
@@ -94,7 +101,7 @@ if (values.set === "proof") {
 			answers: result.answers,
 			requests: result.requests,
 			servedModels: first?.model ?? [],
-			failure: answer !== null ? null : result.providerFailed ? "PROVIDER" : "WORKFLOW_FAILED",
+			failure: answer === null ? failure : null,
 			errors: result.refused,
 		};
 		if (destination) {
@@ -106,6 +113,6 @@ if (values.set === "proof") {
 			run.cases.push({ ...row, review: answer === null ? null : workReview(item, answer) });
 		}
 	}
-	writeFileSync(file, JSON.stringify(run, null, 2) + "\n");
+	writeFileSync(file, `${JSON.stringify(run, null, 2)}\n`);
 	save("feedback-readers.json", recorded);
 }
