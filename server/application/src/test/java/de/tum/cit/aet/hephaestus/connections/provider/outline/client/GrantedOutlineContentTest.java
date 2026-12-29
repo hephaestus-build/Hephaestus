@@ -115,7 +115,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
         var reader = refusing(HttpStatus.valueOf(status), new AtomicInteger());
         var failed = (Failed) reader.catalog(GRANT, Mode.DELIVERY);
         assertThat(failed.temporary()).isEqualTo(temporary);
-        assertThat(failed.reason()).doesNotContain("HTTP", String.valueOf(status));
+        assertThat(failed.reason()).isEqualTo("Outline answered with an error");
     }
 
     private GrantedOutlineContent refusing(HttpStatus status, AtomicInteger calls) {

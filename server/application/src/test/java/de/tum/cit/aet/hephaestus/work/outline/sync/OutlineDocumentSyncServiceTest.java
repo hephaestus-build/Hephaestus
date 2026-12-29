@@ -1559,6 +1559,32 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
     }
 
+    @Test
+    void shouldFinishClearingACollectionWhenTheKeyChangesAfterTheMark() {
+        var one = vanished("doc-1");
+        var two = vanished("doc-2");
+        inMirror(one, two);
+        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(List.of(OutlineDocumentSnapshot.of(one), OutlineDocumentSnapshot.of(two)));
+        when(collectionRepository.saveAndFlush(collection)).thenAnswer(call -> {
+            assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
+            connected(generations(REF.grant().lifecycleGeneration(), REF.grant().credentialGeneration() + 1));
+            lenient()
+                    .when(locks.share(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
+                    .thenReturn(false);
+            return collection;
+        });
+        var retention =
+                new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200));
+
+        retention.clearDeletedCollection(REF, COLLECTION_ID, EventSteps.untracked());
+
+        assertThat(access().isCurrent(REF)).isFalse();
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, Resource.COLLECTION.key(COLLECTION_ID));
+        assertThat(one.getBodyMarkdown()).isNull();
+        assertThat(two.getBodyMarkdown()).isNull();
+    }
+
     @ParameterizedTest
     @EnumSource(MirrorState.class)
     void shouldClearACollectionWhoseDeletionWasNotReported(MirrorState before) {

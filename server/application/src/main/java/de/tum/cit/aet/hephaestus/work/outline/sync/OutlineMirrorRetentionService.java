@@ -98,7 +98,7 @@ public class OutlineMirrorRetentionService {
      */
     public void applyDeletion(Removal deletion, EventSteps attempt) {
         if (deletion.type() == Resource.DOCUMENT) {
-            mirrorWriter.endEvents(deletion, Resource.DOCUMENT.key(deletion.id()), deletion.id(), attempt);
+            mirrorWriter.endEvents(deletion, Resource.DOCUMENT, deletion.id(), attempt);
             mirrorWriter.clearDocument(deletion, deletion.id(), deletion.at(), null, attempt);
             return;
         }
@@ -111,8 +111,8 @@ public class OutlineMirrorRetentionService {
      * clears what an interrupted one left.
      */
     public void clearDeletedCollection(Delivery proof, String collectionId, EventSteps attempt) {
-        mirrorWriter.markCollectionDeleted(proof, collectionId, attempt);
-        mirrorWriter.endEvents(proof, Resource.COLLECTION.key(collectionId), collectionId, attempt);
+        if (!mirrorWriter.markCollectionDeleted(proof, collectionId, attempt)) return;
+        mirrorWriter.endEvents(proof, Resource.COLLECTION, collectionId, attempt);
         var source = proof.source();
         for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
                 source.workspaceId(), source.connectionId(), collectionId)) {

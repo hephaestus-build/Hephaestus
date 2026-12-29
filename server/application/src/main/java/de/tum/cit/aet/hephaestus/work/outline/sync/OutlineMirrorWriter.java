@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -104,7 +105,7 @@ public class OutlineMirrorWriter {
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(Delivery proof, String resource, String id, EventSteps attempt) {
+    public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
         transactions.endEvents(proof, resource, id, attempt);
     }
 
@@ -132,13 +133,9 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
-        retryOnce(
-                () -> {
-                    transactions.markCollectionDeleted(proof, collectionId, attempt);
-                    return null;
-                },
-                collectionId);
+    public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
+        return Boolean.TRUE.equals(
+                retryOnce(() -> transactions.markCollectionDeleted(proof, collectionId, attempt), collectionId));
     }
 
     public boolean evictBodies(Access grant, List<Long> ids) {

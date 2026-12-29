@@ -151,11 +151,40 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 .isInstanceOf(OutlineApiException.class);
     }
 
-    @Test
-    void shouldRejectAMissingDocumentTree() {
-        var client = clientAnswering(page -> "{}", new AtomicInteger());
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":null}"})
+    void shouldRejectAMissingDocumentTree(String body) {
+        var client = clientAnswering(page -> body, new AtomicInteger());
         assertThatThrownBy(() -> client.listCollectionDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
                 .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldAcceptAnEmptyDocumentTree() {
+        var client = clientAnswering(page -> "{\"data\":[]}", new AtomicInteger());
+        assertThat(client.listCollectionDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldShareOneDeadlineAcrossRegistrationPages() {
+        var clock = MutableClock.atFixedInstant();
+        var calls = new AtomicInteger();
+        var client = OutlineClientFixture.client(
+                request -> {
+                    clock.advance(Duration.ofSeconds(5));
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header("Content-Type", "application/json")
+                            .body(fullPage(calls.getAndIncrement()))
+                            .build());
+                },
+                clock,
+                SERVER_URL);
+
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("timed out");
+        assertThat(calls).hasValue(3);
     }
 
     @Test

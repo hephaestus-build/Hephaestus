@@ -116,7 +116,7 @@ class GrantedOutlineContent implements OutlineContent {
     private static Failed failed(OutlineApiException failure) {
         return new Failed(
                 failure.getCause() instanceof WebClientResponseException
-                        ? "Outline refused the request"
+                        ? "Outline answered with an error"
                         : Objects.requireNonNullElse(failure.getMessage(), "Outline API call failed"),
                 TransientFailures.isTransient(failure));
     }

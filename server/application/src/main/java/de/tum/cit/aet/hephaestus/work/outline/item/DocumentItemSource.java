@@ -174,7 +174,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     private ItemSnapshot snapshot(ItemRef item, OutlineDocument doc) {
         String hash = doc.getContentHash();
-        // Erasure and a failed export both leave a live document without content: neither says the document is gone.
+        // A live row from before the export check can have no content. It does not prove a deletion.
         if (hash == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
         var connection = activeServers

@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -165,9 +167,10 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(Delivery proof, String resource, String id, EventSteps attempt) {
-        if (shares(proof) && attempt.claim("outline.deletion.end-events." + id))
-            inbox.endAbout(proof.source().workspaceId(), IntegrationKind.OUTLINE, resource);
+    public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
+        if (shares(proof, resource == Resource.COLLECTION ? id : null)
+                && attempt.claim("outline.deletion.end-events." + id))
+            inbox.endAbout(proof.source().workspaceId(), IntegrationKind.OUTLINE, resource.key(id));
     }
 
     /**
@@ -186,7 +189,7 @@ public class OutlineMirrorTransactions {
             @Nullable Instant deletedAt,
             @Nullable String collectionId,
             EventSteps attempt) {
-        if (!shares(proof)) return;
+        if (!shares(proof, collectionId)) return;
         var source = proof.source();
         change(
                 source.workspaceId(),
@@ -205,21 +208,22 @@ public class OutlineMirrorTransactions {
      * documents after it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
+    public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
+        if (!shares(proof, null)) return false;
         var source = proof.source();
-        if (!shares(proof)
-                || !attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return;
-        collectionRepository
+        if (!attempt.claim("outline.collection.deleted." + source.connectionId() + "." + collectionId)) return true;
+        var row = collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
                         source.workspaceId(), source.connectionId(), collectionId)
-                .filter(row -> row.getState() != MirrorState.DELETED)
-                .ifPresent(row -> {
-                    row.setState(MirrorState.DELETED);
-                    // Nothing waits for a sync any more.
-                    row.setSyncStatus(SyncStatus.COMPLETE);
-                    row.setLastSyncError("Collection was deleted in Outline");
-                    collectionRepository.saveAndFlush(row);
-                });
+                .orElse(null);
+        if (row == null) return proof instanceof Removal;
+        if (row.getState() != MirrorState.DELETED) {
+            row.setState(MirrorState.DELETED);
+            row.setSyncStatus(SyncStatus.COMPLETE);
+            row.setLastSyncError("Collection was deleted in Outline");
+            collectionRepository.saveAndFlush(row);
+        }
+        return true;
     }
 
     private @Nullable OutlineDocumentSnapshot change(
@@ -302,15 +306,20 @@ public class OutlineMirrorTransactions {
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 
-    /** Only a removal from the delivery itself can clear data without a current grant. */
-    private boolean shares(Delivery proof) {
-        if (proof instanceof Access grant) return shares(grant);
+    /** The grant authorizes the mark. The committed mark lets cleanup finish after a pause or key change. */
+    private boolean shares(Delivery proof, @Nullable String markedCollection) {
+        if (proof instanceof Access grant && markedCollection == null) return shares(grant);
         var source = proof.source();
         if (!locks.shareStored(
                 source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
             return false;
         fence.check();
-        return true;
+        return proof instanceof Removal
+                || collectionRepository
+                        .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                                source.workspaceId(), source.connectionId(), Objects.requireNonNull(markedCollection))
+                        .filter(row -> row.getState() == MirrorState.DELETED)
+                        .isPresent();
     }
 
     private boolean shares(Access grant) {

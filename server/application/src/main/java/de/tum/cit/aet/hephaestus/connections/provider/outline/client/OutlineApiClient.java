@@ -169,9 +169,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     /** A person gets one short attempt per page. Only the picker can use part of the list. */
     public List<OutlineCollectionModel> listCollections(String serverUrl, String token, Person person) {
         String url = resolveAndValidateServerUrl(serverUrl);
-        return listCollections(
-                person == Person.PICKER,
-                request -> once(url, token, "/api/collections.list", request, COLLECTION_LIST, Duration.ofSeconds(3)));
+        boolean picker = person == Person.PICKER;
+        Instant deadline = limits.now().plusSeconds(15);
+        return listCollections(picker, request -> {
+            Duration left = picker ? Duration.ofSeconds(3) : Duration.between(limits.now(), deadline);
+            if (!left.isPositive()) throw new OutlineApiException("The Outline collection listing timed out");
+            return once(url, token, "/api/collections.list", request, COLLECTION_LIST, left);
+        });
     }
 
     private List<OutlineCollectionModel> listCollections(
@@ -359,28 +363,16 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         return document.getCreatedAt() != null && document.getCreatedAt().isAfter(time);
     }
 
-    /**
-     * The page's rows, or {@link OutlineApiException} when Outline answered without a {@code data} array.
-     *
-     * <p>Data-loss guard: a short read treated as end-of-listing becomes the reconcile's {@code seen} set, and
-     * the tombstone-by-absence sweep then deletes every mirrored document past the truncated tail. Failing the
-     * call skips the sweep, leaving the mirror intact.
-     */
+    /** A truncated list must stop the sweep. It cannot say which documents are gone. */
     private static <T> List<T> requirePage(@Nullable OutlineResponse<List<T>> body, String call) {
         if (body == null || body.data() == null) throw new OutlineApiException("Outline " + call + " returned no data");
         return body.data();
     }
 
-    /** Same contract as {@link #requirePage}: an enumeration that hits the page cap is truncated, i.e. wrong. */
     private static OutlineApiException pageCapExhausted(String call, String collectionId, int collected) {
-        return new OutlineApiException("Outline " + call
-                + " exceeded the "
-                + MAX_PAGES
-                + "-page cap for collection "
-                + collectionId
-                + " after "
-                + collected
-                + " documents. Hephaestus does not sync a truncated list.");
+        return new OutlineApiException(
+                "Outline %s exceeded the %d-page cap for collection %s after %d documents. Hephaestus does not sync a truncated list."
+                        .formatted(call, MAX_PAGES, collectionId, collected));
     }
 
     /**
@@ -509,13 +501,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 "Outline",
                 LONGEST_READ,
                 () -> requireSendable(resolvedUrl, path),
-                left -> exchange(
-                        resolvedUrl,
-                        token,
-                        path,
-                        requestBody,
-                        responseType,
-                        left.compareTo(REQUEST_TIMEOUT) < 0 ? left : REQUEST_TIMEOUT));
+                left -> exchange(resolvedUrl, token, path, requestBody, responseType, left));
     }
 
     /** A write may have arrived even if the answer did not. Only its caller can decide to retry it. */
@@ -549,7 +535,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 .bodyValue(requestBody)
                 .retrieve()
                 .bodyToMono(responseType)
-                .block(timeout);
+                .block(timeout.compareTo(REQUEST_TIMEOUT) < 0 ? timeout : REQUEST_TIMEOUT);
         return executeCall(resolvedUrl, path, call);
     }
 

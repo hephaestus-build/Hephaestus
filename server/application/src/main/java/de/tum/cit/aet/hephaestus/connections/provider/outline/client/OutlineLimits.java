@@ -47,9 +47,13 @@ public class OutlineLimits {
         limits.check(name(serverUrl, route));
     }
 
-    /** All routes use the same deadline as the inbox, also for a 403 with Retry-After. */
+    Instant now() {
+        return clock.instant();
+    }
+
+    /** The inbox and the client use one deadline per server and route, also for a 403 with Retry-After. */
     void refused(String serverUrl, String route, WebClientResponseException refusal) {
-        Instant now = clock.instant();
+        Instant now = now();
         if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), now)
                 instanceof ProviderReply.Throttled throttled)) return;
         Instant until = throttled.until();
