@@ -359,7 +359,11 @@ public class MentorBoardAttempts {
         @Nullable
         End refused = use instanceof BoardReviewUse.Refused refusal
                 ? End.failed(endReason(refusal))
-                : rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request, attempt);
+                : rules == null
+                        ? End.failed(MentorRequest.EndReason.NOT_ADMITTED)
+                        : rules.authorityRefusal(request, attempt)
+                                .map(End::failed)
+                                .orElse(null);
         if (refused != null) return refuse(lease, request, refused, rules);
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
@@ -610,16 +614,13 @@ public class MentorBoardAttempts {
 
     private static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        @Nullable End refused = authority(rules, request, attempt);
+        @Nullable
+        End refused = rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
         if (refused != null) return refused;
         boolean read = outcome instanceof Outcome.Reviewed || outcome instanceof Outcome.BoardReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
             return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
         return null;
-    }
-
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
-        return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
     /** The route that the attempt froze, or null before its first prepare. */
