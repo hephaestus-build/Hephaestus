@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -142,19 +143,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return scope.workspace(scopeId).map(workspace -> {
-            var times = scope.scopeTimes(scopeId);
-            // The account owns the repositories, even when the workspace has no linked organization.
-            // A personal account has no teams to sync.
-            return new SyncMetadata(
-                    workspace.id(),
-                    workspace.displayName(),
-                    workspace.accountLogin(),
-                    workspace.organizationId(),
-                    times.issueTypes(),
-                    times.issueDependencies(),
-                    times.subIssues());
-        });
+        return scope.workspace(scopeId)
+                .flatMap(workspace -> Optional.ofNullable(workspace.accountLogin())
+                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId))));
     }
 
     @Override
@@ -162,6 +153,22 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
         writeCheck.checkWithConnection();
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
+    }
+
+    /**
+     * The account owns the repositories, even when the workspace has no linked organization. A personal account has no
+     * teams to sync.
+     */
+    private static SyncMetadata toSyncMetadata(
+            SyncedWorkspace workspace, String orgLogin, WorkspaceSyncStates.Times times) {
+        return new SyncMetadata(
+                workspace.id(),
+                workspace.displayName(),
+                orgLogin,
+                workspace.organizationId(),
+                times.issueTypes(),
+                times.issueDependencies(),
+                times.subIssues());
     }
 
     @Override
@@ -273,7 +280,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScopes(kind).stream()
                 .<SyncSession>mapMulti((ws, sessions) -> {
                     try {
-                        sessions.accept(toSyncSession(ws));
+                        toSyncSession(ws).ifPresent(sessions);
                     } catch (CredentialUnreadableException e) {
                         log.error(
                                 "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
@@ -289,10 +296,12 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind).map(this::toSyncSession);
+        return scope.syncScope(scopeId, kind).flatMap(this::toSyncSession);
     }
 
-    private SyncSession toSyncSession(SyncedWorkspace workspace) {
+    private Optional<SyncSession> toSyncSession(SyncedWorkspace workspace) {
+        String login = workspace.accountLogin();
+        if (login == null) return Optional.empty();
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
                 .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
                 .toList();
@@ -305,14 +314,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.slug(), workspace.displayName(), installationId);
 
-        return new SyncSession(
+        return Optional.of(new SyncSession(
                 workspaceId,
                 workspace.slug(),
                 workspace.displayName(),
-                workspace.accountLogin(),
+                login,
                 installationId,
                 serverUrl,
                 syncTargets,
-                syncContext);
+                syncContext));
     }
 }

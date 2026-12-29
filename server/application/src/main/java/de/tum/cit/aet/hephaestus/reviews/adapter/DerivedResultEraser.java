@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Component;
  * their text in the same transaction, with what derives from them.
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
- * feedback composition takes them. A composer that cites a selected result holds it, so its feedback commits
+ * the feedback writer takes them. The writer holds each result it cites, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
  * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
+    private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
     private final ReviewCopies copies;
     private final FeedbackErasure erasure;
@@ -106,7 +108,7 @@ class DerivedResultEraser {
         for (var review : reviews)
             if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
             else termination.cancel(ws, review.getId());
-        // Read after the locks: a composition that resumes holds its review's lock.
+        // Read after the locks because an invocation that resumes locks its review first.
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
         eraseCases(ws, work, itemIds);
@@ -141,6 +143,7 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
+        privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         return erased + rows.deleteResults(ws, selected);
     }

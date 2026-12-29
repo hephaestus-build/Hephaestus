@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
@@ -73,7 +74,7 @@ import tools.jackson.databind.node.ObjectNode;
     "calibration_capture",
     "calibration_file"
 })
-@ErasesColumns("calibration_capture.account_id")
+@ErasesColumns({"calibration_capture.account_id", "review_step.reader_id"})
 public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
@@ -89,6 +90,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
+    private final ObjectProvider<PrivateFeedbackCalls> privateCalls;
     private final ObjectProvider<ReviewAttemptCustody> custody;
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
@@ -101,6 +103,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
+            ObjectProvider<PrivateFeedbackCalls> privateCalls,
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
@@ -111,6 +114,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
+        this.privateCalls = privateCalls;
         this.custody = custody;
         this.sandboxes = sandboxes;
         this.sessions = sessions;
@@ -230,25 +234,40 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                                 .map(key -> key.columns().get("job_id"))
                                 .distinct()
                                 .toArray();
-                        return new PersonDataSelection(jdbc.query(
+                        var rows = new ArrayList<>(jdbc.query(
                                 "SELECT job_id,workspace_id FROM public.review_steps_of_jobs(CAST(? AS uuid[]))"
                                         + " ORDER BY job_id",
                                 (rs, row) -> new PersonDataSelection.RowKey(
                                         Map.of("job_id", rs.getString(1), "workspace_id", rs.getString(2))),
                                 new SqlArrayValue("text", jobs)));
+                        rows.addAll(jdbc.query(
+                                "SELECT id,workspace_id FROM public.person_review_feedback_calls() ORDER BY id",
+                                (rs, row) -> new PersonDataSelection.RowKey(
+                                        Map.of("id", rs.getString(1), "workspace_id", rs.getString(2)))));
+                        return new PersonDataSelection(rows);
                     }
 
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        return selection.rows().stream()
-                                .map(key -> {
+                        var calls = selection.rows().stream()
+                                .map(key -> key.columns().get("id"))
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet());
+                        var exported = new ArrayList<JsonNode>();
+                        if (frozenScope.accountId() != null && !calls.isEmpty())
+                            for (var call : ownFeedbackCalls(frozenScope.accountId())) {
+                                if (calls.contains(call.path("id").asString())) exported.add(call);
+                            }
+                        selection.rows().stream()
+                                .filter(key -> key.columns().containsKey("job_id"))
+                                .forEach(key -> {
                                     ObjectNode row = mapper.createObjectNode();
                                     row.put("jobId", key.columns().get("job_id"));
                                     row.put("workspaceId", key.columns().get("workspace_id"));
                                     row.put("kind", "review-steps");
-                                    return (JsonNode) row;
-                                })
-                                .toList();
+                                    exported.add(row);
+                                });
+                        return List.copyOf(exported);
                     }
 
                     // As for the recorded inputs: the copies' erasure deletes these rows first.
@@ -257,14 +276,41 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
 
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        long count = 0;
-                        for (var key : selection.rows())
+                        long count = Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT public.erase_person_review_feedback_calls()", Long.class));
+                        for (var key : selection.rows()) {
+                            if (!key.columns().containsKey("job_id")) continue;
                             count += eraseSteps(
                                     UUID.fromString(key.columns().get("job_id")),
                                     Long.parseLong(key.columns().get("workspace_id")));
+                        }
                         return count;
                     }
                 });
+    }
+
+    List<JsonNode> ownFeedbackCalls(long accountId) {
+        record ExportedCall(UUID id, long workspace, JsonNode content) {}
+        var calls = jdbc.query(
+                """
+                SELECT id,workspace_id,jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
+                                         'askedAt',asked_at,'content',content)::text
+                FROM public.person_review_feedback_calls() ORDER BY asked_at,id
+                """,
+                (rs, row) -> new ExportedCall(
+                        rs.getObject(1, UUID.class),
+                        rs.getLong(2),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(3)))));
+        var byWorkspace = calls.stream()
+                .collect(Collectors.groupingBy(
+                        ExportedCall::workspace, Collectors.mapping(ExportedCall::id, Collectors.toList())));
+        var visible = new HashMap<Long, Set<UUID>>();
+        byWorkspace.forEach((workspace, ids) ->
+                visible.put(workspace, privateCalls.getObject().readable(workspace, accountId, ids)));
+        return calls.stream()
+                .filter(call -> visible.getOrDefault(call.workspace(), Set.of()).contains(call.id()))
+                .map(ExportedCall::content)
+                .toList();
     }
 
     void eraseOwnedCases(long account) {

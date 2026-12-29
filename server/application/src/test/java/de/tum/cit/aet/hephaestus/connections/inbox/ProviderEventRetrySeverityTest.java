@@ -16,7 +16,6 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
 import java.time.Clock;
@@ -89,7 +88,6 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 new ProviderEventErrorHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),

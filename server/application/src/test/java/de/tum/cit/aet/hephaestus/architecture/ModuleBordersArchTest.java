@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,19 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 .forEach((module, lines) ->
                         refused.computeIfAbsent(module, key -> new TreeMap<>()).putAll(lines));
         Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
+    }
+
+    /** The chat source still lives under mentor.slack.item, which belongs to Work. */
+    @Test
+    void shouldKeepTheReadRuleInsideWork() {
+        var modules = TargetModules.read();
+        var users = uses(classes.stream()).stream()
+                .filter(use -> use.used().equals(ItemReadRule.class.getName()))
+                .map(Use::user)
+                .collect(Collectors.toSet());
+        assertThat(users)
+                .isNotEmpty()
+                .allSatisfy(user -> assertThat(modules.moduleOf(user)).as(user).contains("Work"));
     }
 
     @Test

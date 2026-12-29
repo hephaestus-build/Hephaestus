@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -153,6 +154,9 @@ public class ConnectionController {
             WorkspaceContext workspace,
             @Valid @RequestBody CreateConnectionRequest body,
             HttpServletResponse response) {
+        if (workspace.accountType() == null && body.integration().family() == IntegrationFamily.SCM) {
+            throw new InvalidInputException("To connect Git, create a workspace with a Git provider.");
+        }
         ConnectionStrategy strategy = strategies
                 .find(body.integration())
                 .orElseThrow(() -> new InvalidInputException("This instance cannot connect that integration."));

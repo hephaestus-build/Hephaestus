@@ -93,9 +93,6 @@ final class ErasureOrder {
             new Step(MENTOR, "conversation_turn"),
             new Step(MENTOR, "conversation"),
             new Step(AI, "llm_usage_event"),
-            new Step(AI, "review_composition_basis"),
-            // Before review_job, which forgets the runs of the jobs.
-            new Step(AI, "composer_transcript_part"),
             new Step(AI, "review_job"),
             new Step(WORK, "activity_automation"),
             new Step(MENTOR, "slack_message"),

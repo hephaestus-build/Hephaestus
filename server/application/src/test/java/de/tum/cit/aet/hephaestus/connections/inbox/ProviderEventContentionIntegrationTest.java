@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -670,7 +669,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
                 events,

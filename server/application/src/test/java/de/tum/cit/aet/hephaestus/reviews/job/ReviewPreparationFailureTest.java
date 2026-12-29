@@ -97,7 +97,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mock(ReviewInputFiles.class));
 
         assertThatThrownBy(() -> preparation.prepare(
-                        job.getId(), job, fence, mock(FrozenRunModel.class), new AtomicReference<>()))
+                        job.getId(), job, fence, mock(FrozenRunModel.class), new AtomicReference<>(), ignored -> false))
                 .isSameAs(refused);
 
         verify(capture).end(ReviewStageTelemetry.Outcome.AUTHORITY_CHANGED);
@@ -183,7 +183,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 600);
         var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
         var model = RunModelPortFixtures.frozenModels(mapper).read(snapshot.toJson(mapper));
-        assertThatThrownBy(() -> preparation.prepare(job.getId(), job, fence, model, stage))
+        assertThatThrownBy(() -> preparation.prepare(job.getId(), job, fence, model, stage, ignored -> false))
                 .isSameAs(failure);
         assertThat(stage.get()).isEqualTo(failedStage);
         assertThat(job.getExecutionStartedAt()).isNull();

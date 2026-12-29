@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.composer.ReviewOnWorkRepeatsTest;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
@@ -789,7 +788,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                                         "show_feedback",
                                         "Shown",
                                         false)),
-                        null,
                         null));
 
         List<ConversationLinkDTO> links = timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
@@ -1034,7 +1032,9 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
         assertThat(prior.path("body").isNull()).isTrue();
         assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
-        ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+        assertThat(prior.path("copies").get(0).path("cites").values())
+                .singleElement()
+                .satisfies(cite -> assertThat(cite.path("identity").asString()).isEqualTo("key:missing-test"));
     }
 
     @Test

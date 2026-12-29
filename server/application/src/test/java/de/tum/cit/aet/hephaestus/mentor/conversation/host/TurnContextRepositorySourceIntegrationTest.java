@@ -323,7 +323,6 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
                                         ConversationLedgerFixtures.answer(
                                                 ConversationLedgerFixtures.piId(), "Issue 12 blocks it."))
                                 : List.of(),
-                        null,
                         done ? null : "host_error"));
     }
 
