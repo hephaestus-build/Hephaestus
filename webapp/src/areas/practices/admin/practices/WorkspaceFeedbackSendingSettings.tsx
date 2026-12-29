@@ -40,9 +40,9 @@ export function WorkspaceFeedbackSendingSettings({
 						<AlertCircle />
 						<AlertTitle>Sending is paused</AlertTitle>
 						<AlertDescription>
-							Reviews continue during the pause. No new feedback appears on work, on practice pages
-							or in conversations. Earlier feedback stays available. Resuming won’t send feedback
-							withheld during the pause.
+							Reviews continue, but no new feedback goes out: not on the work, not on practice
+							pages, and not in conversations. Feedback delivered before stays readable. When you
+							turn sending back on, feedback withheld during the pause is not sent.
 						</AlertDescription>
 					</Alert>
 				) : null}
