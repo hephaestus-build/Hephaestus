@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentProvenance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.StoredComment;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,11 +20,11 @@ import org.springframework.stereotype.Component;
 public class IssueEvidenceVersion {
 
     private final IssueCommentRepository comments;
-    private final IssueCommentProvenance deliveredComments;
+    private final DeliveredIssueCommentLookup deliveredComments;
     private final IssueRepository issues;
 
     public IssueEvidenceVersion(
-            IssueCommentRepository comments, IssueCommentProvenance deliveredComments, IssueRepository issues) {
+            IssueCommentRepository comments, DeliveredIssueCommentLookup deliveredComments, IssueRepository issues) {
         this.comments = comments;
         this.deliveredComments = deliveredComments;
         this.issues = issues;
@@ -34,7 +34,7 @@ public class IssueEvidenceVersion {
      * The comments an issue review reads, as stored: non-empty, not Hephaestus's own, oldest first.
      */
     public List<StoredComment> reviewedComments(long issueId) {
-        Set<Long> deliveredIds = deliveredComments.deliveredIds(issueId);
+        Set<Long> deliveredIds = deliveredComments.findForIssue(issueId, ScmItemEvents.ISSUE);
         return comments.findStoredByIssueId(issueId).stream()
                 .filter(comment -> !deliveredIds.contains(comment.getNativeId()))
                 .toList();

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiC
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlinePermission;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -40,6 +41,8 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -163,8 +166,11 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         OutlineCollectionAdminService service = service();
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.empty());
+        Instant requested = Instant.parse("2026-01-02T03:04:05Z");
+        when(collectionRepository.databaseNow()).thenReturn(requested);
         stubLiveCollections(
-                OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
+                OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs")
+                        .permission(OutlinePermission.READ_WRITE));
 
         OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, COLLECTION_ID);
 
@@ -179,6 +185,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         ArgumentCaptor<OutlineCollection> saved = ArgumentCaptor.forClass(OutlineCollection.class);
         verify(collectionRepository).save(saved.capture());
+        assertThat(saved.getValue().getReaders().getReadersSyncedAt()).isEqualTo(requested);
+        assertThat(saved.getValue().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.WORKSPACE);
         assertThat(saved.getValue().getWorkspaceId()).isEqualTo(WS);
         assertThat(saved.getValue().getConnectionId()).isEqualTo(CONNECTION_ID);
         assertThat(saved.getValue().getColor()).isEqualTo("#F00");
@@ -265,11 +273,15 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void pause_freezesWithoutKick_andKeepsSyncStatus() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(Optional.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
+        var row = registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        row.getReaders().confirmedPublic(0L, Instant.now());
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
+                .thenReturn(Optional.of(row));
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
 
+        assertThat(row.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
         verifyNoInteractions(syncRuns);
@@ -279,7 +291,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldAskForASyncOnlyAfterTheResumeIsCommitted() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
         doAnswer(call -> {
                     assertThat(inTransaction).isFalse();
@@ -298,7 +311,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void updateState_sameState_isIdempotentNoSaveNoKick() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
@@ -316,7 +330,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     void updateState_collectionDeletedInOutline_isRefusedAndStaysDeleted(MirrorState target) {
         OutlineCollectionAdminService service = service();
         OutlineCollection row = registeredRow(MirrorState.DELETED, SyncStatus.COMPLETE);
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(row));
 
         assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, target))
@@ -329,7 +344,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void updateState_unknownCollection_isNotFound() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED))

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
@@ -16,6 +17,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ScmItemUrlResolver implements ItemUrlResolver {
     private final ActiveConnections connections;
+    private final IntegrationManifestRegistry manifests;
     private final ScmItemQueryRepository items;
 
     @Override
@@ -30,7 +32,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
         if (!ReviewedWorkUrls.configuredOrigin(server)
                 .map(page.get().origin()::equals)
                 .orElse(false)) return Optional.empty();
-        var address = ReviewedWorkUrls.workAddress(kind, page.get());
+        var address = ScmManifest.find(manifests, kind).flatMap(adapter -> adapter.workAddress(page.get()));
         if (address.isEmpty()) return Optional.empty();
         var work = address.get();
         var matches = items.atAddress(

@@ -61,8 +61,10 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.BooleanNode;
 
 /**
  * What Mentor reads and writes in Slack, through the workspace's connection ({@link SlackCalls}). Failures throw
@@ -74,7 +76,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class SlackMessageService implements CapabilityImplementation {
 
     private static final Logger log = LoggerFactory.getLogger(SlackMessageService.class);
-    private static final JsonMapper MEMBERSHIP_JSON = JsonMapper.builder().build();
+    private static final JsonMapper MEMBERSHIP_JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+            .build();
     static final String NO_CONNECTION = "no_active_slack_connection";
     private static final int CONVERSATIONS_LIST_PAGE_SIZE = 200;
     private static final int CONVERSATIONS_LIST_MAX_PAGES = 20;
@@ -737,14 +741,64 @@ public class SlackMessageService implements CapabilityImplementation {
 
     private JsonNode readMembership(MessageGrant connection, String subject) throws IOException, SlackApiException {
         // The SDK's User type maps missing flags to false. Admission needs explicit values for the required flags.
-        return calls.read(connection, methods -> {
-            try (var response = methods.runPostForm(new FormBody.Builder().add("user", subject), "users.info")) {
+        return calls.read(connection, membershipRequest("users.info", new FormBody.Builder().add("user", subject)));
+    }
+
+    private static Call<JsonNode> membershipRequest(String method, FormBody.Builder form) {
+        return methods -> {
+            try (var response = methods.runPostForm(form, method)) {
                 if (!response.isSuccessful()) throw new SlackApiException(response, "");
                 var body = response.body();
-                if (body == null) throw new IOException("Slack membership response has no body");
+                if (body == null) throw new IOException("Slack response has no body");
                 return MEMBERSHIP_JSON.readTree(body.byteStream());
             }
-        });
+        };
+    }
+
+    enum ChannelAccess {
+        PUBLIC,
+        PRIVATE,
+        UNAVAILABLE
+    }
+
+    /** The SDK maps an absent is_private to false. Only explicit channel flags can grant access. */
+    ChannelAccess channelAccess(MessageGrant grant, String channel, String subject) {
+        try {
+            if (currentFullMember(grant.workspaceId(), grant.teamId(), subject, () -> Optional.of(grant), false)
+                    .isEmpty()) {
+                return ChannelAccess.UNAVAILABLE;
+            }
+            var response = calls.read(
+                    grant, membershipRequest("conversations.info", new FormBody.Builder().add("channel", channel)));
+            var info = response.path("channel");
+            if (!BooleanNode.TRUE.equals(response.path("ok"))
+                    || !channel.equals(info.path("id").asString(""))
+                    || !grant.teamId().equals(info.path("context_team_id").asString(""))
+                    || !BooleanNode.TRUE.equals(info.path("is_member"))
+                    || !BooleanNode.FALSE.equals(info.path("is_archived"))
+                    || !BooleanNode.FALSE.equals(info.path("is_im"))
+                    || !BooleanNode.FALSE.equals(info.path("is_mpim"))
+                    || !info.path("is_private").isBoolean()) {
+                return ChannelAccess.UNAVAILABLE;
+            }
+            boolean restricted = BooleanNode.TRUE.equals(info.path("is_private"));
+            // Slack identifies private channels created before March 2021 as groups.
+            if (BooleanNode.TRUE.equals(info.path("is_group"))
+                    && BooleanNode.FALSE.equals(info.path("is_channel"))
+                    && restricted) return ChannelAccess.PRIVATE;
+            if (!BooleanNode.TRUE.equals(info.path("is_channel")) || !BooleanNode.FALSE.equals(info.path("is_group")))
+                return ChannelAccess.UNAVAILABLE;
+            return restricted ? ChannelAccess.PRIVATE : ChannelAccess.PUBLIC;
+        } catch (SlackMembershipUnavailableException
+                | ThrottleException
+                | SlackApiException
+                | IOException
+                | JacksonException
+                | ConnectionEndedException
+                | CredentialUnreadableException
+                | MissingCredentialKeyException unavailable) {
+            return ChannelAccess.UNAVAILABLE;
+        }
     }
 
     /** Read the name and full membership from the same Slack response before adding a channel author to the roster. */
@@ -979,25 +1033,45 @@ public class SlackMessageService implements CapabilityImplementation {
      * guessing.
      */
     public MemberPage fetchMemberPage(MessageGrant connection, String channelId, @Nullable String cursor, int limit) {
+        return memberPage(connection, channelId, cursor, limit, SlackBackoff.history(time));
+    }
+
+    /** Opening evidence cannot wait for a background sync's rate limit budget. */
+    MemberPage memberPageOnce(MessageGrant connection, String channelId, @Nullable String cursor, int limit) {
+        return memberPage(connection, channelId, cursor, limit, null);
+    }
+
+    private MemberPage memberPage(
+            MessageGrant connection,
+            String channelId,
+            @Nullable String cursor,
+            int limit,
+            @Nullable SlackBackoff budget) {
         long workspaceId = connection.workspaceId();
+        var form = new FormBody.Builder().add("channel", channelId).add("limit", Integer.toString(limit));
+        if (cursor != null && !cursor.isBlank()) form.add("cursor", cursor);
+        var call = membershipRequest("conversations.members", form);
         try {
-            var response = read(
-                    SlackBackoff.history(time),
-                    connection,
-                    channelId,
-                    methods -> methods.conversationsMembers(req -> req.channel(channelId)
-                            .cursor(cursor == null || cursor.isBlank() ? null : cursor)
-                            .limit(limit)));
-            if (!response.isOk()) {
+            var response =
+                    budget == null ? readOnce(connection, channelId, call) : read(budget, connection, channelId, call);
+            if (!BooleanNode.TRUE.equals(response.path("ok"))) {
                 throw new SlackSendException(
-                        workspaceId, channelId, response.getError() == null ? "unknown" : response.getError());
+                        workspaceId, channelId, response.path("error").asString("unknown"));
             }
-            var metadata = response.getResponseMetadata();
-            String next = metadata == null ? null : metadata.getNextCursor();
-            return new MemberPage(
-                    response.getMembers() == null ? List.of() : response.getMembers(),
-                    next == null || next.isBlank() ? null : next);
-        } catch (ThrottleException | SlackApiException | IOException e) {
+            var entries = response.path("members");
+            var next = response.path("response_metadata").path("next_cursor");
+            if (!entries.isArray() || (!next.isMissingNode() && !next.isString())) {
+                throw new SlackSendException(workspaceId, channelId, "invalid_member_page");
+            }
+            var members = new ArrayList<String>();
+            for (var entry : entries) {
+                if (!entry.isString() || entry.asString().isBlank())
+                    throw new SlackSendException(workspaceId, channelId, "invalid_member_page");
+                members.add(entry.asString());
+            }
+            String more = next.asString("");
+            return new MemberPage(members, more.isBlank() ? null : more);
+        } catch (ThrottleException | SlackApiException | IOException | JacksonException e) {
             throw failure(workspaceId, channelId, e);
         }
     }

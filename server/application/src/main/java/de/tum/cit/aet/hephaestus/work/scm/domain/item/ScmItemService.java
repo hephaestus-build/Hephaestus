@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -262,19 +261,13 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 }
             } else version = issueVersions.of(ScmEventPayload.IssueData.from(work));
         }
-        String noun = work instanceof PullRequest
-                ? integration.kind() == IntegrationKind.GITLAB ? "merge request" : "pull request"
-                : "issue";
-        if (review != null) noun = "review";
-        ItemLabel label = new ItemLabel(
-                item.itemId(),
-                ScmItemAccess.nativeLabel(integration.kind(), noun, work.getNumber(), work.getTitle()),
-                review == null ? work.getTitle() : "Review of " + work.getTitle(),
-                noun,
+        ItemLabel label = items.label(
+                item,
+                integration,
                 work.getNumber(),
+                work.getTitle(),
                 repository.getNameWithOwner(),
-                review == null ? work.getHtmlUrl() : review.getHtmlUrl(),
-                integration.kind());
+                review == null ? work.getHtmlUrl() : review.getHtmlUrl());
         return new Observed(work, review, version, linkedContext, integration, state, roles, label);
     }
 
@@ -422,15 +415,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                         ? Map.of()
                         : Map.of("defaultBranch", repository.getDefaultBranch()),
                 List.of(),
-                new ItemLabel(
-                        item.itemId(),
-                        repository.getNameWithOwner(),
-                        repository.getNameWithOwner(),
-                        "repository",
-                        null,
-                        null,
-                        repository.getHtmlUrl(),
-                        integration.kind()));
+                items.label(item, integration, null, repository.getNameWithOwner(), null, repository.getHtmlUrl()));
     }
 
     private ItemSnapshot file(ItemRef item, @Nullable ItemVersion requested) {
@@ -472,15 +457,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 integration,
                 Map.of("mode", file.mode()),
                 List.of(),
-                new ItemLabel(
-                        item.itemId(),
-                        file.path(),
-                        file.path(),
-                        "file",
-                        null,
-                        repository.getNameWithOwner(),
-                        null,
-                        integration.kind()));
+                items.label(item, integration, null, file.path(), repository.getNameWithOwner(), null));
     }
 
     /**

@@ -216,10 +216,11 @@ public class OutlineMirrorTransactions {
         if (!sharesStored(source)
                 || !attempt.claim("outline.collection.cleared." + source.connectionId() + "." + collectionId)) return;
         collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         source.workspaceId(), source.connectionId(), collectionId)
                 .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresent(row -> {
+                    row.getReaders().unavailable();
                     row.setState(MirrorState.DELETED);
                     // Nothing waits for a sync any more.
                     row.setSyncStatus(SyncStatus.COMPLETE);
@@ -270,7 +271,7 @@ public class OutlineMirrorTransactions {
         long connectionId = grant.connectionId();
         if (!attempt.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
         collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
                 .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresentOrElse(
                         row -> {

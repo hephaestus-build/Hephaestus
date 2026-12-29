@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -29,6 +32,8 @@ public class ScmItemAccess {
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());
     private final ScmItemQueryRepository queries;
+    private final IntegrationManifestRegistry manifests;
+    private final ItemDescriptorRegistry descriptors;
 
     public void requireAll(long workspaceId, Collection<ItemRef> refs) {
         if (refs.isEmpty()) return;
@@ -114,39 +119,55 @@ public class ScmItemAccess {
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
+        var providers = manifests.registeredKinds().stream()
+                .filter(kind -> ScmManifest.find(manifests, kind).isPresent())
+                .map(IntegrationKind::name)
+                .toList();
+        if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS)) {
+        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
             labels.put(
                     row.getId(),
-                    new ItemLabel(
+                    label(
                             row.getId(),
-                            nativeLabel(
-                                    IntegrationKind.valueOf(row.getProviderType()),
-                                    row.getNoun(),
-                                    row.getNumber(),
-                                    row.getTitle()),
-                            row.getTitle(),
-                            row.getNoun(),
+                            IntegrationKind.valueOf(row.getProviderType()),
+                            new ItemKind(row.getKind()),
                             row.getNumber(),
+                            row.getTitle(),
                             row.getContainer(),
-                            row.getUrl(),
-                            IntegrationKind.valueOf(row.getProviderType())));
+                            row.getUrl()));
         }
         return Map.copyOf(labels);
+    }
+
+    ItemLabel label(
+            ItemRef item,
+            WorkspaceConnectionRef integration,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        if (item.workspaceId() != integration.workspaceId()) throw invisible();
+        return label(item.itemId(), integration.kind(), item.kind(), number, title, container, url);
+    }
+
+    private ItemLabel label(
+            long id,
+            IntegrationKind provider,
+            ItemKind kind,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        var manifest = ScmManifest.find(manifests, provider).orElseThrow(ScmItemAccess::invisible);
+        String noun = manifest.nameFor(descriptors.require(kind)).one();
+        String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
+        String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
+        return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
     }
 
     static ItemCaptureException invisible() {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
-    }
-
-    static String nativeLabel(IntegrationKind provider, String noun, @Nullable Integer number, String title) {
-        if (number == null) return title;
-        return (noun.equals("review") ? "Review of " : "") + nativeNumber(provider, noun, number);
-    }
-
-    /** The number as the provider writes it: GitLab writes a merge request as {@code !12}. */
-    public static String nativeNumber(IntegrationKind provider, String noun, int number) {
-        return (provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#") + number;
     }
 }

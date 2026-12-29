@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
+import de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAccess;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
@@ -541,28 +542,42 @@ public class OutlineDocumentSyncService {
         try {
             refreshCatalog(ctx, attempt);
         } catch (OutlineApiException e) {
-            // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
+            // Do not renew reader proof on a failed lookup. The next reconcile checks again.
             log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", grant.workspaceId(), e.toString());
         }
     }
 
+    private record CatalogRead(Long id, String collectionId, long generation) {
+        CatalogRead(OutlineCollection row) {
+            this(row.getId(), row.getCollectionId(), row.getReaders().getProofGeneration());
+        }
+    }
+
     private Map<String, OutlineCollectionModel> refreshCatalog(SyncContext ctx, EventSteps attempt) {
+        var registrations =
+                mirroredCollections(ctx).stream().map(CatalogRead::new).toList();
+        Instant requestedAt = collectionRepository.databaseNow();
         Map<String, OutlineCollectionModel> live = new LinkedHashMap<>();
+        Set<String> duplicates = new HashSet<>();
         for (OutlineCollectionModel collection : outlineApiClient.listCollections(ctx.grant(), ctx.limitWaits())) {
             if (collection.getId() != null) {
-                live.put(collection.getId(), collection);
+                if (live.put(collection.getId(), collection) != null) duplicates.add(collection.getId());
             }
         }
-        for (OutlineCollection row : mirroredCollections(ctx)) {
-            OutlineCollectionModel upstream = live.get(row.getCollectionId());
-            if (upstream == null) {
-                continue;
-            }
+        for (CatalogRead row : registrations) {
+            OutlineCollectionModel upstream = live.get(row.collectionId());
             mirrorWriter.updateCollection(
                     ctx.grant(),
-                    row.getCollectionId(),
+                    row.collectionId(),
                     "catalog",
                     target -> {
+                        if (!Objects.equals(row.id(), target.getId())) return;
+                        OutlineCollectionAccess.apply(
+                                target,
+                                row.generation(),
+                                requestedAt,
+                                duplicates.contains(row.collectionId()) ? null : upstream);
+                        if (upstream == null) return;
                         target.setName(upstream.getName());
                         target.setUrlId(upstream.getUrlId());
                         target.setColor(upstream.getColor());

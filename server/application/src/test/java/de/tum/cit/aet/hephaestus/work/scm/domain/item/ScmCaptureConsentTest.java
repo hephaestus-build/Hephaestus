@@ -305,10 +305,9 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setBaseRefOid("a".repeat(40));
         work.setHtmlUrl("https://scm.example/owner/repo/pull/42");
         var mapper = new ObjectMapper();
-        var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 456L, null, null);
-        var items = mock(ScmItemAccess.class);
-        when(items.parent(item, ScmItemEvents.REPOSITORY))
-                .thenReturn(new ItemRef(99, 123, ScmItemEvents.REPOSITORY, 123L, null, null));
+        var holder = new ItemRef(99, 123, ScmItemEvents.REPOSITORY, 123L, null, null);
+        var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 456L, holder.itemId(), null);
+        var items = ScmLabelFixtures.items(holder, item);
         var access = mock(ScmRepositoryAccess.class);
         when(access.authorize(99, repository))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.valueOf(kind.name()), 99, null, 1L));
