@@ -95,7 +95,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     @Transactional(readOnly = true)
     public void checkPackage(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        validateBatch(workspaceId, reviewId, drafts);
+        validateBatch(workspaceId, reviewId, drafts, true);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot publish developer feedback.");
@@ -121,14 +121,16 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         appendReceipt(checks, key, clock.instant(), status);
     }
 
-    private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+    private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean legacy) {
         // Server withholdings are bounded by the review's eligible results. They share the composer's transaction.
-        var authored = drafts.stream()
-                .filter(draft -> draft.state() != FeedbackState.WITHHELD
-                        || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
-                .count();
+        boolean tooManyAuthored = legacy
+                && drafts.stream()
+                                .filter(draft -> draft.state() != FeedbackState.WITHHELD
+                                        || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
+                                .count()
+                        > MAX_DRAFTS;
         if (workspaceId <= 0
-                || authored > MAX_DRAFTS
+                || tooManyAuthored
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))
@@ -152,7 +154,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             List<FeedbackDraft> drafts,
             @Nullable PageAnswerWindow window,
             boolean retainHistoricalSupport) {
-        validateBatch(workspaceId, reviewId, drafts);
+        validateBatch(workspaceId, reviewId, drafts, retainHistoricalSupport);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
