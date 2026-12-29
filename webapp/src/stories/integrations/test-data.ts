@@ -1,8 +1,15 @@
-import { adapters } from "@/integrations/registry";
 import type { PlaceReference, Visible } from "@/lib/item-reference";
 import { toWire } from "@/test/to-wire";
 
 // Story and test fixtures use invented, explicitly identified sources. Application data comes from the API.
+// Playwright loads these fixtures in Node, where the marks and styles cannot load.
+const names = new Map([
+	["GITHUB", "GitHub"],
+	["GITLAB", "GitLab"],
+	["SLACK", "Slack"],
+	["OUTLINE", "Outline"],
+	["FIGMA", "Figma"],
+]);
 const nouns = new Map([
 	["scm.issue", "issue"],
 	["scm.pull_request_review", "review"],
@@ -63,7 +70,7 @@ export function exampleReference({
 		host?: string;
 		place?: PlaceReference;
 	}): Visible & { place?: PlaceReference } {
-	const name = adapters.find((entry) => entry.provider === provider)?.name ?? provider;
+	const name = names.get(provider) ?? provider;
 	return {
 		availability,
 		kind,
