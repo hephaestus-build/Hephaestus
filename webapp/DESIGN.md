@@ -185,6 +185,7 @@ Each layer uses only the layers above it.
 | Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
 | Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
 | Shared patterns | `patterns/` and `practice-vocabulary/` in `src/components/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
+| Integrations | `src/integrations/` | The source, native label, state and destination of work. Each tool owns its marks, previews and citations. |
 | Product UI | `src/areas/<area>/` | Pages and their parts. A feature owns its terms, permissions, states and actions. |
 | Routes | `src/routes/` | Load data, check access, own the URL and compose features. |
 
@@ -196,7 +197,7 @@ A shared pattern can set a product default or coordinate several controls. Name 
 For example, `Select` maps options to items. `TimeZoneSelect` adds search terms for IANA names and handles a choice that must save first.
 
 An audit table knows audit events and access states. It stays in Operations even when two consoles render it.
-Brand marks and provider icons have their own asset folders.
+Shared brand marks live in `src/components/icons/`. Use the item reference from the API to show a specific piece of work.
 
 Three rules keep the layers apart:
 
