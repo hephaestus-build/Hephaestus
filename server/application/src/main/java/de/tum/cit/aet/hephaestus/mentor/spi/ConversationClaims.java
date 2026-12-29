@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

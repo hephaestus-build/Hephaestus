@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 public enum ItemEventState {
     RECORDED,

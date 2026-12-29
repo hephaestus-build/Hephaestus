@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.spi;
+package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import java.time.Instant;
 import java.util.UUID;
