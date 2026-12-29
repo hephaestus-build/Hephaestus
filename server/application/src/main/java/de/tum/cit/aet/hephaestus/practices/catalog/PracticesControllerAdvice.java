@@ -21,6 +21,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -29,9 +30,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PracticesControllerAdvice {
 
-    @ExceptionHandler(ClosedPracticeInput.UnknownField.class)
-    ProblemDetail handleUnknownField(ClosedPracticeInput.UnknownField exception) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage());
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail handleUnreadableRequest(HttpMessageNotReadableException exception) {
+        if (exception.getMostSpecificCause() instanceof ClosedPracticeInput.UnknownField unknown)
+            return problem(HttpStatus.BAD_REQUEST, "Invalid request", unknown.getMessage());
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", "Failed to read request");
     }
 
     @ExceptionHandler(StalePracticeVersionException.class)

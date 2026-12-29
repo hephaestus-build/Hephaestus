@@ -19,7 +19,7 @@ BEGIN
         JOIN catalog_entry e ON e.slug = p.catalog_slug AND e.entry_type = 'PRACTICE'
         JOIN catalog_entry local_entry ON local_entry.slug = 'local-document' AND local_entry.entry_type = 'PRACTICE'
         WHERE p.id = 978861 AND v.id = 978864 AND v.review_digest = earlier.review_digest
-          AND v.definition #>> '{reads,sources,0,source}' = 'outline.documents'
+          AND v.definition #>> '{reads,sources,0,source}' = 'scm.pull-request.core'
           AND v.definition #>> '{scan,reads,sources,0,source}' = 'scm.repository.tree'
           AND p.catalog_base = e.base AND e.base->'definition' = v.definition
           AND e.definition->'definition' = v.definition AND local_entry.definition = e.definition

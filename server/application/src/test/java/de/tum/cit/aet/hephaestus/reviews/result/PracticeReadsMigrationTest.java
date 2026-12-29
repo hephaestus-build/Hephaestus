@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.TrendProperties;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.TrendDirection;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -117,11 +120,22 @@ class PracticeReadsMigrationTest {
         var mapper = JsonMapper.builder().build();
         var retired = mapper.readValue(stored(database, 978862), PracticeDefinition.class);
         assertThat(retired.reads().sources().getFirst().source().value()).isEqualTo("workspace.project-inventory");
-        var current = mapper.readValue(stored(database, 978864), PracticeDefinition.class);
-        var missing =
-                UncapturableReads.of(new ClasspathSourceCatalogRegistry(mapper), current.reads(), "scm.pull_request");
+        var sources = new ClasspathSourceCatalogRegistry(mapper);
+        var missing = UncapturableReads.of(sources, retired.reads(), "scm.pull_request");
         assertThat(Objects.requireNonNull(missing).sources())
-                .isEqualTo(current.reads().sources());
+                .isEqualTo(retired.reads().sources());
+
+        var validator = new PracticeDefinitionValidator(
+                sources, new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
+        var validated = jdbc.query("""
+                SELECT slug, kind, definition FROM catalog_entry
+                WHERE entry_type = 'PRACTICE' AND slug IN ('read-document', 'local-document')
+                """, (row, index) -> {
+            var content = mapper.readValue(row.getString("definition"), CatalogPracticeDocument.Content.class);
+            validator.validate(new ItemKind(row.getString("kind")), content.definition());
+            return row.getString("slug");
+        });
+        assertThat(validated).containsExactlyInAnyOrder("read-document", "local-document");
 
         var rows = """
                 SELECT xmin::text FROM practice_version WHERE workspace_id IN (978860, 992101, 978870)

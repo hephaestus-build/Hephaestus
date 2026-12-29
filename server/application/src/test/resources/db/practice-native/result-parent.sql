@@ -9,12 +9,14 @@ VALUES(978006,978001,'scm.pull_request',42);
 INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
 VALUES(978004,978001,'native-practice','scm.pull_request',978005,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
-VALUES(978005,978001,978004,1,
+SELECT 978005,978001,978004,1,
+    CASE WHEN public.practice_definition_complete(d) THEN d ELSE jsonb_set(d, '{reads,contract}', '"3.0.0"') END
+FROM (VALUES (
  '{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
    "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,
    "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
-   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
+   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice_input(d);
 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'scm.pull_request','ITEM','native-v1','REQUEST','QUEUED',now(),
        'ITEM_REVISION','PERSONAL');

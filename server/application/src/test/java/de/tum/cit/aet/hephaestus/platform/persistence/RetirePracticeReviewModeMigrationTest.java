@@ -34,7 +34,7 @@ class RetirePracticeReviewModeMigrationTest {
         var database = PostgreSQLTestContainer.createDatabase(
                 "retire_review_mode_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
-        NativePracticeFixture.seedBeforeSourceContractRemoval(database);
+        NativePracticeFixture.seed(database, "result-parent.sql");
         execute(database, """
             INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state)
             VALUES (978021, 978001, 'plain-practice', 'scm.pull_request', 978011, 'ACTIVE');

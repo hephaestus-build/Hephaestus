@@ -31,8 +31,7 @@ class RemovePracticeComparabilityMigrationTest {
         var database = PostgreSQLTestContainer.createDatabase(
                 "remove_comparability_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
-        NativePracticeFixture.seedBeforeSourceContractRemoval(database);
-        NativePracticeFixture.seedFeedback(database);
+        NativePracticeFixture.seedFeedbackParent(database);
         PracticeMigrationFixture.execute(database, """
             UPDATE practice_version
             SET identity_key = 'local/978001/978004', comparability_class = review_digest

@@ -5,10 +5,10 @@ DECLARE
     current_definition jsonb := '{
         "name":"Read the document","criteria":"Explain why.","about":"AUTHOR",
         "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,
-        "reads":{"contract":"1.3.0","sources":[{"source":"outline.documents","need":"REQUIRED"}]},
+        "reads":{"contract":"3.1.0","sources":[{"source":"scm.pull-request.core","need":"REQUIRED"}]},
         "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,
         "scan":{"itemKind":"scm.file","include":["**/*.ts"],"exclude":[],"context":[],
-          "reads":{"contract":"3.0.0","sources":[{"source":"scm.repository.tree","need":"COMPLETE"}]}},
+          "reads":{"contract":"3.1.0","sources":[{"source":"scm.repository.tree","need":"COMPLETE"}]}},
         "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,
         "goingWell":"You explain why.","visual":null,"guide":null}}';
     document jsonb;
@@ -24,7 +24,8 @@ BEGIN
     INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, tried)
     VALUES (978862, 978860, 978861, 1, jsonb_set(current_definition, '{reads,sources,0,source}',
         '"workspace.project-inventory"') || '{"scan":null}', false),
-        (978863, 978860, 978861, 2, jsonb_set(current_definition, '{reads,contract}', '"2.0.0"', false), false),
+        (978863, 978860, 978861, 2, jsonb_set(jsonb_set(current_definition, '{reads,contract}', '"3.0.0"', false),
+            '{scan,reads,contract}', '"3.0.0"', false), false),
         (978864, 978860, 978861, 3, current_definition, false),
         (978865, 978860, 978861, 4, current_definition || '{"criteria":"Name the risk."}', true);
     INSERT INTO catalog_entry(entry_type, slug, kind, definition, base)
