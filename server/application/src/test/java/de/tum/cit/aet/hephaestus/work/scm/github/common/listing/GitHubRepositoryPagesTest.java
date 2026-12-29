@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -175,7 +176,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var requests = new ArrayDeque<String>();
         var pages = GitHubRepositoryPagesFixture.reads((source, document, arguments, waiter) -> {
             assertThat(source).isSameAs(grant);
-            requests.add(arguments.text().get("after"));
+            requests.add(Objects.requireNonNull(arguments.text().get("after")));
             if (requests.size() == 1) return new GitHubContent.Data("""
                     {"owner":{"items":{"nodes":[{"name":"first"}],"pageInfo":{"hasNextPage":true,"endCursor":"second"}}}}
                     """, List.of());

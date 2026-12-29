@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -102,7 +103,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         var issue = new Issue();
         issue.setNumber(NUMBER);
         issue.setRepository(createRepository());
-        var cursors = new ArrayList<String>();
+        var cursors = new ArrayList<@Nullable String>();
         when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
         when(content.read(any(), eq("GetIssueComments"), any(), any())).thenAnswer(call -> {
             GitHubContent.Arguments args = call.getArgument(2);

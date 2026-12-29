@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;
@@ -150,7 +151,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         var keys = mock(GitHubCredentials.class);
         var limits = mock(GitHubLimits.class);
         var client = mock(HttpGraphQlClient.class);
-        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var page = mock(RequestSpec.class);
         var bound = new GitHubGraphQlClients.Bound(client, "quota");
         when(clients.bound(eq(LONGEST), any(), isNull(), isNull())).thenReturn(bound);
         if (adaptive)
@@ -219,7 +220,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         when(model.documents())
                 .thenReturn(name -> Mono.just("query " + name + "($after: String) { repository { databaseId } }"));
         var client = mock(HttpGraphQlClient.class);
-        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var page = mock(RequestSpec.class);
         if (!interrupt) {
             when(client.document(anyString())).thenReturn(page);
             when(page.variables(any())).thenReturn(page);
@@ -255,7 +256,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         var clients = mock(GitHubGraphQlClients.class);
         var keys = mock(GitHubCredentials.class);
         var client = mock(HttpGraphQlClient.class);
-        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var page = mock(RequestSpec.class);
         var extended = LONGEST.multipliedBy(2);
         when(clients.bound(eq(extended), any(), isNull(), isNull()))
                 .thenReturn(new GitHubGraphQlClients.Bound(client, "quota"));
@@ -279,7 +280,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         var keys = mock(GitHubCredentials.class);
         var client = mock(HttpGraphQlClient.class);
         var limits = mock(GitHubLimits.class);
-        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var page = mock(RequestSpec.class);
         var extended = LONGEST.multipliedBy(2);
         when(clients.bound(eq(extended), any(), isNull(), isNull()))
                 .thenReturn(new GitHubGraphQlClients.Bound(client, "quota"));

@@ -57,7 +57,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,9 +76,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubIssueProcessor issueProcessor;
-
-    @Autowired
-    private ApplicationContext applicationContext;
 
     @Autowired
     private IssueCommentRepository commentRepository;
@@ -943,7 +939,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         detachedIssue.setNumber(testIssue.getNumber());
         detachedIssue.setRepository(detachedRepository);
 
-        var cursors = new ArrayList<String>();
+        var cursors = new ArrayList<@Nullable String>();
         var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             assertThat(document).isEqualTo("GetIssueComments");
             cursors.add(args.text().get("after"));

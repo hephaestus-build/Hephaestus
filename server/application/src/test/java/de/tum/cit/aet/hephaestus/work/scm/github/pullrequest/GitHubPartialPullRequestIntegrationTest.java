@@ -457,7 +457,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         sync(merged(VERSION));
         var answer = answer(readFromGitHub());
         GitHubContent request = (grant, document, args, waiter) ->
-                args.numbers().get("number") == 1 ? answer : new GitHubContent.Failed(GitHubContent.Failure.NOT_FOUND);
+                Integer.valueOf(1).equals(args.numbers().get("number"))
+                        ? answer
+                        : new GitHubContent.Failed(GitHubContent.Failure.NOT_FOUND);
         var service = syncServiceReading(request);
 
         // One pass leaves out one of the 21 rows at random, so the row stays unread in all passes only by a chance of

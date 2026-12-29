@@ -87,6 +87,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -152,6 +153,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
+    private HttpGraphQlClient client;
 
     /** The transactions of the source writes. */
     private TransactionTemplate transactions;
@@ -219,7 +221,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                             Thread.currentThread().getName(),
                             TransactionSynchronizationManager.isActualTransactionActive()));
                     String body = Objects.requireNonNull(answers.poll(), "GitHub was asked more than the test answers");
-                    if ("timeout".equals(body)) return Mono.error(new java.util.concurrent.TimeoutException());
+                    if ("timeout".equals(body)) return Mono.error(new TimeoutException());
                     var status = switch (body) {
                         case "403" -> HttpStatus.FORBIDDEN;
                         case "503" -> HttpStatus.SERVICE_UNAVAILABLE;
@@ -231,7 +233,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                             .build());
                 })
                 .build();
-        HttpGraphQlClient client = HttpGraphQlClient.builder(github)
+        client = HttpGraphQlClient.builder(github)
                 .codecConfigurer(codecs -> {
                     codecs.customCodecs().register(new JacksonJsonEncoder(mapper));
                     codecs.customCodecs().register(new JacksonJsonDecoder(mapper));
@@ -2061,8 +2063,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 GitHubMilestoneSyncService.class,
                 new GitHubMilestoneSyncService(
                         context.getBean(RepositoryRepository.class),
-                        GitHubRepositoryPagesFixture.over(
-                                context, clients.forScope(workspaceId, Duration.ofSeconds(30))),
+                        GitHubRepositoryPagesFixture.over(context, client),
                         context.getBean(GitHubMilestoneProcessor.class),
                         SourceWritesFixture.over(transactions),
                         context.getBean(MilestoneRepository.class)));
@@ -2073,8 +2074,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 GitHubLabelSyncService.class,
                 new GitHubLabelSyncService(
                         context.getBean(RepositoryRepository.class),
-                        GitHubRepositoryPagesFixture.over(
-                                context, clients.forScope(workspaceId, Duration.ofSeconds(30))),
+                        GitHubRepositoryPagesFixture.over(context, client),
                         context.getBean(GitHubLabelProcessor.class),
                         SourceWritesFixture.over(transactions),
                         context.getBean(LabelRepository.class),
