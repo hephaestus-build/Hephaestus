@@ -83,8 +83,6 @@ public final class SandboxLayout {
 
     public static final String PRACTICE_SCRIPT_IMAGE_ROOT = "/opt/practice-scripts";
     public static final String PRACTICE_SCRIPT_LIBRARY_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/lib";
-    public static final String PRACTICE_SCRIPT_KITS_LINK = PRACTICE_SCRIPT_PREFIX + "kits";
-    public static final String PRACTICE_SCRIPT_KITS_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/kits";
 
     /** Workspace-relative directory name of the Pi SDK agent dir. */
     private static final String PI_AGENT_NAME = ".pi";

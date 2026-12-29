@@ -47,8 +47,7 @@ class RunnerProfileSidecarTest {
             Matcher matcher = RELATIVE_IMPORT.matcher(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             while (matcher.find()) {
                 String imported = matcher.group(1);
-                if (imported.startsWith(SandboxLayout.PRACTICE_SCRIPT_LIBRARY_LINK + "/")
-                        || imported.startsWith(SandboxLayout.PRACTICE_SCRIPT_KITS_LINK + "/")) {
+                if (imported.startsWith(SandboxLayout.PRACTICE_SCRIPT_LIBRARY_LINK + "/")) {
                     continue;
                 }
                 if (reached.add(imported)) {
