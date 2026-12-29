@@ -27,8 +27,9 @@ public class GitHubClosingIssueClient {
 
     /** Only an absent field can ask the outer pull page to retry. The page loop settles failed requests. */
     static final class UnreadableReferences extends IllegalStateException {
-        final ClassificationResult failure;
+        private static final long serialVersionUID = 1L;
 
+        final transient ClassificationResult failure;
         final boolean settled;
 
         UnreadableReferences(ClassificationResult failure, boolean settled) {
