@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -72,6 +73,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Real-Postgres proof of the person-level ingestion firewall (the #1-defect fix). With the capability on and the
@@ -343,9 +345,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void shouldEraseAnIngestThatWasAlreadyWritingWhenThePersonOptedOut() throws Exception {
-        long slackProviderId = Objects.requireNonNull(identityProviderRepository
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
-                .getId());
         var tx = new TransactionTemplate(transactionManager);
         var ingest = HeldTransaction.holdIn(
                 tx,
@@ -355,26 +354,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         CHANNEL,
                         new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "in-flight message"),
                         EventSteps.untracked()));
-        var subjects = mock(SlackConversationIdentityResolver.class);
-        when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
-        when(subjects.nativeSubject(TEAM, ALLOWED_USER))
-                .thenReturn(new PersonIdentity(slackProviderId, ALLOWED_USER, TEAM));
-        var consent = new SlackParticipantConsentService(
-                participantConsentRepository,
-                consentGate(),
-                (kind, refs) -> {},
-                new SlackPersonErasureService(
-                        messageRepository,
-                        threadRepository,
-                        conversationFeedbackErasure,
-                        mock(AgentActions.class),
-                        history,
-                        mock(GitProviderRegistry.class),
-                        contextFence,
-                        event -> {},
-                        subjects),
-                removals,
-                subjects);
+        var consent = consentService();
         var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status ->
                 consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now())));
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
@@ -388,6 +368,69 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, CHANNEL, "100.1"))
                 .hasValueSatisfying(
                         thread -> assertThat(thread.getParticipantAccountIds()).isEmpty());
+    }
+
+    private SlackParticipantConsentService consentService() {
+        long slackProviderId = Objects.requireNonNull(identityProviderRepository
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
+                .getId());
+        var subjects = mock(SlackConversationIdentityResolver.class);
+        when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
+        when(subjects.nativeSubject(eq(TEAM), any()))
+                .thenAnswer(call -> new PersonIdentity(slackProviderId, call.getArgument(1), TEAM));
+        return new SlackParticipantConsentService(
+                participantConsentRepository,
+                consentGate(),
+                (kind, refs) -> {},
+                new SlackChannelEvents(storedEvents, JsonMapper.builder().build()),
+                new SlackPersonErasureService(
+                        messageRepository,
+                        threadRepository,
+                        conversationFeedbackErasure,
+                        mock(AgentActions.class),
+                        history,
+                        mock(GitProviderRegistry.class),
+                        contextFence,
+                        event -> {},
+                        subjects),
+                removals,
+                subjects);
+    }
+
+    /** The opt-out takes the events before the messages, as the handler of an edit does. */
+    @Test
+    void shouldEraseAnEditThatWasAlreadyWritingWhenThePersonOptedOut() throws Exception {
+        ingestService.ingestChannelMessage(
+                TEAM,
+                CHANNEL,
+                new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "words"),
+                EventSteps.untracked());
+        long event = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
+        jdbcTemplate.update(
+                "UPDATE provider_event SET payload = convert_to(?, 'UTF8') WHERE id = ?",
+                "{\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"message\":{\"user\":\""
+                        + ALLOWED_USER + "\"}}}",
+                event);
+        var consent = consentService();
+        var tx = new TransactionTemplate(transactionManager);
+        var edit = HeldTransaction.holdIn(
+                tx,
+                jdbcTemplate,
+                () -> eventStore.claimStep(event, 1, "slack.message.edit"),
+                () -> messageRepository.applyEdit(
+                        workspaceId, CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
+
+        var withdrawal =
+                CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> consent.recordChannelMessageOptOut(
+                        workspaceId, TEAM, List.of(OPTED_OUT_USER, ALLOWED_USER), null, Instant.now())));
+        edit.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
+        withdrawal.get(10, TimeUnit.SECONDS);
+
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+                .isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state || '/' || length(payload) FROM provider_event WHERE id = ?", String.class, event))
+                .isEqualTo("DONE/0");
     }
 
     @Test

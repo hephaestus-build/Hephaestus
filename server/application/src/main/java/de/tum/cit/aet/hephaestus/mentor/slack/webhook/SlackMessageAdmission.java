@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelEvents;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -23,8 +25,12 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
-/** Applies channel consent and records deletions of the app's answers before acknowledgment. */
+/**
+ * Applies the choice of the author and the consent of the channel, and records deletions of the app's answers before
+ * acknowledgment.
+ */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
@@ -48,6 +54,7 @@ class SlackMessageAdmission implements EventAdmission {
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentGate consent;
+    private final SlackParticipantConsentGate participants;
     private final boolean conversationIngestEnabled;
 
     SlackMessageAdmission(
@@ -56,12 +63,14 @@ class SlackMessageAdmission implements EventAdmission {
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentGate consent,
+            SlackParticipantConsentGate participants,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
         this.mapper = mapper;
         this.deletions = deletions;
         this.slack = slack;
         this.channels = channels;
         this.consent = consent;
+        this.participants = participants;
         this.conversationIngestEnabled = conversationIngestEnabled;
     }
 
@@ -98,7 +107,7 @@ class SlackMessageAdmission implements EventAdmission {
                     body.path("channel").asString(""),
                     body.path("previous_message").path("metadata"));
         }
-        if (needsConsent(body)) {
+        if (SlackChannelEvents.isChannelMessage(body)) {
             return team == null || !conversationIngestEnabled
                     ? withoutConsent(workspaceId)
                     : channelMessage(workspaceId, team, body);
@@ -158,12 +167,6 @@ class SlackMessageAdmission implements EventAdmission {
         deletions.removed(workspace, team, channel, identified ? key : null);
     }
 
-    /** Every message that Slack does not mark as one in a DM with the app. */
-    private static boolean needsConsent(JsonNode event) {
-        return "message".equals(event.path("type").asString(""))
-                && !"im".equals(event.path("channel_type").asString(""));
-    }
-
     private Answer channelMessage(long workspaceId, String team, JsonNode event) {
         String channelId = event.path("channel").asString("");
         if ("message_deleted".equals(event.path("subtype").asString(""))) {
@@ -173,17 +176,57 @@ class SlackMessageAdmission implements EventAdmission {
                     ? new Answer.Later(deletion(team, channelId, event))
                     : withoutConsent(workspaceId);
         }
+        // The person comes before the channel, as in the storage of the message. The decision stays held until this
+        // transaction ends, so an opt-out waits for the stored event and then ends it.
+        if (!authorAllows(workspaceId, team, event)) return withoutConsent(workspaceId);
         // The channel stays shared until this transaction ends. So a pause or a revocation waits for the stored event,
         // which a revocation then erases, and one that committed first keeps the message out of every table.
         return channels.holdForWrite(workspaceId, channelId).isPresent()
                         && consent.ingestAllowed(workspaceId, team, channelId)
-                ? AS_IT_CAME
+                ? new Answer.Later(message(team, event))
                 : withoutConsent(workspaceId);
+    }
+
+    /** Only a message that Slack marks as one of an app can come without a person. */
+    private boolean authorAllows(long workspaceId, String team, JsonNode event) {
+        var message = SlackChannelEvents.message(event);
+        String author = SlackChannelEvents.author(event);
+        if (author.isBlank()) return message.has("bot_id");
+        return SlackChannelEvents.isEdit(event)
+                ? participants.admitEdit(workspaceId, team, author)
+                : participants.admitIngestionWrite(
+                        workspaceId, team, author, message.path("ts").asString(""));
     }
 
     private static Answer withoutConsent(long workspaceId) {
         log.info("Slack channel message not stored: workspaceId={}, reason=no-consent", workspaceId);
         return new Answer.StoreNothing();
+    }
+
+    /**
+     * The fields that {@link SlackChannelMessageHandler} reads, and the kind of the channel. Slack also sends the first
+     * message of a thread, the words before an edit and shared messages, which can be the words of other people.
+     */
+    private String message(String team, JsonNode event) {
+        var kept = JsonNodeFactory.instance.objectNode().put("team_id", team);
+        var message = kept.putObject("event");
+        copy(event, message, "type", "subtype", "channel", "channel_type");
+        var source = SlackChannelEvents.message(event);
+        if (SlackChannelEvents.isEdit(event)) {
+            message = message.putObject("message");
+            copy(source.path("edited"), message.putObject("edited"), "ts");
+        }
+        copy(source, message, "ts", "thread_ts", "user", "bot_id");
+        // The handler reads no words of an app, and they can repeat the words of a person.
+        if (!source.has("bot_id")) copy(source, message, "text");
+        return json(kept);
+    }
+
+    private static void copy(JsonNode from, ObjectNode to, String... fields) {
+        for (String field : fields) {
+            var value = from.path(field);
+            if (value.isValueNode()) to.set(field, value);
+        }
     }
 
     /** Slack quotes the deleted message with its author and words. The event keeps only which message it was. */
@@ -199,6 +242,11 @@ class SlackMessageAdmission implements EventAdmission {
                                 .asString(event.path("previous_message")
                                         .path("ts")
                                         .asString("")));
+        return json(kept);
+    }
+
+    /** Uses the byte writer, so that the stored form keeps its JSON escapes. */
+    private String json(JsonNode kept) {
         return new String(mapper.writeValueAsBytes(kept), StandardCharsets.UTF_8);
     }
 }

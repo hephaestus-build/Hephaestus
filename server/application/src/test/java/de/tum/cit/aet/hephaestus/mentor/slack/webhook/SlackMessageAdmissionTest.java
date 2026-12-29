@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
@@ -42,6 +43,9 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     @Mock
     private SlackMonitoredChannelRepository channels;
+
+    @Mock
+    private SlackParticipantConsentGate participants;
 
     @BeforeEach
     void connect() {
@@ -114,12 +118,16 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardANewMessageInAPausedChannel() {
+        when(participants.admitIngestionWrite(42L, "T1", "U1", "1790000000.000100"))
+                .thenReturn(true);
         when(channels.holdForWrite(42L, "C1")).thenReturn(Optional.of(7L));
         when(channels.findConsentState(42L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
         var event = MAPPER.createObjectNode()
                 .put("type", "message")
                 .put("channel", "C1")
-                .put("channel_type", "channel");
+                .put("channel_type", "channel")
+                .put("user", "U1")
+                .put("ts", "1790000000.000100");
 
         assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
         verifyNoInteractions(deletions);
@@ -149,7 +157,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     private Answer receiveEnvelope(ObjectNode envelope) {
         var handoff = new SlackMessageAdmission(
-                MAPPER, deletions, slack, channels, new SlackChannelConsentGate(slack, channels), true);
+                MAPPER, deletions, slack, channels, new SlackChannelConsentGate(slack, channels), participants, true);
         return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null));
     }
 

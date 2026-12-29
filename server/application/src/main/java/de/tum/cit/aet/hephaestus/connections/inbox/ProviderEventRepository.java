@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -597,6 +598,31 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("provider") String provider,
             @Param("resource") String resource,
             @Param("handledEvent") long handledEvent);
+
+    interface ContentRow {
+        long getId();
+
+        byte[] getPayload();
+    }
+
+    /** The payload of an event does not change before the event ends, so this read needs no lock. */
+    @Query(value = """
+            SELECT id, payload FROM provider_event
+            WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
+              AND EXISTS (SELECT 1 FROM unnest(CAST(:names AS text[])) name
+                          WHERE strpos(convert_from(payload, 'UTF8'), name) > 0)
+            ORDER BY id
+            """, nativeQuery = true)
+    List<ContentRow> unhandledNaming(
+            @Param("workspaceId") long workspaceId, @Param("provider") String provider, @Param("names") String[] names);
+
+    /** Ends those of the events that no server handled yet. It locks them as {@link #endAbout} does. */
+    @Modifying
+    @Query(value = UNHANDLED + " AND id IN (:ids) ORDER BY id FOR UPDATE) " + END_UNHANDLED, nativeQuery = true)
+    int endUnhandled(
+            @Param("workspaceId") long workspaceId,
+            @Param("provider") String provider,
+            @Param("ids") Collection<Long> ids);
 
     // A person erasure can reach rows of any workspace. Each bulk erasure locks events in id order.
     @Query(value = """

@@ -19,7 +19,12 @@ The inbox first stores the row without its content, and then asks in the same tr
 | `Consumed` | It keeps the empty row as done. The queue never sees it. |
 | `Later` | It queues the row for the handler, with the original content or with the supplied JSON text. |
 
-An event that the inbox already holds asks nobody. Slack uses this for messages that need channel consent and for button presses.
+An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel and the choice of their author, and for button presses.
+A channel message is a message in a public or private Slack channel. The receiver stores no message of a group direct message, because no handler reads it.
+For a new channel message or an edit, `SlackMessageAdmission` checks the choice of the author first, and then the channel.
+It holds the choice until the event is stored. If it cannot read the choice, it stores nothing, and Slack sends the message again.
+It stores nothing if a channel message or its edit names no author and no app.
+For a channel message or its edit, it keeps only the fields that `SlackChannelMessageHandler` reads and the kind of the channel. For a deletion, it keeps only which message it was.
 An admission with an `onlyEvent` takes precedence over the general admission of the tool. That event needs no handler of the queue.
 When a person presses a button in Slack, the withdrawal commits with the row before Slack gets the answer.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
@@ -230,6 +235,7 @@ The other is the review of a Slack thread. No event starts it: `SlackThreadEvent
 
 A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endAbout`.
 Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
+An opt-out from the use of channel messages does the same for the channel messages and edits of that person, through `SlackChannelEvents.endWaiting`. Their direct messages stay.
 The deletion first waits for an open step that stores the message. It then finds the message and erases it.
 A GitHub deletion does the same through `GitHubWaitingEvents`. The resources include the repositories and each issue and comment that the event contains in full. A pinned comment of an issue is one of them. The `issues.opened` event of a transferred issue does not name the old issue, because the new one has the same words.
 So the deletion of an issue also ends the waiting events of its comments. The deletion of a repository ends all its events, but no other deletion.

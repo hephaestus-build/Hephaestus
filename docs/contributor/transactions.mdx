@@ -279,7 +279,9 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   It does the same when its wait for the workspace row ends with a lock timeout.
   Under the shared fence it reads its source again, because the first read ran without a lock.
 - **The context fence, by a Slack opt-out.** It does not wait, because the person waits for it.
-  It deletes the person's messages and thread participation, then tries the fence (`ConversationContextFence.tryExclude`).
+  It holds the person's decision and ends the stored events of the person's channel messages in ID order.
+  The handler of an edit also takes its event before the message.
+  It then deletes the person's messages and thread participation, and tries the fence (`ConversationContextFence.tryExclude`).
   If another transaction holds the fence, the opt-out commits without the conversation results.
   It deletes the person's outbox actions last.
   A turn that prepares an answer shares the fence, so this also occurs during an answer.
@@ -527,7 +529,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
-  The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
+  The webhook receiver holds the connection, then the decision of the author, and then shares the channel row. After that, it stores the event of a channel message or its edit.
+  An opt-out in Slack comes through the same receiver, so it also holds the connection before the decision.
+  No opt-out takes a channel row.
 - After a disconnect, `ConnectionErasures` calls each owner of derived rows before the owner of the source rows.
   A module can need the source IDs to find its derived rows.
   Each call to `ConnectionErasureStep#eraseDue` has its own transaction.
