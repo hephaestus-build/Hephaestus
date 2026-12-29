@@ -111,7 +111,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                                         job.runId(),
                                         ReviewAttemptPreparation.workDeadline(
                                                 started,
-                                                ReviewAttemptPreparation.measurementModel(job.configSnapshot(), models),
+                                                ReviewAttemptPreparation.sandboxModel(job.configSnapshot(), models),
                                                 ReviewSandboxBinding.feedback(job.configSnapshot()))));
                     });
         } catch (StaleRunException stale) {

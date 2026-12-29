@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
@@ -106,7 +106,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     public Claim claim(ProxyAttempt caller) {
         var job = jobs.findCall(caller.id(), caller.workspaceId()).orElse(null);
         if (job == null) return new Missing();
-        if (ReviewJob.withoutModel(job.configSnapshot())
+        var config = ReviewSandboxBinding.activeModelConfig(job.configSnapshot());
+        if (config == null
                 || !job.runId().equals(caller.runId())
                 || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
             return new Ended();
@@ -117,7 +118,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         ReviewRunKind.attempt(caller.epoch()),
                         caller.runId(),
                         job.workspaceId()),
-                job.configSnapshot());
+                config);
     }
 
     /** A review's composition is batch work; any other call takes the band of the review's origin. */
@@ -170,7 +171,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     }
 
     private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {
-        return !ReviewJob.withoutModel(job.configSnapshot())
+        return ReviewSandboxBinding.activeModelConfig(job.configSnapshot()) != null
                 && routes.kindOf(job.workspaceId(), model)
                         .filter(models::contains)
                         .isPresent();

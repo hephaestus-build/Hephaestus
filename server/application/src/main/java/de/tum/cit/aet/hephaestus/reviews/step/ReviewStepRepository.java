@@ -112,12 +112,15 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     interface AgentCall {
         UUID getId();
 
+        boolean getFeedbackCall();
+
         @Nullable
         String getPractice();
     }
 
     @NativeQuery("""
-        SELECT s.id, CASE WHEN jsonb_array_length(parent.content->'asked'->'practices')=1
+        SELECT s.id, s.reader_key IS NOT NULL AS "feedbackCall",
+                 CASE WHEN jsonb_array_length(parent.content->'asked'->'practices')=1
                           THEN parent.content->'asked'->'practices'->>0 END AS "practice"
         FROM review_step s
         JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id AND j.evidence_copy_id=s.evidence_copy_id

@@ -38,7 +38,9 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     @BeforeEach
     void startMeasuring() {
         job.setId(UUID.randomUUID());
-        job.setConfigSnapshot(new JsonMapper().createObjectNode().put(ReviewSandboxBinding.FEEDBACK, false));
+        var config = new JsonMapper().createObjectNode().put(ReviewSandboxBinding.FEEDBACK, false);
+        config.putObject("model");
+        job.setConfigSnapshot(config);
     }
 
     @Test
@@ -52,6 +54,18 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
         assertThat(handoff.handOn(request, job)).isFalse();
         verify(feedback).wantsHandoff(job);
+        verifyNoInteractions(runs, owner);
+    }
+
+    @Test
+    void shouldRecordWhenTheProgramHasNoFeedbackModel() {
+        job.setConfigSnapshot(ReviewJob.programConfig());
+        when(assignments.readyToSeal(job, List.of())).thenReturn(true);
+        when(feedback.wantsHandoff(job)).thenReturn(true);
+
+        assertThat(handoff.handOn(request, job)).isFalse();
+
+        verify(feedback).modelUnavailable(job);
         verifyNoInteractions(runs, owner);
     }
 

@@ -207,7 +207,7 @@ public class ReviewAttemptPreparation {
                 var held = owned(jobId, fence);
                 files.putAll(
                         feedbackOnly
-                                ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit)
+                                ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit, model)
                                 : reviewInputs.build(held, preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
@@ -263,6 +263,11 @@ public class ReviewAttemptPreparation {
         return ReviewJob.withoutModel(snapshot) ? null : models.read(snapshot);
     }
 
+    static @Nullable FrozenRunModel sandboxModel(JsonNode snapshot, RunModelAdmission models) {
+        var config = ReviewSandboxBinding.activeModelConfig(snapshot);
+        return config == null ? null : models.read(config);
+    }
+
     public static int timeoutSeconds(@Nullable FrozenRunModel model) {
         return model == null ? Math.toIntExact(ResourceLimits.MAX_RUNTIME.toSeconds()) : model.timeoutSeconds();
     }
@@ -312,7 +317,8 @@ public class ReviewAttemptPreparation {
      * its next claim asks the pool.
      */
     private int sessionLimit(ReviewJob job) {
-        int reserved = models.sessionLimit(job.getConfigSnapshot());
+        int reserved = models.sessionLimit(
+                Objects.requireNonNull(ReviewSandboxBinding.activeModelConfig(job.getConfigSnapshot())));
         if (reserved < 1) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
         return reserved;
     }

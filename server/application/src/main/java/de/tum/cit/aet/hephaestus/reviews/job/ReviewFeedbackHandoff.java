@@ -29,6 +29,10 @@ public class ReviewFeedbackHandoff {
         if (ReviewSandboxBinding.feedback(config)
                 || !assignments.readyToSeal(job, assignments.load(job))
                 || !feedback.wantsHandoff(job)) return false;
+        if (ReviewJob.feedbackModelConfig(config) == null) {
+            feedback.modelUnavailable(job);
+            return false;
+        }
         var waiting = (ObjectNode) config.deepCopy();
         waiting.put(ReviewSandboxBinding.FEEDBACK, true);
         job.setConfigSnapshot(waiting);
