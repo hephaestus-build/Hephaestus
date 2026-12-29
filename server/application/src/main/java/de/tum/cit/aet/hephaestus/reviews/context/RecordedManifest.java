@@ -24,6 +24,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the index of a copy without keeping the checkout's inventory in each concurrent answer. */
+@SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote paths of the captured work.
 public record RecordedManifest(JobFolderIndex index, Set<String> incompleteChanges) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
