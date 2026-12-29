@@ -32,8 +32,7 @@ class FeedbackPersonDataStore extends CopyingPersonDataStore {
             String table,
             String feedbackId,
             String personsFeedback,
-            String columns,
-            int order) {
+            String columns) {
         super(
                 jdbc,
                 mapper,
@@ -43,8 +42,7 @@ class FeedbackPersonDataStore extends CopyingPersonDataStore {
                 feedbackId + " IN " + lineagesOf(personsFeedback),
                 columns,
                 KEYS,
-                "",
-                order);
+                "");
         this.jdbc = jdbc;
         this.table = table;
         this.personsOwn = feedbackId + " IN(" + personsFeedback + ")";

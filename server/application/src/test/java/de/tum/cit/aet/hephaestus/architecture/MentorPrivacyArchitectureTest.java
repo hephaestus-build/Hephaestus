@@ -13,6 +13,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -20,9 +21,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The rules for the Mentor's own code pass over {@code mentor.adapter.privacy} by its role, except the rules for its
- * telemetry (ADR 0188). So the package holds only classes that implement the privacy SPI of Accounts, the classes nested
- * in them, and the helpers that such a class uses directly. No other class calls into it: the SPI reaches the adapters,
- * and other Mentor code follows the rules in full.
+ * telemetry (ADR 0188). The package holds adapters that implement the privacy SPI of Accounts, their direct
+ * helpers, classes that read the stores through {@link OwnedStores}, and their nested classes. No other class
+ * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
  */
 class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
     private static final String SPI = BASE_PACKAGE + ".accounts.privacy.spi";
@@ -41,10 +42,10 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldRefuseACallerFromOutsideAndAClassWithoutTheRole() {
         var fixture = new ClassFileImporter()
-                .importClasses(Store.class, Store.Row.class, Helper.class, Stray.class, Caller.class);
+                .importClasses(Store.class, Store.Row.class, Helper.class, Reader.class, Stray.class, Caller.class);
         DescribedPredicate<JavaClass> inside = DescribedPredicate.describe(
                 "a fixture adapter",
-                type -> Stream.of(Store.class, Store.Row.class, Helper.class, Stray.class)
+                type -> Stream.of(Store.class, Store.Row.class, Helper.class, Reader.class, Stray.class)
                         .anyMatch(type::isEquivalentTo));
 
         assertThat(closed(inside).evaluate(fixture).getFailureReport().getDetails())
@@ -74,12 +75,15 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
     static ArchRule adaptersOnly(DescribedPredicate<JavaClass> inside, Predicate<JavaClass> counted) {
         return classes()
                 .that(inside)
-                .should(new ArchCondition<>("implement the privacy SPI, or help a class that does") {
+                .should(new ArchCondition<>("implement the privacy SPI, read owned stores or help an SPI adapter") {
                     @Override
                     public void check(JavaClass type, ConditionEvents events) {
                         if (type.getSimpleName().equals("package-info")) return;
                         JavaClass top = outermost(type, inside);
                         boolean adapter = implementsSpi(top)
+                                || top.getMethodCallsFromSelf().stream()
+                                        .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnedStores.class)
+                                                && call.getName().equals("stores"))
                                 || top.getDirectDependenciesToSelf().stream()
                                         .map(dependency -> dependency.getOriginClass())
                                         .filter(counted)
@@ -89,7 +93,8 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
                         events.add(new SimpleConditionEvent(
                                 type,
                                 adapter,
-                                type.getName() + " implements no type of " + SPI + " and helps no class that does"));
+                                type.getName() + " implements no type of " + SPI
+                                        + " and neither reads owned stores nor helps an adapter"));
                     }
                 })
                 .because("the rules for the Mentor's own code pass over this package by its role");
@@ -117,6 +122,13 @@ class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
     private static final class Helper {}
+
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    private static final class Reader {
+        int count(OwnedStores stores) {
+            return stores.stores().size();
+        }
+    }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
     private static final class Stray {}

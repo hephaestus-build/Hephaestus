@@ -42,12 +42,6 @@ public class PracticePublicationPersonDataCatalog implements PersonDataCatalog.P
             return "practice_version_publication";
         }
 
-        @Override
-        public int getOrder() {
-            // After the versions (400), whose rows a publication changes before it writes its own.
-            return 401;
-        }
-
         /** Live: the person can publish until the erasure closes the account. */
         @Override
         public boolean selectionMustStayUnchanged() {

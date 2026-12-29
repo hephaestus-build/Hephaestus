@@ -11,6 +11,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
@@ -87,7 +88,7 @@ class ConnectionHistoryArchTest extends HephaestusArchitectureTest {
 
     /** A query that is put together at run time takes the table from a text that is no query itself. */
     @Test
-    void shouldNameTheTableOutsideAQueryOnlyForTheEntityAndForTheExportToThePerson() throws IOException {
+    void shouldNameTheTableOutsideAQueryOnlyForTheEntityExportAndErasure() throws IOException {
         var naming = new ArrayList<String>();
         for (Path source : productionSources()) {
             if (textsOf(source).stream().anyMatch(ConnectionHistoryArchTest::namesTheTableAlone)) {
@@ -96,6 +97,10 @@ class ConnectionHistoryArchTest extends HephaestusArchitectureTest {
         }
         assertThat(naming)
                 .containsExactlyInAnyOrder(
+                        // ErasureOrder names the store connection_audit without a query.
+                        "ErasureOrder.java",
+                        // The account adapter declares the columns that it clears with @ErasesColumns.
+                        ConnectionAuditAccountErasureAdapter.class.getSimpleName() + ".java",
                         ConnectionAudit.class.getSimpleName() + ".java",
                         IntegrationCoreConnectionPersonDataCatalog.class.getSimpleName() + ".java");
         assertThat(List.of("connection_audit", "public.connection_audit", "connection_audit a WHERE a.id = ?"))

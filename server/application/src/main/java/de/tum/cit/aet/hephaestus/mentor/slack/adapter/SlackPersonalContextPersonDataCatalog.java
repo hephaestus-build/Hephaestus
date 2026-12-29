@@ -32,7 +32,6 @@ public class SlackPersonalContextPersonDataCatalog implements PersonDataCatalog.
                 "t.account_id = :account",
                 "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
                 "id",
-                "",
-                -45));
+                ""));
     }
 }

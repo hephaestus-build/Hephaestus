@@ -33,8 +33,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "t.actor_user_id = ANY(:users)",
                         "id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
                         "id",
-                        "actor_user_id=NULL",
-                        400),
+                        "actor_user_id=NULL"),
                 // Retained occasion evidence copies words and people beyond the actor. It is selected by every person
                 // it copied, by mirror user or by the native identity it keeps, so a person whose mirror row is gone
                 // is still found. The personal export lists the occasion, not the other people's words. Erasure
@@ -54,8 +53,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                                 + " AND p->'identity'->>'subject'=i.subject))",
                         "id,workspace_id,item_id,name,occurred_at,found_by,evidence_expires_at",
                         "id",
-                        "evidence=jsonb_build_object('unretained','ERASED')",
-                        400),
+                        "evidence=jsonb_build_object('unretained','ERASED')"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -64,7 +62,6 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "t.requested_by_id = :account",
                         "id,workspace_id,item_id,name,occurred_at,requested_by_id",
                         "id",
-                        "requested_by_id=NULL",
-                        400));
+                        "requested_by_id=NULL"));
     }
 }

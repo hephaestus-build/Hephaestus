@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -122,6 +124,9 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
             List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);
 
+    private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS =
+            List.of(Owner.MENTOR, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);
+
     /** The root package starts too: it holds the security of each request. */
     private static final List<Class<?>> ASKED_BY_THE_ROOT_PACKAGE = List.of(PublicUsageLink.class, WebAppRelease.class);
 
@@ -201,8 +206,10 @@ class ConnectionsStartsAloneIntegrationTest {
 
     @Test
     void shouldHaveNoStandInThatNoBeanAsksFor() {
-        assertThat(STAND_INS)
-                .filteredOn(type -> beans.getDependentBeans(type.getName()).length == 0)
+        assertThat(Stream.concat(
+                        STAND_INS.stream().map(Class::getName),
+                        OWNERS_ASKED_BY_ACCOUNTS.stream().map(Owner::name)))
+                .filteredOn(name -> beans.getDependentBeans(name).length == 0)
                 .isEmpty();
     }
 
@@ -307,7 +314,11 @@ class ConnectionsStartsAloneIntegrationTest {
          */
         @Bean
         static BeanDefinitionRegistryPostProcessor standIns() {
-            return registry -> STAND_INS.forEach(type -> register(registry, type));
+            return registry -> {
+                STAND_INS.forEach(type -> register(registry, type));
+                OWNERS_ASKED_BY_ACCOUNTS.forEach(owner -> registry.registerBeanDefinition(
+                        owner.name(), new RootBeanDefinition(TestDataOwner.class, () -> TestDataOwner.standIn(owner))));
+            };
         }
 
         private static <T> void register(BeanDefinitionRegistry registry, Class<T> type) {
