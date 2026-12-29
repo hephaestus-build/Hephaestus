@@ -105,7 +105,10 @@ class HostApiSecurityConfiguration {
                                 .hasAuthority(HostScope.SUBMIT.authority());
                         requests.requestMatchers(
                                         api.matcher(method, board + "/reviews"),
-                                        api.matcher(method, board + "/reviews/{reviewId}"))
+                                        api.matcher(method, board + "/reviews/{reviewId}"),
+                                        api.matcher(
+                                                method,
+                                                board + "/reviews/{reviewId}/results/{resultId}/evidence/{index}"))
                                 .hasAuthority(HostScope.READ_FEEDBACK.authority());
                     }
                     requests.requestMatchers(

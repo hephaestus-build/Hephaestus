@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
@@ -135,25 +136,23 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
+        var ids = ItemReferenceSource.bySource(workspaceId, items, ThreadEvents.THREAD);
+        if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (ItemRef item : items) {
-            if (item.workspaceId() != workspaceId || !supports(item)) continue;
-            Long sourceId = item.sourceId();
-            if (sourceId == null) continue;
-            threads.findByWorkspaceIdAndId(workspaceId, sourceId)
-                    .ifPresent(thread -> labels.put(
-                            item.itemId(),
-                            new ItemLabel(
-                                    item.itemId(),
-                                    "Conversation thread",
-                                    "Conversation thread",
-                                    "thread",
-                                    null,
-                                    threads.findConsentedCandidateRow(workspaceId, sourceId)
-                                            .map(SlackThreadRepository.SettledCandidateRow::getSlackChannelName)
-                                            .orElse(null),
-                                    null,
-                                    IntegrationKind.SLACK)));
+        for (var thread : threads.labels(workspaceId, ids.keySet())) {
+            Long id = ids.get(thread.getId());
+            if (id != null)
+                labels.put(
+                        id,
+                        new ItemLabel(
+                                id,
+                                "Conversation thread",
+                                "Conversation thread",
+                                "thread",
+                                null,
+                                thread.getName(),
+                                null,
+                                IntegrationKind.SLACK));
         }
         return Map.copyOf(labels);
     }

@@ -23,6 +23,9 @@ public interface RepositoryReadAccess {
      */
     Set<Long> confirmedForAll(long workspaceId, Collection<Long> repositoryIds, Supplier<List<Long>> accountIds);
 
+    /** Provider ids with at least one monitored repository that the account may read. */
+    Set<Long> confirmedProviders(long workspaceId, long accountId);
+
     /** The workspace's monitored repositories that the account may read. */
     Set<Long> confirmedFor(long workspaceId, long accountId);
 }

@@ -87,6 +87,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
@@ -152,6 +153,13 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private static final RepositoryKey REPOSITORY = new RepositoryKey(WORKSPACE_ID, 123L);
     private static final ReviewRepositoryPreparer.PreparedReview PREPARED =
             new ReviewRepositoryPreparer.PreparedReview(REPOSITORY, HEAD, BASE);
+
+    @Test
+    void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
+        provider.commentsForRead(456L, IntegrationKind.GITHUB, author -> false);
+        verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, Pageable.ofSize(48));
+        verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
+    }
 
     private ObjectNode sampleMetadata() {
         ObjectNode metadata = objectMapper.createObjectNode();

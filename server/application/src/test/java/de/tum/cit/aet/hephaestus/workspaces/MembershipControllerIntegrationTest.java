@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -403,7 +404,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(Long.toString(accountId(fallback)))
                 .jsonPath("$.content[0].account.status")
                 .isEqualTo("UNCLAIMED")
-                .jsonPath("$.content[0].account.identities[0].login")
+                .jsonPath("$.content[0].account.identities[0].reference.nativeLabel")
                 .isEqualTo("alpha-fallback");
     }
 
@@ -528,9 +529,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                     assertThat(account.displayName()).isEqualTo("Active member");
                     assertThat(account.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     assertThat(account.identities()).singleElement().satisfies(identity -> {
-                        assertThat(identity.login()).isEqualTo("member-erasure-active");
-                        assertThat(identity.displayName()).isEqualTo(active.getName());
-                        assertThat(identity.avatarUrl()).isEqualTo(active.getAvatarUrl());
+                        var person = (ProviderReference.Visible) identity.reference();
+                        assertThat(person.nativeLabel()).isEqualTo("member-erasure-active");
+                        assertThat(person.title()).isEqualTo(active.getName());
+                        assertThat(person.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     });
                 });
         assertThat(page.content())

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
@@ -18,7 +20,7 @@ public record TeamInfoDTO(
         @NonNull @Schema(description = "Unique identifier of the team")
         Long id,
 
-        @NonNull @Schema(description = "Name of the team") String name,
+        @NonNull ProviderReference reference,
 
         @NonNull @Schema(description = "Stable team key for URL filters")
         String slug,
@@ -33,9 +35,6 @@ public record TeamInfoDTO(
 
         @Schema(description = "Organization the team belongs to") @Nullable
         String organization,
-
-        @Schema(description = "URL to the team's page on the git provider")
-        String htmlUrl,
 
         @NonNull @Schema(description = "Whether the team is hidden from workspace activity")
         Boolean hidden,
@@ -76,7 +75,8 @@ public record TeamInfoDTO(
             Set<Label> scopeLabels,
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
-            Set<Long> hiddenMemberIds) {
+            Set<Long> hiddenMemberIds,
+            ScmReferences.Page page) {
         // A team's permissions span its whole organization; the workspace shows only the repositories it monitors.
         List<TeamRepositoryPermission> monitored = team.getRepoPermissions().stream()
                 .filter(permission ->
@@ -85,25 +85,28 @@ public record TeamInfoDTO(
         List<UserInfoDTO> members = team.getMemberships().stream()
                 .map(m -> m.getUser())
                 .filter(u -> u != null && !User.Type.BOT.equals(u.getType()) && !hiddenMemberIds.contains(u.getId()))
-                .map(UserInfoDTO::fromUser)
+                .map(user -> UserInfoDTO.fromUser(user, page))
                 .toList();
         return new TeamInfoDTO(
                 team.getId(),
-                team.getName(),
+                page.team(team.getProviderId(), team.getId(), team.getName(), team.getSlug()),
                 team.getSlug(),
                 team.getParentId(),
                 team.getDescription(),
                 team.getPrivacy(),
                 team.getOrganizationLogin(),
-                team.getHtmlUrl(),
                 isHidden,
                 monitored.stream()
-                        .map(permission -> RepositoryInfoDTO.fromPermissionWithScopeSettings(
-                                permission,
+                        .map(permission -> RepositoryInfoDTO.from(
+                                permission.getRepository(),
+                                page,
+                                true,
                                 hiddenRepoIds.contains(
                                         permission.getRepository().getId())))
                         .toList(),
-                scopeLabels.stream().map(LabelInfoDTO::fromLabel).toList(),
+                scopeLabels.stream()
+                        .map(label -> LabelInfoDTO.fromLabel(label, page, true))
+                        .toList(),
                 members,
                 members.size(),
                 monitored.size());

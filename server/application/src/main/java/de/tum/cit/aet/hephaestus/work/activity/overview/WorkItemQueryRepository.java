@@ -153,7 +153,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName
+            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName, team.providerId AS providerId
             FROM PullRequest work
             JOIN work.requestedTeams teamRequest
             JOIN teamRequest.team team
@@ -190,6 +190,8 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
         Long getTeamId();
 
         String getTeamName();
+
+        long getProviderId();
     }
 
     interface StandingReview {

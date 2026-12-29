@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -164,11 +165,11 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.open")
                 .isEqualTo(false)
-                .jsonPath("$.sources[?(@.provider == 'GITHUB')].failed")
+                .jsonPath("$.sources[?(@.reference.origin.provider == 'GITHUB')].failed")
                 .isEqualTo(List.of(true))
-                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready")
+                .jsonPath("$.sources[?(@.reference.origin.provider == 'GITHUB')].ready")
                 .isEqualTo(List.of(false))
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")
+                .jsonPath("$.sources[?(@.reference.origin.provider == 'OUTLINE')].ready")
                 .isEqualTo(List.of(true));
         var refused = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.OUTLINE)
@@ -179,9 +180,9 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.open")
                 .isEqualTo(true)
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].firstRead")
+                .jsonPath("$.sources[?(@.reference.origin.provider == 'OUTLINE')].firstRead")
                 .isEqualTo(List.of(true))
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].usable")
+                .jsonPath("$.sources[?(@.reference.origin.provider == 'OUTLINE')].usable")
                 .isEqualTo(List.of(false));
     }
 
@@ -253,7 +254,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         assertThat(created).isNotNull();
         assertThat(created.collectionId()).isEqualTo(COLLECTION_ID);
-        assertThat(created.name()).isEqualTo("Design");
+        assertThat(((ProviderReference.Visible) created.reference()).title()).isEqualTo("Design");
         assertThat(created.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(created.syncStatus()).isEqualTo(SyncStatus.PENDING);
 

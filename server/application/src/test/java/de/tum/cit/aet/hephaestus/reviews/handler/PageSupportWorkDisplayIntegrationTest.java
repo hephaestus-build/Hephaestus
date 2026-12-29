@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -58,21 +61,30 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldNameTheCreatedSupportingWorkWithoutReadingAnotherWorkspace(IdentityProviderType provider) {
-        var workspace = data.scenario().workspace();
+        var scenario = data.scenario();
+        var workspace = scenario.workspace();
         var current = lookup.work(workspace, provider, true);
         var earlier = earlier(current, provider);
         var foreign = lookup.work(data.scenario().workspace(), provider, true);
 
-        var single = reads.measure(() -> references.items(workspace.getId(), List.of(current.itemId())));
-        var batch = reads.measure(() ->
-                references.items(workspace.getId(), List.of(current.itemId(), earlier.itemId(), foreign.itemId())));
-        assertThat(batch.value()).containsOnlyKeys(current.itemId(), earlier.itemId());
-        assertThat(batch.cost().statements()).isEqualTo(single.cost().statements());
-        var named = Objects.requireNonNull(batch.value().get(earlier.itemId()));
-        assertThat(named.id()).isEqualTo(Long.toString(earlier.itemId()));
-        assertThat(named.title()).isEqualTo("Earlier work with the same concern");
-        assertThat(named.label()).endsWith(provider == IdentityProviderType.GITHUB ? "#900" : "!900");
-        assertThat(named.url()).endsWith("/900");
+        assertThat(Objects.requireNonNull(references
+                                .items(workspace.getId(), List.of(earlier.itemId()))
+                                .get(earlier.itemId()))
+                        .reference())
+                .isEqualTo(ProviderReference.UNAVAILABLE);
+        WorkspaceRequest.run(scenario.account().getId(), workspace, WorkspaceRole.OWNER, () -> {
+            var single = reads.measure(() -> references.items(workspace.getId(), List.of(current.itemId())));
+            var batch = reads.measure(() ->
+                    references.items(workspace.getId(), List.of(current.itemId(), earlier.itemId(), foreign.itemId())));
+            assertThat(batch.value()).containsOnlyKeys(current.itemId(), earlier.itemId());
+            assertThat(batch.cost().statements()).isEqualTo(single.cost().statements());
+            var named = Objects.requireNonNull(batch.value().get(earlier.itemId()));
+            assertThat(named.id()).isEqualTo(Long.toString(earlier.itemId()));
+            var reference = (ProviderReference.Visible) named.reference();
+            assertThat(reference.title()).isEqualTo("Earlier work with the same concern");
+            assertThat(reference.nativeLabel()).endsWith(provider == IdentityProviderType.GITHUB ? "#900" : "!900");
+            assertThat(reference.url()).endsWith("/900");
+        });
     }
 
     private ItemRef earlier(ItemRef current, IdentityProviderType provider) {

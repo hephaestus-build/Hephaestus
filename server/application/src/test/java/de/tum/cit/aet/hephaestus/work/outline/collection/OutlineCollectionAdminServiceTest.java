@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
@@ -172,7 +173,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(outcome.created()).isTrue();
         assertThat(outcome.collection().collectionId()).isEqualTo(COLLECTION_ID);
-        assertThat(outcome.collection().name()).isEqualTo("Design");
+        assertThat(((ProviderReference.Visible) outcome.collection().reference()).title())
+                .isEqualTo("Design");
         assertThat(outcome.collection().urlId()).isEqualTo("col1");
         assertThat(outcome.collection().state()).isEqualTo(MirrorState.ENABLED);
         assertThat(outcome.collection().syncStatus()).isEqualTo(SyncStatus.PENDING);

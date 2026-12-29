@@ -46,6 +46,11 @@ public class ReviewLookupData {
         return register(workspace, mirror(workspace, type, pullRequest), pullRequest);
     }
 
+    public String url(ItemRef item) {
+        var work = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        return Objects.requireNonNull(work.getHtmlUrl());
+    }
+
     /** The same mirrored work, monitored and indexed by another workspace with its own connection to the provider. */
     @Transactional
     public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {

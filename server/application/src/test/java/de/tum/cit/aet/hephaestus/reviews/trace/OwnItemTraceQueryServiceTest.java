@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
@@ -185,7 +186,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<Result> rows) {
-        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, "Test work", null, null, null, null, null);
+        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, ProviderReference.UNAVAILABLE);
         var review = Review.builder()
                 .id(reviewId)
                 .workspaceId(WORKSPACE)

@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -45,6 +48,7 @@ import org.springframework.stereotype.Service;
 public class SyncStatusService {
 
     private final SyncConnections syncConnections;
+    private final WorkReferences words;
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final SyncJobService syncJobService;
     private final SyncRuns syncRuns;
@@ -63,7 +67,9 @@ public class SyncStatusService {
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
             List<ConnectionSyncStateProvider> providers,
             List<IntegrationSyncRunner> runners,
-            RepositoryAvailabilityProvider repositoryAvailabilityProvider) {
+            RepositoryAvailabilityProvider repositoryAvailabilityProvider,
+            WorkReferences words) {
+        this.words = words;
         this.repositoryAvailabilityProvider = repositoryAvailabilityProvider;
         this.syncConnections = syncConnections;
         this.syncJobService = syncJobService;
@@ -150,7 +156,9 @@ public class SyncStatusService {
                 providerDetails.rateLimit() == null ? null : RateLimitSnapshotDTO.from(providerDetails.rateLimit()),
                 backfillSupported,
                 providerDetails.backfill() == null ? null : BackfillSummaryDTO.from(providerDetails.backfill()),
-                resourceCounts);
+                resourceCounts,
+                ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin())
+                        .tool(null, connection.state() == ConnectionState.DISCONNECTED));
     }
 
     /**
@@ -181,8 +189,10 @@ public class SyncStatusService {
         }
         Duration interval = provider.describe(connection.toRef(), connectionId).syncInterval();
         Instant now = Instant.now();
+        var origin = ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin());
+        var repository = words.noun(connection.kind(), ScmItemEvents.REPOSITORY);
         return provider.resources(connection.toRef(), connectionId).stream()
-                .map(resource -> SyncResourceStateDTO.from(resource, interval, now))
+                .map(resource -> SyncResourceStateDTO.from(resource, interval, now, origin, repository))
                 .toList();
     }
 

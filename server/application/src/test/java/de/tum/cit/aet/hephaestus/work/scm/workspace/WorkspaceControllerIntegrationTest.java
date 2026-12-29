@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -413,7 +414,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody();
         assertThat(workspaces).isNotNull();
         assertThat(workspaces).extracting(WorkspaceListItemDTO::workspaceSlug).contains(workspace.workspaceSlug());
-        assertThat(workspaces).extracting(WorkspaceListItemDTO::providerType).containsOnly(IdentityProviderType.GITHUB);
+        assertThat(workspaces)
+                .flatExtracting(WorkspaceListItemDTO::sites)
+                .extracting(site -> ((ProviderReference.Visible) site).origin().provider())
+                .containsOnly("GITHUB");
 
         var membership = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.id(), accountId(owner))
@@ -881,7 +885,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "practicesEnabled",
                         "practiceReviewEventEnabled",
                         "practiceReviewRequestEnabled",
-                        "boardReviewsEnabled");
+                        "boardReviewsEnabled",
+                        "hasRoster",
+                        "hasScmIdentity")
+                .containsEntry("hasRoster", true)
+                .hasEntrySatisfying("hasScmIdentity", value -> assertThat(value).isInstanceOf(Boolean.class));
     }
 
     @Test

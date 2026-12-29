@@ -36,6 +36,8 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     Optional<LoginProvider> findByTypeAndBaseUrl(LoginProvider.ProviderType type, String baseUrl);
 
+    List<LoginProvider> findByTypeAndBaseUrlIn(LoginProvider.ProviderType type, List<String> baseUrls);
+
     /** Enabled providers, ordered for a stable login-page display. */
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
 

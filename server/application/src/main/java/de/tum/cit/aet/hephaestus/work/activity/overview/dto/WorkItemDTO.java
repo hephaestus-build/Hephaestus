@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
@@ -24,10 +27,6 @@ public record WorkItemDTO(
         @NonNull @Schema(description = "Whether this is a pull request or an issue")
         WorkItemType type,
 
-        @NonNull @Schema(description = "Number within the repository", example = "42")
-        Integer number,
-
-        @NonNull @Schema(description = "Title") String title,
         @NonNull @Schema(description = "Current state") State state,
 
         @NonNull @Schema(description = "Whether the pull request is a draft; false for issues")
@@ -38,9 +37,6 @@ public record WorkItemDTO(
 
         @Nullable @Schema(description = "What the checks said about the pull request's current head, when known")
         CheckState checks,
-
-        @Nullable @Schema(description = "Link to the pull request or issue on the provider")
-        String htmlUrl,
 
         @Nullable @Schema(description = "The repository") RepositoryInfoDTO repository,
         @Nullable @Schema(description = "The author") UserInfoDTO author,
@@ -61,118 +57,62 @@ public record WorkItemDTO(
         @Schema(
                 description = "The member's teams the pull request asks for a review; only team review requests list"
                         + " them")
-        List<TeamRefDTO> requestedTeams) {
+        List<TeamRefDTO> requestedTeams,
+
+        @NonNull ProviderReference reference) {
 
     public enum WorkItemType {
         PULL_REQUEST,
         ISSUE
     }
 
-    @Schema(description = "A pull request or issue, with what a link to it shows")
     public record ActivityWorkReferenceDTO(
             @NonNull WorkItemType type,
-            @NonNull Integer number,
-            @NonNull String title,
             @NonNull State state,
             @NonNull Boolean isDraft,
-            @Nullable String htmlUrl,
-            @NonNull ActivityRepositoryDTO repository) {
+            @NonNull ActivityRepositoryDTO repository,
+            @NonNull ProviderReference reference) {}
 
-        /** From stored names, so that a query needs no type of the mirror. */
-        public static ActivityWorkReferenceDTO of(
-                String type,
-                int number,
-                String title,
-                String state,
-                boolean draft,
-                @Nullable String htmlUrl,
-                ActivityRepositoryDTO repository) {
-            return new ActivityWorkReferenceDTO(
-                    WorkItemType.valueOf(type), number, title, State.valueOf(state), draft, htmlUrl, repository);
-        }
-    }
-
-    /** The work, or null when it is gone or was deleted upstream. */
-    public static @Nullable WorkItemDTO fromAvailable(@Nullable Issue work) {
-        return work == null || work.getDeletedAt() != null ? null : from(work);
-    }
-
-    public static WorkItemDTO from(Issue work) {
-        // SINGLE_TABLE: a proxy of Issue is never instanceof PullRequest, even when the row is one.
-        if (Hibernate.unproxy(work) instanceof PullRequest pullRequest) {
-            // A check state observed for an earlier head says nothing about the current one.
-            boolean checksCurrent = pullRequest.getHeadCheckSha() != null
-                    && Objects.equals(pullRequest.getHeadCheckSha(), pullRequest.getHeadRefOid());
-            return new WorkItemDTO(
-                    pullRequest.getId(),
-                    WorkItemType.PULL_REQUEST,
-                    pullRequest.getNumber(),
-                    pullRequest.getTitle(),
-                    pullRequest.getState(),
-                    pullRequest.isDraft(),
-                    pullRequest.getReviewDecision(),
-                    checksCurrent ? pullRequest.getHeadCheckState() : null,
-                    pullRequest.getHtmlUrl(),
-                    RepositoryInfoDTO.fromRepositoryWithoutLabels(pullRequest.getRepository()),
-                    UserInfoDTO.fromUser(pullRequest.getAuthor()),
-                    pullRequest.getCreatedAt(),
-                    pullRequest.getUpdatedAt(),
-                    null,
-                    null);
-        }
+    /** A proxy of Issue can represent a pull request in the same table. */
+    public static WorkItemDTO from(
+            Issue work,
+            ScmReferences.Page page,
+            @Nullable List<ReviewerDTO> reviewers,
+            @Nullable List<TeamRefDTO> requestedTeams) {
+        PullRequest change = Hibernate.unproxy(work) instanceof PullRequest pr ? pr : null;
+        var kind = change == null ? ScmItemEvents.ISSUE : ScmItemEvents.PULL_REQUEST;
+        var repository = work.getRepository();
+        var info = repository == null ? null : RepositoryInfoDTO.from(repository, page, false, false);
+        boolean draft = change != null && change.isDraft();
+        boolean current = change != null
+                && change.getHeadCheckSha() != null
+                && Objects.equals(change.getHeadCheckSha(), change.getHeadRefOid());
+        ProviderReference reference = repository == null
+                        || info == null
+                        || !repository.getProviderId().equals(work.getProviderId())
+                ? ProviderReference.UNAVAILABLE
+                : page.work(
+                        work.getProviderId(),
+                        work.getId(),
+                        kind,
+                        work.getNumber(),
+                        work.getTitle(),
+                        work.getHtmlUrl(),
+                        draft,
+                        info.reference());
         return new WorkItemDTO(
                 work.getId(),
-                WorkItemType.ISSUE,
-                work.getNumber(),
-                work.getTitle(),
+                change == null ? WorkItemType.ISSUE : WorkItemType.PULL_REQUEST,
                 work.getState(),
-                false,
-                null,
-                null,
-                work.getHtmlUrl(),
-                RepositoryInfoDTO.fromRepositoryWithoutLabels(work.getRepository()),
-                UserInfoDTO.fromUser(work.getAuthor()),
+                draft,
+                change == null ? null : change.getReviewDecision(),
+                change != null && current ? change.getHeadCheckState() : null,
+                info,
+                UserInfoDTO.fromUser(work.getAuthor(), page),
                 work.getCreatedAt(),
                 work.getUpdatedAt(),
-                null,
-                null);
-    }
-
-    public WorkItemDTO withRequestedTeams(List<TeamRefDTO> requestedTeams) {
-        return new WorkItemDTO(
-                id,
-                type,
-                number,
-                title,
-                state,
-                isDraft,
-                reviewDecision,
-                checks,
-                htmlUrl,
-                repository,
-                author,
-                createdAt,
-                updatedAt,
                 reviewers,
-                requestedTeams);
-    }
-
-    public WorkItemDTO withReviewers(List<ReviewerDTO> reviewers) {
-        return new WorkItemDTO(
-                id,
-                type,
-                number,
-                title,
-                state,
-                isDraft,
-                reviewDecision,
-                checks,
-                htmlUrl,
-                repository,
-                author,
-                createdAt,
-                updatedAt,
-                reviewers,
-                requestedTeams);
+                requestedTeams,
+                reference);
     }
 }

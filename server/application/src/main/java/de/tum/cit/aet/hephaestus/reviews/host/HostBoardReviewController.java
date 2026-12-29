@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.host.dto.HostPracticeChoiceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRequestService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.BoardReviewReads;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -24,8 +25,10 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -184,5 +187,19 @@ public class HostBoardReviewController {
         return reads.read(PersonAct.fromPrincipal(), workspace.id(), boardKey, reviewId)
                 .map(HostBoardReviewDTO::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This board has no such review."));
+    }
+
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
+    @GetMapping("/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}")
+    @Operation(operationId = "getBoardEvidence", summary = "Open a cited section of the board in the editor")
+    public ResponseEntity<EvidencePieceDTO> evidence(
+            WorkspaceContext workspace,
+            @PathVariable UUID boardKey,
+            @PathVariable UUID reviewId,
+            @PathVariable UUID resultId,
+            @PathVariable int index) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(reads.evidence(PersonAct.fromPrincipal(), workspace.id(), boardKey, reviewId, resultId, index));
     }
 }

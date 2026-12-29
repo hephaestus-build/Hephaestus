@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -90,17 +91,7 @@ public final class ReviewTestData {
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .recordedAt(at)
                 .build();
-        var item = new ItemRefDTO(
-                Long.toString(itemId),
-                kind.value(),
-                null,
-                null,
-                "Work " + itemId,
-                "Work " + itemId,
-                null,
-                null,
-                null,
-                null);
+        var item = new ItemRefDTO(Long.toString(itemId), kind.value(), null, null, ProviderReference.UNAVAILABLE);
         return new ResultView(
                 result.facts(),
                 practice,

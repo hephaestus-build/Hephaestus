@@ -146,7 +146,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.account.id")
                 .isEqualTo(Long.toString(accountId))
-                .jsonPath("$.account.identities[0].login")
+                .jsonPath("$.account.identities[0].reference.nativeLabel")
                 .isEqualTo(owner.getLogin())
                 .jsonPath("$.account.avatarUrl")
                 .isEqualTo(Objects.requireNonNull(owner.getAvatarUrl()));
@@ -210,7 +210,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.account.id")
                 .isEqualTo(Long.toString(accountId))
-                .jsonPath("$.account.identities[0].login")
+                .jsonPath("$.account.identities[0].reference.nativeLabel")
                 .isEqualTo("renamed-login");
 
         link.setDisabledAt(Instant.now());
@@ -285,7 +285,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.account.id")
                 .isEqualTo(Long.toString(accountId))
-                .jsonPath("$.account.identities[0].login")
+                .jsonPath("$.account.identities[0].reference.nativeLabel")
                 .isEqualTo(firstActor.getLogin())
                 .jsonPath("$.role")
                 .isEqualTo("OWNER");

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -14,8 +14,6 @@ public record WorkspaceSetupDTO(
         @Nullable List<WorkSourceDTO> sources) {
 
     public record WorkSourceDTO(
-            @NonNull IntegrationKind provider,
-
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean active,
 
@@ -31,5 +29,7 @@ public record WorkspaceSetupDTO(
             boolean failed,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean ready) {}
+            boolean ready,
+
+            @NonNull ProviderReference reference) {}
 }

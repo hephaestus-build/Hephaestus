@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.host.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.BoardReviewReads.BoardReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads.Written;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -24,7 +25,9 @@ public record HostBoardReviewSummaryDTO(
 
         @Schema(description = "Absent while there is none. A closed review without it has only its observations.")
         @Nullable
-        HostBoardFeedbackDTO feedback) {
+        HostBoardFeedbackDTO feedback,
+
+        @NonNull ProviderReference reference) {
 
     public static HostBoardReviewSummaryDTO from(BoardReview review) {
         return new HostBoardReviewSummaryDTO(
@@ -32,7 +35,8 @@ public record HostBoardReviewSummaryDTO(
                 review.createdAt(),
                 HostBoardReviewDTO.text("status", review.status().name()),
                 !review.open(),
-                review.feedback() == null ? null : HostBoardFeedbackDTO.from(review.feedback()));
+                review.feedback() == null ? null : HostBoardFeedbackDTO.from(review.feedback()),
+                review.reference());
     }
 
     /** One piece of feedback for everybody who opens the board. */

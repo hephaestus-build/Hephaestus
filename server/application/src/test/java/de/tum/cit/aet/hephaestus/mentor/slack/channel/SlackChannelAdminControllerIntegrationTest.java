@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -122,6 +123,8 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private ConnectionRepository connections;
 
+    private long connectionId;
+
     @Autowired
     private IdentityProviderRepository identityProviders;
 
@@ -149,7 +152,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     private void connect(String teamId) {
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        connectionId = connections.saveAndFlush(connection).getId();
     }
 
     @Test
@@ -355,10 +358,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         Long.toString(stored.getId()),
                         "T1",
                         "C1",
-                        "team-one",
                         ConsentState.ACTIVE,
                         announced,
-                        stored.getCreatedAt()));
+                        stored.getCreatedAt(),
+                        ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
+                                .channel("C1", "team-one")));
     }
 
     @Test
@@ -408,10 +412,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         Long.toString(stored.getId()),
                         "T1",
                         channelId,
-                        "team-one",
                         ConsentState.PENDING,
                         null,
-                        stored.getCreatedAt()));
+                        stored.getCreatedAt(),
+                        ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
+                                .channel(channelId, "team-one")));
         assertThat(register(channelId, HttpStatus.OK)).isEqualTo(created);
         assertThat(consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(
                         workspace.getId(), channelId))

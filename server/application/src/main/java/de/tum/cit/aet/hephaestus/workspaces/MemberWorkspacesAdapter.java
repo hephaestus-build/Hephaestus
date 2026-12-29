@@ -48,7 +48,7 @@ class MemberWorkspacesAdapter implements MemberWorkspaces {
                                 .toList())
                         .entrySet()
                         .stream()
-                        .filter(listing -> listing.getValue().kind() != null)
+                        .filter(listing -> !listing.getValue().scmKinds().isEmpty())
                         .map(Map.Entry::getKey)
                         .collect(Collectors.toSet());
         return admitted.stream()

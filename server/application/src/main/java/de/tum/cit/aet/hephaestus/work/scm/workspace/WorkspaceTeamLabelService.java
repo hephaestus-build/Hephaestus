@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -36,6 +37,7 @@ public class WorkspaceTeamLabelService {
     private final ScmMemberRepository workspaceMembershipRepository;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
+    private final ScmReferences references;
     private final TeamService teamService;
 
     public WorkspaceTeamLabelService(
@@ -44,7 +46,9 @@ public class WorkspaceTeamLabelService {
             ScmMemberRepository workspaceMembershipRepository,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
-            TeamService teamService) {
+            TeamService teamService,
+            ScmReferences references) {
+        this.references = references;
         this.workspaceLookup = workspaceLookup;
         this.mirror = mirror;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
@@ -80,9 +84,10 @@ public class WorkspaceTeamLabelService {
                 .collect(Collectors.toSet());
         // User memberships span tenants; filter teams to this workspace independently of the roster.
         Predicate<Team> inScope = inScope(workspace);
+        var page = references.page(workspace.id());
         return users.stream()
                 .map(user -> UserTeamsDTO.fromUserWithScopeSettings(
-                        user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope))
+                        user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope, page))
                 .toList();
     }
 

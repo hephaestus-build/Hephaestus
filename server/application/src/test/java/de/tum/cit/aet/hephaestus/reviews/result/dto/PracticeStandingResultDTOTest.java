@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -15,7 +17,24 @@ class PracticeStandingResultDTOTest extends BaseUnitTest {
     @Test
     void wireUsesCanonicalItemIdentityAndOrigin() {
         var item = new ItemRefDTO(
-                "9223372036854775807", "scm.file", "1", null, "src/Main.java", null, null, null, "src/Main.java", null);
+                "9223372036854775807",
+                "scm.file",
+                "1",
+                null,
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "9223372036854775807",
+                        "scm.file",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "src/Main.java",
+                        null,
+                        "src/Main.java",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
         var dto = new PracticeStandingResultDTO(
                 UUID.randomUUID(),
                 "Recorded result",

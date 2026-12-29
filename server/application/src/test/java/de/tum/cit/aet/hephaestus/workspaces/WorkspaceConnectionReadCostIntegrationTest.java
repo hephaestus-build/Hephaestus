@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -73,6 +74,8 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().id()).isEqualTo(workspace.getId());
+        assertThat(read.value().hasRoster()).isTrue();
+        assertThat(read.value().hasScmIdentity()).isFalse();
         assertThat(read.value().kind()).isEqualTo("GITHUB");
         assertThat(read.value().serverUrl()).isEqualTo("https://api.github.com");
         assertThat(read.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
@@ -118,8 +121,12 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 .containsExactlyElementsOf(expected)
                 .doesNotContain(foreign.getId());
         assertThat(larger.value())
-                .extracting(WorkspaceListItemDTO::providerType)
-                .containsOnly(IdentityProviderType.GITHUB);
+                .allSatisfy(workspace -> assertThat(workspace.sites())
+                        .singleElement()
+                        .satisfies(site -> assertThat(((ProviderReference.Visible) site)
+                                        .origin()
+                                        .provider())
+                                .isEqualTo("GITHUB")));
         assertThat(larger.cost().statements())
                 .as("small=%s, larger=%s", small.cost(), larger.cost())
                 .isEqualTo(small.cost().statements());
@@ -229,8 +236,8 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems)
                         .value()
                         .getFirst()
-                        .providerType())
-                .isNull();
+                        .sites())
+                .isEmpty();
     }
 
     @Test

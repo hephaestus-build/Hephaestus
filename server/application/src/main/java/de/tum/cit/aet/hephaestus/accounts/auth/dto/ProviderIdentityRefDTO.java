@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
-public record ProviderIdentityRefDTO(
-        @NonNull String provider,
-        @Nullable String login,
-        @Nullable String displayName,
-        @Nullable String avatarUrl) {}
+public record ProviderIdentityRefDTO(@NonNull ProviderReference reference) {}

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -343,6 +344,45 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         // A capture of it stops with a capture code, never a crash. With no pull request behind it, that code is
         // ITEM_REMOVED: the work is checked before its parent.
         assertThatThrownBy(() -> sources.pin(orphan, null)).isInstanceOf(ItemCaptureException.class);
+    }
+
+    @Autowired
+    private ScmItemReferences references;
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldReadOnlyConfirmedReferencesWithTheSameStatementCountForOneOrManyFiles(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspace = fixture.workspace().getId();
+        var repository = fixture.repository();
+        var root = writer.upsert(
+                new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var files = new ArrayList<ItemRef>();
+        for (int i = 0; i < 20; i++)
+            files.add(writer.upsert(
+                    new ItemRegistration(workspace, ScmItemEvents.FILE, null, root.itemId(), "src/" + i + ".java")));
+        assertThat(references.references(workspace, 73L, files)).isEmpty();
+        confirmPublic(workspace);
+        var small = reads.measure(() -> references.references(workspace, 73L, List.of(files.getFirst())));
+        var large = reads.measure(() -> references.references(workspace, 73L, files));
+        assertThat(large.value()).hasSize(files.size());
+        var first = (ProviderReference.Visible)
+                Objects.requireNonNull(large.value().get(files.getFirst().itemId()));
+        assertThat(first.path()).isEqualTo("src/0.java");
+        assertThat(((ProviderReference.VisiblePlace) Objects.requireNonNull(first.place())).path())
+                .isEqualTo(repository.getNameWithOwner());
+        assertThat(large.cost().statements()).isEqualTo(small.cost().statements());
+        jdbc.update("UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=?", workspace);
+        assertThat(references.references(workspace, 73L, files)).isEmpty();
+    }
+
+    private void confirmPublic(long workspace) {
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace);
     }
 
     @ParameterizedTest
@@ -2686,7 +2726,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull.setBody("Why this change is needed.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(fixture.author());
-        pull.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/21");
+        pull.setHtmlUrl(fixture.repository().getHtmlUrl()
+                + (type == IdentityProviderType.GITHUB ? "/pull/21" : "/-/merge_requests/21"));
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
         pull.setHeadRefOid("a".repeat(40));
@@ -2700,55 +2741,61 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var item = writer.upsert(
                 new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
 
-        var references = productReferences.items(workspaceId, List.of(item.itemId(), holder.itemId()));
-        var named = Objects.requireNonNull(references.get(item.itemId()));
-        var repositoryReference = Objects.requireNonNull(references.get(holder.itemId()));
-        assertThat(repositoryReference.kind()).isEqualTo("scm.repository");
-        assertThat(repositoryReference.label()).isEqualTo(fixture.repository().getNameWithOwner());
-        assertThat(repositoryReference.url()).isEqualTo(fixture.repository().getHtmlUrl());
-        // GitHub numbers pull requests with #, GitLab merge requests with !.
-        assertThat(named.label()).isEqualTo(type == IdentityProviderType.GITHUB ? "#21" : "!21");
-        assertThat(named.title()).isEqualTo("Explain the change");
-        assertThat(named.url()).isEqualTo(pull.getHtmlUrl());
-        assertThat(named.container()).isEqualTo(fixture.repository().getNameWithOwner());
-        assertThat(named.provider()).isEqualTo(IntegrationKind.valueOf(type.name()));
-        assertThat(named.removedAt()).isNull();
+        confirmPublic(workspaceId);
+        var reader =
+                Jwt.withTokenValue("member").header("alg", "none").subject("73").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(reader));
+        try {
+            var refs = productReferences.items(workspaceId, List.of(item.itemId(), holder.itemId()));
+            var current = Objects.requireNonNull(refs.get(item.itemId()));
+            var named = (ProviderReference.Visible) current.reference();
+            var repositoryReference = (ProviderReference.Visible)
+                    Objects.requireNonNull(refs.get(holder.itemId())).reference();
+            assertThat(repositoryReference.kind()).isEqualTo("scm.repository");
+            assertThat(repositoryReference.path())
+                    .isEqualTo(fixture.repository().getNameWithOwner());
+            assertThat(repositoryReference.url()).isEqualTo(fixture.repository().getHtmlUrl());
+            assertThat(named.nativeLabel()).isEqualTo(type == IdentityProviderType.GITHUB ? "#21" : "!21");
+            assertThat(named.title()).isEqualTo("Explain the change");
+            assertThat(named.url()).isEqualTo(pull.getHtmlUrl());
+            assertThat(named.place()).isEqualTo(repositoryReference.asPlace());
+            assertThat(named.origin().provider()).isEqualTo(type.name());
+            assertThat(current.removedAt()).isNull();
 
-        // Another workspace learns nothing about this one's work, not even that it exists.
-        assertThat(productReferences.items(elsewhere.workspace().getId(), List.of(item.itemId(), holder.itemId())))
-                .isEmpty();
+            // Another workspace learns nothing about this one's work, not even that it exists.
+            assertThat(productReferences.items(elsewhere.workspace().getId(), List.of(item.itemId(), holder.itemId())))
+                    .isEmpty();
 
-        // Removed work keeps its own name while its address is withdrawn.
-        jdbc.update(
-                "UPDATE item SET removed_at=? WHERE workspace_id=? AND id=?",
-                Timestamp.from(Instant.now()),
-                workspaceId,
-                item.itemId());
-        var removed = Objects.requireNonNull(
-                productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
-        assertThat(removed.label()).isEqualTo(named.label());
-        assertThat(removed.url()).isNull();
-        assertThat(removed.removedAt()).isNotNull();
-        // A practice start then names why it cannot read the removed work's sources.
-        assertThat(productItems
-                        .read(item, Set.of(LinkedWorkItemContentSource.KIND), null, null)
-                        .unreadReason())
-                .isEqualTo("ITEM_NOT_VISIBLE");
+            // A removed index entry alone proves no deletion on the tool.
+            jdbc.update(
+                    "UPDATE item SET removed_at=? WHERE workspace_id=? AND id=?",
+                    Timestamp.from(Instant.now()),
+                    workspaceId,
+                    item.itemId());
+            var removed = Objects.requireNonNull(
+                    productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
+            assertThat(removed.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
+            assertThat(removed.removedAt()).isNotNull();
+            // A practice start then names why it cannot read the removed work's sources.
+            assertThat(productItems
+                            .read(item, Set.of(LinkedWorkItemContentSource.KIND), null, null)
+                            .unreadReason())
+                    .isEqualTo("ITEM_NOT_VISIBLE");
 
-        long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at)"
-                        + " VALUES (?,'scm.pull_request',?,?,?) RETURNING id",
-                Long.class,
-                workspaceId,
-                Long.MAX_VALUE,
-                holder.itemId(),
-                Timestamp.from(Instant.now())));
-        var unavailable = Objects.requireNonNull(
-                productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
-        assertThat(unavailable.label()).isEqualTo("Pull or merge request");
-        assertThat(unavailable.provider()).isNull();
-        assertThat(unavailable.title()).isNull();
-        assertThat(unavailable.url()).isNull();
+            long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
+                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at)"
+                            + " VALUES (?,'scm.pull_request',?,?,?) RETURNING id",
+                    Long.class,
+                    workspaceId,
+                    Long.MAX_VALUE,
+                    holder.itemId(),
+                    Timestamp.from(Instant.now())));
+            var unavailable = Objects.requireNonNull(
+                    productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
+            assertThat(unavailable.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     /**

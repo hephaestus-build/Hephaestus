@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
@@ -117,7 +118,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .hasOnlyElementsOfType(JudgedScanReportItemDTO.class)
                 .map(item -> (JudgedScanReportItemDTO) item)
                 .extracting(
-                        item -> item.item().path(),
+                        item -> ((ProviderReference.Visible) item.item().reference()).path(),
                         JudgedScanReportItemDTO::practiceSlug,
                         JudgedScanReportItemDTO::outcome,
                         JudgedScanReportItemDTO::problemCount)
@@ -125,7 +126,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                         tuple("src/Main.java", "clear-files", ResultOutcome.MET, 0),
                         tuple("src/Util.java", "clear-files", ResultOutcome.NOT_MET, 1));
         assertThat(problems(scan)).singleElement().satisfies(problem -> {
-            assertThat(problem.item().path()).isEqualTo("src/Util.java");
+            assertThat(((ProviderReference.Visible) problem.item().reference()).path())
+                    .isEqualTo("src/Util.java");
             assertThat(problem.practiceSlug()).isEqualTo("clear-files");
             assertThat(problem.problem().summary()).isEqualTo("Name what the helper is for");
         });
@@ -245,7 +247,9 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         assertThat(items(scan))
                 .hasOnlyElementsOfType(JudgedScanReportItemDTO.class)
                 .map(item -> (JudgedScanReportItemDTO) item)
-                .extracting(item -> item.item().path(), JudgedScanReportItemDTO::outcome)
+                .extracting(
+                        item -> ((ProviderReference.Visible) item.item().reference()).path(),
+                        JudgedScanReportItemDTO::outcome)
                 .containsExactly(tuple("src/Main.java", ResultOutcome.MET));
         assertThat(problems(scan)).isEmpty();
         assertThat(mapper.readTree(sarif(scan)).path("runs").path(0).path("results"))
@@ -307,7 +311,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(firstReport.comparison()).isEqualTo(Comparison.FIRST_SCAN);
             assertThat(firstReport.baselineScanId()).isNull();
             assertThat(problems(upstream, first))
-                    .extracting(problem -> problem.item().path())
+                    .extracting(problem ->
+                            ((ProviderReference.Visible) problem.item().reference()).path())
                     .containsExactlyInAnyOrder(MAIN, UTIL);
 
             var firstCoverage = coverage(upstream, firstDetail);
@@ -374,7 +379,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(reportItems(upstream, second))
                     .filteredOn(item -> item.path("practiceSlug").asString().equals(FILES))
                     .extracting(
-                            item -> item.path("item").path("path").asString(),
+                            item -> item.path("item")
+                                    .path("reference")
+                                    .path("path")
+                                    .asString(),
                             item -> item.path("status").asString(),
                             item -> item.path("reason").asString(""))
                     .containsExactlyInAnyOrder(tuple(MAIN, "JUDGED", ""), tuple(UTIL, "NOT_REVIEWED", "BUDGET"));
@@ -384,7 +392,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(secondReport.problemChanges().absent()).isOne();
             assertThat(problems(upstream, second))
                     .extracting(
-                            problem -> problem.item().path(),
+                            problem ->
+                                    ((ProviderReference.Visible) problem.item().reference()).path(),
                             ScanReportProblemDTO::practiceSlug,
                             ScanReportProblemDTO::baselineState)
                     .containsExactly(tuple(MAIN, FILES, ProblemBaselineState.ABSENT));

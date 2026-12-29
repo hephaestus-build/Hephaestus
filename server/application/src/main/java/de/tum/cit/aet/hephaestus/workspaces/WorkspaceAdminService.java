@@ -48,7 +48,7 @@ public class WorkspaceAdminService {
         return teams.stream()
                 .map(ws -> toView(
                         ws,
-                        Objects.requireNonNull(listings.get(ws.getId())).kind(),
+                        Objects.requireNonNull(listings.get(ws.getId())).soleScmKind(),
                         owners.get(ws.getId()),
                         Math.toIntExact(members.getOrDefault(ws.getId(), 0L))))
                 .toList();

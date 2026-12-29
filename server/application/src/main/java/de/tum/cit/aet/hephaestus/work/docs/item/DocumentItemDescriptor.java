@@ -59,6 +59,11 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public List<String> peopleRoles() {
+        return List.of(AboutRole.AUTHOR.name(), "EDITOR");
+    }
+
+    @Override
     public Set<AboutRole> roles() {
         return Set.of(AboutRole.AUTHOR);
     }

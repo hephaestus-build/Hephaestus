@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -95,25 +96,25 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
+        var ids = ItemReferenceSource.bySource(workspaceId, items, DocumentEvents.DOCUMENT);
+        if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (ItemRef item : items) {
-            if (item.workspaceId() != workspaceId || !supports(item)) continue;
-            Long sourceId = item.sourceId();
-            if (sourceId == null) continue;
-            for (var label : documents.findLabels(workspaceId, List.of(sourceId))) {
-                String title = label.getTitle();
-                labels.put(
-                        item.itemId(),
-                        new ItemLabel(
-                                item.itemId(),
-                                title == null || title.isBlank() ? "Document" : title,
-                                title == null || title.isBlank() ? "Document" : title,
-                                "document",
-                                null,
-                                label.getCollectionName(),
-                                null,
-                                IntegrationKind.OUTLINE));
-            }
+        for (var label : documents.findLabels(workspaceId, ids.keySet())) {
+            Long id = ids.get(label.getId());
+            if (id == null) continue;
+            var title = label.getTitle();
+            var name = title == null || title.isBlank() ? "Document" : title;
+            labels.put(
+                    id,
+                    new ItemLabel(
+                            id,
+                            name,
+                            name,
+                            "document",
+                            null,
+                            label.getCollectionName(),
+                            null,
+                            IntegrationKind.OUTLINE));
         }
         return Map.copyOf(labels);
     }

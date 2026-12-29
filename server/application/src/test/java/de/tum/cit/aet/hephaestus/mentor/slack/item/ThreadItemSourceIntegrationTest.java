@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -185,6 +186,25 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getLastTs())
                 .isEqualTo("1730000001.000001");
+    }
+
+    @Autowired
+    private ThreadReferences references;
+
+    @Test
+    void shouldNameOnlyAParticipantsReadableThreadAndWithholdTheChannel() {
+        var fixture = fixture();
+        var item = fixture.item();
+        var reader = fixture.secondAccountId();
+        var page = List.of(item);
+        var allowed = references.references(item.workspaceId(), reader, page);
+        var thread = (ProviderReference.Visible) Objects.requireNonNull(allowed.get(item.itemId()));
+        assertThat(thread.noun().one()).isEqualTo("thread");
+        assertThat(thread.place()).isEqualTo(ProviderReference.UNAVAILABLE);
+        assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
+                .isEmpty();
+        consent.decide(item.workspaceId(), "U2", true, Instant.now());
+        assertThat(references.references(item.workspaceId(), reader, page)).isEmpty();
     }
 
     @Test

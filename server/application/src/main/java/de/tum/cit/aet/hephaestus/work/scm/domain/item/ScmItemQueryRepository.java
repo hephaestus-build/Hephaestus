@@ -104,11 +104,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         WITH selected AS (SELECT * FROM item WHERE workspace_id=:workspaceId AND id IN (:ids))
         SELECT idx.id,
           CASE idx.kind WHEN :#{#kinds.repository()} THEN repository.name_with_owner
-            WHEN :#{#kinds.file()} THEN idx.path WHEN :#{#kinds.review()} THEN 'Review of '||work.title
+            WHEN :#{#kinds.file()} THEN idx.path
             ELSE work.title END AS title,
-          CASE idx.kind WHEN :#{#kinds.repository()} THEN 'repository' WHEN :#{#kinds.file()} THEN 'file'
-            WHEN :#{#kinds.review()} THEN 'review' WHEN :#{#kinds.issue()} THEN 'issue'
-            ELSE CASE provider.type WHEN 'GITLAB' THEN 'merge request' ELSE 'pull request' END END AS noun,
+          idx.kind,
           work.number, repository.name_with_owner AS container, provider.type AS provider_type,
           CASE WHEN idx.removed_at IS NOT NULL OR work.deleted_at IS NOT NULL THEN NULL
             WHEN idx.kind=:#{#kinds.repository()} THEN repository.html_url
@@ -123,14 +121,73 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
           WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
-        WHERE provider.type IN ('GITHUB','GITLAB') AND (
+        WHERE provider.type IN (:providers) AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
           OR idx.kind=:#{#kinds.repository()} OR (idx.kind=:#{#kinds.file()} AND holder.kind=:#{#kinds.repository()}))
         """, nativeQuery = true)
     List<LabelRow> labels(
-            @Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids, @Param("kinds") KindNames kinds);
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") List<Long> ids,
+            @Param("kinds") KindNames kinds,
+            @Param("providers") List<String> providers);
+
+    /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
+    @Query(value = """
+            SELECT i.id, i.kind, i.source_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
+                CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
+                w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
+                CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
+                w.deleted_at IS NOT NULL AS deleted
+            FROM item i
+            LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL
+            LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
+                AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
+            LEFT JOIN issue w ON w.id=CASE WHEN i.kind=:#{#kinds.review()} THEN review.pull_request_id
+                WHEN i.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN i.source_id END
+            JOIN item root ON root.workspace_id=i.workspace_id AND root.kind=:#{#kinds.repository()}
+                AND root.parent_id IS NULL AND root.removed_at IS NULL
+                AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
+                    WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
+            JOIN repository r ON r.id=root.source_id
+            WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
+                AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
+                  OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND (
+                    (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
+                    OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
+                    OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
+                        AND review.provider_id=w.provider_id))))
+            """, nativeQuery = true)
+    List<ReferenceRow> references(long workspaceId, List<Long> ids, KindNames kinds);
+
+    interface ReferenceRow {
+        long getId();
+
+        String getKind();
+
+        long getSourceId();
+
+        long getRepositoryId();
+
+        long getProviderId();
+
+        @Nullable
+        String getRepositoryUrl();
+
+        String getPath();
+
+        String getTitle();
+
+        int getNumber();
+
+        boolean getDraft();
+
+        @Nullable
+        String getUrl();
+
+        boolean getDeleted();
+    }
 
     record KindNames(String repository, String file, String review, String pullRequest, String issue) {}
 
@@ -262,7 +319,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
         String getTitle();
 
-        String getNoun();
+        String getKind();
 
         @Nullable
         Integer getNumber();

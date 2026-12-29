@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -1198,7 +1199,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(problem -> problem.practiceSlug().equals(repository.getSlug()))
                 .singleElement()
                 .satisfies(problem -> {
-                    assertThat(problem.item().path()).isNull();
+                    assertThat(problem.item().reference())
+                            .matches(ref -> !(ref instanceof ProviderReference.Visible visible)
+                                    || visible.kind().equals("scm.repository"));
                     assertThat(problem.baselineState()).isNull();
                 });
         assertThat(problems)
