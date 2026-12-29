@@ -9,7 +9,7 @@ You can ask the operator for a copy or erasure without an account.
 
 - **[What it reads](#what-hephaestus-reads).** Workspace admins can connect GitHub, GitLab, Slack and Outline. Reviews can use code, comments, messages and documents.
 - **[What it writes](#what-it-records).** Hephaestus records observations and gives you feedback. It can also post comments on your work.
-- **[Who sees it](#who-can-see-what).** No admin can open your conversation in the app. Anyone who can read the work can read posted feedback. The operator can access stored data.
+- **[Who sees it](#who-can-see-what).** Workspace admins can read your practice feedback, except in conversation. Anyone who can read the work can read posted feedback. The operator can access stored data.
 - **[What stays](#how-long-data-stays).** The default period for feedback, observations and conversations is 400 days. A monitored repository has no age limit.
 - **[What you choose](#your-choices-and-right-to-object).** You can limit AI use, comments, Slack channel use, public activity and research participation.
 - **[What you can delete](#delete-your-account-or-request-wider-erasure).** You can [download your data](#get-a-copy-of-your-data), delete messages or delete your account. Posted copies can remain.
@@ -92,8 +92,11 @@ These limits apply to workspace owners and instance admins too.
 ### What can other members see?
 
 Members see activity only in repositories that Hephaestus can confirm they may read, including public repositories.
+Two members can see different activity for the same workspace.
+
 The [Workspace tab of Practices](./practices-across-the-workspace) includes your observations in counts without names.
-In a small workspace, a member can sometimes tell from a count where you stand.
+It shows exact counts, even for one person.
+In a small workspace, [a count](./practices-across-the-workspace#small-counts) can tell another member where you stand.
 
 Current workspace members who open the plugin on the same board can read its feedback and observations, including those from earlier reviews.
 [Board reviews](./practice-reviews#who-reads-the-feedback) explains how copies of a board affect access.
@@ -112,7 +115,9 @@ Admins cannot filter by person, but a link to the work can identify you.
 - **Feedback for the work.** Admins can see your name and the text, even if Hephaestus did not post it.
 - **Feedback in conversation.** The review screens omit it, including whether and when you received it.
 - **Review requests.** The details of a review name the person who asked for it.
-- **Board reviews.** Admins see that you asked for the review, with your name, and its status, cost, coverage and day. Admin pages omit the board, its title and its observations.
+- **Board reviews.** Admins see who requested the review, its status, cost, coverage and day. Admin pages omit the board, its title and its observations.
+
+If you leave the workspace, the feedback details no longer show your name as the recipient.
 
 ### Can an admin see how I responded?
 
@@ -131,8 +136,10 @@ Someone who knows the work can still guess why feedback or reviews stopped.
 ### Can an admin test a practice on my work?
 
 A workspace admin can try a practice on your work to improve it.
-Each workspace admin sees in the list of reviews that the trial ran, on which work and with which status.
-Workspace admins who may read the repository can read what the trial found and the lines it cites.
+Other workspace admins see which work the trial checked and its status in the review list.
+The admin who started the trial can read the findings, reasons and cited lines.
+Other workspace admins can read them if Hephaestus can confirm their access to the repository.
+
 If an admin uses an AI client to read the result, the client can send it to its own model provider.
 The trial gives you no feedback and adds no observation about you.
 **No AI** prevents trials on your pull requests, merge requests and issues.
@@ -142,10 +149,14 @@ The trial gives you no feedback and adds no observation about you.
 An instance admin can open a workspace as an admin without joining it.
 Hephaestus records that access. It does not make them an owner.
 They can open settings and the review queue and see delivery totals in review summaries.
+They can see who requested a review, including a board review.
 The results, problems, feedback and work traces require a workspace admin or owner role in that workspace.
 
 - **Security log.** Instance admins can read and export security events, including sign-ins. An event can include your name, email address, IP address and browser.
-- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for repositories that Hephaestus can confirm they may read on GitHub or GitLab. Instance admins can do this when they open the workspace as an admin. A report can quote files that contain names.
+- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for public and private repositories. Instance admins can do this when they open the workspace as an admin.
+  Hephaestus must confirm that the admin may read the repository on GitHub or GitLab.
+  A report can quote files that contain names.
+- **Erasure requests.** Instance admins see a count for each store when they prepare an erasure. They see no record contents there.
 - **Product feedback.** Instance admins see reports with your name and email address. With GitHub filing on, even a private report can reach an AI provider and a private GitHub repository.
 
 ### What does a research export include? [#research-exports]
