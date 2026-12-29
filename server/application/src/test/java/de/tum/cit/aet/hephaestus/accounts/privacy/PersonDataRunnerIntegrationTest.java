@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -164,7 +165,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     /** These steps keep the row, so only what the row holds says whether something of the person is left. */
     @ParameterizedTest
-    @ValueSource(strings = {"user", "account", "slack_thread"})
+    @ValueSource(
+            strings = {"user", "account", "passkey_protection_enabled", "passkey_recovery_required", "slack_thread"})
     void shouldEraseAKeptRowThatALaterWriteFilledAgain(String store) {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
@@ -312,6 +314,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetAnotherPassFinishBetweenRounds() {
         var early = new Step("early_step");
+        early.requiresCompleteSelection = true;
         var late = new Step("late_step");
         late.afterFirstErase = () -> early.rows.add(row("late"));
         var erasure = service(new SimpleMeterRegistry(), early, late);
@@ -323,7 +326,10 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                     .containsKeys("early_step", "late_step");
             confirm(erasure, id);
             erasure.run(id);
-            assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            var result = requests.findById(id).orElseThrow();
+            assertThat(result.getState())
+                    .as("failure: %s", result.getFailureCode())
+                    .isEqualTo(PersonDataRequest.State.COMPLETE);
         };
         erasure.run(id);
         assertThat(early.rows).isEmpty();
@@ -461,9 +467,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 switch (store) {
                     case "user" ->
                         jdbc.queryForObject("SELECT name IS NOT NULL FROM \"user\" WHERE id=?", Boolean.class, userId);
-                    case "account" ->
+                    case "account", "passkey_protection_enabled", "passkey_recovery_required" ->
                         jdbc.queryForObject(
-                                "SELECT time_zone IS NOT NULL OR status<>'DELETED' FROM account WHERE id=?",
+                                "SELECT time_zone IS NOT NULL OR passkey_protection_enabled OR passkey_recovery_required OR status<>'DELETED' FROM account WHERE id=?",
                                 Boolean.class,
                                 personId);
                     default ->
@@ -488,6 +494,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                             owner.execute("ALTER TABLE public.\"user\" ENABLE ALWAYS" + trigger);
                         });
             }
+            case "passkey_protection_enabled" ->
+                jdbc.update(
+                        "UPDATE account SET passkey_protection_enabled=true, version=version+1 WHERE id=?", personId);
+            case "passkey_recovery_required" ->
+                jdbc.update(
+                        "UPDATE account SET passkey_recovery_required=true, version=version+1 WHERE id=?", personId);
             case "account" ->
                 jdbc.update("UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
             default ->
@@ -573,6 +585,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         private final String name;
         private final List<PersonDataSelection.RowKey> rows = new ArrayList<>();
         private @Nullable Runnable afterFirstErase;
+        private boolean requiresCompleteSelection;
         private boolean keepsRows;
         private boolean live;
         private boolean reapply;
@@ -606,6 +619,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return List.of();
+        }
+
+        @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            if (requiresCompleteSelection && !selection.rows().containsAll(rows))
+                throw new PersonDataSelectionIncomplete("A row appeared after selection");
         }
 
         @Override

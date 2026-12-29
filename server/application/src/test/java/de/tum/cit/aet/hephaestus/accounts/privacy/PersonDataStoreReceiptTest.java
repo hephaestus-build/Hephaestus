@@ -53,7 +53,6 @@ class PersonDataStoreReceiptTest {
         assertThat(STABLE.stillErases(selection, false)).isEqualTo(new PersonDataSelection(List.of(ADDED)));
     }
 
-    /** A server of the previous release ignores the unerased rows and runs the step over the whole selection. */
     @Test
     void shouldEraseNothingWhenAReceiptCoversTheUnerasedRowsToo() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);

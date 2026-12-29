@@ -63,7 +63,7 @@ class PersonDataSelectionRebuildTest {
 
         assertThat(rebuilt.get("grew")).isEqualTo(unerased(selection("a", "b"), 1, "b"));
         assertThat(rebuilt.get("same")).isEqualTo(selection("a"));
-        // A server of the previous release ignores the unerased rows: without the receipt it runs the whole selection.
+        // The receipt of the unchanged selection still covers every row.
         assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
                 .containsOnlyKeys("same");
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
