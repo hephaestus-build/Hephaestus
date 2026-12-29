@@ -55,8 +55,7 @@ public class ConversationTurnProgress {
 
     private record Attempt(long workspaceId, long accountId, UUID turnId, int attempt) {}
 
-    /** @param callsOnly whether a context change dropped its words and kept only the feedback it called */
-    private record Snapshot(long scopeEpoch, long sequence, String text, boolean callsOnly) {}
+    private record Snapshot(long scopeEpoch, long sequence, String text) {}
 
     private static final class Assembly {
         private final long scopeEpoch;
@@ -98,8 +97,7 @@ public class ConversationTurnProgress {
         if (turn.getStatus() != ConversationTurn.Status.RUNNING) {
             return null;
         }
-        Snapshot kept = snapshots.getIfPresent(key(turn));
-        return kept == null || kept.callsOnly() ? null : snapshotForSettlement(turn);
+        return readSnapshot(turn);
     }
 
     /**
@@ -108,14 +106,10 @@ public class ConversationTurnProgress {
      */
     public boolean keepsPartial(long workspaceId, long accountId, UUID turnId, int attempt) {
         Snapshot kept = snapshots.getIfPresent(new Attempt(workspaceId, accountId, turnId, attempt));
-        return kept != null && !kept.callsOnly();
+        return kept != null;
     }
 
-    /**
-     * The newest partial answer of the attempt that this process heard, running or stopped, or {@code null}: what
-     * readers may have seen when the attempt ends.
-     */
-    public @Nullable JsonNode snapshotForSettlement(ConversationTurn turn) {
+    private @Nullable JsonNode readSnapshot(ConversationTurn turn) {
         Attempt key = key(turn);
         Snapshot snapshot = snapshots.getIfPresent(key);
         if (snapshot == null) {
@@ -214,7 +208,6 @@ public class ConversationTurnProgress {
                 text = change;
             } else {
                 if (prior == null
-                        || prior.callsOnly()
                         || prior.scopeEpoch() != scopeEpoch
                         || prior.sequence() != update.baseSequence()
                         || (long) update.prefix() + update.suffix()
@@ -228,7 +221,7 @@ public class ConversationTurnProgress {
             if (text.length() > MAX_SNAPSHOT_CHARS) {
                 return false;
             }
-            snapshots.put(attempt, new Snapshot(scopeEpoch, update.sequence(), text, false));
+            snapshots.put(attempt, new Snapshot(scopeEpoch, update.sequence(), text));
             return true;
         } catch (JacksonException | IllegalArgumentException malformed) {
             // A malformed update costs only progress, which the next whole snapshot replaces.
@@ -260,32 +253,16 @@ public class ConversationTurnProgress {
                 .removeIf(key -> key.workspaceId() == change.workspaceId() && key.accountId() == change.accountId());
     }
 
-    /**
-     * What the workspace's turns may read changed, so no reader sees a partial answer that may hold what changed. Each
-     * running attempt keeps the feedback it called, without its words, for the settlement of its end
-     * ({@link #snapshotForSettlement}): the person may have seen that feedback. Its sandbox is revoked, so no later frame
-     * of the attempt is written.
-     */
+    /** Drops partial answers that may hold words the reader can no longer read. */
     void contextChanged(ConversationLedgerEvents.ContextChanged change) {
         snapshots
                 .asMap()
-                .replaceAll((key, snapshot) -> key.workspaceId() != change.workspaceId()
-                                || !change.reaches(key.accountId())
-                                || snapshot.callsOnly()
-                        ? snapshot
-                        : new Snapshot(snapshot.scopeEpoch(), snapshot.sequence(), callsOnly(snapshot.text()), true));
+                .keySet()
+                .removeIf(key -> key.workspaceId() == change.workspaceId() && change.reaches(key.accountId()));
         assemblies
                 .asMap()
                 .keySet()
                 .removeIf(key -> key.workspaceId() == change.workspaceId() && change.reaches(key.accountId()));
-    }
-
-    private String callsOnly(String text) {
-        try {
-            return ConversationPiEntries.feedbackCallsOnly(mapper.readTree(text));
-        } catch (JacksonException malformed) {
-            return "{}";
-        }
     }
 
     /** Frames were missed, including possible removals. Wait for the next whole snapshot. */

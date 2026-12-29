@@ -81,7 +81,7 @@ class JobEvidenceRebuildTest {
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()));
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
     }
 
     private AttemptCopyReceipts receipts(JobEvidenceFiles files) {
@@ -354,9 +354,6 @@ class JobEvidenceRebuildTest {
         assertThatThrownBy(() -> reads(files()).readText(job, "context/item.json", SHA))
                 .isInstanceOf(AttemptFolderBusyException.class);
         assertThatThrownBy(() -> reads(files()).verificationDirectory(job))
-                .isInstanceOf(AttemptFolderBusyException.class);
-        assertThatThrownBy(() -> reads(files()).originalCompositionInputs(job))
-                .as("never an empty basis, which admission refuses as a conflict")
                 .isInstanceOf(AttemptFolderBusyException.class);
         assertThat(root.resolve("jobs")).doesNotExist();
     }

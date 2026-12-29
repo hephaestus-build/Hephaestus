@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -210,7 +211,10 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton(
                     "reviewSandboxController",
                     new ReviewSandboxController(
-                            mock(ReviewSandboxRuns.class), agentRuns, beans.getBean(AgentRunAuthority.class)));
+                            mock(ReviewSandboxRuns.class),
+                            agentRuns,
+                            beans.getBean(AgentRunAuthority.class),
+                            mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("turnSandboxRunKind", kind);
             factory.registerSingleton("agentSandboxes", sandboxes);
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
@@ -531,7 +535,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 // The controller answers: the result, problem or feedback is unknown, so Hephaestus may not show it.
                 Arguments.of("POST", "link-result", "{\"resultId\":\"" + UUID.randomUUID() + "\"}", 422),
                 Arguments.of("POST", "link-problem", "link-problem.request.json", 422),
-                Arguments.of("POST", "show-feedback", "show-feedback.request.json", 422),
                 // A refusal of the context folder is an answer the model reads, not an HTTP error.
                 Arguments.of("POST", "sandbox/load", "sandbox-load.request.json", 200),
                 Arguments.of("POST", "lease", "{}", 200),

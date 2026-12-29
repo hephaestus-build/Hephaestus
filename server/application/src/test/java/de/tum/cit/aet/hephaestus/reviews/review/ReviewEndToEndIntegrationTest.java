@@ -371,7 +371,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * The whole way of a requested review, up to its comment on the work. The outbox starts only after the text is
-     * stored, as after a restart, and it runs twice. A writer that is lost after its text was accepted starts again.
+     * stored, as after a restart, and it runs twice. The sandbox can lose its lease after its text was accepted.
      */
     @ParameterizedTest
     @CsvSource({"GITHUB, false", "GITLAB, false", "GITHUB, true"})
@@ -398,43 +398,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(onWork.posted()).isEmpty();
             ActionTestSupport.drain(executor, jdbc);
             ActionTestSupport.drain(executor, jdbc);
-            assertThat(onWork.posted())
-                    .singleElement()
-                    .satisfies(post -> assertThat(post.body()).contains(comment));
-        } finally {
-            SilentModeRows.set(jdbc, silent);
-        }
-    }
-
-    @Test
-    void shouldDeliverOneCommentFromTheAdmittedResultsOfAnEarlierEngine() throws Exception {
-        boolean silent = SilentModeRows.isOn(jdbc);
-        SilentModeRows.turnOff(jdbc);
-        try {
-            var onWork = delivering(IdentityProviderType.GITHUB);
-            var practice = practice(
-                    onWork.work().workspace(),
-                    "names-its-change",
-                    AboutRole.AUTHOR,
-                    List.of(read("scm.pull-request.core")));
-            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
-            practices.saveAndFlush(practice);
-            sandbox.prepare(() -> {});
-            sandbox.pointOutTitle("The title does not name what changed.", "The title names what changes.");
-            var review = requested(onWork.work(), practice);
-            dispatcher.dispatch();
-            sandbox.drive(review);
-            assertThat(practicesWithResults(onWork.work(), review)).containsExactly(practice.getId());
-            jdbc.update(
-                    "UPDATE review SET engine_build='before-steps' WHERE workspace_id=? AND id=?",
-                    onWork.work().workspace().getId(),
-                    review);
-
-            String comment = "Name the part of the project that changed in the title.";
-            runtime.settleWithComment(review, comment, false);
-            ActionTestSupport.drain(executor, jdbc);
-            ActionTestSupport.drain(executor, jdbc);
-
             assertThat(onWork.posted())
                     .singleElement()
                     .satisfies(post -> assertThat(post.body()).contains(comment));
@@ -512,13 +475,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id=?", String.class, review))
                 .containsExactly("MET");
         var job = jdbc.queryForMap("""
-                SELECT status, call_pool_id, capture #>> '{compositionClaim,snapshot,withholdOnly}' AS reason,
-                       capture #>> '{compositionClaim,snapshot,withheld}' AS withheld
-                FROM review_job WHERE workspace_id=? AND review_id=?
+                SELECT j.status, j.call_pool_id, r.feedback_writing
+                FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)
+                WHERE j.workspace_id=? AND j.review_id=?
                 """, workspace, review);
         assertThat(job).containsEntry("status", "COMPLETED").containsEntry("call_pool_id", null);
-        if (fullPool) assertThat(job).containsEntry("reason", spent ? "BUDGET" : null);
-        else assertThat(job).containsEntry("reason", "NO_MODEL").containsEntry("withheld", "true");
+        assertThat(job).containsEntry("feedback_writing", "NOTHING_TO_SAY");
     }
 
     @ParameterizedTest
@@ -1213,6 +1175,72 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("MET");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldShowEachPracticeCardOnlyToItsReader(boolean programOnly) {
+        var provider = ensureGitHubProvider();
+        var earlier = work(provider, true);
+        var assignee = member(earlier, "card-reader", Membership.WorkspaceRole.MEMBER);
+        var authorPractice = practice(earlier.workspace(), Reads.THE_WORK);
+        var assignedPractice = practice(
+                earlier.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        for (var practice : List.of(authorPractice, assignedPractice)) {
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+        }
+        var workspace = earlier.workspace();
+        if (programOnly) {
+            runtime.useProgram(workspace.getId(), authorPractice);
+            runtime.useProgram(workspace.getId(), assignedPractice);
+        }
+        var repository = repositories
+                .findByNameWithOwnerAndProviderId(
+                        workspace.getAccountLogin() + "/quiet", Objects.requireNonNull(provider.getId()))
+                .orElseThrow();
+        var next = pullRequest(repository, earlier.developer(), 41);
+        var nextItem = itemWriter.upsert(new ItemRegistration(
+                workspace.getId(),
+                earlier.item().kind(),
+                next.getId(),
+                earlier.item().parentId(),
+                null));
+        var current = new Work(workspace, nextItem, next, earlier.developer());
+        for (var work : List.of(earlier, current))
+            jdbc.update(
+                    "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                    work.pull().getId(),
+                    assignee.getId());
+
+        sandbox.prepare(() -> {});
+        sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+        runtime.settle(requested(earlier, authorPractice, assignedPractice));
+        var review = requested(current, authorPractice, assignedPractice);
+        long author = accountId(earlier.developer());
+        long assigned = accountId(assignee);
+        String authorCard = "Describe the reason for the next export change.";
+        String assignedCard = "Ask for a clear purpose before you start the retry work.";
+        sandbox.writeCards(review, Map.of(author, authorCard, assigned, assignedCard));
+        int before = runtime.modelRequests();
+        runtime.settle(review);
+        assertThat(runtime.modelRequests() - before).isEqualTo(programOnly ? 2 : 4);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT person_account_id FROM feedback WHERE workspace_id=? AND review_id=?"
+                                + " AND destination='PRACTICE_PAGE'",
+                        Long.class,
+                        workspace.getId(),
+                        review))
+                .containsExactlyInAnyOrder(author, assigned);
+        String detail = "/workspaces/{slug}/practices/feedback/practice-page";
+        var slug = workspace.getWorkspaceSlug();
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + author).toString())
+                .contains(authorCard)
+                .doesNotContain(assignedCard);
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + assigned).toString())
+                .contains(assignedCard)
+                .doesNotContain(authorCard);
+    }
+
     private void assertColleagueReads(Work work, User colleague, UUID review, String standing, boolean words) {
         var token = "mock-jwt-user-sub-" + accountId(colleague);
         var slug = work.workspace().getWorkspaceSlug();
@@ -1817,10 +1845,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * The only server crashes after the attempt saved its practice and before it sealed. The next attempt finds no
-     * open practice: it seals the saved result without a sandbox, and the result's feedback is composed.
+     * open practice. It keeps the saved result and goes straight to the feedback step.
      */
     @Test
-    void shouldComposeWhatALostAttemptSavedWhenTheNextAttemptFindsNoOpenPractice() {
+    void shouldWriteFeedbackFromSavedResultsWhenTheNextAttemptFindsNoOpenPractice() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1830,19 +1858,46 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertFinishedWithoutAnotherMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
     }
 
+    @Test
+    void shouldRefuseTheMeasuringSandboxTokenAfterItHandsOnToTheFeedbackSandbox() {
+        boolean silent = SilentModeRows.isOn(jdbc);
+        SilentModeRows.turnOff(jdbc);
+        try {
+            var work = delivering(IdentityProviderType.GITHUB).work();
+            // The title alone must supply all the evidence for the practice.
+            var practice = practice(
+                    work.workspace(), "names-its-change", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+            sandbox.prepare(() -> {});
+            sandbox.checkHandoff();
+            sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+
+            UUID reviewId = requested(work, practice);
+            runtime.settle(reviewId);
+
+            assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
+            assertThat(sandbox.calls)
+                    .as("calls of the measuring and feedback sandboxes")
+                    .filteredOn(call -> call.path().startsWith("retired/"))
+                    .hasSize(2)
+                    .allSatisfy(call -> assertThat(call.status()).isIn(401, 403, 409, 410));
+        } finally {
+            SilentModeRows.set(jdbc, silent);
+        }
+    }
+
     /**
-     * As above, but the pull request moved on before the next attempt. The next attempt seals the saved result
-     * without capturing the work again, and composes its feedback from the inputs that staging kept: those of the
-     * version it measured. Nothing fails.
+     * The pull request moved on before the next attempt. The result still describes the version it measured.
      */
     @Test
-    void shouldComposeWhatALostAttemptSavedWhenTheWorkMovedOnBeforeTheNextAttempt() {
+    void shouldKeepWhatALostAttemptSavedWhenTheWorkMovedOn() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1857,25 +1912,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertFinishedWithoutAnotherMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
-        // The composition completed from the inputs that staging kept; with nothing to repair, its end releases them.
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM review_composition_basis b JOIN review_job j ON j.id = b.job_id"
-                                        + " WHERE j.review_id = ?",
-                                Long.class,
-                                reviewId))
-                        .isZero());
         assertThat(reviewRow(reviewId).get("status")).isNotEqualTo("FAILED");
     }
 
     /**
      * A practice that only a merge can concern does not apply to open work. Its capture admits that result without a
-     * sandbox, and the attempt completes: no feedback composition runs for a review that measured nothing new.
+     * sandbox. The attempt completes without a feedback call.
      */
     @Test
-    void shouldCompleteWithoutCompositionWhenCaptureFindsEveryPracticeInapplicable() {
+    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable() {
         var work = work(IdentityProviderType.GITHUB);
         var merged = practice(
                 work.workspace(),
@@ -2886,23 +2933,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 runId);
     }
 
-    /**
-     * The attempt after the crash sealed the saved results without a sandbox and handed them on: its review run ended
-     * handed off, and the run that composed their feedback ended. No practice started again.
-     */
-    private void assertComposedWithoutMeasurement(UUID reviewId, Work work) {
+    /** The next claim writes feedback without opening another practice. */
+    private void assertFinishedWithoutAnotherMeasurement(UUID reviewId, Work work) {
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
                                 + " WHERE workspace_id = ? ORDER BY created_at",
                         String.class,
                         work.workspace().getId()))
                 .as(sandbox.calls.toString())
-                .containsExactly("REVIEW/ENDED/HANDED_OFF", "REVIEW_COMPOSE/ENDED/COMPLETED");
+                .containsExactly("REVIEW/ENDED/COMPLETED");
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("feedback"));
         assertThat(sandbox.calls)
-                .as("the attempt after the crash stops at its preparation")
-                .anySatisfy(
-                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("runtime 409"))
-                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("review/end"))
                 .filteredOn(call -> call.path().equals("completions"))
                 .hasSize(1);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))
@@ -3140,16 +3181,20 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private PullRequest pullRequest(Repository repository, User author) {
+        return pullRequest(repository, author, 31);
+    }
+
+    private PullRequest pullRequest(Repository repository, User author, int issueNumber) {
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
-        issue.setNumber(31);
+        issue.setNumber(issueNumber);
         issue.setTitle("A linked issue");
         issue.setBody("What the change resolves.");
         issue.setState(Issue.State.OPEN);
         issue.setAuthor(author);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/31");
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/" + issueNumber);
         issue.setCreatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue.setUpdatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue = issues.saveAndFlush(issue);
@@ -3157,12 +3202,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNumber(32);
+        pull.setNumber(issueNumber + 1);
         pull.setTitle("A quiet change");
         pull.setBody("Nothing happens on this pull request after its review starts.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/32");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + (issueNumber + 1));
         pull.setCreatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setUpdatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setHeadRefOid("e".repeat(40));

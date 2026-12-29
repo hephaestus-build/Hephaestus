@@ -1,22 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection.Choice;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -50,13 +47,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The seal of a board review against PostgreSQL: the workspace's board review switch decides, never a member's AI
  * choice. {@link #seal} takes the steps of {@code ResultAdmissionService.open} and the seal's choice in their order:
  * the copy fence shared, the board, the submitted version, the review and the job. The decision table without the
- * database is in {@link FeedbackProducerSelectionTest}.
+ * database is in {@link BoardReviewSealTest}.
  */
 class BoardSealIntegrationTest extends BaseIntegrationTest {
     private static final String DIGEST = "d".repeat(64);
 
     @Autowired
-    private FeedbackProducerSelection selection;
+    private BoardReviewSeal selection;
 
     @Autowired
     private WorkspaceLocks workspaceLocks;
@@ -69,9 +66,6 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewWriteGuard writeGuard;
-
-    @Autowired
-    private ReviewSnapshotQuery snapshots;
 
     @Autowired
     private ReviewJobRepository jobs;
@@ -139,7 +133,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     void shouldSealForTheBoardWhileTheWorkspaceTakesBoardReviews() {
         var sealing = review(ReviewOrigin.REQUEST);
 
-        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(seal(sealing)).isTrue();
 
         assertThat(pin(sealing)).isEqualTo("BOARD");
         assertThat(owner.queryForMap(
@@ -160,8 +154,8 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         seal(requested);
         seal(withheld);
 
-        assertThat(seal(requested)).isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.INHERITED));
-        assertThat(seal(withheld)).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.INHERITED));
+        assertThat(seal(requested)).isFalse();
+        assertThat(seal(withheld)).isFalse();
 
         assertThat(events(requested)).isEqualTo(1);
         assertThat(boardRecord(requested)).isEmpty();
@@ -173,21 +167,15 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     void shouldSealForTheBoardWhateverAMembersOwnAiChoice() {
         jdbc.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", classmate);
         var noAi = review(ReviewOrigin.REQUEST);
-        assertThat(seal(noAi))
-                .as("No AI")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(seal(noAi)).as("No AI").isTrue();
 
         jdbc.update("UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = ?", classmate);
         var unchosen = review(ReviewOrigin.REQUEST);
-        assertThat(seal(unchosen))
-                .as("no choice")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(seal(unchosen)).as("no choice").isTrue();
 
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", classmate);
         var blocked = review(ReviewOrigin.REQUEST);
-        assertThat(seal(blocked))
-                .as("a blocked member")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(seal(blocked)).as("a blocked member").isTrue();
         assertThat(events(noAi) + events(unchosen) + events(blocked)).isEqualTo(3);
     }
 
@@ -202,7 +190,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(sealing, FeedbackProducerReason.BOARD_REVIEWS_OFF);
         boards.takesBoardReviews(workspace, true);
 
-        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.INHERITED));
+        assertThat(seal(sealing)).isFalse();
         assertThat(boardRecord(sealing)).containsExactly("SILENT:BOARD_REVIEWS_OFF");
         assertThat(events(sealing)).isZero();
     }
@@ -218,7 +206,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     void shouldRecordNothingForTheBoardWhenATrialOfItSeals() {
         var trial = review(ReviewOrigin.TRIAL);
 
-        assertThat(seal(trial).producer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
+        assertThat(seal(trial)).isFalse();
         assertThat(boardRecord(trial)).isEmpty();
         assertThat(events(trial)).isZero();
     }
@@ -230,16 +218,16 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(review(ReviewOrigin.REQUEST), FeedbackProducerReason.WORKSPACE_INACTIVE);
     }
 
-    /** A person's issue skips the board rule: LEGACY composes its private feedback, so its seal pins LEGACY. */
+    /** The board rule does not apply to a person's issue. */
     @Test
-    void shouldSealAPersonsIssueReviewOnLegacy() {
+    void shouldLeaveAPersonsIssueReviewUnpinned() {
         var issue = data.onOtherWork(course, new ItemKind("scm.issue"), 43L);
         var pending = admissions.pending(issue, Instant.now(), null);
         var sealing = new Sealing(pending.review().getId(), pending.jobId());
 
-        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+        assertThat(seal(sealing)).isFalse();
 
-        assertThat(pin(sealing)).isEqualTo("LEGACY");
+        assertThat(pin(sealing)).isNull();
         assertThat(boardRecord(sealing)).isEmpty();
         assertThat(events(sealing)).isZero();
     }
@@ -249,27 +237,56 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         var sealing = review(ReviewOrigin.REQUEST);
         owner.update("DELETE FROM captured_version WHERE id = ?", version);
 
-        assertThat(seal(sealing))
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_BOARD));
+        assertThat(seal(sealing)).isFalse();
         assertThat(boardRecord(sealing)).isEmpty();
         assertThat(events(sealing)).isZero();
     }
 
     @Test
-    void shouldRollTheWholeSealBackWhenTheBoardRecordIsRefused() {
+    void shouldKeepTheBoardsPreviouslyRecordedSilence() {
         var sealing = review(ReviewOrigin.REQUEST);
         boards.takesBoardReviews(workspace, false);
-        // A record that exists already makes the second, different one a refusal.
         owner.update(
                 "INSERT INTO review_feedback(id, review_id, workspace_id, audience, state, reason)"
                         + " VALUES (gen_random_uuid(), ?, ?, 'BOARD', 'SILENT', 'X')",
                 sealing.review(),
                 workspaceId);
 
-        assertThatThrownBy(() -> seal(sealing)).isInstanceOf(RuntimeException.class);
+        assertThat(seal(sealing)).isFalse();
 
         assertThat(pin(sealing)).isNull();
         assertThat(boardRecord(sealing)).containsExactly("SILENT:X");
+    }
+
+    @Test
+    void shouldHoldOnlyTheBoardOfTheStoredReviewInTheSealTransaction() {
+        var first = review(ReviewOrigin.REQUEST);
+        var otherBoard = BoardRows.board(workspaceId);
+        var otherWork = data.onOtherWork(course, new ItemKind("design.board"), otherBoard);
+        var otherVersion = boards.version(workspace, otherBoard, student);
+        var pending = admissions.pending(
+                otherWork,
+                otherVersion.toString(),
+                ReviewOrigin.REQUEST,
+                ReviewVersionKind.SUBMITTED_VERSION,
+                ReviewAudience.BOARD);
+        var other = new Sealing(pending.review().getId(), pending.jobId());
+        boards.takesBoardReviews(workspace, false);
+        assertWithheld(other, FeedbackProducerReason.BOARD_REVIEWS_OFF);
+        boards.takesBoardReviews(workspace, true);
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    copies.holdForCapture();
+                    assertThat(selection.holdBoard(workspaceId, first.review()))
+                            .isEqualTo(new BoardReviewSeal.BoardHold.Locked(board));
+                    steps(other);
+                }))
+                .withMessage("Board owner scope could not be set.");
+
+        assertThat(boardRecord(other)).containsExactly("SILENT:BOARD_REVIEWS_OFF");
+        assertThat(events(other)).isZero();
+        assertThat(seal(first)).isTrue();
     }
 
     /**
@@ -308,8 +325,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         var sealed = CompletableFuture.supplyAsync(() -> seal(sealing));
         turningOff.commitAfter(sealed);
 
-        assertThat(sealed.get(20, TimeUnit.SECONDS))
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BOARD_REVIEWS_OFF));
+        assertThat(sealed.get(20, TimeUnit.SECONDS)).isFalse();
         assertThat(events(sealing)).isZero();
     }
 
@@ -363,14 +379,12 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     void shouldOrderTheSealAndAnAccountClaim() throws Exception {
         long claimer = account("CLOUD");
         var first = review(ReviewOrigin.REQUEST);
-        var answer = new AtomicReference<Choice>();
+        var answer = new AtomicReference<Boolean>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
         var claimingAfter = CompletableFuture.runAsync(() -> claim(claimer, classmate));
         holding.commitAfter(claimingAfter, () -> assertThat(claimingAfter).isNotDone());
         claimingAfter.get(20, TimeUnit.SECONDS);
-        assertThat(answer.get())
-                .as("seal first")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(answer.get()).as("seal first").isTrue();
 
         long another = account("CLOUD");
         var later = review(ReviewOrigin.REQUEST);
@@ -379,7 +393,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         claiming.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("claim first: the seal waits at the workspace")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+                .isTrue();
     }
 
     private void claim(long claimed, long unclaimed) {
@@ -429,14 +443,14 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         deleting.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("deletion first: the version ended")
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_BOARD));
+                .isFalse();
         assertThat(boardRecord(first)).isEmpty();
     }
 
     @Test
     void shouldMakeAVersionDeletionWaitForTheSeal() throws Exception {
         var sealing = review(ReviewOrigin.REQUEST);
-        var answer = new AtomicReference<Choice>();
+        var answer = new AtomicReference<Boolean>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(sealing)));
         var deleting =
                 CompletableFuture.runAsync(() -> owner.update("DELETE FROM captured_version WHERE id = ?", version));
@@ -444,23 +458,19 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         holding.commitAfter(deleting, () -> assertThat(deleting).isNotDone());
         deleting.get(20, TimeUnit.SECONDS);
 
-        assertThat(answer.get())
-                .as("seal first")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(answer.get()).as("seal first").isTrue();
     }
 
     /** An erasure takes the copy fence exclusive first, so it and the seal wait for each other only there. */
     @Test
     void shouldOrderTheSealAndAMembersErasureAtTheCopyFence() throws Exception {
         var first = review(ReviewOrigin.REQUEST);
-        var answer = new AtomicReference<Choice>();
+        var answer = new AtomicReference<Boolean>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
         var erasingAfter = CompletableFuture.runAsync(() -> erase(classmate));
         holding.commitAfter(erasingAfter, () -> assertThat(erasingAfter).isNotDone());
         erasingAfter.get(20, TimeUnit.SECONDS);
-        assertThat(answer.get())
-                .as("seal first")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(answer.get()).as("seal first").isTrue();
         assertThat(events(first)).as("the board's event stays").isEqualTo(1);
 
         var later = review(ReviewOrigin.REQUEST);
@@ -469,7 +479,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         erasing.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("erasure first: the seal waits at the copy fence, and the board's work stays the board's")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+                .isTrue();
     }
 
     private void erase(long account) {
@@ -489,15 +499,13 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldOrderTheSealAndAWorkspacePurge() throws Exception {
         var first = review(ReviewOrigin.REQUEST);
-        var answer = new AtomicReference<Choice>();
+        var answer = new AtomicReference<Boolean>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
         var purgingAfter =
                 CompletableFuture.runAsync(() -> ownerTransactions.executeWithoutResult(status -> purgeBoards()));
         holding.commitAfter(purgingAfter, () -> assertThat(purgingAfter).isNotDone());
         purgingAfter.get(20, TimeUnit.SECONDS);
-        assertThat(answer.get())
-                .as("seal first")
-                .isEqualTo(choice(FeedbackProducer.BOARD, FeedbackProducerReason.BOARD_BOUND));
+        assertThat(answer.get()).as("seal first").isTrue();
 
         board = BoardRows.board(workspaceId);
         course = data.onOtherWork(course, new ItemKind("design.board"), board);
@@ -508,7 +516,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
         purging.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("purge first: the seal waits at the workspace and finds no board")
-                .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_BOARD));
+                .isFalse();
     }
 
     /** The first steps of a workspace purge: the workspace row, then the captured boards. */
@@ -519,31 +527,30 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertWithheld(Sealing sealing, FeedbackProducerReason reason) {
-        assertThat(seal(sealing)).as(reason.name()).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, reason));
-        assertThat(pin(sealing)).isEqualTo("OBSERVATIONS");
+        assertThat(seal(sealing)).as(reason.name()).isFalse();
+        assertThat(pin(sealing)).isNull();
         assertThat(boardRecord(sealing)).containsExactly("SILENT:" + reason.name());
         assertThat(events(sealing)).isZero();
     }
 
-    private Choice seal(Sealing sealing) {
+    private boolean seal(Sealing sealing) {
         return Objects.requireNonNull(transactions.execute(status -> sealSteps(sealing)));
     }
 
     /** In the caller's transaction: the copy fence, then the steps of the opener and the seal. */
-    private Choice sealSteps(Sealing sealing) {
+    private boolean sealSteps(Sealing sealing) {
         copies.holdForCapture();
         return steps(sealing);
     }
 
-    private Choice steps(Sealing sealing) {
+    private boolean steps(Sealing sealing) {
         var hold = selection.holdBoard(workspaceId, sealing.review());
         boolean ended = writeGuard.holdsEndedVersion(workspaceId, sealing.review());
         writeGuard.lock(workspaceId, sealing.review());
         var job =
                 jobs.findByIdAndWorkspaceIdForUpdate(sealing.job(), workspaceId).orElseThrow();
-        if (ended) return selection.observationsOnly(job, hold);
-        var review = snapshots.find(workspaceId, sealing.review()).orElseThrow();
-        return selection.choose(job, review, DIGEST, hold);
+        if (ended) return false;
+        return selection.accept(job, DIGEST, hold);
     }
 
     /** A review of the board's submitted version, with its job. */
@@ -578,9 +585,5 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
                 "SELECT count(*) FROM mentor_event WHERE review_id = ? AND kind = 'REVIEW_SEALED'",
                 Integer.class,
                 sealing.review()));
-    }
-
-    private static Choice choice(FeedbackProducer producer, FeedbackProducerReason reason) {
-        return new Choice(producer, reason);
     }
 }

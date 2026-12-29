@@ -192,13 +192,6 @@ available, do not guess what it said. A piece missing from the sample is only no
 `body`: its `resource` has the words, for when they ask about it themselves.
 A `FAILED` or `UNCONFIRMED` piece with a `deliveredAt` receipt is partly delivered: say that part of it appeared.
 
-## inputs/context/prepared_conversation_feedback.json
-
-Feedback prepared for this conversation. `preparedConversationFeedback` has each piece's `feedbackId`, private
-`body`, `resultIds` and `problemIds`. The body is a brief for you, not a line to read out and not proof of evidence.
-A piece about a problem that they answered with Disagree or Not applicable is not listed.
-Only pieces that pass the delivery policy now are listed.
-
 ## inputs/context/slack_conversations.json
 
 The newest Slack threads they took part in, in channels whose consent lets Hephaestus read them, with the newest 40

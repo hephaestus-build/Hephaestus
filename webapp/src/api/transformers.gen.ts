@@ -85,6 +85,7 @@ import type {
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -2407,6 +2408,24 @@ export const listMyReviewCallsResponseTransformer = async (
 	return data;
 };
 
+const reviewCallDetailSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+export const getMyReviewCallResponseTransformer = async (
+	data: any,
+): Promise<GetMyReviewCallResponse> => {
+	data = reviewCallDetailSchemaResponseTransformer(data);
+	return data;
+};
+
 const workspaceNoticeSchemaResponseTransformer = (data: any) => {
 	if (data.closedAt) {
 		data.closedAt = new Date(data.closedAt);
@@ -3841,17 +3860,6 @@ export const listReviewCallsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewCallsResponse> => {
 	data = reviewCallsSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewCallDetailSchemaResponseTransformer = (data: any) => {
-	data.askedAt = new Date(data.askedAt);
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
 	return data;
 };
 

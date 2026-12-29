@@ -192,8 +192,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         }
         for (var result : timed) {
             JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                    .sql("INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
-                            + " SELECT gen_random_uuid(), workspace_id, id, completed_at FROM review WHERE id = :id")
+                    .sql("UPDATE review SET work_feedback_at = completed_at WHERE id = :id")
                     .param("id", result.getReviewId())
                     .update();
         }

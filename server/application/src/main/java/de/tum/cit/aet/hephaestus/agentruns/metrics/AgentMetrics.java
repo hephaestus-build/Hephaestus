@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.agentruns.metrics;
 public final class AgentMetrics {
     public static final String AGENT_JOB_BUDGET_HELD = "agent.job.budget.held";
     public static final String AGENT_JOB_BUDGET_REFUSED = "agent.job.budget.refused";
-    public static final String AGENT_JOB_COMPOSITION_STOPPED = "agent.job.composition.stopped";
-    public static final String AGENT_JOB_COMPOSITION_INPUTS_READ = "agent.job.composition.inputs.read";
     public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_INFRA_RETRY_REQUEUED = "agent.job.infra.retry.requeued";
     public static final String AGENT_JOB_MODEL_REFUSED = "agent.job.model.refused";
@@ -12,9 +10,6 @@ public final class AgentMetrics {
     public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
     public static final String AGENT_JOB_STAGE_DURATION = "agent.job.stage.duration";
     public static final String AGENT_JOB_TOTAL = "agent.job.total";
-    /** Seals by the producer that they chose and why: {@code producer} and {@code reason}. */
-    public static final String AGENT_JOB_FEEDBACK_PRODUCER = "agent.job.feedback_producer";
-
     public static final String AGENT_RUN_REAPED = "agent.run.reaped";
     /** Runs that have not ended, by kind, band, state and hold; the sampler's gauge. */
     public static final String AGENT_RUN_RUNS = "agent.run.runs";

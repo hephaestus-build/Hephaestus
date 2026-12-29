@@ -3313,8 +3313,10 @@ void test("only a person starts the feedback eval panel: a manual run or the eva
 	assert.equal(starts("pull_request", "labeled", "ci:full"), false);
 	assert.equal(starts("pull_request", "labeled", "eval:run", "someone/hephaestus"), false);
 	// A person started the run, so it composes the whole panel.
-	const compose = String(namedStep(workflow, ["jobs", "panel"], "Compose the panel").get("run"));
-	assert.match(compose, /^node scripts\/feedback-eval-gate\.ts --model /u);
+	const compose = String(
+		namedStep(workflow, ["jobs", "panel"], "Run the feedback workflow").get("run"),
+	);
+	assert.match(compose, /^node scripts\/run-feedback-eval\.ts --set /u);
 	// One composer at a time on the endpoint, panel or decision, and none cancels another; a run for an unrelated
 	// label never enters the group.
 	assert.equal(workflow.has("concurrency"), false);

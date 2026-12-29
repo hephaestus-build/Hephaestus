@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -64,12 +63,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnEvidence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -79,7 +74,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -98,8 +92,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -122,7 +114,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -388,7 +379,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .andExpect(jsonPath("$.prompt").value(containsString(QUESTION)))
                 .andExpect(jsonPath("$.model.apiProtocol").value("openai-responses"))
                 .andExpect(jsonPath("$.model.modelId").value("test-model"))
-                .andExpect(jsonPath("$.situation").value(containsString(ConversationTurnEvidence.START)))
+                .andExpect(jsonPath("$.situation")
+                        .value(containsString("Start with `read INDEX.md`: it lists what this turn can read.")))
                 .andExpect(jsonPath("$.loadContext").value(false))
                 .andExpect(jsonPath("$.linkFeedback").value(true))
                 .andReturn()
@@ -659,8 +651,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** The gateway in front of a controller whose turn contexts read these results and claim through this store. */
-    private MockMvc gatewayWith(AssessmentPort results, ConversationClaims feedback) throws Exception {
-        gateway = gateway(controller(ConversationTurnFixtures.contexts(beans, results, feedback)));
+    private MockMvc gatewayWith(AssessmentPort results) throws Exception {
+        gateway = gateway(controller(ConversationTurnFixtures.contexts(beans, results)));
         return gateway;
     }
 
@@ -671,7 +663,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         AssessmentPort.Observation own = result(theirs);
         AssessmentPort results = mock(AssessmentPort.class);
         when(results.observation(workspace.getId(), developerAccount, theirs)).thenReturn(Optional.of(own));
-        gatewayWith(results, mock(ConversationClaims.class));
+        gatewayWith(results);
 
         call(
                         "POST",
@@ -705,7 +697,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 .thenReturn(Optional.of(older));
         when(results.observationOfProblem(workspace.getId(), developerAccount, revoked))
                 .thenReturn(Optional.empty());
-        gatewayWith(results, mock(ConversationClaims.class));
+        gatewayWith(results);
 
         call("POST", "link-problem", turn.getAttempt(), """
                         {"problemId":"%s"}""".formatted(olderThanTheHistory))
@@ -714,80 +706,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         call("POST", "link-problem", turn.getAttempt(), """
                         {"problemId":"%s"}""".formatted(revoked))
                 .andExpect(status().isUnprocessableContent());
-    }
-
-    @Test
-    void shouldShowFeedbackOnlyWhileTheAttemptHoldsItsClaimWhenTheTurnShowsFeedback() throws Exception {
-        UUID ready = UUID.randomUUID();
-        UUID taken = UUID.randomUUID();
-        ConversationClaims store = mock(ConversationClaims.class);
-        when(store.claimConversationCopy(workspace.getId(), developerAccount, ready, turn.getId(), turn.getAttempt()))
-                .thenReturn(Optional.of(
-                        new ConversationCopyWriteFence(ready, UUID.randomUUID(), turn.getId(), Instant.now())));
-        when(store.claimConversationCopy(workspace.getId(), developerAccount, taken, turn.getId(), turn.getAttempt()))
-                .thenReturn(Optional.empty());
-        gatewayWith(mock(AssessmentPort.class), store);
-
-        call("POST", "show-feedback", turn.getAttempt(), """
-                        {"feedbackId":"%s"}""".formatted(ready))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.feedbackId").value(ready.toString()));
-        call("POST", "show-feedback", turn.getAttempt(), """
-                        {"feedbackId":"%s"}""".formatted(taken))
-                .andExpect(status().isUnprocessableContent());
-        verify(store)
-                .claimConversationCopy(workspace.getId(), developerAccount, ready, turn.getId(), turn.getAttempt());
-    }
-
-    /**
-     * {@code show_feedback} claims through the real store in the transaction that holds the turn. A claim that took its
-     * own transaction would wait for the turn row that its caller holds, which PostgreSQL does not see as a deadlock.
-     */
-    @Test
-    void shouldShowTheAttemptsClaimedFeedbackWithoutWaitingForItsOwnTurnWhenTheTurnShowsFeedback() throws Exception {
-        UUID own = ConversationFeedbackRows.claimedBy(
-                jdbc, workspace.getId(), developerAccount, turn.getId(), "Pin the deployment image.");
-        User colleague =
-                persistUser("ask-turn-colleague-" + UUID.randomUUID().toString().substring(0, 8));
-        ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);
-        UUID colleagues = ConversationFeedbackRows.claimedBy(
-                jdbc, workspace.getId(), accountId(colleague), turn.getId(), "Pin the deployment image.");
-
-        assertThat(showFeedback(own)).isEqualTo(200);
-        assertThat(showFeedback(colleagues))
-                .as("feedback of another developer than the turn's")
-                .isEqualTo(422);
-        assertThat(ConversationFeedbackRows.settled(jdbc, colleagues)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-    }
-
-    /**
-     * The status of {@code show_feedback} for the feedback. A request that is still waiting after ten seconds fails the
-     * test, and its waiting statement is cancelled, as a lock timeout would end it.
-     */
-    private int showFeedback(UUID feedbackId) {
-        var shown = CompletableFuture.supplyAsync(() -> {
-            try {
-                return call("POST", "show-feedback", turn.getAttempt(), """
-                                {"feedbackId":"%s"}""".formatted(feedbackId))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
-            } catch (Exception e) {
-                throw new CompletionException(e);
-            }
-        });
-        try {
-            return assertThat(shown).succeedsWithin(Duration.ofSeconds(10)).actual();
-        } finally {
-            var administrator = PostgreSQLTestContainer.administrator();
-            new JdbcTemplate(new DriverManagerDataSource(
-                            administrator.jdbcUrl(), administrator.username(), administrator.password()))
-                    .queryForList("""
-                            SELECT pg_cancel_backend(pid) FROM pg_stat_activity
-                            WHERE datname = current_database() AND wait_event_type = 'Lock'
-                              AND query LIKE '%FROM conversation_turn t%FOR SHARE OF t%'
-                            """);
-        }
     }
 
     @Test

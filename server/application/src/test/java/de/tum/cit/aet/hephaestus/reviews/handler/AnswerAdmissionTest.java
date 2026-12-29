@@ -13,8 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -27,11 +25,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
@@ -60,7 +56,6 @@ class AnswerAdmissionTest extends BaseUnitTest {
     private final ReviewJobOutput output = mock(ReviewJobOutput.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
-    private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -71,13 +66,9 @@ class AnswerAdmissionTest extends BaseUnitTest {
             mock(ResultRepository.class),
             mock(ReviewAssignmentStore.class),
             assignments,
-            mock(EvidenceFileReads.class),
-            receipts,
-            bases,
             mapper,
-            new PracticeCatalogInjector(mapper),
             jobs,
-            mock(FeedbackProducerSelection.class));
+            mock(BoardReviewSeal.class));
     private final AnswerAdmission answerAdmission = new AnswerAdmission(
             jobs, assignments, receipts, mapper, manager, writeGuard, completion, mock(ResultAdmissionService.class));
 
@@ -107,15 +98,9 @@ class AnswerAdmissionTest extends BaseUnitTest {
         lenient().when(jobs.findCall(job.getId(), 1L)).thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
     }
 
-    private ReviewAssignmentSnapshot itemAssignment() {
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
-        return assignment;
-    }
-
     @Test
     void shouldCheckAndSaveOnceWhenTheHostRepeatsTheSameAnswer() {
-        var assignment = itemAssignment();
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
         var body = mapper.createObjectNode().put("result", "first");
         var member = ReviewItem.builder()
                 .workspaceId(1L)
@@ -159,7 +144,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepTheAttemptWhenThePersonOfOnePracticeLeftTheReview(boolean progressed) {
-        var assignment = itemAssignment();
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
         if (progressed) job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
         var member = ReviewItem.builder()
                 .workspaceId(1L)
@@ -193,7 +178,6 @@ class AnswerAdmissionTest extends BaseUnitTest {
         assertThat(member.getDetail()).isNotNull();
         if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
         else verify(jobs).recordAnswer(job.getId(), 1L, LEASE, 0, job.getEvidenceCopyId(), null);
-        verify(bases, never()).save(any());
     }
 
     @Test
@@ -248,7 +232,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
 
     @Test
     void refusesAnswersOutsideTheAssignmentOrAfterTheSeal() {
-        var assignment = itemAssignment();
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
         assertThatThrownBy(() -> submit("other")).isInstanceOf(JobDeliveryException.class);
@@ -266,7 +250,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
 
     @Test
     void refusesAnAnswerWhenAnotherJobTookTheAssignment() {
-        var assignment = itemAssignment();
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
         var member = ReviewItem.builder()
                 .jobId(UUID.randomUUID())
                 .state(ReviewItemState.JUDGED)

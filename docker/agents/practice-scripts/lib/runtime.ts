@@ -1,12 +1,21 @@
 import type { z } from "zod";
 import type { Result } from "./result.ts";
-import type { AgentOptions, Budget, WorkflowInput, Check, Part, Work } from "./workflow.ts";
+import type {
+	AgentOptions,
+	Budget,
+	WorkflowInput,
+	Check,
+	Part,
+	ReaderOptions,
+	Work,
+} from "./workflow.ts";
 
-type Task = AgentOptions & {
-	data?: z.output<ReturnType<typeof z.json>>;
-	schema?: z.ZodType;
-	check?: Check<never>;
-};
+type Task = AgentOptions &
+	Partial<ReaderOptions> & {
+		data?: z.output<ReturnType<typeof z.json>>;
+		schema?: z.ZodType;
+		check?: Check<never>;
+	};
 type Call = Pick<AgentOptions, "label" | "phase"> & { schema?: z.ZodType };
 
 interface Runtime {

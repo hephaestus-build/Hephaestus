@@ -1,3 +1,0 @@
-````
-A fenced ``` block inside.
-````

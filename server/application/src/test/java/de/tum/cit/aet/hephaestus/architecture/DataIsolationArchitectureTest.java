@@ -82,7 +82,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
             "FeedbackCopiedIdentity", // direct workspace_id scalar
-            "CompositionRecord", // direct workspace_id scalar
             // Hephaestus conversation ledger — every table carries a direct workspace_id scalar
             "Conversation",
             "ConversationEntry",

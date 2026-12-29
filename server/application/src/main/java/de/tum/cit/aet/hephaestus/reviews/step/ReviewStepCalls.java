@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import java.util.Optional;
@@ -31,11 +32,7 @@ public class ReviewStepCalls {
     private final Practices practices;
 
     public Optional<Bill> bill(ReviewJobCall job, int attempt, @Nullable PracticeSession session) {
-        if (job.admitted()) {
-            // The feedback writer works after the seal, outside the review program.
-            if (session != null) throw new StepRefused();
-            return Optional.of(new Bill(job.reviewId(), job.configSnapshot(), null, null));
-        }
+        if (job.admitted()) return Optional.empty();
         var review = reviews.find(job.workspaceId(), job.reviewId()).orElse(null);
         if (review == null) return Optional.empty();
         var assigned = job.input().assignments();
@@ -45,6 +42,12 @@ public class ReviewStepCalls {
         var claim = new Claim(job.id(), job.runId(), ReviewRunKind.epoch(attempt));
         var call =
                 steps.lockAgentStep(job.workspaceId(), claim, session.stepId()).orElseThrow(StepRefused::new);
+        var config = ReviewSandboxBinding.activeModelConfig(job.configSnapshot());
+        if (config == null || call.getFeedbackCall() != ReviewSandboxBinding.feedback(job.configSnapshot()))
+            throw new StepRefused();
+        var limit = new AttemptWork(0, 0, 0, ReviewCallLimits.STANDARD.modelCallsOfAgent());
+        if (call.getFeedbackCall())
+            return Optional.of(new Bill(job.reviewId(), config, new PracticeSession(call.getId(), null), limit));
         var planned = review.practices().stream()
                 .filter(p -> assigned.stream()
                         .anyMatch(id -> id.reviewId().equals(job.reviewId()) && id.practiceId() == p.practiceId()))
@@ -53,7 +56,6 @@ public class ReviewStepCalls {
                 .flatMap(p -> p.method().models().stream())
                 .anyMatch(slot -> slot.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()) && slot.model() != null);
         if (!usesAgent) throw new StepRefused();
-        var limit = new AttemptWork(0, 0, 0, ReviewCallLimits.STANDARD.modelCallsOfAgent());
         Long practice = null;
         var slug = call.getPractice();
         if (slug != null) {
@@ -64,7 +66,6 @@ public class ReviewStepCalls {
                     .findFirst()
                     .orElse(null);
         }
-        return Optional.of(
-                new Bill(job.reviewId(), job.configSnapshot(), new PracticeSession(call.getId(), practice), limit));
+        return Optional.of(new Bill(job.reviewId(), config, new PracticeSession(call.getId(), practice), limit));
     }
 }

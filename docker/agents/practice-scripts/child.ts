@@ -345,11 +345,12 @@ try {
 					phase: options?.phase,
 					model: options?.model,
 					effort: options?.effort,
-					parts: handles,
+					parts: options?.work === undefined ? undefined : handles,
+					reader: options?.reader,
 					data: options?.data,
 					schema:
 						schema === undefined ? undefined : asJson(z.toJSONSchema(schema, { io: "input" })),
-					tools: options?.tools ?? true,
+					tools: options?.tools ?? options?.reader === undefined,
 				},
 				async (value, normalized) => {
 					const parsed = shape.safeParse(value);
@@ -365,7 +366,7 @@ try {
 					return { refused: check(parsed.data as never)?.slice(0, 8000) };
 				},
 			);
-			return shape.parse(answer);
+			return options?.reader === undefined ? shape.parse(answer) : null;
 		},
 	});
 	restrictGlobals();
@@ -377,7 +378,8 @@ try {
 		})
 		.parse(module);
 	post({ kind: "started", meta: exported.meta });
-	const resultValue = asJson(await exported.default(job.args));
+	const value = await exported.default(job.args);
+	const resultValue = asJson(job.file === "feedback.ts" ? null : value);
 	const final = { kind: "result", value: resultValue } as const;
 	if (bytes(serialize(final)) > MAX_IPC_MESSAGE_BYTES) {
 		throw errorWith({ reason: "LIMIT", message: "The workflow return value is too large." });
