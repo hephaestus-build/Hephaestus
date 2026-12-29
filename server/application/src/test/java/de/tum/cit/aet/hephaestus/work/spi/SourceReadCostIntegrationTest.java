@@ -38,15 +38,28 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SqlReadMeasurement reads;
 
-    @Test
-    void shouldStopAtTheFirstLookupWhenTheWorkspaceHasNoSuchSource() {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("empty-" + UUID.randomUUID()));
-        long id = Objects.requireNonNull(workspace.getId());
+    private List<ItemSourceAccess> readers() {
         // The shared test context has the stores even when the two optional sources are off.
         var readers = new ArrayList<>(sources);
         readers.add(new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), documents));
         readers.add(new ThreadItemSource(threads, mock(), mock(), mock(), mock(), mock(), mock()));
-        for (var reader : readers) {
+        return readers;
+    }
+
+    @Test
+    void shouldHaveAReadRuleForEachRegisteredKind() {
+        for (var reader : readers()) {
+            for (var kind : reader.kinds()) {
+                assertThat(ItemReadRule.Kind.of(kind)).as(kind.value()).isPresent();
+            }
+        }
+    }
+
+    @Test
+    void shouldStopAtTheFirstLookupWhenTheWorkspaceHasNoSuchSource() {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("empty-" + UUID.randomUUID()));
+        long id = Objects.requireNonNull(workspace.getId());
+        for (var reader : readers()) {
             for (var kind : reader.kinds()) {
                 var item = kind.value().equals("scm.file")
                         ? new ItemRef(id, 1, kind, null, 2L, "a.txt")

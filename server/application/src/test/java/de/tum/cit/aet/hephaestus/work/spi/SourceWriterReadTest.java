@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -130,6 +132,27 @@ class SourceWriterReadTest extends BaseUnitTest {
         when(history.find(1, 3)).thenReturn(Optional.of(new DocumentServer(3, 1, true, " ", URL, "team")));
         assertThat(outline.permits(1, 2)).isFalse();
         verifyNoInteractions(providers, identities);
+    }
+
+    @Test
+    void shouldCheckTheCanonicalParentBeforeReadingItsRepository() {
+        when(items.parent(PULL, ROOT.kind())).thenReturn(ROOT);
+        when(items.require(ROOT)).thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Foreign"));
+        assertThat(scm.permits(PULL, PURPOSE)).isFalse();
+        var order = inOrder(items);
+        order.verify(items).require(PULL);
+        order.verify(items).parent(PULL, ROOT.kind());
+        order.verify(items).require(ROOT);
+        verifyNoInteractions(repositories, people);
+    }
+
+    @Test
+    void shouldSkipOtherAddressesWhenOnlyAHumanReadsAStanding() {
+        document();
+        assertThat(outline.permits(1, 2, SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .isTrue();
+        verify(identities).accountFor(AUTHOR);
+        verify(identities, never()).accountsAtOtherAddresses(AUTHOR);
     }
 
     @Test
