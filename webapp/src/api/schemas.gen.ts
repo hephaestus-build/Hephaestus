@@ -5967,7 +5967,7 @@ export const FeedbackResponseRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one.",
+				"The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",

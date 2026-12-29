@@ -41,5 +41,6 @@ public record FeedbackResponseRequestDTO(
         @Schema(
                 description =
                         "The id of the response that the page showed, or nothing when it showed none. With adminsMayRead,"
-                                + " the server refuses the request when another response is the current one.")
+                                + " the server refuses the request when another response is the current one. A retry with the same"
+                                + " content succeeds.")
         UUID replacesId) {}

@@ -883,7 +883,9 @@ Before adding a plan tool, give it a separate permission and limit its listing t
 [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) says what an admin sees. A client of an admin follows it.
 This update replaces the parts of "No tool returns" and of the update "a client reads the steps of a review" that say otherwise.
 
-- **Reviews and the queue** return the title of the work, the display name of the person who asked, and the counts of outcomes and feedback.
+- **`get_review_queue`** adds the title and the link of the work.
+- **`list_reviews` and `get_review`** also return the counts of outcomes and feedback.
+- **`get_review`** also returns the display name of the person who asked for the review.
 - **`list_members`** returns display names.
 - **`get_review_step`** returns the loop key, the output and the error of a step. They can quote the work. A step of a trial needs `practices:write`.
 - **`list_review_steps`** returns pages of 8 steps.

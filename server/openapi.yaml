@@ -27801,7 +27801,7 @@ components:
           format: uuid
           description: "The id of the response that the page showed, or nothing when\
             \ it showed none. With adminsMayRead, the server refuses the request when\
-            \ another response is the current one."
+            \ another response is the current one. A retry with the same content succeeds."
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
           description: What the recipient decided to do with the feedback
