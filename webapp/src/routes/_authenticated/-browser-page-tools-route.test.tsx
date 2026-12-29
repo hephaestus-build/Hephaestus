@@ -65,6 +65,9 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", ({ params }) =>
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work/members", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/people/open-work", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/people", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),

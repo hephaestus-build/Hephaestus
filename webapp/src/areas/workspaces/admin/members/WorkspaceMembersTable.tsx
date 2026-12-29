@@ -74,15 +74,14 @@ import {
 	type WorkspaceRole,
 } from "@/lib/workspace-roles";
 
+import { memberFilters, type MemberFilter } from "./member-filters";
 import { PendingMembers, useMemberPending } from "./pending-members";
-import {
-	memberFilterLabel,
-	memberFilters,
-	type MemberFilter,
-	type WorkspaceMemberRow,
-} from "./workspace-members";
+import { memberFilterLabel, type WorkspaceMemberRow } from "./workspace-members";
 
-const columnHelper = createColumnHelper<DataTableFeatures, WorkspaceMemberRow>();
+const columnHelper = createColumnHelper<
+	DataTableFeatures,
+	WorkspaceMemberRow & { teams: TeamInfo[] }
+>();
 
 const ALL_ROLES: readonly WorkspaceRole[] = ["OWNER", "ADMIN", "MEMBER"];
 
@@ -425,7 +424,9 @@ export function WorkspaceMembersTable({
 	});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
-	const teamsFor = useMemo(() => {
+	// A roster refresh must not rebuild the column functions. That would remount the
+	// Actions trigger while the confirmation dialog returns focus to it.
+	const tableMembers = useMemo(() => {
 		const byLogin = new Map<string, TeamInfo[]>();
 		for (const team of teams) {
 			for (const member of team.members) {
@@ -435,8 +436,13 @@ export function WorkspaceMembersTable({
 				byLogin.set(login, matching);
 			}
 		}
-		return byLogin;
-	}, [teams]);
+		return members.map((member) => {
+			const login = member.membership.account.identities.find(
+				(identity) => getProviderLabel(identity.provider) === providerLabel,
+			)?.login;
+			return { ...member, teams: byLogin.get(login?.toLowerCase() ?? "") ?? [] };
+		});
+	}, [members, teams, providerLabel]);
 
 	const sorting = useMemo<SortingState>(
 		() => [{ id: view.sort, desc: view.desc }],
@@ -520,12 +526,9 @@ export function WorkspaceMembersTable({
 							id: "teams",
 							header: () => "Teams",
 							cell: ({ row }) => {
-								const login = row.original.membership.account.identities.find(
-									(identity) => getProviderLabel(identity.provider) === providerLabel,
-								)?.login;
 								return (
 									<div className="flex flex-wrap gap-2">
-										{(teamsFor.get(login?.toLowerCase() ?? "") ?? []).map((team) => (
+										{row.original.teams.map((team) => (
 											<PeopleLink
 												key={team.id}
 												subject={{ kind: "team", name: team.name }}
@@ -705,7 +708,6 @@ export function WorkspaceMembersTable({
 		]);
 	}, [
 		workspaceSlug,
-		teamsFor,
 		editing,
 		visible,
 		chosenIds,
@@ -750,7 +752,7 @@ export function WorkspaceMembersTable({
 	// render overwrites it.
 	const table = useTable({
 		features: dataTableFeatures,
-		data: members,
+		data: tableMembers,
 		rowCount,
 		manualFiltering: true,
 		manualSorting: true,
@@ -843,18 +845,8 @@ export function WorkspaceMembersTable({
 			(team) => view.team === "all" || view.team === String(team.id),
 		);
 		const groupRows = (teamId: number) =>
-			rows.filter(({ original }) => {
-				const login = original.membership.account.identities.find(
-					(identity) => getProviderLabel(identity.provider) === providerLabel,
-				)?.login;
-				return (teamsFor.get(login?.toLowerCase() ?? "") ?? []).some((team) => team.id === teamId);
-			});
-		const unassigned = rows.filter(({ original }) => {
-			const login = original.membership.account.identities.find(
-				(identity) => getProviderLabel(identity.provider) === providerLabel,
-			)?.login;
-			return !teamsFor.has(login?.toLowerCase() ?? "");
-		});
+			rows.filter(({ original }) => original.teams.some((team) => team.id === teamId));
+		const unassigned = rows.filter(({ original }) => original.teams.length === 0);
 		body = [
 			...groups.map((team) => (
 				<Fragment key={team.id}>

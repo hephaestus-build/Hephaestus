@@ -1,5 +1,5 @@
 import { listMembershipsOptions } from "@/api/@tanstack/react-query.gen";
-import type { MemberFilter } from "@/areas/workspaces/admin/members/workspace-members";
+import type { MemberFilter } from "@/areas/workspaces/admin/members/member-filters";
 import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { hasText } from "@/lib/text";
 

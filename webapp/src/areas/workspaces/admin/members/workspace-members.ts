@@ -4,15 +4,7 @@ import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
-export const memberFilters = [
-	"NOT_SIGNED_IN",
-	"OUTSIDE_REVIEW_SCOPE",
-	"NO_AI",
-	"IN_HOUSE_ONLY",
-	"CLOUD",
-	"UNANSWERED",
-] as const;
-export type MemberFilter = (typeof memberFilters)[number];
+import type { MemberFilter } from "./member-filters";
 
 export function memberFilterLabel(value: MemberFilter) {
 	switch (value) {

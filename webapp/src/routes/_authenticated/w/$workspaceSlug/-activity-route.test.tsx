@@ -42,7 +42,7 @@ beforeAll(
 			"/w/acme/work?view=yours",
 			"/w/acme/work?view=workspace",
 			"/w/acme/practices?view=yours",
-			"/w/acme/people",
+			"/w/acme/people/manage",
 			"/w/acme/admin/settings",
 			"/settings",
 		),
@@ -111,10 +111,6 @@ function peopleWithBobVisibility(hidden: boolean): Wire<ActivityPeople> {
 		...people,
 		people: people.people.filter(({ person }) => !hidden || person.login !== "bob"),
 	};
-}
-
-function bobContributionCell() {
-	return within(screen.getByRole("row", { name: /Bob/u })).getByRole("cell", { name: "5" });
 }
 
 function servePeople(answers: readonly (Wire<ActivityPeople> | { status: number })[]) {
@@ -1406,7 +1402,7 @@ describe("Workspace activity", () => {
 		expect(readsOf("/activity/work")).toHaveLength(0);
 	});
 
-	it("refreshes the filtered people after hiding and showing a member in Members", async () => {
+	it("refreshes the filtered people after hiding and showing a member in Manage people", async () => {
 		role = "ADMIN";
 		const user = userEvent.setup();
 		let hidden = false;
@@ -1424,6 +1420,7 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme"), beta])),
 			http.get("*/workspaces/beta", () => HttpResponse.json(beta)),
+			http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
 			http.get("*/workspaces/acme/members", () =>
 				HttpResponse.json({ content: [bob()], page: 0, size: 10, totalElements: 1, totalPages: 1 }),
 			),
@@ -1455,7 +1452,7 @@ describe("Workspace activity", () => {
 		const openMembers = async () => {
 			await act(async () => {
 				await router.navigate({
-					to: "/w/$workspaceSlug/people",
+					to: "/w/$workspaceSlug/people/manage",
 					params: { workspaceSlug: "acme" },
 				});
 			});
@@ -1469,7 +1466,9 @@ describe("Workspace activity", () => {
 		).toStrictEqual(["core"]);
 		await openPeople("acme");
 		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
-		bobContributionCell();
+		expect(
+			within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Bob" }),
+		).not.toBeNull();
 		expect(
 			readsOf("/acme/activity/people").map((url) => url.searchParams.get("team")),
 		).toStrictEqual(["core"]);
@@ -1486,7 +1485,9 @@ describe("Workspace activity", () => {
 		await screen.findByRole("button", hide, ROUTE_RENDER_WAIT);
 		await openPeople("acme");
 		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
-		bobContributionCell();
+		expect(
+			within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Bob" }),
+		).not.toBeNull();
 
 		const betaPeopleKey = getActivityPeopleQueryKey({
 			path: { workspaceSlug: "beta" },

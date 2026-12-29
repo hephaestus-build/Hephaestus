@@ -168,6 +168,7 @@ function rowOf(name: string): HTMLElement {
 
 function mockSettingsReads() {
 	server.use(
+		http.get("*/workspaces/acme/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json({}, { status: 503 })),
 		http.get("*/workspaces/acme/practices/feedback-modes", () =>
@@ -860,11 +861,11 @@ it("renders the verified nonmember target's members without adding that target t
 	);
 	// The app's freshness: the page reuses the rows its loader read instead of reading them again.
 	const { router } = renderRouteAtWithRouter(
-		"/w/tutors/people",
+		"/w/tutors/people/manage",
 		testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 	);
 	await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
-	expect(router.state.location.pathname).toBe("/w/tutors/people");
+	expect(router.state.location.pathname).toBe("/w/tutors/people/manage");
 	screen.getByText("Tutors administration");
 	expect(requests).toHaveLength(1);
 	expect(requests[0]).toMatch(/\/workspaces\/tutors\/members$/u);
@@ -1167,7 +1168,7 @@ describe("public activity answers", () => {
 				HttpResponse.json(membershipPage([{ ...SAM, publicActivityAnswered: false }])),
 			),
 		);
-		renderRouteAt("/w/tutors/people");
+		renderRouteAt("/w/tutors/people/manage");
 
 		await screen.findByText("Sam Unclaimed", { selector: "span" }, ROUTE_RENDER_WAIT);
 		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });

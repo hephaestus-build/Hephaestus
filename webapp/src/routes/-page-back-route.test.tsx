@@ -76,6 +76,7 @@ beforeEach(() => {
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),
 		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/activity/facets", () =>
 			HttpResponse.json({ teams: [], repositories: [] }),
 		),

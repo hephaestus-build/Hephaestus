@@ -1,15 +1,17 @@
 import { z } from "zod";
 import { ACTIVITY_CATEGORIES } from "@/areas/work/activity/activity-kind-defs";
+import { ACTIVITY_PRESETS } from "@/areas/work/activity/activity-period";
 import {
 	activityPeriodSearchSchema,
 	activityWeekSearch,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
-import { memberFilters } from "@/areas/workspaces/admin/members/workspace-members";
+import { memberFilters } from "@/areas/workspaces/admin/members/member-filters";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { multiValue } from "@/lib/search-params";
 
-export const directorySearch = activityPeriodSearchSchema.partial().extend({
+export const directorySearch = activityPeriodSearchSchema.extend({
+	range: z.enum(ACTIVITY_PRESETS).optional().catch(undefined),
 	q: z
 		.union([z.string().max(200), z.number().transform(String)])
 		.optional()

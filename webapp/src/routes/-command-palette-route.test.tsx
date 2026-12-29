@@ -34,6 +34,9 @@ describe("command palette", () => {
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
 			// The destination's own data is not under test here.
+			http.get("*/workspaces/:workspaceSlug/reviewed-work", () =>
+				HttpResponse.json({ content: [] }),
+			),
 			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 				HttpResponse.json(null, { status: 503 }),
 			),
@@ -259,6 +262,9 @@ describe("character key shortcuts turned off", () => {
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
 			// The destination's own data is not under test here.
+			http.get("*/workspaces/:workspaceSlug/reviewed-work", () =>
+				HttpResponse.json({ content: [] }),
+			),
 			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 				HttpResponse.json(null, { status: 503 }),
 			),

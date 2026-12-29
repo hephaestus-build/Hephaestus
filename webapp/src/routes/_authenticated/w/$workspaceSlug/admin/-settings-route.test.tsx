@@ -1113,7 +1113,7 @@ describe("workspace settings lifetime", () => {
 				);
 
 				await switchWorkspace(user, "acme", "beta");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/people"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/people/manage"));
 				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				const betaShowAgain = await screen.findByRole(
 					"button",
@@ -1134,7 +1134,7 @@ describe("workspace settings lifetime", () => {
 				).not.toBe("true");
 
 				await switchWorkspace(user, "beta", "acme");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people/manage"));
 				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				await waitFor(() =>
 					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(

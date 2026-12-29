@@ -1,64 +1,124 @@
 {
 	"accepted": [
 		{
-			"load": "src/areas/work/activity/PublicPersonDrawer.tsx",
-			"growthBytes": 138825,
+			"load": "entry",
+			"growthBytes": 4108,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The public workspace page loads the existing person drawer after its link opens."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/areas/work/activity/ActivityDetailDrawer.tsx",
+			"growthBytes": 117785,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/areas/work/activity/PublicPersonDrawer.tsx",
+			"growthBytes": 151352,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-TeamActivity.tsx",
-			"growthBytes": 175011,
+			"growthBytes": 103086,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The new team page loads weekly counts, review actions and shared work after the team is visible."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkHandoffs.tsx",
-			"growthBytes": 4264,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The shared-work section loads the timeline and the exact event log after the overview shows shared work."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkReviews.tsx",
-			"growthBytes": 12219,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "In a workspace without a code host, Work loads only the reader’s own practice outcomes and review links."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-work-tabs.ts",
-			"growthBytes": 6084,
+			"growthBytes": 1659,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The work tabs load the default-view reads on demand instead of making them part of the app entry."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 4726,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkHandoffs.tsx",
+			"growthBytes": 2735,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The shared sidebar base groups review overview dependencies into this route load, while the shared entry is smaller than the CI base."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
-			"growthBytes": 110048,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 1613,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "People combines the previous team directory with member administration and its bulk actions."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=loader",
-			"growthBytes": 1330,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1089,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The People route reads the roster and selects the directory view after the address opens."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 225498,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 1092,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 2169,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 134549,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId_.manage.tsx?tsr-split=component",
+			"growthBytes": 112527,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
-			"growthBytes": 227916,
+			"growthBytes": 248422,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The new person page moves visible work out of the workspace drawer and adds the person’s teams and repository scope."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.manage.tsx?tsr-split=component",
+			"growthBytes": 109242,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.manage.tsx?tsr-split=loader",
+			"growthBytes": 1304,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 114230,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/teams.$teamId_.manage.tsx?tsr-split=component",
+			"growthBytes": 38198,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/teams.$teamId.tsx?tsr-split=component",
-			"growthBytes": 32428,
+			"growthBytes": 38189,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
-			"reason": "The new team page replaces Team setup and adds links to members, subteams and team work."
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1400,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People, team and individual Manage links add route and search definitions. Their views load on demand, with the activity and review details of the selected work."
 		}
 	]
 }

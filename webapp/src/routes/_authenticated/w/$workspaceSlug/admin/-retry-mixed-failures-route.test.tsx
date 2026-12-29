@@ -18,7 +18,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/people"),
+	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/people/manage"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -110,14 +110,14 @@ const primary = {
 		key: workspaceMembershipQueryOptions("acme").queryKey,
 	},
 	members: {
-		url: "/w/acme/people",
-		heading: "People",
+		url: "/w/acme/people/manage",
+		heading: "Manage people",
 		read: "members",
 		key: membersRead("acme", viewOf({}), {}).queryKey,
 	},
 	teams: {
-		url: "/w/acme/people",
-		heading: "People",
+		url: "/w/acme/people/manage",
+		heading: "Manage people",
 		read: "teams",
 		key: getAllTeamsQueryKey(slug),
 	},
