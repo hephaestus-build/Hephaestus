@@ -68,8 +68,8 @@ class PracticesLiveInHephaestusMigrationTest {
         assertThat(practices).hasSize(6);
         assertThat(versions).hasSize(7);
 
-        try (var connection =
-                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
                         new ClassLoaderResourceAccessor(),
@@ -92,7 +92,7 @@ class PracticesLiveInHephaestusMigrationTest {
 
             var takenOver = rows(database, TAKEN_OVER);
             var audit = rows(database, AUDIT);
-            PracticeMigrationFixture.upgradeBefore(database, CONTEXT, DROP);
+            PracticeMigrationFixture.upgradeBefore(owner, CONTEXT, DROP);
             assertThat(rows(database, TABLE)).containsExactly("workspace_practice_repository");
             PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, DROP);
 
