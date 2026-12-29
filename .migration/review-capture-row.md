@@ -11,6 +11,8 @@ The state and reason of each source and the quotes in each result stay.
 Only a database backup can restore the deleted lists.
 
 An open attempt can resume from its recorded copy.
-The migration counts open jobs whose current copy has no `INDEX.json` and leaves these jobs unchanged.
+The migration also converts open jobs with sealed results, even if the server already removed their recorded index.
+Only an open job without sealed results and without `INDEX.json` in its current copy stays unchanged.
+The migration reports the number of these jobs.
 An attempt that cannot verify its copy stops with a capture failure.
 To go back, restore the verified database backup from before the upgrade.

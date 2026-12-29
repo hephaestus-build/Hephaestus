@@ -34,9 +34,12 @@ public record RecordedManifest(
             .build();
 
     static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change) {
+        return read(file, digest, paths, change, SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET);
+    }
+
+    static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change, long limit) {
         if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) throw invalid();
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            long limit = SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET;
             if (Files.size(file) > limit) throw invalid();
             // The file can grow after the size check. Read at most one extra byte to distinguish that from EOF.
             var bounded = BoundedInputStream.builder()

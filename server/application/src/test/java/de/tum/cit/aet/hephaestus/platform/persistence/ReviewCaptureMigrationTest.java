@@ -49,6 +49,47 @@ class ReviewCaptureMigrationTest {
         PracticeMigrationFixture.execute(owner, seed("review-capture.expect.sql"));
     }
 
+    /** The seal removed the inputs before the worker stopped or handed the review to its feedback run. */
+    @ParameterizedTest
+    @ValueSource(strings = {"REVIEW", "REVIEW_COMPOSE"})
+    void shouldDateASealedReviewWhoseJobIsStillOpen(String kind) throws Exception {
+        var owner = database();
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(owner, seed("review-capture.seed.sql"));
+        PracticeMigrationFixture.execute(owner, """
+            DO $$
+            DECLARE
+                job uuid := '00000000-0000-4000-8000-000000987408';
+                measuring uuid := '00000000-0000-4000-8000-000000987407';
+                feedback uuid := gen_random_uuid();
+            BEGIN
+                UPDATE review_job SET admission_attempt=0, admission_digest=repeat('a',64), attempt=0,
+                    capture=(SELECT capture FROM review_job WHERE id='00000000-0000-4000-8000-000000987403')
+                WHERE id=job;
+                IF '%s' = 'REVIEW_COMPOSE' THEN
+                    UPDATE agent_run SET state='ENDED', ended_at=now(), stop_reason='HANDED_OFF', leased_until=NULL
+                    WHERE id=measuring;
+                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,available_at)
+                    VALUES(feedback,987401,'REVIEW_COMPOSE','BATCH','review-capture-open','QUEUED',now()+interval '30 days');
+                    UPDATE review_job SET status='QUEUED',run_id=feedback,handed_off_run_id=measuring WHERE id=job;
+                END IF;
+            END $$;
+            """.formatted(kind));
+
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+
+        PracticeMigrationFixture.execute(owner, """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT FROM review_job WHERE id='00000000-0000-4000-8000-000000987408'
+                    AND status='%s' AND capture->'manifest' IS NULL
+                    AND capture #>> '{sourceSummary,capturedAt}' = '2026-08-03T00:00:00Z')
+                THEN RAISE EXCEPTION 'A sealed review lost its capture time or kept the index';
+                END IF;
+            END $$;
+            """.formatted(kind.equals("REVIEW") ? "RUNNING" : "QUEUED"));
+    }
+
     @Test
     void shouldHaltIfTheCaptureColumnIsMissing() throws Exception {
         var owner = database();

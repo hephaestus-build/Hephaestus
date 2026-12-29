@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -298,13 +297,23 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRejectATruncatedIndexAndAnIndexLargerThanTheWorkspace() throws IOException {
+    void shouldRejectAnIntactIndexOnlyWhenItExceedsTheByteLimit() throws IOException {
+        var index = composition(1).folder().resolve("INDEX.json");
+        var bytes = Files.readAllBytes(index);
+        var digest = ProvenanceDigest.sha256Hex(bytes);
+        assertThat(RecordedManifest.read(index, digest, Set.of(), null, bytes.length)
+                        .index())
+                .isNotNull();
+        assertThatThrownBy(() -> RecordedManifest.read(index, digest, Set.of(), null, bytes.length - 1))
+                .isInstanceOf(CheckoutUnverifiedException.class);
+    }
+
+    @Test
+    void shouldRejectATruncatedIndex() throws IOException {
         var capture = composition(1);
         try (var index =
                 new RandomAccessFile(capture.folder().resolve("INDEX.json").toFile(), "rw")) {
             index.setLength(index.length() - 1);
-            assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
-            index.setLength(SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET + 1);
             assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
         }
     }

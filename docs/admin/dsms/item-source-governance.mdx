@@ -122,9 +122,10 @@ Every record carries a reviewer and a decision time. The server refuses to start
 Neither the registry nor CI can establish a legal basis, certify a DPIA, or replace the controller's record. Every
 use requires its own decision for exactly that source and purpose.
 
-`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. Diagnostic job output uses
-`hephaestus.agent.payload-retention` (14 days by default). The job row, its source summary and its readiness report use
-`hephaestus.agent.row-retention` (90 days). Attempt input lifetime and deletion are defined by
+`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. For settled jobs, the server removes
+the diagnostic output and the capture, including its source summary and readiness report, after
+`hephaestus.agent.payload-retention` (14 days by default).
+The job row has a separate retention period, `hephaestus.agent.row-retention` (90 days by default). Attempt input lifetime and deletion are defined by
 [ADR 0090, decision 9](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md). Verification results do
 not authorize retaining complete inputs or replaying a review.
 

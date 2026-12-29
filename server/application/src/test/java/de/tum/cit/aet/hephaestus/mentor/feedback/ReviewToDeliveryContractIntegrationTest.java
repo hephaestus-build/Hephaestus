@@ -114,6 +114,7 @@ import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
@@ -643,9 +644,22 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
             UUID jobId = review.identity().jobId();
             var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
-            var answers = answersWith(copyReads);
+            var files = spy(reads);
+            var answers = answersWith(copyReads, files);
+            var opened = new AtomicInteger();
+            doAnswer(plan -> {
+                        var index = (Supplier<?>) plan.callRealMethod();
+                        return (Supplier<RecordedManifest>) () -> {
+                            opened.incrementAndGet();
+                            return (RecordedManifest) index.get();
+                        };
+                    })
+                    .when(files)
+                    .prepareManifest(any(), any(), any());
             doAnswer(read -> {
+                        assertThat(opened).as("before the live-copy fence").hasValue(0);
                         Object checked = read.callRealMethod();
+                        assertThat(opened).as("inside the live-copy fence").hasValue(1);
                         refusesAi(writer);
                         return checked;
                     })
@@ -674,7 +688,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var sibling = sibling(review, "parallel-practice", DefinitionTestFixtures.definition());
             UUID jobId = review.identity().jobId();
             var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
-            var answers = answersWith(copyReads);
+            var answers = answersWith(copyReads, reads);
             var bothReading = new CyclicBarrier(2);
             doAnswer(read -> {
                         // Both saves have already decided that they are the first to read the composition inputs.
@@ -5204,7 +5218,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads) {
+    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads, EvidenceFileReads files) {
         var saving = new AnswerAdmission(
                 jobs,
                 assignments,
@@ -5221,7 +5235,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 saving,
                 admission,
                 assignments,
-                context.getBean(EvidenceFileReads.class),
+                files,
                 context.getBean(Validator.class),
                 context.getBean(ItemDescriptorRegistry.class));
     }

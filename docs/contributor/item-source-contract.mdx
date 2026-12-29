@@ -365,7 +365,7 @@ A pull request version identifies the base, the head, and a digest of the title 
 The copy keeps the folder index in `review_attempt_input` as `INDEX.json`.
 Before admission uses a citation, the server checks the digest of the complete index against the recorded file.
 The job keeps the source states and capture time in `review_job.capture` under `sourceSummary`.
-This summary stays available after the copy expires.
+The summary can outlast the copy. Payload retention removes it with the capture of a settled job.
 
 Two server paths end a result with `WORK_CHANGED`:
 
