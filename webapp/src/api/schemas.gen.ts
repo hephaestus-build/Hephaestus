@@ -9132,6 +9132,14 @@ export const McpConsentRequestSchema = {
 			type: "string",
 			description: "The client's self-declared name, plain text",
 		},
+		currentScopes: {
+			type: "array",
+			description:
+				"Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.",
+			items: {
+				type: "string",
+			},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -9168,6 +9176,7 @@ export const McpConsentRequestSchema = {
 	required: [
 		"clientHost",
 		"clientName",
+		"currentScopes",
 		"id",
 		"loopbackRedirect",
 		"passkeyRequired",

@@ -2823,6 +2823,7 @@ export const zMcpConsentRequestMcpConsentRefusal = z.enum([
 export const zMcpConsentRequest = z.object({
 	clientHost: z.string(),
 	clientName: z.string(),
+	currentScopes: z.array(z.string()),
 	id: z.uuid(),
 	loopbackRedirect: z.boolean(),
 	passkeyRequired: z.boolean(),

@@ -404,7 +404,7 @@ What each fact does:
   A history read covers only recent threads, so the thread of an older edited message stays unread.
 - A membership end ends the membership again when the fact names who ended it.
   It keeps the role source that the live end left.
-- A Slack opt-out stores the participant's choice again and deletes their stored messages.
+- A Slack opt-out stores the participant's choice again and deletes their stored messages. It also empties the stored events of their channel messages that wait or failed.
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
   A repository that another workspace still monitors keeps its index items there.
