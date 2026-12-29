@@ -52,7 +52,7 @@ public class WorkspaceLifecycleService {
 
     private final List<WorkspacePurgeGuard> purgeGuards;
     private final List<WorkspaceBoundPurge> boundPurges;
-    private final WorkspaceResumption resumption;
+    private final WorkspaceTransitions transitions;
 
     /** Empty in a role without provider resource cleanup. */
     private final List<WorkspaceProviderResourceCleanup> providerResourceCleanups;
@@ -69,7 +69,7 @@ public class WorkspaceLifecycleService {
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspaceBoundPurge> boundPurges,
-            WorkspaceResumption resumption,
+            WorkspaceTransitions transitions,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             AuditLog configAudit,
@@ -84,7 +84,7 @@ public class WorkspaceLifecycleService {
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
         this.boundPurges = boundPurges;
-        this.resumption = resumption;
+        this.transitions = transitions;
         this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
         this.purgeTransaction = new WorkspacePurgeTransaction(transactions);
@@ -107,10 +107,11 @@ public class WorkspaceLifecycleService {
     private Workspace suspendWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
-        if (workspace.suspend()) {
+        if (transitions.suspend(workspace)) {
             workspace = workspaceRepository.save(workspace);
             recordStatusChange(workspace, previous, WorkspaceStatus.SUSPENDED);
             log.info("Suspended workspace: workspaceId={}", workspace.getId());
@@ -136,10 +137,11 @@ public class WorkspaceLifecycleService {
     private Workspace resumeWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
-        if (resumption.resume(workspace)) {
+        if (transitions.resume(workspace)) {
             workspace = workspaceRepository.save(workspace);
             recordStatusChange(workspace, previous, WorkspaceStatus.ACTIVE);
             log.info("Resumed workspace: workspaceId={}", workspace.getId());
@@ -157,6 +159,7 @@ public class WorkspaceLifecycleService {
     private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         if (workspace.getStatus() == WorkspaceStatus.PURGED) {
@@ -193,7 +196,10 @@ public class WorkspaceLifecycleService {
      */
     @Transactional
     public boolean purgeAgain(long workspaceId) {
-        var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+        var workspace = workspaceRepository
+                .findByIdForUpdate(workspaceId)
+                .map(transitions::current)
+                .orElse(null);
         if (workspace == null || workspace.getStatus() == WorkspaceStatus.PURGED) return false;
         purge(workspace);
         return true;
@@ -212,7 +218,7 @@ public class WorkspaceLifecycleService {
 
         workspace.setMembersSyncedAt(null);
 
-        workspace.markPurged();
+        transitions.markPurged(workspace);
         Workspace purged = workspaceRepository.save(workspace);
         recordStatusChange(purged, previousStatus, WorkspaceStatus.PURGED);
         journal.record(PrivacyJournalKind.WORKSPACE_PURGED, Map.of("workspaceId", workspaceId));
@@ -243,7 +249,7 @@ public class WorkspaceLifecycleService {
         var space = workspaceRepository.lockPersonalSpace(accountId).orElse(null);
         if (space == null) return;
         // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
-        workspaceRepository.suspendPersonalSpace(space.getId());
+        transitions.suspendPersonalSpace(space.getId());
         dataPurge.delete(space.getId());
         // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
         auditErasure.erasePersonalSpaceTrail(space.getId());
@@ -260,7 +266,7 @@ public class WorkspaceLifecycleService {
      */
     @Transactional
     public void suspendPersonalSpaceForErasure(long workspaceId) {
-        workspaceRepository.suspendPersonalSpace(workspaceId);
+        transitions.suspendPersonalSpace(workspaceId);
     }
 
     /**
@@ -323,7 +329,7 @@ public class WorkspaceLifecycleService {
     private void requestDeletion(Workspace workspace) {
         var target = Map.<String, Object>of("workspaceId", workspace.getId());
         var before = WorkspaceAuditSnapshots.DeletionSnapshot.of(workspace);
-        if (!workspace.requestDeletion(Instant.now())) {
+        if (!transitions.requestDeletion(workspace, Instant.now())) {
             journal.confirmPending(PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, target);
             return;
         }
@@ -365,7 +371,10 @@ public class WorkspaceLifecycleService {
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
         if (startRemoval(workspaceId, due, workspace -> {})) removeAtProviders(workspaceId, stillDue);
         return purgeTransaction.execute(workspaceId, status -> {
-            var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+            var workspace = workspaceRepository
+                    .findByIdForUpdate(workspaceId)
+                    .map(transitions::current)
+                    .orElse(null);
             if (workspace == null || !due.test(workspace)) return false;
             requireReadyForPurge(workspaceId);
             purge(workspace);
@@ -387,6 +396,7 @@ public class WorkspaceLifecycleService {
     private boolean startRemoval(long workspaceId, Predicate<Workspace> admits, Consumer<Workspace> onStart) {
         return Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findByIdForUpdate(workspaceId)
+                .map(transitions::current)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && admits.test(workspace))
                 .map(workspace -> {
                     requireReadyForPurge(workspaceId);

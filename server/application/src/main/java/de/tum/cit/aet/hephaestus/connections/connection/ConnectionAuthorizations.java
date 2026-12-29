@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,8 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-class ConnectionAuthorizations implements BindingGenerations {
+public class ConnectionAuthorizations implements BindingGenerations {
     private final ConnectionRepository connections;
+
+    /** The workspace lock excludes a new connection until the status change commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void end(long workspaceId, IntegrationKind kind) {
+        connections.endAuthorization(workspaceId, kind.name());
+    }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
