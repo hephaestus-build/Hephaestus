@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.St
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryProof;
 import java.util.List;

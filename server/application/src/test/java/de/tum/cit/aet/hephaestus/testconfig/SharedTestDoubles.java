@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.mockito.Answers;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -100,7 +101,7 @@ public class SharedTestDoubles {
     @Primary
     OutlineContent outlineContentClient() {
         return mock(OutlineContent.class, call -> switch (call.getMethod().getName()) {
-            case "catalog" -> new OutlineContent.Entries(java.util.List.of());
+            case "catalog" -> new OutlineContent.Entries(List.of());
             case "collectionDeleted" -> OutlineContent.Deletion.UNKNOWN;
             case "text" ->
                 switch ((OutlineContent.Part) call.getArgument(1)) {

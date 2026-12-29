@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -36,7 +37,7 @@ public interface Outline {
         }
 
         public String providerTeamId() {
-            return java.util.Objects.requireNonNullElse(teamId(), "");
+            return Objects.requireNonNullElse(teamId(), "");
         }
     }
 
