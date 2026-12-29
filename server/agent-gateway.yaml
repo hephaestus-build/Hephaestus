@@ -2614,6 +2614,31 @@ components:
           $ref: "#/components/schemas/FeedbackFailure"
       required:
         - failure
+    FeedbackEarlierResult:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        practice:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackStoredProblem"
+        reason:
+          type: string
+        work:
+          type: string
+      required:
+        - at
+        - id
+        - practice
+        - problems
+        - reason
     FeedbackFailure:
       type: object
       properties:
@@ -2714,6 +2739,10 @@ components:
     FeedbackReader:
       type: object
       properties:
+        earlier:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackEarlierResult"
         id:
           type: string
           format: uuid
@@ -2802,6 +2831,8 @@ components:
         id:
           type: string
           format: uuid
+        lineNotes:
+          type: boolean
         outcome:
           $ref: "#/components/schemas/ResultOutcome"
         practice:

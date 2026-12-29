@@ -105,7 +105,7 @@ public class PrivateFeedbackCalls {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    boolean holdEarlierFeedback(long workspaceId, List<UUID> ids) {
+    boolean holdEarlierFeedback(long workspaceId, Set<UUID> ids) {
         return feedback.holdEarlierFeedback(workspaceId, ids)
                 && removals.heldInSnapshot(Removals.Held.FEEDBACK, ids).isEmpty();
     }
