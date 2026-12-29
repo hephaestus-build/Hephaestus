@@ -22,7 +22,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -93,15 +92,12 @@ class ReviewClosure {
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
         var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
-        var writing = review.getFeedbackWriting() == null
-                ? Map.<Long, FeedbackWriting>of()
-                : feedbackOutcomes.forReview(workspace, id);
-        var notWritten = writing.isEmpty() && review.getFeedbackWriting() == FeedbackWriting.FAILED
-                ? notMet
-                : writing.entrySet().stream()
-                        .filter(entry -> entry.getValue() == FeedbackWriting.FAILED)
-                        .map(Map.Entry::getKey)
-                        .collect(Collectors.toSet());
+        Set<Long> notWritten = Set.of();
+        if (review.getFeedbackWriting() != null) {
+            var pages = feedbackOutcomes.pageFailures(workspace, id);
+            notWritten =
+                    !pages.planned() && review.getFeedbackWriting() == FeedbackWriting.FAILED ? notMet : pages.people();
+        }
         var unavailable = ReviewFeedbackWriting.hasUnavailableModel(review)
                 ? ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE
                 : completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL

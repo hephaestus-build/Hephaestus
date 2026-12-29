@@ -163,9 +163,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
-    List<Feedback> findByWorkspaceIdAndDeveloperIdAndDestinationAndStateOrderByCreatedAtDescIdDesc(
-            long workspaceId, long developerId, FeedbackDestination destination, FeedbackState state);
-
     /**
      * The newest on-work feedback of each of these reviews and the person, such as one that composition withheld under
      * its own ID. A row withheld for a reason in {@code actionable} comes before every other row of its review, so a

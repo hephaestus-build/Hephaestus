@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -490,6 +491,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     @ValueSource(strings = {"COMPLETE", "PARTIAL"})
     void shouldRecordMissingFeedbackWhenTheReviewSettlesWithSavedResults(String status) {
         var scenario = data.scenario();
+        known(scenario.account());
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
         long workspace = result.getWorkspaceId();
         var reviewId = result.getReviewId();
@@ -523,6 +525,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     @Test
     void shouldRecordThatBackfillOnlyProducesObservations() {
         var scenario = data.scenario();
+        known(scenario.account());
         var now = Instant.now();
         var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
         long workspace = result.getWorkspaceId();
@@ -543,6 +546,34 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         workspace,
                         reviewId))
                 .isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WORK,NO_FEEDBACK,NOT_WRITTEN", "PAGE,NOT_WRITTEN,NO_FEEDBACK"})
+    void shouldRecordFeedbackFailureForTheDestinationThatFailed(String place, String personal, String work) {
+        var scenario = data.scenario();
+        long person = known(scenario.account());
+        var now = Instant.now();
+        var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long workspace = result.getWorkspaceId();
+        var reviewId = result.getReviewId();
+        nameTheAuthorOfThePractice(workspace, reviewId);
+        var job = data.job(workspace, new ReviewAssignmentId(reviewId, result.getPracticeId(), result.getItemId()));
+        jdbc.update("""
+                UPDATE review_job SET capture=jsonb_build_object('feedbackOutcomes',
+                  jsonb_build_object('reader',jsonb_build_object('person',CAST(? AS bigint),
+                    'place',CAST(? AS text),'outcome','FAILED')))
+                WHERE workspace_id=? AND id=?
+                """, person, place, workspace, job);
+        jdbc.update("""
+                UPDATE review SET feedback_writing='FAILED',
+                  checks=jsonb_set(checks,'{workFeedbackFailed}',to_jsonb(CAST(? AS boolean)))
+                WHERE workspace_id=? AND id=?
+                """, "WORK".equals(place), workspace, reviewId);
+
+        reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
+
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT " + personal, "WORK SILENT " + work);
     }
 
     private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -154,11 +153,6 @@ public class ReviewJobAssignments {
                 .filter(row -> row.practiceSlug().equals(practiceSlug))
                 .findFirst()
                 .ifPresent(assignment -> freshness.syncSources(job.getWorkspaceId(), assignment.id()));
-    }
-
-    /** {@link ReviewFreshness#syncResults} for the results that a feedback package rests on. */
-    public void syncBasis(long workspaceId, Collection<UUID> resultIds) {
-        freshness.syncResults(workspaceId, resultIds);
     }
 
     /** Practices refused at capture do not become missing result submissions. */

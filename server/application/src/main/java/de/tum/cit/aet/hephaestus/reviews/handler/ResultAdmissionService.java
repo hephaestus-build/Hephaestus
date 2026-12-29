@@ -45,9 +45,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @NamedInterface(name = "admission", propagate = false)
 public class ResultAdmissionService {
-    public static final String INADMISSIBLE_REASON_CODE = "inadmissible_results";
-    public static final String INTERRUPTED_AFTER_ADMISSION =
-            "The review stopped after its observations were admitted. The recorded observations are kept.";
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewJobAssignments assignments;

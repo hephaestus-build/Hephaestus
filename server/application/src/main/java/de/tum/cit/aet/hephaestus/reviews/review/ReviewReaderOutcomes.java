@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.FeedbackReaderOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -21,17 +21,22 @@ class ReviewReaderOutcomes {
     @Nullable
     FeedbackWriting forPerson(long workspaceId, UUID reviewId, long accountId) {
         return jobs.feedbackReaderOutcomes(workspaceId, reviewId, accountId).stream()
+                .filter(row -> !"WITHHELD".equals(row.getOutcome()))
                 .map(row -> FeedbackWriting.valueOf(row.getOutcome()))
                 .reduce(ReviewReaderOutcomes::combine)
                 .orElse(null);
     }
 
-    Map<Long, FeedbackWriting> forReview(long workspaceId, UUID reviewId) {
-        return jobs.feedbackReaderOutcomes(workspaceId, reviewId, null).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        FeedbackReaderOutcome::getAccountId,
-                        row -> FeedbackWriting.valueOf(row.getOutcome()),
-                        ReviewReaderOutcomes::combine));
+    record PageFailures(boolean planned, Set<Long> people) {}
+
+    PageFailures pageFailures(long workspaceId, UUID reviewId) {
+        var outcomes = jobs.feedbackReaderOutcomes(workspaceId, reviewId, null);
+        var people = outcomes.stream()
+                .filter(row -> "PAGE".equals(row.getPlace())
+                        && FeedbackWriting.FAILED.name().equals(row.getOutcome()))
+                .map(FeedbackReaderOutcome::getAccountId)
+                .collect(Collectors.toUnmodifiableSet());
+        return new PageFailures(!outcomes.isEmpty(), people);
     }
 
     private static FeedbackWriting combine(FeedbackWriting first, FeedbackWriting second) {

@@ -651,6 +651,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 identity,
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
+                id -> null,
                 () -> {});
     }
 

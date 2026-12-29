@@ -94,11 +94,10 @@ It also counts a review with saved results whose final attempt ended before it c
 | --- | --- | --- |
 | `capture` | The start of the evidence capture | The inputs of every practice are ready |
 
-Its `outcome` is `ok`, `failed`, `handed_on` or `authority_changed`.
+Its `outcome` is `ok`, `failed` or `authority_changed`.
 `authority_changed` means that access to the workspace narrowed while the stage ran, and a recheck stopped it.
 
-The stages do not add up to the attempt.
-An attempt that resumes a composition has a `composition` sample, but no `capture` sample.
+The capture metric measures preparation before the sandbox starts.
 The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.
 
 The host checks evidence at `/review/evidence`, saves each practice at `/review/results/{practice}` and ends the review at `/review/end`.
@@ -205,7 +204,7 @@ The servers count each change into a settled state, when the change commits.
 | --- | --- | --- | --- |
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. For `on_work`, this count needs a decision that a comment could not be written. A request that ends before that decision does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason. A count with `not_written` has no log line |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. `practice_review_feedback_failed_total` counts reviews where feedback could not be written |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
 
@@ -398,7 +397,7 @@ All pools of workspaces' own models report under the one label `workspace-models
 `status` is `429`, `503`, or `529`. `cause` is `refusal` or `delay`.
 
 `band` is `interactive`, `batch`, or `background`: the [band](./runtime-roles#call-pools) of the call.
-A conversation call is `interactive`. A composition call and the calls of a requested or event review are `batch`.
+A conversation call is `interactive`. Feedback calls and the other calls of a requested or event review are `batch`.
 The calls of a scheduled or backfill review and product feedback are `background`.
 No series names a workspace, a workspace's model, a job or a turn.
 
@@ -441,7 +440,7 @@ Claim reservations do not add a second wait observation when the model call uses
 
 `refused` is the model's own decision.
 A call that the proxy refuses never reaches a provider, so it has no outcome.
-`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `board_reviews_off`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_composer_request`, `not_streamed`, or `personal_not_granted`.
+`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `board_reviews_off`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_streamed`, or `personal_not_granted`.
 
 `personal_not_granted` counts a personal AI call that the server did not grant. `llm_personal_grants_total` names the reason.
 A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.

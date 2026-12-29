@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * their text in the same transaction, with what derives from them.
  *
  * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
- * feedback composition takes them. A composer that cites a selected result holds it, so its feedback commits
+ * the feedback writer takes them. The writer holds each result it cites, so its feedback commits
  * before the read or waits until the results are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
  * Unless the results reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
@@ -105,7 +105,7 @@ class DerivedResultEraser {
         for (var review : reviews)
             if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
             else termination.cancel(ws, review.getId());
-        // Read after the locks: a composition that resumes holds its review's lock.
+        // Read after the locks because an invocation that resumes locks its review first.
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
         eraseCases(ws, work, itemIds);
