@@ -32,6 +32,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -178,6 +179,32 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                         argThat(drafts ->
                                 drafts.size() == 1 && drafts.getFirst().copies().size() == 1));
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.WRITTEN);
+    }
+
+    @Test
+    void shouldLeaveOutAWithdrawnResultAndStillAcceptAnotherReader() {
+        var lost = workReader(3, UUID.randomUUID());
+        var result = UUID.randomUUID();
+        var kept = workReader(4, result);
+        when(readers.read(job, true)).thenReturn(List.of(lost, kept));
+        when(readers.read(job, false)).thenReturn(List.of(kept));
+        var admitted = mock(ResultHistoryEntry.class);
+        when(admitted.copiedIdentities()).thenReturn(List.of());
+        when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Map.of(result, admitted));
+        service.readers(attempt, () -> {});
+
+        var seen = new ArrayList<UUID>();
+        var answer = JSON.createObjectNode().put("nothing", true);
+        var pieces = new AfterReview.Pieces(List.of(
+                new AfterReview.Piece(lost.reader().id(), answer),
+                new AfterReview.Piece(kept.reader().id(), answer)));
+        service.store(attempt, () -> pieces, (id, value) -> seen.add(id), () -> {});
+
+        assertThat(seen).containsExactly(kept.reader().id());
+        assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
+        assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
+        verifyNoInteractions(feedback);
     }
 
     private WorkflowFeedbackReaders.Entry workReader(long person, UUID id) {
