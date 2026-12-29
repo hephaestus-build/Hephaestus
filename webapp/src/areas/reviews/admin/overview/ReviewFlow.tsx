@@ -24,14 +24,14 @@ const headlines = {
 	IDLE: "No reviews in progress",
 	KEEPING_UP: "Reviews are keeping up",
 	RECOVERING: "Reviews are catching up",
-	STALLED: "No reviews finished in two hours",
+	STALLED: "No reviews finished in the last 2 hours",
 	FALLING_BEHIND: "Reviews are falling behind",
 	BLOCKED: "Reviews on hold",
 	ACTIVE: "Reviews in progress",
 };
 const fixes = {
 	MODEL: ["No review model available", "Choose a model", "/w/$workspaceSlug/admin/models"],
-	BUDGET: ["Reviews need budget", "Check budget", "/w/$workspaceSlug/admin/usage"],
+	BUDGET: ["Reviews need an AI budget", "Check budget", "/w/$workspaceSlug/admin/usage"],
 	PAUSED: [
 		"Automatic reviews paused",
 		"Review settings",
@@ -48,7 +48,7 @@ const clock = (date: Date) =>
 	date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const arrow = <ArrowRightIcon aria-hidden className="ms-1 inline size-3.5" />;
 
-function traffic(pace: ReviewFlowHour[]) {
+export function traffic(pace: ReviewFlowHour[]) {
 	const total = (
 		key: "arrived" | "finished" | "failed" | "other" | "timeouts" | "failedTimeouts",
 	) => pace.reduce((n, p) => p[key] + n, 0);
@@ -69,7 +69,7 @@ function traffic(pace: ReviewFlowHour[]) {
 	};
 }
 
-function reviewStatus(queue: ReviewQueue, { failed, timeouts }: ReturnType<typeof traffic>) {
+export function reviewStatus(queue: ReviewQueue, { failed, timeouts }: ReturnType<typeof traffic>) {
 	const { profile, heldForBudget } = queue;
 	const flow = profile?.flow;
 
@@ -83,7 +83,7 @@ function reviewStatus(queue: ReviewQueue, { failed, timeouts }: ReturnType<typeo
 	const held = heldForBudget > 0;
 	let title = headlines[verdict];
 	if (held) {
-		title = "Reviews waiting for budget";
+		title = "Reviews on hold due to budget limits";
 	} else if (!stalled && !behind && verdict !== "RECOVERING") {
 		if (delay != null) {
 			title = delay;
@@ -226,7 +226,7 @@ function History({
 																	<dd>{formatOptionalNumber(hold.hourly[i])}</dd>
 																</div>
 															))}
-														<dt className="text-left">Open at end</dt>
+														<dt className="text-left">Open at end of hour</dt>
 														<dd>{h.open.toLocaleString()}</dd>
 														{h.failed > 0 && (
 															<>
@@ -422,12 +422,15 @@ export function ReviewFlow({
 	runs,
 	compact = false,
 	otherWorkIdle = false,
+	headline = true,
 }: {
 	queue: ReviewQueue;
 	workspaceSlug: string;
 	runs?: ReactNode;
 	compact?: boolean;
 	otherWorkIdle?: boolean;
+	/** False where a line above already gives the status in words. */
+	headline?: boolean;
 }) {
 	const flow = queue.profile?.flow;
 	const totals = traffic(flow?.pace ?? []);
@@ -447,95 +450,95 @@ export function ReviewFlow({
 	);
 	return (
 		<div className="@container grid gap-4 text-sm tabular-nums">
-			<Card size="sm">
-				{holds.map(({ reason, amount, oldest }) => {
-					const fix = holdAction(reason);
-					return (
-						<CardHeader key={reason}>
+			{(headline || active || holds.length > 0 || queue.heldForBudget > 0) && (
+				<Card size="sm">
+					{holds.map(({ reason, amount, oldest }) => {
+						const fix = holdAction(reason);
+						return (
+							<CardHeader key={reason}>
+								<CardTitle
+									render={
+										<h3 className="flex flex-wrap items-center justify-between gap-2">
+											<span className="flex items-center gap-2">
+												<CircleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />
+												{fix?.[0] ?? "Reviews on hold"}
+											</span>
+											{fix && (
+												<InlineLink
+													tone="prose"
+													render={<Link to={fix[2]} params={{ workspaceSlug }} />}
+												>
+													{fix[1]}
+													{arrow}
+												</InlineLink>
+											)}
+										</h3>
+									}
+								/>
+								<CardDescription>
+									<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+										<strong className="text-foreground">
+											{amount.toLocaleString()} {amount === 1 ? "change" : "changes"} on hold
+										</strong>
+										<span>Oldest {elapsedTime(oldest, queue.asOf)}</span>
+										{otherWorkIdle && !active && <span>Nothing is running</span>}
+										<span>Older changes can expire while reviews are on hold.</span>
+									</div>
+								</CardDescription>
+							</CardHeader>
+						);
+					})}
+					{headline && holds.length === 0 && (
+						<CardHeader>
 							<CardTitle
 								render={
-									<h3 className="flex flex-wrap items-center justify-between gap-2">
-										<span className="flex items-center gap-2">
-											<CircleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />
-											{fix?.[0] ?? "Reviews on hold"}
-										</span>
-										{fix && (
-											<InlineLink
-												tone="prose"
-												render={<Link to={fix[2]} params={{ workspaceSlug }} />}
-											>
-												{fix[1]}
-												{arrow}
-											</InlineLink>
-										)}
+									<h3 className="flex items-center gap-2">
+										<Status aria-hidden className={cn("size-4 shrink-0", tone)} />
+										{quiet ? "No reviews running or queued" : title}
 									</h3>
 								}
 							/>
-							<CardDescription>
-								<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-									<strong className="text-foreground">
-										{amount.toLocaleString()} {amount === 1 ? "change" : "changes"} on hold
-									</strong>
-									<span>Oldest {elapsedTime(oldest, queue.asOf)}</span>
-									<span>
-										{otherWorkIdle && !active && "Nothing is running. "}Older changes can expire
-										while reviews are on hold.
-									</span>
-								</div>
-							</CardDescription>
+							{last && (
+								<CardDescription>
+									Last review finished between {clock(last.start)} and{" "}
+									{clock(new Date(last.start.getTime() + 3_600_000))}.
+								</CardDescription>
+							)}
+							{delay != null && delay !== title && <CardDescription>{delay}</CardDescription>}
 						</CardHeader>
-					);
-				})}
-				{holds.length === 0 && (
-					<CardHeader>
-						<CardTitle
-							render={
-								<h3 className="flex items-center gap-2">
-									<Status aria-hidden className={cn("size-4 shrink-0", tone)} />
-									{quiet ? "No work running or waiting." : title}
-								</h3>
-							}
-						/>
-						{last && (
-							<CardDescription>
-								Last review finished between {clock(last.start)} and{" "}
-								{clock(new Date(last.start.getTime() + 3_600_000))}.
-							</CardDescription>
-						)}
-						{delay != null && delay !== title && <CardDescription>{delay}</CardDescription>}
-					</CardHeader>
-				)}
-				{active && (
-					<CardContent>
-						<Stages queue={queue} workspaceSlug={workspaceSlug} />
-					</CardContent>
-				)}
-				{queue.heldForBudget > 0 && (
-					<CardContent>
-						<div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
-							<InlineLink
-								tone="prose"
-								render={
-									<ReviewListLink
-										workspaceSlug={workspaceSlug}
-										destination={{ list: "reviews", search: { queueState: "HELD" } }}
-									/>
-								}
-							>
-								{queue.heldForBudget.toLocaleString()} on hold{arrow}
-							</InlineLink>
-							{!holds.some((h) => h.reason === "BUDGET") && (
+					)}
+					{active && (
+						<CardContent>
+							<Stages queue={queue} workspaceSlug={workspaceSlug} />
+						</CardContent>
+					)}
+					{queue.heldForBudget > 0 && (
+						<CardContent>
+							<div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
 								<InlineLink
 									tone="prose"
-									render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+									render={
+										<ReviewListLink
+											workspaceSlug={workspaceSlug}
+											destination={{ list: "reviews", search: { queueState: "HELD" } }}
+										/>
+									}
 								>
-									Check budget{arrow}
+									{queue.heldForBudget.toLocaleString()} on hold{arrow}
 								</InlineLink>
-							)}
-						</div>
-					</CardContent>
-				)}
-			</Card>
+								{!holds.some((h) => h.reason === "BUDGET") && (
+									<InlineLink
+										tone="prose"
+										render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+									>
+										Check budget{arrow}
+									</InlineLink>
+								)}
+							</div>
+						</CardContent>
+					)}
+				</Card>
+			)}
 			{runs == null ? (
 				history
 			) : (

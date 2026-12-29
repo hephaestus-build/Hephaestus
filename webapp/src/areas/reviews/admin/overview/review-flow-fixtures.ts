@@ -205,6 +205,10 @@ export const loads = {
 		delayed: true,
 		growth: 21_600,
 	}),
+	recovering: scene("RECOVERING", 113, 11_400, 4, [38, 52, 31, 12, 2, 1], [9, 12, 11, 16, 19, 21], {
+		delayed: true,
+		drain: 22_768,
+	}),
 	draining: scene("RECOVERING", 67, 54_720, 4, [2, 0, 3, 2, 1, 1], [24, 22, 18, 16, 22, 19], {
 		delayed: true,
 		drain: 13_108,

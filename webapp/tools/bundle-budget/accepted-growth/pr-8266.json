@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 4644,
+			"growthBytes": 4956,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
 			"reason": "The router registers the server pages, validates their filters and redirects old admin links. The page components load separately."
 		},
@@ -98,15 +98,21 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 14773,
+			"growthBytes": 16015,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
 			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 14800,
+			"growthBytes": 16045,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
 			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 1162,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Your Practices and the server Overview share the page header, status badges and error alerts. The build groups these controls in shared chunks."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
@@ -164,7 +170,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 135580,
+			"growthBytes": 139194,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
 			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
 		},
@@ -176,7 +182,7 @@
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 14786,
+			"growthBytes": 16014,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
 			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
 		}
