@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.review;
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -6,22 +6,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -40,17 +42,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
-    private final ThreadCandidateSource candidates = mock(ThreadCandidateSource.class);
-    private final ProductItemQuery source = mock(ProductItemQuery.class);
+    private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
+    private final ThreadItemSource source = mock(ThreadItemSource.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final ReviewService reviews = mock(ReviewService.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
     private final ItemVersion version = new ItemVersion("frozen-version", null);
 
     private SlackThreadEventScheduler scheduler() {
         return new SlackThreadEventScheduler(
-                candidates, source, items, reviews, new TransactionTemplate(manager), Clock.fixed(NOW, ZoneOffset.UTC));
+                candidates, source, items, new TransactionTemplate(manager), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private ItemSnapshot snapshot(ItemVersion frozen) {
@@ -69,7 +70,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void settledThreadRecordsOneFrozenEventWithoutMovingItsWatermarkOrCloningParticipantReviews() {
-        Instant last = NOW.minusSeconds(1200);
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate =
                 new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
@@ -93,7 +94,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldRecordTheOtherThreadsWhenOneThreadCannotBeRead() {
-        Instant last = NOW.minusSeconds(1200);
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var poisoned = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var healthy = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(poisoned, healthy));
@@ -115,7 +116,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldStopThePassWhenTheDatabaseIsUnavailable() {
-        Instant last = NOW.minusSeconds(1200);
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var first = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var second = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(first, second));
@@ -129,7 +130,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     @Test
     void aThreadWhoseConsentEndedRecordsNoEvent() {
-        Instant last = NOW.minusSeconds(1200);
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate =
                 new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
@@ -145,9 +146,17 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldIgnoreAnotherKindBeforeReadingTheThreadWithTheSameId() {
+        var threads = mock(SlackThreadRepository.class);
+        var watermark = new SlackThreadReviewWatermark(threads, source, candidates);
+        watermark.reviewed(new ItemRef(7L, 41L, new ItemKind("scm.issue"), 19L, null, null), version);
+        verifyNoInteractions(threads, source, candidates);
+    }
+
+    @Test
     void shouldNotCreateASchedulerWhenConversationIngestIsDisabled() {
         new ApplicationContextRunner()
-                .withUserConfiguration(SlackThreadEventScheduler.class)
+                .withUserConfiguration(SlackThreadEventScheduler.class, SlackThreadReviewWatermark.class)
                 .withPropertyValues(
                         RuntimeRole.SERVER_PROPERTY + "=true",
                         "hephaestus.integration.slack.enabled=true",
@@ -155,6 +164,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(SlackThreadEventScheduler.class);
+                    assertThat(context).doesNotHaveBean(SlackThreadReviewWatermark.class);
                 });
     }
 }

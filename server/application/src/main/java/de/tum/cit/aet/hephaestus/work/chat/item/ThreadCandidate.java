@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.chat.item;
 
-import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -10,7 +9,7 @@ public record ThreadCandidate(
         String channelId,
         @Nullable String channelName,
         String threadTs,
-        @Nullable Instant lastMessageAt,
+        String lastTs,
         @Nullable String lastReviewedTs,
         List<Long> participantAccountIds) {
     public ThreadCandidate {

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import java.util.Arrays;
@@ -37,7 +36,7 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
                 row.getSlackChannelId(),
                 row.getSlackChannelName(),
                 row.getSlackThreadTs(),
-                SlackTs.toInstant(row.getLastTs()),
+                row.getLastTs(),
                 row.getLastReviewedTs(),
                 Arrays.stream(row.getParticipantAccountIds()).boxed().toList());
     }
@@ -52,13 +51,6 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
         // Slack ts strings sort lexicographically; '' is below any real ts, so a null watermark counts everything.
         String floor = watermark == null ? "" : watermark;
         return messageRepository.countLiveTurnsSince(workspaceId, channelId, threadTs, floor);
-    }
-
-    @Override
-    public @Nullable String lastTimestamp(long workspaceId, long threadId) {
-        var thread =
-                threadRepository.findByWorkspaceIdAndId(workspaceId, threadId).orElse(null);
-        return thread == null ? null : thread.getLastTs();
     }
 
     @Override

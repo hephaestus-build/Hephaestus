@@ -19,8 +19,5 @@ public interface ThreadCandidateSource {
      */
     long liveTurnCountSince(long workspaceId, String channelId, String threadTs, @Nullable String watermark);
 
-    @Nullable
-    String lastTimestamp(long workspaceId, long threadId);
-
     void markReviewed(long workspaceId, long threadId, String lastTs);
 }

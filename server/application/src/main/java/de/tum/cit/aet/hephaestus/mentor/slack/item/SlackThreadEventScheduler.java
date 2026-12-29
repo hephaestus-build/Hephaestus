@@ -1,32 +1,29 @@
-package de.tum.cit.aet.hephaestus.reviews.review;
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,24 +37,21 @@ public class SlackThreadEventScheduler {
     private static final int MIN_TURNS = 4;
     private static final int MIN_GROWTH = 2;
     private static final Duration QUIESCENCE = Duration.ofMinutes(10);
-    private final ThreadCandidateSource candidates;
-    private final ProductItemQuery source;
+    private final SlackThreadCandidateSource candidates;
+    private final ThreadItemSource source;
     private final ItemIndexService items;
-    private final ReviewService reviews;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public SlackThreadEventScheduler(
-            ThreadCandidateSource candidates,
-            ProductItemQuery source,
+            SlackThreadCandidateSource candidates,
+            ThreadItemSource source,
             ItemIndexService items,
-            ReviewService reviews,
             TransactionTemplate transactions,
             Clock clock) {
         this.candidates = candidates;
         this.source = source;
         this.items = items;
-        this.reviews = reviews;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -81,8 +75,9 @@ public class SlackThreadEventScheduler {
         long offered = 0;
         for (var candidate : candidates.settledCandidates(MIN_TURNS)) {
             try {
-                Instant last = candidate.lastMessageAt();
-                if (last == null || last.isAfter(now.minus(QUIESCENCE))) continue;
+                Long last = SlackTs.toEpochMicros(candidate.lastTs());
+                if (last == null || Instant.EPOCH.plus(last, ChronoUnit.MICROS).isAfter(now.minus(QUIESCENCE)))
+                    continue;
                 if (candidates.liveTurnCount(candidate.workspaceId(), candidate.channelId(), candidate.threadTs())
                                 < MIN_TURNS
                         || candidates.liveTurnCountSince(
@@ -119,30 +114,5 @@ public class SlackThreadEventScheduler {
             }
         }
         return offered;
-    }
-
-    // Pending publications keep the listener ID that the Slack adapter registered before the move.
-    @ApplicationModuleListener(
-            id = "de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler."
-                    + "onReviewCompleted(de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted)")
-    public void onReviewCompleted(ReviewCompleted event) {
-        reviews.find(event.workspaceId(), event.reviewId()).ifPresent(review -> {
-            var reviewed = review.version();
-            if (!ThreadEvents.THREAD.equals(review.item().kind()) || reviewed == null) return;
-            Long sourceId = review.item().sourceId();
-            if (sourceId == null) return;
-            String reviewedThrough = candidates.lastTimestamp(event.workspaceId(), sourceId);
-            if (reviewedThrough != null && readsAt(review.item(), reviewed))
-                candidates.markReviewed(event.workspaceId(), sourceId, reviewedThrough);
-        });
-    }
-
-    /** Whether the thread reads at {@code version} now. One that cannot be read stays unreviewed for a later offer. */
-    private boolean readsAt(ItemRef item, ItemVersion version) {
-        try {
-            return source.pin(item, null).version().equals(version);
-        } catch (ItemCaptureException unavailable) {
-            return false;
-        }
     }
 }

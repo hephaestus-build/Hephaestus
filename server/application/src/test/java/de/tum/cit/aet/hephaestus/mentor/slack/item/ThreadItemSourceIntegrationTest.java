@@ -41,7 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
-import de.tum.cit.aet.hephaestus.reviews.review.SlackThreadEventScheduler;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewedItemListener;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -481,6 +481,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private SlackThreadEventScheduler scheduler;
 
     @Autowired
+    private ReviewedItemListener reviewedItems;
+
+    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -519,7 +522,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     workspaceId,
                     threadId);
         }
-        SlackThreadEventScheduler listener = AopTestUtils.getUltimateTargetObject(scheduler);
+        ReviewedItemListener listener = AopTestUtils.getUltimateTargetObject(reviewedItems);
         listener.onReviewCompleted(new ReviewCompleted(review.getId(), workspaceId));
         String watermark = jdbc.queryForObject(
                 "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",
