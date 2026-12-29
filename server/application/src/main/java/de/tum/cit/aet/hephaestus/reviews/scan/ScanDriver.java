@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -51,7 +50,6 @@ public class ScanDriver {
 
     private static final Set<ReviewJobStatus> ACTIVE = Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING);
     private final ReviewScanStore scans;
-    private final ReviewScanReuse reuse;
     private final ReviewService reviews;
     private final ReviewStart starts;
     private final ScanService inventory;
@@ -124,8 +122,7 @@ public class ScanDriver {
                             candidate.review().workspaceId(), candidate.review().id())));
                     continue;
                 }
-                // The board review switch comes before reuse and the budget: a refused scan takes no new result and
-                // queues no
+                // The board review switch comes before the budget: a refused scan takes no new result and queues no
                 // file. A file that the rule cancelled ends the scan even if the rule permits work now, as a refused
                 // review never reruns by itself. A rule that cannot be read leaves the scan open for a later tick.
                 boolean boardRefused;
@@ -147,10 +144,6 @@ public class ScanDriver {
                             candidate.review().workspaceId(), candidate.review().id())));
                     continue;
                 }
-                reuse.reuseListed(
-                        candidate.review().workspaceId(),
-                        candidate.review().id(),
-                        candidate.createdAt().plus(limits.scanDeadline()));
                 transactions.executeWithoutResult(status -> advance(scans.lock(
                         candidate.review().workspaceId(), candidate.review().id())));
             } catch (ScanService.EnumerationFailure failure) {
@@ -170,7 +163,7 @@ public class ScanDriver {
         }
     }
 
-    /** Ends a scan whose item is gone at once: the board review switch, the budget, reuse and the listing need the item. */
+    /** Ends a scan whose item is gone at once: the board review switch, the budget and the listing need the item. */
     private ScanExecutionSnapshot load(ReviewScanStore.ActiveScan active) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var state = scans.lock(active.workspaceId(), active.reviewId());
@@ -228,7 +221,7 @@ public class ScanDriver {
         if (refused.isPresent()) {
             close(
                     state,
-                    state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                    state.judged() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
                     ReviewStopReason.valueOf(refused.orElseThrow()));
             return;
         }
@@ -243,7 +236,7 @@ public class ScanDriver {
         var pending = scans.pending(review.workspaceId(), review.id(), ScanService.PAGE_SIZE);
         if (pending.isEmpty()) {
             var settled = scans.lock(review.workspaceId(), review.id());
-            boolean complete = settled.judged() + settled.reused() == settled.listed() && settled.withheld() == 0;
+            boolean complete = settled.judged() == settled.listed() && settled.withheld() == 0;
             close(
                     settled,
                     complete ? ReviewStatus.COMPLETE : ReviewStatus.PARTIAL,
@@ -263,11 +256,7 @@ public class ScanDriver {
             permits = budget.permits(state, selected);
         } catch (ScanBudget.PermissionLost denied) {
             if (denied.reason == ReviewStopReason.BOARD_REVIEWS_OFF) closeForBoardSwitch(state);
-            else
-                close(
-                        state,
-                        state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
-                        denied.reason);
+            else close(state, state.judged() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED, denied.reason);
             return;
         } catch (ScanBudgetNotChosenException unchosen) {
             // The scan waits as a held review job does: a later tick asks again, until the scan's deadline.
@@ -335,7 +324,7 @@ public class ScanDriver {
         if (jobs.hasUnsettledInvocation(review.workspaceId(), review.id())) return;
         close(
                 state,
-                state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                state.judged() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
                 ReviewStopReason.BOARD_REVIEWS_OFF);
     }
 
@@ -347,7 +336,7 @@ public class ScanDriver {
     private void closeForUnknownAttribution(ScanExecutionSnapshot state) {
         close(
                 state,
-                state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                state.judged() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
                 ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
     }
 

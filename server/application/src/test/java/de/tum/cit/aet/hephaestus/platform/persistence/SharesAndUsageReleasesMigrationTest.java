@@ -55,15 +55,15 @@ class SharesAndUsageReleasesMigrationTest {
         // The trigger is on again: a selection that really changes ends the export that the upgrade kept.
         PracticeMigrationFixture.execute(owner, SELECT_MORE_ROWS);
         assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT id::text FROM account_export WHERE id = 979804 AND status = 'READY'"))
+                        owner, "SELECT id::text FROM account_export WHERE id = 986204 AND status = 'READY'"))
                 .isEmpty();
     }
 
     private static final String SELECT_MORE_ROWS = """
             UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb,
                 '{conversation_entry_tool_result_copy,rows}',
-                '[{"columns":{"workspace_id":979801}},{"columns":{"workspace_id":979801}}]')::text
-            WHERE id = '00000000-0000-0000-0000-000000979813'""";
+                '[{"columns":{"workspace_id":986201}},{"columns":{"workspace_id":986201}}]')::text
+            WHERE id = '00000000-0000-0000-0000-000000986213'""";
 
     private static String seed(String suffix) throws Exception {
         return new ClassPathResource("db/cutover-seeds/support-share-erasures" + suffix)

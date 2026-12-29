@@ -45,7 +45,7 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 		const { listReviewReportItemsResponseTransformer: transform } = generated;
 		assert.ok(isTransformer(transform));
 		const at = "2026-10-14T12:00:00Z";
-		for (const status of ["JUDGED", "REUSED", "WITHHELD", "LISTED", "NOT_REVIEWED"]) {
+		for (const status of ["JUDGED", "WITHHELD", "LISTED", "NOT_REVIEWED"]) {
 			for (const nullable of [false, true]) {
 				const value = {
 					content: [
@@ -67,7 +67,7 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 							{
 								status,
 								item: { id: "9007199254740993", removedAt: nullable ? null : new Date(at) },
-								recordedAt: status === "JUDGED" || status === "REUSED" ? new Date(at) : at,
+								recordedAt: status === "JUDGED" ? new Date(at) : at,
 								lastResult: nullable ? null : { recordedAt: resultDate, endedAt: null },
 							},
 						],

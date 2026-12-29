@@ -4,8 +4,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
 
 public final class WorkspaceSummaryFixtures {
@@ -16,23 +17,25 @@ public final class WorkspaceSummaryFixtures {
         return new WorkspaceSummaryQueryAdapter(repository);
     }
 
+    public static WorkspaceFacts team(long workspaceId) {
+        return new WorkspaceFacts(workspaceId, "team-" + workspaceId, "Team", false, WorkspaceFacts.State.ACTIVE);
+    }
+
     /** Knows one workspace, and that it is active. */
-    public static WorkspaceSummaryQuery active(long workspaceId) {
-        var workspaces = mock(WorkspaceSummaryQuery.class);
-        lenient()
-                .when(workspaces.findState(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "ACTIVE", true)));
+    public static Workspaces active(long workspaceId) {
+        var workspaces = mock(Workspaces.class);
+        lenient().when(workspaces.find(workspaceId)).thenReturn(Optional.of(team(workspaceId)));
         return workspaces;
     }
 
     /** From now on, a fixture of {@link #active} says that the workspace is suspended. */
-    public static void suspend(WorkspaceSummaryQuery workspaces, long workspaceId) {
-        when(workspaces.findState(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "SUSPENDED", false)));
+    public static void suspend(Workspaces workspaces, long workspaceId) {
+        when(workspaces.find(workspaceId))
+                .thenReturn(Optional.of(new WorkspaceFacts(
+                        workspaceId, "team-" + workspaceId, "Team", false, WorkspaceFacts.State.SUSPENDED)));
     }
 
-    public static void resume(WorkspaceSummaryQuery workspaces, long workspaceId) {
-        when(workspaces.findState(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceState(workspaceId, "active", "ACTIVE", true)));
+    public static void resume(Workspaces workspaces, long workspaceId) {
+        when(workspaces.find(workspaceId)).thenReturn(Optional.of(team(workspaceId)));
     }
 }

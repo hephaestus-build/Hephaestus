@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ public class MembershipViews {
     private final AccountReferenceService accounts;
     private final AccountPublicActivity publicActivityChoices;
     private final MembershipReviewSelection selections;
+    private final MemberReviewScope memberScope;
 
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {
         var accountIds = page.getContent().stream()
@@ -34,7 +36,7 @@ public class MembershipViews {
                 .toList();
         var references = accounts.references(workspaceId, accountIds);
         var selectable = selections.selectableAccountIds(workspaceId, accountIds);
-        var inScope = selections.peopleScopeAdmits(workspaceId, selectable);
+        var inScope = memberScope.admittedAccountIds(workspaceId, selectable);
         var publicActivity = publicActivity(workspaceId, page.getContent());
         return page.map(member -> view(
                 member,
@@ -53,7 +55,7 @@ public class MembershipViews {
                 role,
                 accounts.reference(workspaceId, accountId),
                 selectable.contains(accountId),
-                selections.peopleScopeAdmits(workspaceId, selectable).contains(accountId),
+                memberScope.admittedAccountIds(workspaceId, selectable).contains(accountId),
                 publicActivity(workspaceId, List.of(member)).get(accountId));
     }
 

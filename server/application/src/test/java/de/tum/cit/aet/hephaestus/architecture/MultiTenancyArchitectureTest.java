@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
@@ -333,6 +334,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             CompositionController.class,
             ReviewSandboxController.class,
             ReviewStepController.class,
+            ReviewAnswersController.class,
             ConversationTurnController.class,
             TurnContextController.class,
             // The editor host session (ADR 0175): the account's own workspaces, so the host can choose one, and the
@@ -538,6 +540,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             boolean hasWorkspaceAwareDependency = dependencies.contains("SyncTargetProvider")
                                     || dependencies.contains("SyncContextProvider")
                                     || dependencies.contains("WorkspaceLookup")
+                                    || dependencies.contains("Workspaces")
                                     || dependencies.contains("ActiveWorkspaceIds")
                                     || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
@@ -552,7 +555,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         String.format(
                                                 "SCHEDULED JOB CONTEXT: %s has @Scheduled methods but no workspace"
                                                         + " iteration dependencies. Add SyncTargetProvider,"
-                                                        + " WorkspaceLookup, ActiveWorkspaceIds or"
+                                                        + " WorkspaceLookup, Workspaces or"
                                                         + " WorkspaceProviderAccounts to iterate workspaces and set"
                                                         + " context, or mark it @WorkspaceAgnostic if truly system-wide.",
                                                 javaClass.getSimpleName())));

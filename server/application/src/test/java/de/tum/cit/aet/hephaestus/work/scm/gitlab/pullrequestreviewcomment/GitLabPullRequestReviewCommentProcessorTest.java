@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
@@ -203,7 +204,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNotNull();
             assertThat(saved.getPath()).isEqualTo("src/Foo.ts");
@@ -230,7 +231,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNotNull();
             assertThat(saved.getLine()).isEqualTo(17);
@@ -250,7 +251,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNotNull();
             assertThat(saved.getOriginalCommitId()).isEqualTo("start-sha");
@@ -271,7 +272,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, parent, null, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNotNull();
             assertThat(saved.getInReplyTo()).isSameAs(parent);
@@ -294,7 +295,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, review, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNotNull();
             assertThat(saved.getReview()).isSameAs(review);
@@ -312,7 +313,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var data = buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null);
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
-            processor.findOrCreateComment(data, context);
+            processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
             verify(eventPublisher).publishEvent(captor.capture());
@@ -326,7 +327,7 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
-            PullRequestReviewComment saved = processor.findOrCreateComment(data, context);
+            PullRequestReviewComment saved = processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED);
 
             assertThat(saved).isNull();
             verify(commentRepository, never()).save(any());
@@ -346,7 +347,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
             var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                     thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
-            assertThat(processor.findOrCreateComment(data, context)).isNull();
+            assertThat(processor.findOrCreateComment(data, context, CommentRead.UNCONFIRMED))
+                    .isNull();
             assertThat(stored.getPullRequest()).isSameAs(other);
             verify(commentRepository, never()).save(any());
         }
@@ -368,11 +370,12 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         var authoritative = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                 thread, pr, null, PROVIDER_ID, root, null, SCOPE_ID, true, null);
 
-        assertThat(processor.findOrCreateComment(data, authoritative)).isSameAs(stored);
+        assertThat(processor.findOrCreateComment(data, authoritative, CommentRead.UNCONFIRMED))
+                .isSameAs(stored);
         assertThat(stored.getInReplyTo()).isSameAs(root);
         var webhook = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                 thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, false, null);
-        processor.findOrCreateComment(data, webhook);
+        processor.findOrCreateComment(data, webhook, CommentRead.UNCONFIRMED);
         assertThat(stored.getInReplyTo()).isSameAs(root);
     }
 
@@ -395,7 +398,9 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
                 thread, pr, author, PROVIDER_ID, null, null, SCOPE_ID, true, null);
 
         processor.findOrCreateComment(
-                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null), sync);
+                buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
+                sync,
+                CommentRead.UNCONFIRMED);
 
         assertThat(stored.getAuthor()).isSameAs(author);
         verify(commentRepository).save(stored);
@@ -410,7 +415,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         processor.findOrCreateComment(
                 buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                 new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                        thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null));
+                        thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, null),
+                CommentRead.UNCONFIRMED);
 
         assertThat(stored.getAuthor()).isSameAs(author);
     }
@@ -426,7 +432,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(processor.findOrCreateComment(
                         buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L)))
+                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L),
+                        CommentRead.UNCONFIRMED))
                 .isNull();
 
         var order = inOrder(commentRepository, gitLabUserService);
@@ -454,7 +461,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(processor.findOrCreateComment(
                         buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L)))
+                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L),
+                        CommentRead.UNCONFIRMED))
                 .isSameAs(row);
 
         var order = inOrder(commentRepository, gitLabUserService, entityManager);
@@ -482,7 +490,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(processor.findOrCreateComment(
                         buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L)))
+                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L),
+                        CommentRead.UNCONFIRMED))
                 .isSameAs(row);
 
         verify(commentRepository).withhold(40L);
@@ -507,7 +516,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(processor.findOrCreateComment(
                         buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L)))
+                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L),
+                        CommentRead.UNCONFIRMED))
                 .isNull();
 
         verify(commentRepository, never()).withhold(anyLong());
@@ -527,7 +537,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         assertThat(processor.findOrCreateComment(
                         buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L)))
+                                thread, pr, null, PROVIDER_ID, null, null, SCOPE_ID, true, 9_001L),
+                        CommentRead.UNCONFIRMED))
                 .isNull();
         assertThat(processor.withholdErasedNote(NOTE_NATIVE_ID, PROVIDER_ID, pr, SCOPE_ID))
                 .isNull();
@@ -554,7 +565,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         processor.findOrCreateComment(
                 buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                 new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                        thread, pr, user(300L), PROVIDER_ID, null, review(600L), SCOPE_ID, true, 9_001L));
+                        thread, pr, user(300L), PROVIDER_ID, null, review(600L), SCOPE_ID, true, 9_001L),
+                CommentRead.UNCONFIRMED);
 
         verify(commentRepository, never()).save(any());
         verify(reviewRepository).deleteEmptyCommented(600L);
@@ -603,7 +615,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         processor.findOrCreateComment(
                 buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                 new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                        thread, pr, author, PROVIDER_ID, null, authorsReview, SCOPE_ID, true, null));
+                        thread, pr, author, PROVIDER_ID, null, authorsReview, SCOPE_ID, true, null),
+                CommentRead.UNCONFIRMED);
 
         assertThat(stored.getAuthor()).isSameAs(author);
         assertThat(stored.getReview()).isSameAs(authorsReview);
@@ -628,7 +641,8 @@ class GitLabPullRequestReviewCommentProcessorTest extends BaseUnitTest {
         processor.findOrCreateComment(
                 buildDiffNoteData("src/Foo.ts", null, null, 42, null, "head-sha", "base-sha", null),
                 new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                        thread, pr, author, PROVIDER_ID, null, authorsReview, SCOPE_ID, true, null));
+                        thread, pr, author, PROVIDER_ID, null, authorsReview, SCOPE_ID, true, null),
+                CommentRead.UNCONFIRMED);
 
         assertThat(stored.getReview()).isSameAs(authorsReview);
         verify(reviewRepository, never()).deleteEmptyCommented(anyLong());

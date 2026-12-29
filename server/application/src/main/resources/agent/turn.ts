@@ -48,7 +48,13 @@ import {
 } from "./conversation-host-protocol.ts";
 import type { KindRunner, RunContext } from "./driver.ts";
 import { untilGatewayTakes } from "./gateway-connection.ts";
-import { outsideWorkspace, redactCredentials, TOOL_SPAWN_HOOK } from "./pi-agent-sandbox.ts";
+import {
+	COMMAND_TIMEOUT_SECONDS,
+	commandSeconds,
+	outsideWorkspace,
+	redactCredentials,
+	TOOL_SPAWN_HOOK,
+} from "./pi-agent-sandbox.ts";
 import { errorText } from "./pi-error-text.ts";
 import {
 	asReasoningEffort,
@@ -72,8 +78,6 @@ const CONVERSATION_WORKING_TOKENS = 49_152;
 const PARTIAL_INTERVAL_MS = 250;
 
 const REQUEST_TIMEOUT_MS = 60_000;
-/** The longest a command runs, in seconds: the worker's bound, which also never passes the turn's deadline. */
-const EXEC_TIMEOUT_SECONDS = 60;
 
 /**
  * The codes the worker's LLM proxy starts an error message with when the provider sent nothing for its idle bound,
@@ -959,7 +963,7 @@ function bashDescription(folder: string, canLoad: boolean): string {
 	return (
 		`Execute a bash command in the current working directory, ${folder}, the context folder. Returns stdout and ` +
 		`stderr. Output is truncated to last ${LIMITS}. If truncated, full output is saved to a file that read opens. ` +
-		`Optionally provide a timeout in seconds; ${EXEC_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
+		`Optionally provide a timeout in seconds; ${COMMAND_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
 		"git, rg, grep, find, jq, sed, awk and node, and no network. It sees INDEX.md, FIELDS.md and the documents " +
 		`under inputs/${canLoad ? ", and the loaded repositories under repos/" : ""}, which are read-only. Write scratch files elsewhere ` +
 		"under /tmp. The folder starts empty again with your next answer. Prefer small, targeted commands: rg with a " +
@@ -1017,14 +1021,10 @@ function contextFolderTools(
 		...piBash,
 		description: bashDescription(folder.root, canLoad),
 		execute: async (toolCallId, params, signal, onUpdate, ctx) => {
-			const { timeout } = params;
-			if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
-				throw new Error("Invalid timeout: must be a finite number of seconds");
-			}
+			const timeout = commandSeconds(params.timeout);
 			const bounded = signalOf(signal);
 			await prepared(bounded);
-			const seconds = Math.min(timeout ?? EXEC_TIMEOUT_SECONDS, EXEC_TIMEOUT_SECONDS);
-			return piBash.execute(toolCallId, { ...params, timeout: seconds }, bounded, onUpdate, ctx);
+			return piBash.execute(toolCallId, { ...params, timeout }, bounded, onUpdate, ctx);
 		},
 	});
 	const loadContext = defineTool({

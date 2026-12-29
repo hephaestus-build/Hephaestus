@@ -1,7 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FollowedItemTrace, MyReview, ReviewStep } from "@/api/types.gen";
-import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
+import type { FollowedItemTrace, MyReview, ReviewCalls as CallJournal } from "@/api/types.gen";
+import { ReviewCalls } from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -37,12 +37,12 @@ interface Props {
 	earlierPage?: boolean;
 	stale?: boolean;
 	detail: Read<FollowedItemTrace>;
-	/** The steps of the open review. Absent when you may not read them. */
-	steps?: PanelState<{ steps: ReviewStep[] }>;
+	/** The calls of the open review. */
+	calls?: PanelState<{ journal: CallJournal }>;
 	profile?: ReactNode;
 }
 
-function progress({ detail, steps, profile }: Pick<Props, "detail" | "steps" | "profile">) {
+function progress({ detail, calls, profile }: Pick<Props, "detail" | "calls" | "profile">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -108,7 +108,15 @@ function progress({ detail, steps, profile }: Pick<Props, "detail" | "steps" | "
 				</Section>
 			)}
 			{results.length > 0 && profile}
-			{steps !== undefined && <ReviewSteps state={steps} />}
+			{calls !== undefined && (
+				<ReviewCalls
+					state={calls}
+					names={{
+						people: {},
+						practices: Object.fromEntries(live.practices.map(({ slug, name }) => [slug, name])),
+					}}
+				/>
+			)}
 		</div>
 	);
 }
@@ -119,7 +127,7 @@ export function MyReviewsPage({
 	onSelect,
 	onPage,
 	detail,
-	steps,
+	calls,
 	profile,
 	earlierPage = false,
 	stale = false,
@@ -137,7 +145,7 @@ export function MyReviewsPage({
 			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			{outside && (
 				<Section title={detail.status === "ready" ? detail.data.item.label : "Linked review"}>
-					{progress({ detail, steps, profile })}
+					{progress({ detail, calls, profile })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -183,7 +191,7 @@ export function MyReviewsPage({
 										</span>
 									</AccordionTrigger>
 									<AccordionContent>
-										{open && progress({ detail, steps, profile })}
+										{open && progress({ detail, calls, profile })}
 									</AccordionContent>
 								</AccordionItem>
 							);

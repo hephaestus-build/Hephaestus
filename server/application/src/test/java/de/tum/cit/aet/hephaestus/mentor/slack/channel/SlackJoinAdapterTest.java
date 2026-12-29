@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -52,7 +52,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final String CHANNEL = "C1";
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
+    private final Workspaces workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
 
     @Mock
     private SlackMessageService client;

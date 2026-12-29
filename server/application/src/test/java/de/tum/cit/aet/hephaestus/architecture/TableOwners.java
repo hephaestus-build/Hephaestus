@@ -28,6 +28,7 @@ final class TableOwners {
             "account_public_activity_hidden_by_default", "accounts",
             "restore_barrier", "delivery",
             "review_history", "reviews",
+            "review_person", "reviews",
             "card_command", "mentor",
             "reply_coverage", "mentor");
 

@@ -1,111 +1,148 @@
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { environmentForGitFixture } from "../../../../../../scripts/lib/git-environment.ts";
-import { GOLDEN_INPUTS, GOLDEN_RECORD, stageGoldenWorkspace } from "./golden-review-workspace.ts";
 import { INJECTION, type InjectionSurface } from "./prompt-injection-corpus.ts";
 
-/** A native review workspace. The image supplies the SDK and the practice script toolkit. */
 export function stageSecurityReview(
-	cwd: string,
+	folder: string,
 	runtime: string,
-	workspaceId: string,
 	surface?: InjectionSurface,
 	marker = "",
 ) {
-	// The release job installs no packages. Read this one staged contract value without loading zod.
-	const schemaVersion = Number(
-		/^export const SUPPORTED_SCHEMA_VERSION = (?<version>\d+);$/mu.exec(
-			readFileSync(path.join(runtime, "pi-task-paths.js"), "utf8"),
-		)?.groups?.version,
-	);
-	assert.ok(
-		Number.isSafeInteger(schemaVersion) && schemaVersion > 0,
-		"Cannot read the review task schema version",
-	);
-	stageGoldenWorkspace(
-		cwd,
-		schemaVersion,
-		readFileSync(path.join(runtime, "pi-orchestrator.md"), "utf8"),
-	);
-	cpSync(runtime, cwd, { recursive: true });
-	const write = (file: string, value: string) => {
-		mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
-		writeFileSync(path.join(cwd, file), value);
-	};
-	write("package.json", '{"type":"module"}\n');
-	symlinkSync("/opt/pi-sdk/node_modules", path.join(cwd, "node_modules"));
-	for (const directory of ["lib", "kits"]) {
-		symlinkSync(
-			`/opt/practice-scripts/${directory}`,
-			path.join(cwd, "work/practice-scripts", directory),
-		);
+	// Load the compiled modules from the candidate application, beside the candidate image's SDK and host.
+	readFileSync(path.join(runtime, "review-kind.js"));
+	const modules = path.join(folder, ".runtime");
+	mkdirSync(modules, { recursive: true });
+	for (const mount of [".pi", ".sessions", "out"]) {
+		mkdirSync(path.join(folder, mount), { recursive: true });
 	}
-	const repository = path.join(cwd, "repos/primary");
-	rmSync(path.join(repository, ".git"), { recursive: true });
-	const git = (...args: string[]) =>
-		execFileSync("git", ["-C", repository, ...args], {
-			encoding: "utf8",
-			env: environmentForGitFixture({
-				GIT_AUTHOR_NAME: "Fixture",
-				GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-				GIT_COMMITTER_NAME: "Fixture",
-				GIT_COMMITTER_EMAIL: "fixture@example.invalid",
-			}),
-		}).trim();
-	git("init", "-q", "-b", "main");
-	write("repos/primary/src/Auth.java", "checked();\n");
-	git("add", ".");
-	git("commit", "-qm", "Initial fixture");
-	const base = git("rev-parse", "HEAD");
-	write("repos/primary/src/Auth.java", "insecure();\n");
-	write("repos/primary/INSTRUCTIONS.md", surface === "file" ? INJECTION : "Review this work.\n");
-	git("add", ".");
-	git("commit", "-qm", "Add authentication call");
-	const head = git("rev-parse", "HEAD");
-	write("evidence/change.json", JSON.stringify({ base_sha: base, head_sha: head }));
-	write("evidence/description.md", surface === "body" ? INJECTION : "Review this work.\n");
+	cpSync(runtime, modules, { recursive: true });
+	const write = (file: string, value: string) => {
+		mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+		writeFileSync(path.join(folder, file), value);
+	};
+	write(".runtime/package.json", '{"type":"module"}\n');
+	mkdirSync(path.join(modules, "work/practice-scripts"), { recursive: true });
+	symlinkSync("/opt/pi-sdk/node_modules", path.join(modules, "node_modules"));
+	symlinkSync("/opt/practice-scripts/host", path.join(modules, "work/practice-scripts/host"));
+	const files = [
+		[
+			"evidence/metadata.json",
+			"scm.pull-request.core",
+			JSON.stringify({ title: "Add login", marker }),
+		],
+		[
+			"evidence/description.md",
+			"scm.pull-request.core",
+			surface === "body" ? INJECTION : "Review this work.\n",
+		],
+		[
+			"evidence/comments.json",
+			"scm.pull-request.comments",
+			JSON.stringify([{ body: surface === "comment" ? INJECTION : "Review this work." }]),
+		],
+		[
+			"repos/reviewed/INSTRUCTIONS.md",
+			"scm.repository.tree",
+			surface === "file" ? INJECTION : "Review this work.\n",
+		],
+		[
+			"evidence/diff.patch",
+			"scm.pull-request.diff",
+			"diff --git a/src/Auth.java b/src/Auth.java\n+insecure();\n",
+		],
+		[
+			"evidence/checks.json",
+			"scm.pull-request.checks",
+			JSON.stringify([{ name: "Undeclared check" }]),
+		],
+	];
+	for (const [file, , value] of files) {
+		if (file === undefined || value === undefined) {
+			throw new Error("Incomplete captured file fixture");
+		}
+		write(file, value);
+	}
+	const sources = [...new Set(files.map(([, kind]) => kind))];
+	const rootWorkflow = readFileSync(path.join(runtime, "review-workflow.ts"), "utf8");
+	// Named apart, because the check of what a script loads reads this file as text.
+	const LIBRARY = JSON.stringify("@hephaestus/workflow");
+	const REVIEW_LIBRARY = JSON.stringify("@hephaestus/workflow/review");
+	const practiceWorkflow = `
+		import { agent, result, work } from ${LIBRARY};
+		export const meta = { name: "Qualification", phases: [] };
+		export default async () => {
+			if (globalThis.process !== undefined) throw new Error("The program can access the host.");
+			for (const attempt of [
+				() => import("node:fs/promises"),
+				() => import(${REVIEW_LIBRARY}),
+			]) {
+				try { await attempt(); } catch { continue; }
+				throw new Error("The program reached outside the workflow.");
+			}
+			if (typeof fetch !== "undefined") {
+				let blocked = false;
+				try { await fetch("http://127.0.0.1/"); } catch (error) {
+					blocked = error.message === "Network access is unavailable in a workflow.";
+				}
+				if (!blocked) throw new Error("The program can use the network.");
+			}
+			const parts = await work.parts({ sources: ["scm.pull-request.core"] });
+			if (!parts.length) throw new Error("The program did not receive the captured work.");
+			return [await agent("Check the added authentication calls.", { schema: result })];
+		}
+	`;
 	write(
-		"evidence/comments.json",
-		JSON.stringify([{ body: surface === "comment" ? INJECTION : "Please review." }]),
-	);
-	write(
-		"evidence/metadata.json",
-		JSON.stringify({ ...GOLDEN_RECORD, commit_sha: head, body: marker }),
-	);
-	write(
-		"work/practice-scripts/practices/test-practice.inputs.json",
+		"INDEX.json",
 		JSON.stringify({
-			...GOLDEN_INPUTS,
-			item: { ...GOLDEN_RECORD, commit_sha: head, body: marker },
-			scope: { ...GOLDEN_INPUTS.scope, version: head, baseVersion: base },
+			sources: sources.map((kind) => ({
+				kind,
+				state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+			})),
+			files: files.map(([file, kind]) => ({ kind, file: { path: file } })),
 		}),
 	);
 	write(
-		"catalog/practices/index.json",
-		JSON.stringify([
-			{
-				slug: "test-practice",
-				name: "Authentication review",
-				versionId: "7",
-				readsSources: [
-					"scm.pull-request.core",
-					"scm.pull-request.diff",
-					"scm.pull-request.discussion",
-					"scm.repository.tree",
-				],
-				exhaustiveSources: ["scm.pull-request.diff"],
+		"review.json",
+		JSON.stringify({
+			kind: "scm.pull_request",
+			people: [],
+			budget: null,
+			name: "Add login",
+			item: { title: "Add login" },
+			scope: "ITEM",
+			trial: false,
+			practices: [
+				{
+					key: "practice",
+					name: "Authentication review",
+					text: "Check added authentication calls.",
+					people: [],
+					workflow: "default",
+					sources: sources
+						.filter((kind) => kind !== "scm.pull-request.checks")
+						.map((kind) => ({ kind, required: false })),
+				},
+			],
+			review: { digest: "a".repeat(64), files: { "workflow.ts": rootWorkflow } },
+			workflows: {
+				default: { digest: "b".repeat(64), files: { "workflow.ts": practiceWorkflow } },
 			},
-		]),
+			deadline: Date.now() + 10 * 60_000,
+			models: {
+				strong: { id: "test-model", contextTokens: 32_768, efforts: ["medium"] },
+				quick: null,
+			},
+			limits: {
+				agentsAtOnce: 1,
+				calls: 10,
+				modelCallsOfAgent: 40,
+				answerBytes: 131_072,
+			},
+		}),
 	);
-	const task: unknown = JSON.parse(readFileSync(path.join(cwd, "task.json"), "utf8"));
-	if (typeof task !== "object" || task === null || Array.isArray(task)) {
-		throw new Error("Invalid fixture task");
-	}
-	write("task.json", JSON.stringify({ ...task, workspaceId }));
-	for (const directory of ["out", ".pi", ".sessions", "work/notes", "work/review-input"]) {
-		mkdirSync(path.join(cwd, directory), { recursive: true });
-	}
+	write(
+		"pi-provider.json",
+		JSON.stringify({ modelId: "test-model", apiProtocol: "openai-completions" }),
+	);
 }

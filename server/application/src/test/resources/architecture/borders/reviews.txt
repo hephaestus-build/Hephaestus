@@ -10,7 +10,6 @@ Mentor FeedbackProducerSelection
 Mentor FeedbackResolution
 Mentor FeedbackSourceCountDTO
 Mentor FeedbackState
-Mentor KeptCompositionInputs
 Mentor OwnFeedbackRefDTO
 Mentor ResultCommunicationRepository
 Mentor ResultFeedback

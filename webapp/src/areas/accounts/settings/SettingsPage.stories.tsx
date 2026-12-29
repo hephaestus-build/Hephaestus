@@ -56,6 +56,7 @@ const defaultLinkedAccountsProps = {
 		{
 			id: 1,
 			providerType: "GITHUB",
+			use: "SIGN_IN",
 			subject: "583231",
 			username: "octocat",
 			displayName: "The Octocat",
@@ -63,14 +64,14 @@ const defaultLinkedAccountsProps = {
 		},
 	],
 	providers: [
-		{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-		{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
-		{ registrationId: "slack", displayName: "Slack", providerType: "SLACK" },
+		{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+		{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
+		{ registrationId: "slack", displayName: "Slack", providerType: "SLACK", use: "LINK_ONLY" },
 	],
 	linkedProviders: [{ type: "GITHUB", serverUrl: "https://api.github.com" }],
 	onLink: fn(),
 	onUnlink: fn(),
-};
+} satisfies SettingsPageProps["linkedAccountsProps"];
 
 const defaultPublicActivityProps = {
 	state: { status: "ready", visible: true, pending: false, onVisibleChange: fn() },

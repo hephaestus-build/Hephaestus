@@ -22,9 +22,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +58,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     private StoredConnectionQuery connections;
 
     @Mock
-    private ActiveWorkspaceIds workspaces;
+    private Workspaces workspaces;
 
     private final InstanceWebhooksFixture instance =
             new InstanceWebhooksFixture(new PublicApiUrls(AuthPropertiesFixture.defaults()));
@@ -73,7 +75,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
                 .when(registrar.checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean()))
                 .thenReturn(Outcome.COMPLETE);
         lenient().when(connections.findActiveWorkspaceIds(any())).thenReturn(List.of(1L, 2L, 3L));
-        lenient().when(workspaces.isActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(workspaces.find(anyLong()))
+                .thenAnswer(call -> Optional.of(WorkspaceSummaryFixtures.team(call.getArgument(0))));
         lenient().when(renewal.kind()).thenReturn(IntegrationKind.GITLAB);
         upkeep = new ConnectionUpkeep(
                 List.of(renewal),
@@ -111,7 +115,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
     @Test
     void shouldCheckNoConnectionOfAWorkspaceThatIsNotActive() {
-        when(workspaces.isActive(1L)).thenReturn(false);
+        WorkspaceSummaryFixtures.suspend(workspaces, 1L);
 
         upkeep.checkAll();
 
@@ -132,7 +136,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         verify(registrar).isDue(1L, gitlab);
         verify(registrar).isDue(3L, outline);
         verifyNoMoreInteractions(tokens, registrar);
-        verify(workspaces, never()).isActive(2L);
+        verify(workspaces, never()).find(2L);
     }
 
     /** The first webhook that a provider reports decides which address the database belongs to. */
@@ -208,7 +212,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
     @Test
     void shouldReportNoRestoredAccessOfAWorkspaceThatIsNotActive() {
-        when(workspaces.isActive(1L)).thenReturn(false);
+        WorkspaceSummaryFixtures.suspend(workspaces, 1L);
 
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
 

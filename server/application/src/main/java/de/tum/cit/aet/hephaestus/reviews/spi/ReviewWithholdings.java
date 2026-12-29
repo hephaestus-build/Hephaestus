@@ -14,12 +14,12 @@ import org.jspecify.annotations.Nullable;
  * that the newer push leaves out. A claim writes {@code REPLACED} for each practice of a queued event review that a
  * newer review takes over whole, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no longer covers any of them. An
  * attempt that ended writes {@code NOT_RUN} for each practice it never measured.
- * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
+ * Admission writes {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
  * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
- * while the review waited or ran, whether or not it was about the review. A board review that the board review switch stops writes
- * {@code BOARD_REVIEWS_OFF}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
- * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
+ * while the review waited or ran, whether or not it was about the review. A board review that the board review switch stops
+ * writes {@code BOARD_REVIEWS_OFF}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
+ * open assignment. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
  * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for. Selection writes
  * {@code MODEL_PURPOSE_UNKNOWN}.
@@ -30,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ReviewWithholdings {
 
+    public static final String EARLIER_RESULT = "EARLIER_RESULT";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
-    public static final String ROLE_AMBIGUOUS = "ROLE_AMBIGUOUS";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
     public static final String BOT_REVIEWER = "BOT_REVIEWER";
     public static final String OUTSIDE_REVIEW_SCOPE = "OUTSIDE_REVIEW_SCOPE";
@@ -116,7 +116,6 @@ public final class ReviewWithholdings {
                     CARRIED.stream().filter(reason -> !reason.equals(ReviewStopReason.NOT_RUN.name())),
                     Stream.of(
                             ROLE_UNAVAILABLE,
-                            ROLE_AMBIGUOUS,
                             BOT_AUTHOR,
                             BOT_REVIEWER,
                             OUTSIDE_REVIEW_SCOPE,
@@ -145,7 +144,7 @@ public final class ReviewWithholdings {
 
     /**
      * The reason for a reader who is not an admin of the workspace: a member on their own page, or a research dataset.
-     * The missing consent can be another person's, and only an admin reads who turned AI off (ADR 0202). So it reads as
+     * The missing consent can be another person's. Only an admin reads the stored reason (ADR 0202). Others see
      * a role that no eligible person holds, a reason that other practices have too.
      */
     public static @Nullable String outsideAdministration(@Nullable String stored) {

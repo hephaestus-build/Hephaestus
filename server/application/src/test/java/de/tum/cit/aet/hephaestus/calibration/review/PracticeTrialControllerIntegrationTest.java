@@ -376,7 +376,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         admissions.withheld(pending, ReviewStopReason.NOT_RUN.name());
         var id = pending.review().getId();
 
-        assertThat(reads.find(workspace, id).orElseThrow().requestedById())
+        assertThat(reads.find(workspace, id, requester()).orElseThrow().requestedById())
                 .isEqualTo(scenario.account().getId());
         var practices = reads.practices(workspace, id);
         assertThat(practices)
@@ -389,7 +389,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .extracting(TrialReviews.TrialItem::state)
                 .containsExactly(ReviewItemState.LISTED, ReviewItemState.WITHHELD);
 
-        assertThat(reads.find(other, id)).isEmpty();
+        assertThat(reads.find(workspace, id, admin())).isEmpty();
+        assertThat(reads.find(other, id, requester())).isEmpty();
         assertThat(reads.practices(other, id)).isEmpty();
         assertThat(reads.items(other, id)).isEmpty();
     }

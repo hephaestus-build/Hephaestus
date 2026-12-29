@@ -72,29 +72,6 @@
 			]
 		},
 		{
-			"title": "How many practices did an attempt evaluate?",
-			"panels": [
-				{
-					"title": "Practices per attempt",
-					"description": "Means over one hour for attempts that reported coverage.",
-					"expr": [
-						"sum(rate(agent_review_practice_coverage_eligible_sum{job=\"hephaestus\"}[1h])) / sum(rate(agent_review_practice_coverage_eligible_count{job=\"hephaestus\"}[1h]))",
-						"sum(rate(agent_review_practice_coverage_evaluated_sum{job=\"hephaestus\"}[1h])) / sum(rate(agent_review_practice_coverage_evaluated_count{job=\"hephaestus\"}[1h]))"
-					],
-					"alias": ["Eligible", "Evaluated"],
-					"showLegend": true,
-					"width": 6
-				},
-				{
-					"title": "Attempts with eligible practices that evaluated none",
-					"description": "Reported in the last hour.",
-					"expr": ["sum(increase(agent_review_zero_evaluated_total{job=\"hephaestus\"}[1h]))"],
-					"alias": ["Attempts"],
-					"width": 6
-				}
-			]
-		},
-		{
 			"title": "Do people trust the results?",
 			"panels": [
 				{
