@@ -40,7 +40,8 @@ class ScmItemReferences implements ItemReferenceSource {
             if (!allowed.contains(row.getRepositoryId())) continue;
             var provider = row.getProviderId();
             var repository = page.repository(provider, row.getRepositoryId(), row.getPath(), row.getRepositoryUrl());
-            if (!(repository instanceof ProviderReference.Visible place)) continue;
+            if (!(repository instanceof ProviderReference.Visible place)
+                    || !place.origin().sourceKey().equals(Long.toString(row.getConnectionId()))) continue;
             var kind = new ItemKind(row.getKind());
             ProviderReference reference;
             if (kind.equals(ScmItemEvents.REPOSITORY)) reference = place;
