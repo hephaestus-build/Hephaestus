@@ -6,10 +6,6 @@ aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackCopyDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackDTO
-mentor -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis
