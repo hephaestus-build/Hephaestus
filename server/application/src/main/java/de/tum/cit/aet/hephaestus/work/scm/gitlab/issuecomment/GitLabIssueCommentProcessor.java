@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -198,8 +201,13 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             @Nullable String updatedAt) {}
 
     @Transactional
-    @Nullable
-    public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
+    public @Nullable IssueComment processFromSync(
+            SyncNoteData data,
+            Issue suppliedParent,
+            Long providerId,
+            Long scopeId,
+            @Nullable String discussionId,
+            CommentRead read) {
         if (suppliedParent == null) {
             log.warn("Skipped sync note: reason=nullParent, noteId={}", data.id());
             return null;
@@ -284,6 +292,31 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             EventContext eventCtx = syncContext(parent, scopeId);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.CommentCreated(ScmEventPayload.CommentData.from(saved), issueId, eventCtx));
+            var createdAt = parseGitLabTimestamp(data.createdAt());
+            Long authorId = author == null ? null : author.getNativeId();
+            if (parent instanceof PullRequest pull
+                    && authorId != null
+                    && read.canRecover(
+                            data.id(),
+                            data.body(),
+                            createdAt,
+                            parseGitLabTimestamp(data.updatedAt()),
+                            pull.getHeadRefOid())) {
+                var repository = parent.requireRepository();
+                eventPublisher.publishEvent(new SyncedReviewCommand(
+                        IntegrationKind.GITLAB,
+                        scopeId,
+                        issueId,
+                        providerId,
+                        authorId,
+                        data.id(),
+                        repository.getNativeId(),
+                        repository.getNameWithOwner(),
+                        parent.getNumber(),
+                        parent.getNativeId(),
+                        discussionId,
+                        createdAt));
+            }
             log.debug("Created comment from sync: commentId={}, parentId={}", saved.getId(), issueId);
         } else if (!changedFields.isEmpty()) {
             EventContext eventCtx = syncContext(parent, scopeId);

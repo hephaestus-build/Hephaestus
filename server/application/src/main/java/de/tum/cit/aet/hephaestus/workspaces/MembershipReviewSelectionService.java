@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -21,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipReviewSelectionService implements MembershipReviewSelection {
     private final MembershipRepository memberships;
-    private final ReviewScopeModes scope;
     private final WorkspaceActorSelector actors;
     private final Removals removals;
 
@@ -59,21 +54,6 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
                 actors.connectedProviderId(workspaceId).orElse(null));
         var suppressed = removals.removedAccounts(found);
         return found.stream().filter(id -> !suppressed.contains(id)).collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<Long> peopleScopeAdmits(long workspaceId, Set<Long> accountIds) {
-        if (accountIds.isEmpty()) return Set.of();
-        var people = scope.modes(workspaceId)
-                .map(ReviewScopeModes.Modes::people)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-        var selected = people == ReviewScopeMode.ALL
-                ? Set.<Long>of()
-                : Set.copyOf(memberships.findSelectedAccountIds(workspaceId));
-        return accountIds.stream()
-                .filter(id -> WorkspaceReviewScope.admitsPerson(people, selected.contains(id)))
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

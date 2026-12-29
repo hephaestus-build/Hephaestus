@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.review.dto;
+package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
