@@ -158,6 +158,9 @@ export const CouldNotCheck = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		await expect(canvas.getByRole("region", { name: "Read" })).toHaveTextContent(
+			"Details of your open pull or merge requests",
+		);
 		const couldNot = canvas.getByRole("region", { name: "Couldn’t check" });
 		await expect(couldNot).toHaveTextContent("One repository");
 		await expect(couldNot).toHaveTextContent("Another document about your work");
@@ -270,6 +273,9 @@ export const ManySources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		await expect(canvas.getByRole("region", { name: "Read" })).toHaveTextContent(
+			"Your recent issues and pull or merge requests",
+		);
 		await expect(canvas.getByText("3 repositories")).toBeVisible();
 		await expect(canvas.getByText("One command")).toBeVisible();
 	},
