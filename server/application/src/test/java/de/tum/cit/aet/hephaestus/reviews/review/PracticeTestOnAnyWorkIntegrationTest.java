@@ -37,6 +37,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -324,6 +328,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     void shouldWithholdACopiedAuthorsWordsWhileOptOutWaitsForTheFence(
             @Autowired SlackParticipantConsentService consent,
             @Autowired ConversationContextFence fence,
+            @Autowired ReviewStepsService steps,
             @Autowired PracticeTrialService trials)
             throws Exception {
         var tried = tried(Kind.THREAD);
@@ -336,6 +341,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertTried(trial);
         var before = read(tried, trial);
         assertThat(Objects.requireNonNull(before.outcome()).citations()).isNotEmpty();
+        var job = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
+        var step = ReviewStepFixtures.store(
+                ws, job, "read", ReviewStepStatus.SUCCEEDED, "{\"output\":\"%s\"}".formatted(WORDS));
+        assertThat(Objects.requireNonNull(steps.one(ws, trial, step, tried.admin()).output()).asString())
+                .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
         var held = new CountDownLatch(1);
@@ -359,6 +370,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
                     .isOne();
             assertDetailWithheld(tried, before, trials);
+            var hidden = steps.one(ws, trial, step, tried.admin());
+            assertThat(hidden.step().contents()).isEqualTo(ReviewStepContents.UNAVAILABLE);
+            assertThat(hidden.output()).isNull();
             assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))
                     .isTrue();
             assertDetailWithheld(tried, before, trials);
