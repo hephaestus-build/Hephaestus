@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -20,6 +21,10 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "provider_resource_operation",
+        check =
+                @CheckConstraint(
+                        name = "ck_provider_resource_operation_kind",
+                        constraint = "kind COLLATE \"C\" ~ '^[A-Z][A-Z0-9_]{0,15}$'"),
         uniqueConstraints =
                 @UniqueConstraint(name = "uq_provider_resource_operation_identity", columnNames = "identity_hash"))
 public class ProviderResourceOperation {

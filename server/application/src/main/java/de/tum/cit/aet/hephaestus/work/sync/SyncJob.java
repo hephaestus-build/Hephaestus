@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -46,6 +47,10 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "sync_job",
+        check =
+                @CheckConstraint(
+                        name = "ck_sync_job_kind",
+                        constraint = "kind COLLATE \"C\" ~ '^[A-Z][A-Z0-9_]{0,15}$'"),
         indexes = {
             @Index(name = "ix_sync_job_connection_created", columnList = "connection_id, created_at DESC"),
             @Index(name = "ix_sync_job_workspace_connection", columnList = "workspace_id, connection_id")
