@@ -23,6 +23,7 @@
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.gitlab_item_retry
     ADD CONSTRAINT ck_gitlab_item_retry_iid CHECK (iid > 0),
+    ADD CONSTRAINT ck_gitlab_item_retry_kind CHECK (kind IN ('ISSUE', 'PULL_REQUEST')),
     ADD CONSTRAINT sfk_gitlab_item_retry_workspace FOREIGN KEY (workspace_id)
         REFERENCES public.workspace (id) ON DELETE CASCADE,
     ADD CONSTRAINT sfk_gitlab_item_retry_monitor FOREIGN KEY (workspace_id, monitor_id)
