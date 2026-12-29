@@ -471,9 +471,9 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("externalRef") String externalRef);
 
     /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved. Any resolve that began counts, also one that was
-     * withdrawn or whose confirmation failed, so a problem that came back is raised again rather than held back behind
-     * a resolved thread. A thread that a person changed is theirs: its note counts as said, even after a stop.
+     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved. A withdrawn or
+     * unconfirmed resolve can still have reached the provider. A reply, a missing thread or a refusal of ownership
+     * ends the attempt without a resolve. A thread that a person changed stays in the history.
      */
     @Query(value = """
         SELECT c.id FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
@@ -482,6 +482,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
           AND t.thread_ref = cp.thread_ref
         JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
         WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
+          AND (t.stop_reason IS NULL OR t.stop_reason NOT IN ('REPLIED', 'GONE', 'UNSUPPORTED', 'WRITTEN_BY_ANOTHER_ACCOUNT'))
           AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN LATERAL public.comment_receipts(h.workspace_id,ARRAY[h.id]) other ON other.owner_id=h.feedback_id JOIN feedback hf ON hf.id = h.feedback_id
               AND hf.workspace_id = h.workspace_id
             WHERE h.workspace_id = t.workspace_id AND other.thread_ref = t.thread_ref AND hf.item_id = t.item_id

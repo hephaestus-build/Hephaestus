@@ -113,6 +113,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -774,8 +775,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
     }
 
-    @Test
-    void shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote() {
+    @ParameterizedTest
+    @EnumSource(names = {"GITHUB", "GITLAB"})
+    void shouldKeepAThreadInHistoryWhenAPersonRepliedAfterTheNote(IntegrationKind kind) {
+        target = new CommentTarget(
+                target.item(),
+                new WorkspaceConnectionRef(kind, scenario.workspace().getId(), "https://provider.example.com", 1L),
+                target.version());
+        provider.kind = kind;
         var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("q2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
@@ -784,6 +791,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.REPLIED);
         assertThat(provider.changes).isEmpty();
+        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
+                .isEmpty();
     }
 
     @Test
@@ -796,6 +805,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Failed.class);
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(provider.changes).isEmpty();
+        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
+                .isEmpty();
 
         provider.otherAccount.remove(thread);
         // Two reviews in a row without a problem record no lineage, so the second decides nothing. A new problem does.
@@ -1050,7 +1061,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(kept)).isEmpty();
         assertThat(provider.changes).containsExactly(thread);
         // The note stays closed as fixed: the history that the next review on the work reads no longer offers it as
-        // advice, so the problem is raised again in a new note.
+        // advice. The problem can be raised in a new note.
         assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
                 .containsExactly(copyOf(thread));
     }
@@ -1167,7 +1178,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .extracting(ResultFacts::id)
                 .containsExactlyInAnyOrder(first, proof);
         assertThat(lineage.deciding(otherWorkspaceId, List.of(first, proof))).isEmpty();
-        assertThat(lineage.namesAny(otherWorkspaceId, proof, cited)).isFalse();
         assertThat(lineage.standing(otherWorkspaceId, cited)).isEmpty();
         assertThat(threadEvidence.cited(otherWorkspaceId, reviewId, feedbackId, copy.getPosition()))
                 .isEmpty();

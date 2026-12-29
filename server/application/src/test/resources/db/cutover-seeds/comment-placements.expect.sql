@@ -19,18 +19,20 @@ END $$;
 
 DO $$
 BEGIN
- IF to_regclass('public.thread_message') IS NOT NULL THEN
+ IF to_regclass('public.thread_message') IS NOT NULL AND NOT EXISTS (
+     SELECT FROM information_schema.columns
+     WHERE table_schema='public' AND table_name='thread_message' AND column_name='reopens') THEN
     IF EXISTS (
-        WITH expected(generation,wanted,seen,actor,written,provider,reopens,reason) AS (
-            VALUES (1,NULL,NULL,NULL,false,'GITHUB',true,NULL),
-                   (2,true,true,'42',true,'GITHUB',true,NULL),
-                   (3,true,true,NULL,true,'GITHUB',true,NULL),
-                   (4,false,NULL,NULL,true,'GITHUB',true,NULL),
-                   (5,true,NULL,'53',true,'GITHUB',true,'HUMAN_CONTROLLED'),
-                   (6,true,NULL,'64',true,'GITLAB',false,'WITHDRAWN'),
-                   (7,true,NULL,NULL,false,NULL,NULL,NULL),
-                   (8,false,false,'75',false,'GITHUB',true,NULL)),
-        actual AS (SELECT m.generation,m.wanted,m.seen,m.actor,m.resolve_written,m.provider,m.reopens,r.stop_reason
+        WITH expected(generation,wanted,seen,actor,written,provider,reason) AS (
+            VALUES (1,NULL,NULL,NULL,false,'GITHUB',NULL),
+                   (2,true,true,'42',true,'GITHUB',NULL),
+                   (3,true,true,NULL,true,'GITHUB',NULL),
+                   (4,NULL,NULL,NULL,true,'GITHUB','WITHDRAWN'),
+                   (5,true,NULL,'53',true,'GITHUB','HUMAN_CONTROLLED'),
+                   (6,true,NULL,'64',true,'GITLAB','WITHDRAWN'),
+                   (7,true,NULL,NULL,false,NULL,NULL),
+                   (8,false,false,'75',false,'GITHUB',NULL)),
+        actual AS (SELECT m.generation,m.wanted,m.seen,m.actor,m.resolve_written,m.provider,r.stop_reason
             FROM feedback_thread_resolution r JOIN thread_message m USING (workspace_id,id)
             WHERE r.workspace_id=984100 AND r.thread_ref='thread-'||m.generation)
         (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)

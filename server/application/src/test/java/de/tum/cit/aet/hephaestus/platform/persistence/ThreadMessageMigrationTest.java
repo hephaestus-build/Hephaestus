@@ -75,6 +75,7 @@ class ThreadMessageMigrationTest {
                 .containsExactly("11");
         assertThat(PracticeMigrationFixture.column(database, TRIGGER)).containsExactly("O");
         PracticeMigrationFixture.execute(database, file("comment-placements.expect.sql"));
+        PracticeMigrationFixture.execute(database, file("comment-placements-threads.expect.sql"));
         var actor = new ActionPersonDataCatalog(jdbc, mapper)
                 .contributors().stream()
                         .filter(store -> store.store().equals(old.store()))
@@ -136,6 +137,7 @@ class ThreadMessageMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", closeOnly);
         }
 
+        PracticeMigrationFixture.execute(database, file("comment-placements.expect.sql"));
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT split_part(idempotency_key,':',4)||' '||state||' '||seen||' '||(payload IS NULL)
                 FROM agent_action WHERE workspace_id=984100 AND kind='WORK_THREAD' ORDER BY 1
