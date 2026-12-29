@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.work.activity.metrics.ActivityMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -25,7 +25,7 @@ public class ActivityEventService {
 
     private final ActivityEventRepository eventRepository;
     private final ActivityPersonWriteAdmission admission;
-    private final WorkspaceSummaryQuery workspaceQueries;
+    private final Workspaces workspaceQueries;
     private final ActivityLedgerRepository ledger;
     private final WorkspaceActorSelector actors;
     private final Counter eventsRecordedCounter;
@@ -37,7 +37,7 @@ public class ActivityEventService {
 
     public ActivityEventService(
             ActivityEventRepository eventRepository,
-            WorkspaceSummaryQuery workspaceQueries,
+            Workspaces workspaceQueries,
             MeterRegistry meterRegistry,
             ActivityPersonWriteAdmission admission,
             ActivityLedgerRepository ledger,
@@ -113,7 +113,7 @@ public class ActivityEventService {
             ActivityTargetType targetType,
             Long targetId) {
         if (actorId != null && !admission.holdActor(actorId)) return false;
-        if (!workspaceQueries.exists(workspaceId)) {
+        if (workspaceQueries.find(workspaceId).isEmpty()) {
             eventsFailedCounter.increment();
             log.warn(
                     "Failed to record event, workspace not found: scopeId={}, eventType={}, targetId={}",
