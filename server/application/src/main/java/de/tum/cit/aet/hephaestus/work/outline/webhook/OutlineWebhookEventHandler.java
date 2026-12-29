@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
@@ -31,7 +31,7 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookEventHandler.class);
 
-    private final Deliveries access;
+    private final Outline access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
 
@@ -42,7 +42,7 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
 
     @Override
     public String eventName() {
-        return OutlineEventType.KEY.eventType();
+        return "document";
     }
 
     @Override
@@ -52,31 +52,28 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
 
     @Override
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
-        var connection = Objects.requireNonNull(delivery.connection());
-        var removal = access.removal(connection);
-        if (removal.isPresent()) {
-            retention.applyDeletion(removal.get(), attempt);
-            return;
+        switch (access.delivery(Objects.requireNonNull(delivery.connection()))) {
+            case Outline.Removal removal -> retention.applyDeletion(removal, attempt);
+            case Access grant -> {
+                refresh(grant, root, attempt);
+                if (!access.accepts(grant, Outline.Check.CURRENT))
+                    throw new ConnectionEndedException(grant.workspaceId());
+            }
         }
-        // A credential can change after the proof. A retry checks the route again before it asks for a grant.
-        var grant = access.grant(connection)
-                .orElseThrow(() -> new ConnectionEndedException(Objects.requireNonNull(delivery.workspaceId())));
-        refresh(grant, root, attempt);
-        access.requireCurrent(grant);
     }
 
-    private void refresh(DocumentGrant grant, JsonNode root, EventSteps attempt) {
+    private void refresh(Access grant, JsonNode root, EventSteps attempt) {
         Delivery delivery = parse(root);
         String event = delivery.event();
-        OutlineEventType type = OutlineEventType.of(event).orElse(null);
-        if (type == OutlineEventType.DOCUMENT) {
+        Resource type = Resource.of(event).orElse(null);
+        if (type == Resource.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
                 syncService.syncWorkspace(grant, attempt);
             } else {
                 syncService.refreshDocument(grant, event, delivery.payloadId(), delivery.notice(), attempt);
             }
-        } else if (type == OutlineEventType.COLLECTION) {
+        } else if (type == Resource.COLLECTION) {
             syncService.refreshCollectionCatalog(grant, attempt);
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());

@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -12,9 +16,14 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.Duration;
+import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -59,5 +68,25 @@ public class OutlineConnectionAdminController {
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<OutlineApiKeyStatusDTO> getOutlineApiKeyStatus(WorkspaceContext workspace) {
         return ResponseEntity.ok(adminService.tokenStatus(workspace.id()));
+    }
+
+    @ExceptionHandler(DeferredUntilException.class)
+    ResponseEntity<ProblemDetail> handleRateLimited(DeferredUntilException exception) {
+        ProblemDetail problem = ProblemType.OUTLINE_RATE_LIMITED.problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Outline is limiting requests",
+                "Outline is limiting how fast Hephaestus can send requests. Try again in a moment.");
+        long seconds = Duration.between(Instant.now(), exception.until()).toSeconds();
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(0, seconds) + 1))
+                .body(problem);
+    }
+
+    @ExceptionHandler(OutlineApiException.class)
+    ProblemDetail handleApiFailure(OutlineApiException exception) {
+        return ProblemType.OUTLINE_UNREACHABLE.problem(
+                HttpStatus.BAD_GATEWAY,
+                "Hephaestus could not reach the Outline server",
+                LoggingUtils.sanitizeForLog(exception.getMessage()));
     }
 }

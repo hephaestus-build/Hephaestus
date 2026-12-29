@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.work.outline.MirrorRead;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.core.Ordered;
@@ -15,23 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Error mapper for the Outline admin controllers. Scoped to the Outline packages of
- * Connections and Work so every Outline REST route returns RFC-7807 {@code ProblemDetail} for its domain violations, following
- * the {@code docs/contributor/api-error-handling.mdx} convention (mirrors
- * {@code SlackChannelControllerAdvice}). Not-found / validation / auth flow through the global advice.
- *
- * <p>The live-proxy endpoints double as the connectivity probe, so the wire failures carry precise
- * semantics: Outline throttling → {@code 503} with a {@code Retry-After} hint; any other Outline API
- * failure → {@code 502} (the upstream, not this server, failed); a registration naming a collection
- * Outline does not know → {@code 422}. Each problem carries a stable machine-readable {@code type}
- * URI so clients can branch on the failure class instead of parsing titles.
- */
-@RestControllerAdvice(
-        basePackages = {
-            "de.tum.cit.aet.hephaestus.connections.provider.outline",
-            "de.tum.cit.aet.hephaestus.work.outline"
-        })
+@RestControllerAdvice(basePackageClasses = OutlineCollectionAdminController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OutlineCollectionControllerAdvice {
 
@@ -43,8 +27,8 @@ public class OutlineCollectionControllerAdvice {
                 LoggingUtils.sanitizeForLog(exception.getMessage()));
     }
 
-    @ExceptionHandler(ThrottleException.class)
-    ResponseEntity<ProblemDetail> handleRateLimited(ThrottleException exception) {
+    @ExceptionHandler(DeferredUntilException.class)
+    ResponseEntity<ProblemDetail> handleRateLimited(DeferredUntilException exception) {
         ProblemDetail problem = ProblemType.OUTLINE_RATE_LIMITED.problem(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Outline is limiting requests",
@@ -55,8 +39,8 @@ public class OutlineCollectionControllerAdvice {
                 .body(problem);
     }
 
-    @ExceptionHandler(OutlineApiException.class)
-    ProblemDetail handleApiFailure(OutlineApiException exception) {
+    @ExceptionHandler(MirrorRead.Failure.class)
+    ProblemDetail handleApiFailure(MirrorRead.Failure exception) {
         return ProblemType.OUTLINE_UNREACHABLE.problem(
                 HttpStatus.BAD_GATEWAY,
                 "Hephaestus could not reach the Outline server",

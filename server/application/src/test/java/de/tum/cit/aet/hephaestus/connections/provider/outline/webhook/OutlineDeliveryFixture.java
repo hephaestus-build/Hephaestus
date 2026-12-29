@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -15,9 +16,12 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
-public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceId) {
+public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceId, Outline access) {
     public OutlineDeliveryFixture(OutlineConnectionResolver resolver, long workspaceId) {
-        this(new OutlineDeliveryProof(resolver, JsonMapper.shared()), workspaceId);
+        this(
+                new OutlineDeliveryProof(resolver, JsonMapper.shared()),
+                workspaceId,
+                OutlineClientFixture.sources(resolver));
     }
 
     public static ProviderEvent.Details subscription(String route, List<String> about) {
@@ -31,10 +35,6 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
     public static ProviderEventStore.Claimed claimed(
             long id, long workspaceId, String subject, byte[] payload, Instant at) {
         return new ProviderEventStore.Claimed(id, workspaceId, stored(subject, payload, at), 1, 0, 1, null);
-    }
-
-    public Deliveries access() {
-        return proof;
     }
 
     public Event.@Nullable Connection prove(ProviderEvent event) {

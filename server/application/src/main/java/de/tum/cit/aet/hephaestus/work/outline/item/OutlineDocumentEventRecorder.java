@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -23,19 +25,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class OutlineDocumentEventRecorder {
     private final ItemIndexService items;
 
     private final ConnectionLocks locks;
 
-    public OutlineDocumentEventRecorder(ItemIndexService items, ConnectionLocks locks) {
-        this.locks = locks;
-        this.items = items;
-    }
-
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<UUID> record(
-            DocumentGrant grant,
+            Access grant,
             @Nullable OutlineDocumentSnapshot document,
             @Nullable String outlineEventName,
             Instant occurredAt,
@@ -52,7 +50,8 @@ public class OutlineDocumentEventRecorder {
             case "documents.archive" -> DocumentEvents.ARCHIVED;
             default -> null;
         };
-        if (event == null || !locks.share(grant.workspaceId(), grant.connection())) return Optional.empty();
+        if (event == null || !locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant())))
+            return Optional.empty();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));

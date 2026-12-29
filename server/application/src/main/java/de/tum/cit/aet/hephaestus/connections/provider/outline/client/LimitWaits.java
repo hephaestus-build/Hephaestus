@@ -1,14 +1,14 @@
-package de.tum.cit.aet.hephaestus.work.outline.sync;
+package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** Who waits when Outline limits a read. */
-enum LimitWaits implements PageReader {
+public enum LimitWaits implements PageReader {
     /** A job waits for a short limit itself: with its limits on, Outline allows 25 exports a minute. */
     JOB(2),
     /** The inbox waits for a delivery, and that wait costs the event no attempt. */

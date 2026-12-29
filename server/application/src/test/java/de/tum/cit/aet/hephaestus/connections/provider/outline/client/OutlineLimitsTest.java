@@ -111,7 +111,8 @@ class OutlineLimitsTest extends BaseUnitTest {
         var limits = OutlineClientFixture.limits(clock);
         assertThat(limits.latest(SERVER)).isEmpty();
 
-        limits.refused(SERVER, "/api/documents.export", OutlineClientFixture.refusal("29.4", "25"));
+        assertLimited(
+                () -> limits.refused(SERVER, "/api/documents.export", OutlineClientFixture.refusal("29.4", "25")));
 
         assertThat(limits.latest(SERVER + "/")).hasValueSatisfying(last -> {
             assertThat(last.limit()).isEqualTo(25);

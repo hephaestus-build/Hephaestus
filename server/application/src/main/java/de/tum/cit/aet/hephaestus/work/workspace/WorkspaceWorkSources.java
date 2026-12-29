@@ -3,13 +3,12 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -22,7 +21,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,8 +37,7 @@ public class WorkspaceWorkSources {
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
     private final ReviewedMonitors reviewed;
-    private final DocumentServers documents;
-    private final Optional<DocumentRequests> requests;
+    private final Outline documents;
     private final CollectionReadiness collections;
     private final MessageTeams teams;
     private final MessageRequests messages;
@@ -55,10 +54,7 @@ public class WorkspaceWorkSources {
         teams.findActive(workspaceId)
                 .ifPresent(team -> sources.add(
                         channels(team, recorded.get(team.connection().kind()) == SourceState.ACTIVE)));
-        documents
-                .findActive(workspaceId)
-                .forEach(server ->
-                        sources.add(collections(server, recorded.get(documents.kind()) == SourceState.ACTIVE)));
+        documents.active(workspaceId).forEach(server -> sources.add(collections(server, recorded)));
         var found = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
         recorded.forEach((kind, state) -> {
             if (found.contains(kind)) return;
@@ -111,17 +107,18 @@ public class WorkspaceWorkSources {
                 usable && read.stream().anyMatch(row -> row.getUnavailableSince() == null));
     }
 
-    private WorkSourceDTO collections(DocumentServer server, boolean running) {
+    private WorkSourceDTO collections(Server server, Map<IntegrationKind, SourceState> recorded) {
+        var tool = IntegrationKind.valueOf(server.connection().tool().toUpperCase(Locale.ROOT));
         var selection = collections.forConnection(server.workspaceId(), server.connectionId());
-        boolean usable = running
-                && readableToken(server.workspaceId(), documents.kind())
-                && requests.filter(reader -> reader.findActive(server.workspaceId())
-                                .filter(grant -> grant.connectionId() == server.connectionId())
-                                .filter(reader::isCurrent)
-                                .isPresent())
+        boolean usable = recorded.get(tool) == SourceState.ACTIVE
+                && readableToken(server.workspaceId(), tool)
+                && documents
+                        .access(server.workspaceId())
+                        .filter(grant -> grant.connectionId() == server.connectionId())
+                        .filter(grant -> documents.accepts(grant, Outline.Check.CURRENT))
                         .isPresent();
         return new WorkSourceDTO(
-                documents.kind(),
+                tool,
                 true,
                 usable,
                 selection.selected(),

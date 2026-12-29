@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -42,15 +42,13 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     private static final String SERVER_URL = "https://WIKI.example.com:443/";
     private static final String TEAM = "team-a";
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
-    private final DocumentServers activeServers = mock(DocumentServers.class);
-    private final DocumentHistory connections = mock(DocumentHistory.class);
+    private final Outline connections = mock(Outline.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
     private final People accounts = mock(People.class);
     private final Removals removals = mock(Removals.class);
     private final OutlineDocumentPermission permission = new OutlineDocumentPermission(
             documents,
-            activeServers,
             connections,
             providers,
             identities,
@@ -58,11 +56,11 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
             removals,
             new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
-    private DocumentServer connection(String origin) {
-        return new DocumentServer(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM);
+    private Server connection(String origin) {
+        return OutlineClientFixture.server(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM);
     }
 
-    private void readableHeader(DocumentServer connection) {
+    private void readableHeader(Server connection) {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID,
@@ -72,7 +70,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         "editor",
                         List.of("collaborator", "creator"),
                         null)));
-        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
+        when(connections.recorded(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(providers.findProviderId("OUTLINE", SERVER_URL)).thenReturn(Optional.of(PROVIDER_ID));
     }
 
@@ -88,7 +86,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         for (String subject : List.of("creator", "editor", "collaborator"))
             verify(identities).accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM));
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
-        verify(activeServers, never()).findActive(WORKSPACE_ID);
+        verify(connections, never()).active(WORKSPACE_ID);
         verify(providers, never()).resolveProviderId("OUTLINE", SERVER_URL);
         verifyNoInteractions(accounts);
     }
@@ -161,10 +159,10 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
 
-        var retired = new DocumentServer(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
-        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
+        var retired = OutlineClientFixture.server(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
+        when(connections.recorded(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(connections.find(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.recorded(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
@@ -218,7 +216,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
 
     @Test
     void preservesIdentityAttributionWhenTheDocumentConnectionIsRetired() {
-        var connection = new DocumentServer(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
+        var connection = OutlineClientFixture.server(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
         readableHeader(connection);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         assertThat(permission.identities(WORKSPACE_ID, DOCUMENT_ID)).hasSize(3);
@@ -230,11 +228,11 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(
                         new OutlineDocumentAccess(WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, null, null)));
-        when(connections.find(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.recorded(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         when(providers.findProviderId("OUTLINE", "https://unapproved.example.com"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(activeServers.findActive(WORKSPACE_ID))
+        when(connections.active(WORKSPACE_ID))
                 .thenReturn(List.of(connection(SERVER_URL), connection("https://unapproved.example.com")));
         assertThat(permission.workspaceReadable(WORKSPACE_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
@@ -252,7 +250,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
-        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
+        when(connections.recorded(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
     }

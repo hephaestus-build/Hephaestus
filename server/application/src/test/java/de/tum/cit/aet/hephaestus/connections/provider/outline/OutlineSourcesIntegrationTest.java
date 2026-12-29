@@ -4,22 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,10 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private DocumentServers activeServers;
-
-    @Autowired
-    private DocumentHistory sources;
+    private Outline sources;
 
     @Autowired
     private ConnectionRepository connections;
@@ -60,19 +57,19 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
                 new Connection(mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, "team")),
                 ConnectionState.ACTIVE);
         long id = connection.getId();
-        var source = sources.find(mine.getId(), id).orElseThrow();
-        assertThat(source).isEqualTo(new DocumentServer(id, mine.getId(), true, url, url, "team"));
+        var source = sources.recorded(mine.getId(), id).orElseThrow();
+        assertThat(source).isEqualTo(OutlineClientFixture.server(id, mine.getId(), true, url, url, "team"));
         assertThat(source.toString()).doesNotContain("synthetic-credential");
-        assertThat(activeServers.findActive(mine.getId())).contains(source);
-        assertThat(activeServers.findActive(mine.getId(), id)).contains(source);
-        assertThat(sources.find(workspace().getId(), id)).isEmpty();
+        assertThat(sources.active(mine.getId())).contains(source);
+        assertThat(sources.recorded(mine.getId(), id).filter(Server::active)).contains(source);
+        assertThat(sources.recorded(workspace().getId(), id)).isEmpty();
 
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.flush();
-        assertThat(activeServers.findActive(mine.getId())).isEmpty();
-        assertThat(activeServers.findActive(mine.getId(), id)).isEmpty();
-        assertThat(sources.find(mine.getId(), id))
-                .contains(new DocumentServer(id, mine.getId(), false, url, url, "team"));
+        assertThat(sources.active(mine.getId())).isEmpty();
+        assertThat(sources.recorded(mine.getId(), id).filter(Server::active)).isEmpty();
+        assertThat(sources.recorded(mine.getId(), id))
+                .contains(OutlineClientFixture.server(id, mine.getId(), false, url, url, "team"));
     }
 
     @Test
@@ -95,9 +92,9 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
                         new OutlineConfig("https://elsewhere.example.test", "team")),
                 ConnectionState.ACTIVE);
 
-        assertThat(sources.findAt(List.of(url)))
-                .extracting(DocumentServer::connectionId, DocumentServer::workspaceId, DocumentServer::active)
+        assertThat(sources.at(Set.of(url)))
+                .extracting(Server::connectionId, Server::workspaceId, Server::active)
                 .containsExactly(tuple(active, mine.getId(), true), tuple(removed, second.getId(), false));
-        assertThat(sources.findAt(List.of())).isEmpty();
+        assertThat(sources.at(Set.of())).isEmpty();
     }
 }

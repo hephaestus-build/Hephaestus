@@ -197,7 +197,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     void shouldNameNoProviderInAPublishedTypeOfTheCore() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
-            if (!isPublished(type)) continue;
+            // ProviderCouplingArchTest checks each contract against the tool of its folder, including literals.
+            if (!isPublished(type) || folder(type).equals(CONTRACT)) continue;
             Stream.concat(
                             Stream.of(type.getSimpleName()),
                             type.getMembers().stream()
