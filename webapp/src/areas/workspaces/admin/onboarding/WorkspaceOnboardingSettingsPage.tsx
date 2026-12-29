@@ -1,15 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { Link2Icon } from "lucide-react";
+
 import { useId, useRef, useState } from "react";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
+import { SettingField, SettingRow, SettingGroup } from "@/components/patterns/forms/SettingGroup";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
+
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	Alert,
@@ -20,14 +20,7 @@ import {
 } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-	FieldTitle,
-} from "@/components/ui/field";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -39,7 +32,9 @@ export type SettingsSubmission =
 
 export interface WorkspaceOnboardingSettingsPageProps {
 	workspaceSlug: string;
+	embedded?: boolean;
 	state:
+		| { status: "read-only"; settings: WorkspaceOnboardingSettings }
 		| { status: "loading" }
 		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
@@ -61,13 +56,16 @@ type SettingsFormProps = Pick<WorkspaceOnboardingSettingsPageProps, "workspaceSl
 export function WorkspaceOnboardingSettingsPage({
 	workspaceSlug,
 	state,
+	embedded = false,
 }: WorkspaceOnboardingSettingsPageProps) {
-	return (
-		<PageLayout width="reading">
-			<PageHeader
-				title={PAGE_LABELS["member-onboarding"]}
-				description="Choose what new members see after they join. These settings do not grant access."
-			/>
+	const content = (
+		<>
+			{state.status === "read-only" && (
+				<p>
+					Member onboarding is {state.settings.enabled ? "on" : "off"}. The workspace owner can
+					change it.
+				</p>
+			)}
 			{state.status === "loading" && (
 				<div
 					role="region"
@@ -82,7 +80,7 @@ export function WorkspaceOnboardingSettingsPage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load onboarding settings"
+					title="Couldn’t load onboarding settings"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -91,6 +89,18 @@ export function WorkspaceOnboardingSettingsPage({
 			{state.status === "ready" && (
 				<SettingsForm key={workspaceSlug} workspaceSlug={workspaceSlug} {...state} />
 			)}
+		</>
+	);
+	if (embedded && state.status === "ready") {
+		return content;
+	}
+	if (embedded) {
+		return <SettingGroup title="First visit">{content}</SettingGroup>;
+	}
+	return (
+		<PageLayout width="reading">
+			<PageHeader title={PAGE_LABELS["member-onboarding"]} />
+			{content}
 		</PageLayout>
 	);
 }
@@ -160,17 +170,17 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
 			{guard.dialog}
 			<form
-				className="space-y-8"
+				className="space-y-3"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void save();
 				}}
 			>
-				<Section
+				<SettingGroup
 					title="First visit"
 					actions={
 						<Link
-							to="/w/$workspaceSlug/admin/models"
+							to="/w/$workspaceSlug/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants({ variant: "outline" })}
 						>
@@ -178,52 +188,37 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						</Link>
 					}
 				>
-					<FieldGroup>
-						<Field orientation="horizontal">
-							<Switch
-								ref={enabledRef}
-								id={`${id}-enabled`}
-								checked={draft.enabled}
-								onCheckedChange={(enabled) => edit({ enabled })}
-								disabled={saving}
-							/>
-							<FieldContent>
-								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
-								<FieldDescription>
-									Members see the setup page once. They can finish it later from Your AI choice in
-									Your settings. Each member answers once for all their workspaces, so members who
-									answered elsewhere are only asked to connect required accounts. Practice reviews
-									do not wait for an answer.
-								</FieldDescription>
-							</FieldContent>
-						</Field>
-					</FieldGroup>
-				</Section>
-				<Section
-					title="Required account links"
-					description={
-						links.length > 0
-							? "Members connect these to finish setup. An unavailable link never holds a member up. Clear a requirement to make the link optional."
-							: undefined
-					}
-				>
-					{links.length === 0 ? (
-						<EmptyState
-							icon={<Link2Icon />}
-							title="No integrations to require"
-							description="Connect Slack or Outline under Integrations. If an integration is active but still unavailable here, ask your instance admin to allow connecting accounts for it."
-							action={
-								<Link
-									to="/w/$workspaceSlug/admin/integrations"
-									params={{ workspaceSlug }}
-									className={buttonVariants({ variant: "outline" })}
-								>
-									Open integrations
-								</Link>
-							}
+					<SettingField
+						label="Ask members to set up on their first visit"
+						description="Members can choose later in Settings. Their AI choice applies to all workspaces. Reviews can run before they choose."
+					>
+						<Switch
+							ref={enabledRef}
+							id={`${id}-enabled`}
+							checked={draft.enabled}
+							onCheckedChange={(enabled) => edit({ enabled })}
+							disabled={saving}
 						/>
+					</SettingField>
+					{links.length === 0 ? (
+						<SettingRow
+							label="No integrations to require"
+							description="An instance admin must enable account linking. Connect Slack or Outline before you require an account."
+						>
+							<Link
+								to="/w/$workspaceSlug/integrations"
+								params={{ workspaceSlug }}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Open integrations
+							</Link>
+						</SettingRow>
 					) : (
-						<div className="grid gap-3">
+						<SettingGroup
+							level={3}
+							title="Required account links"
+							description="Members connect these accounts to finish setup. Unavailable links don’t block setup."
+						>
 							{links.map((link) => {
 								const required = draft.requiredConnectionIds.includes(link.connectionId);
 								// Clearing a broken link's requirement must stay possible, so only an unavailable
@@ -237,34 +232,32 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								}
 								const controlId = `${id}-link-${link.connectionId}`;
 								return (
-									<FieldLabel key={link.connectionId} htmlFor={controlId}>
-										<Field orientation="horizontal" disabled={unavailable}>
-											<Checkbox
-												id={controlId}
-												checked={required}
-												disabled={saving || unavailable}
-												aria-labelledby={`${controlId}-title`}
-												onCheckedChange={(checked) =>
-													edit({
-														requiredConnectionIds: checked
-															? [...draft.requiredConnectionIds, link.connectionId]
-															: draft.requiredConnectionIds.filter(
-																	(value) => value !== link.connectionId,
-																),
-													})
-												}
-											/>
-											<FieldContent>
-												<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
-												{hasText(detail) && <FieldDescription>{detail}</FieldDescription>}
-											</FieldContent>
-										</Field>
-									</FieldLabel>
+									<SettingField
+										key={link.connectionId}
+										label={link.displayName}
+										description={hasText(detail) ? detail : undefined}
+										disabled={unavailable}
+									>
+										<Checkbox
+											id={controlId}
+											checked={required}
+											disabled={saving || unavailable}
+											onCheckedChange={(checked) =>
+												edit({
+													requiredConnectionIds: checked
+														? [...draft.requiredConnectionIds, link.connectionId]
+														: draft.requiredConnectionIds.filter(
+																(value) => value !== link.connectionId,
+															),
+												})
+											}
+										/>
+									</SettingField>
 								);
 							})}
-						</div>
+						</SettingGroup>
 					)}
-				</Section>
+				</SettingGroup>
 				<AlertRegion>
 					{conflicted && (
 						<Alert variant="warning">
@@ -290,11 +283,11 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 				</AlertRegion>
 				{submission.status === "error" && edits?.refused && (
 					<Alert variant="destructive">
-						<AlertTitle>We could not save onboarding settings</AlertTitle>
+						<AlertTitle>Couldn’t save onboarding settings</AlertTitle>
 						<AlertDescription>{submission.message}</AlertDescription>
 					</Alert>
 				)}
-				<div className="flex flex-wrap gap-3">
+				<div className="flex flex-wrap justify-end gap-3">
 					<Button
 						pending={saving}
 						type="submit"
@@ -302,7 +295,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						aria-describedby={conflicted ? `${id}-conflict` : undefined}
 						data-agent-confirm="Saves the onboarding settings of this workspace."
 					>
-						{saving ? "Saving…" : "Save onboarding settings"}
+						{saving ? "Saving…" : "Save first visit"}
 					</Button>
 					<Button
 						type="button"

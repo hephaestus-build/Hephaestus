@@ -298,7 +298,7 @@ export const LimitsMissing = meta.story({
 	args: { editing: unboundedModel },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
-		await expectSettledVisible(within(dialog).getByText("This model cannot run yet"));
+		await expectSettledVisible(within(dialog).getByText("This model can’t run yet"));
 		await expect(within(dialog).getByLabelText(/^Max output tokens/u)).toBeVisible();
 		await expect(within(dialog).getAllByText(/^Unknown\./u)).toHaveLength(2);
 	},

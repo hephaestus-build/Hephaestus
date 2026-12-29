@@ -1,6 +1,8 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { daysBefore } from "@/stories/story-clock";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 import {
@@ -123,7 +125,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", {
-				name: "How a member’s AI choice limits which model serves them (opens in a new tab)",
+				name: "How a member’s AI choice affects model selection (opens in a new tab)",
 			}),
 		).toHaveAttribute(
 			"href",
@@ -174,7 +176,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load AI models")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load AI models")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryLoad).toHaveBeenCalledOnce();
@@ -413,7 +415,7 @@ export const ProjectReviewsDisabled = meta.story({
 		}
 		await expect(within(summary).getAllByText(unused)).toHaveLength(3);
 		await expect(
-			canvas.getByText(/Practice reviews are off, so their model is not used\./u),
+			canvas.getByText(/Practice reviews are off, so their model isn’t used\./u),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open review settings" })).toHaveAttribute(
 			"href",
@@ -581,7 +583,7 @@ export const RefreshFailed = meta.story({
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh AI models")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh AI models")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await expect(inHouse.getByRole("combobox", { name: /In-house/u })).toHaveTextContent(
@@ -601,5 +603,91 @@ export const RefreshRetrying = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+const recent = {
+	day: daysBefore(1),
+	inputTokens: 1_000_000,
+	outputTokens: 20_000,
+	cacheReadTokens: 0,
+	cacheWriteTokens: 0,
+	operation: "REVIEW",
+	timedCalls: 0,
+};
+export const RecentModels = meta.story({
+	decorators: [withSettingsTab("workspace-ai-models", "acme")],
+	args: {
+		bindings: [
+			binding("IN_HOUSE", inHouseModel),
+			binding("CLOUD", cloudModel, { purpose: "CONVERSATION" }),
+		],
+		lastChange: {
+			id: 62,
+			actor: "Robin Baker",
+			summary: "changed the model assignment for Practice reviews",
+			occurredAt: new Date("2026-07-07T08:12:07Z"),
+		},
+		recentUsage: [
+			...Array.from({ length: 7 }, (_, index) => ({
+				...recent,
+				scope: "SHARED" as const,
+				modelId: 2,
+				day: daysBefore(index),
+				calls: [23, 119, 51, 172, 78, 58, 56][index] ?? 0,
+				failures: 0,
+				costUsd: 0,
+				incompleteCost: false,
+				operation: "CALIBRATION",
+			})),
+			{
+				...recent,
+				timedCalls: 217,
+				operation: "MENTORING",
+				scope: "SHARED",
+				modelId: 1,
+				calls: 217,
+				failures: 2,
+				meanSeconds: 2.56,
+				costUsd: 11.35,
+				incompleteCost: false,
+			},
+			{
+				...recent,
+				timedCalls: 1024,
+				scope: "SHARED",
+				modelId: 2,
+				calls: 1024,
+				failures: 0,
+				meanSeconds: 5.12,
+				costUsd: 0,
+				incompleteCost: false,
+			},
+			{
+				...recent,
+				model: "Campus Qwen",
+				scope: "WORKSPACE",
+				modelId: 1,
+				calls: 9,
+				failures: 1,
+				costUsd: 1.72,
+				incompleteCost: true,
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Last model change" })).toHaveAttribute(
+			"href",
+			"/w/acme/settings/audit?entry=62",
+		);
+		const table = within(canvas.getByRole("list", { name: "Model calls in the last 7 days" }));
+		await expect(table.getByText("Campus Qwen").closest("li")).toHaveTextContent("At least $1.72");
+		await expect(table.getByText("GPT-5").closest("li")).toHaveTextContent("2.56 s");
+	},
+});
+export const HistoryFailure = meta.story({
+	args: { historyFailure: { error: { status: 503 }, pending: false, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Couldn’t load recent model activity")).toBeVisible();
 	},
 });

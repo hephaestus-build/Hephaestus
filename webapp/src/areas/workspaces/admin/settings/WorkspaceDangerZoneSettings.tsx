@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { Section } from "@/components/patterns/page/Section";
+import { type ReactNode, useState } from "react";
+import { SettingGroup, SettingRow } from "@/components/patterns/forms/SettingGroup";
 
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 
 import {
@@ -22,6 +21,7 @@ export type OwnerCheck =
 
 export interface WorkspaceDangerZoneSettingsProps {
 	workspaceSlug: string;
+	suspend?: ReactNode;
 	ownerCheck: OwnerCheck;
 	deleting: boolean;
 	/** Deletes the workspace. Resolves on success; rejects to keep the confirmation open. */
@@ -32,6 +32,7 @@ export interface WorkspaceDangerZoneSettingsProps {
 
 export function WorkspaceDangerZoneSettings({
 	workspaceSlug,
+	suspend,
 	ownerCheck,
 	deleting,
 	onDelete,
@@ -41,63 +42,56 @@ export function WorkspaceDangerZoneSettings({
 	const isOwner = ownerCheck.status === "known" && ownerCheck.owner;
 
 	return (
-		<Section size="lg" title="Danger zone">
-			<Card variant="destructive">
-				<CardContent>
-					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:gap-6">
-						<div className="flex-1 space-y-2">
-							<h3 className="text-base font-medium">Delete this workspace</h3>
-							<p className="text-sm leading-relaxed text-muted-foreground">
-								This permanently deletes workspace content, settings, memberships, and locally
-								stored credentials. Audit and accounting records remain. You cannot undo this.
-							</p>
-							<p className="text-sm leading-relaxed text-muted-foreground">
-								Hephaestus has no workspace-level export. The{" "}
-								<InlineLink render={<Link to="/settings" />} tone="prose">
-									personal export in Your settings
-								</InlineLink>{" "}
-								covers your own account only.
-							</p>
-							<AlertRegion>
-								{ownerCheck.status === "pending" && (
-									<p className="text-sm text-muted-foreground">Checking your permissions…</p>
-								)}
-							</AlertRegion>
-							{ownerCheck.status === "failed" && (
-								<p className="text-sm text-destructive" role="alert">
-									We could not verify that you are the workspace owner.
-								</p>
+		<SettingGroup title="Suspend or delete">
+			{suspend}
+			<SettingRow
+				label={<h3>Delete workspace</h3>}
+				description={
+					<>
+						<p>
+							Permanently delete content, settings, memberships and stored credentials. Audit and
+							accounting records remain.
+						</p>
+						<p>
+							The{" "}
+							<InlineLink render={<Link to="/settings" />} tone="prose">
+								personal export in Your settings
+							</InlineLink>{" "}
+							covers your account. You cannot export the workspace.
+						</p>
+						<AlertRegion>
+							{ownerCheck.status === "pending" && (
+								<p className="text-sm text-muted-foreground">Checking your permissions…</p>
 							)}
-							{ownerCheck.status === "known" && !ownerCheck.owner && (
-								<p className="text-sm text-muted-foreground">
-									Only the workspace owner can delete this workspace.
-								</p>
-							)}
-						</div>
-						{isOwner && (
-							<Button
-								variant="destructive"
-								className="w-full shrink-0 sm:mt-1 sm:w-auto"
-								data-agent-hidden
-								onClick={() => setDialogOpen(true)}
-							>
-								Delete workspace
-							</Button>
-						)}
+						</AlertRegion>
 						{ownerCheck.status === "failed" && (
-							<Button
-								pending={ownerCheck.retrying}
-								variant="outline"
-								className="w-full shrink-0 sm:mt-1 sm:w-auto"
-								onClick={ownerCheck.onRetry}
-							>
-								{ownerCheck.retrying ? "Retrying…" : "Retry"}
-							</Button>
+							<p className="text-sm text-destructive" role="alert">
+								Couldn’t verify that you’re the workspace owner.
+							</p>
 						)}
-					</div>
-				</CardContent>
-			</Card>
-
+						{ownerCheck.status === "known" && !ownerCheck.owner && (
+							<p className="text-sm text-muted-foreground">
+								Only the workspace owner can delete this workspace.
+							</p>
+						)}
+					</>
+				}
+			>
+				{isOwner && (
+					<Button
+						variant="destructive-outline"
+						data-agent-hidden
+						onClick={() => setDialogOpen(true)}
+					>
+						Delete workspace
+					</Button>
+				)}
+				{ownerCheck.status === "failed" && (
+					<Button pending={ownerCheck.retrying} variant="outline" onClick={ownerCheck.onRetry}>
+						{ownerCheck.retrying ? "Retrying…" : "Retry"}
+					</Button>
+				)}
+			</SettingRow>
 			<DeleteWorkspaceAlertDialog
 				key={workspaceSlug}
 				// The sign-in request replaces the confirmation while it is open.
@@ -119,6 +113,6 @@ export function WorkspaceDangerZoneSettings({
 				}
 			/>
 			<ConfirmAccessDialog {...confirmation} />
-		</Section>
+		</SettingGroup>
 	);
 }

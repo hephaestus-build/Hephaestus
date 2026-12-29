@@ -2,27 +2,9 @@ import type { PeriodModelUsage, WorkspaceRunDay } from "@/api/types.gen";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 
-import { groupsOf } from "./resource-groups";
+import { groupsOf } from "@/lib/resource-groups";
 
 export const groups = ["Reviews", "Mentoring", "Calibration", "Other"] as const;
-export function group(operation: string) {
-	switch (operation) {
-		case "REVIEW": {
-			return "Reviews";
-		}
-		case "TURN":
-		case "FEEDBACK":
-		case "MENTORING": {
-			return "Mentoring";
-		}
-		case "CALIBRATION": {
-			return "Calibration";
-		}
-		default: {
-			return "Other";
-		}
-	}
-}
 export function sum<T>(rows: T[], read: (row: T) => number) {
 	return rows.reduce((acc, row) => acc + read(row), 0);
 }

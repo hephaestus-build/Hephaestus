@@ -1,22 +1,27 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { testReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const SLUG = "intro-course";
-const OUTLINE_PAGE = `/w/${SLUG}/admin/integrations/outline`;
-const SLACK_PAGE = `/w/${SLUG}/admin/integrations/slack`;
-const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
+const OUTLINE_PAGE = `/w/${SLUG}/integrations/outline`;
+const SLACK_PAGE = `/w/${SLUG}/integrations/slack`;
+const OVERVIEW_PAGE = `/w/${SLUG}/integrations`;
 
 beforeAll(
 	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(...new ConversationFake("intro-course").handlers());
+});
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],
@@ -54,6 +59,10 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.post("*/workspaces/:workspaceSlug/connections", async ({ request }) => {
 			connects.push(await request.json());
 			return HttpResponse.json({}, { status: 400 });
@@ -65,7 +74,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 testReadRetry({
 	path: OVERVIEW_PAGE,
 	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
-	heading: "Integrations",
+	heading: "Workspace settings",
 	loaded: { role: "heading", name: "Outline" },
 	refusalTitle: "You do not have access to the integration catalog",
 	prepare: () => {

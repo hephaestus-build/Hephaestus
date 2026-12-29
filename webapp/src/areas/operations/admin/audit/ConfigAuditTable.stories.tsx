@@ -39,7 +39,7 @@ const systemCreate: ConfigAuditEntryView = {
 	workspaceId: 12,
 };
 
-/** An instance admin changing a setting in a workspace they are not a member of. */
+/** The actor used the instance admin role to change a workspace setting. */
 const elevatedUpdate: ConfigAuditEntryView = {
 	id: 5,
 	elevatedViaInstanceAdmin: true,
@@ -112,8 +112,26 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("updated review settings #12");
+		canvas.getByRole("columnheader", { name: "Before" });
+		canvas.getByRole("columnheader", { name: "After" });
+		canvas.getByText("10");
 		await expect(canvas.getAllByText(/GPT reviewer/u).length).toBeGreaterThan(0);
+	},
+});
+
+export const Narrow = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="max-w-sm">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table");
+		await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
+		await expect(canvas.getAllByRole("button", { name: /View details/u })[0]).toBeVisible();
 	},
 });
 
@@ -125,7 +143,8 @@ export const Impersonation = meta.story({
 		await userEvent.click(actor);
 		await expect(args.onFilterActor).toHaveBeenCalledWith(7);
 		canvas.getByText(/acting as Ada Lovelace/u);
-		canvas.getByText(/not set → ••••••/u);
+		canvas.getByText("not set");
+		canvas.getByText("••••••");
 	},
 });
 
@@ -156,7 +175,7 @@ export const RowDetail = meta.story({
 		const sheet = await screen.findByRole("dialog", { name: "Review settings #12" });
 		const detail = within(sheet);
 		await waitFor(async () => expect(sheet).toHaveFocus());
-		detail.getByText("cooldownMinutes");
+		detail.getByText("Time between reviews (minutes)");
 		detail.getByText("30");
 		detail.getByText("10");
 
@@ -210,7 +229,7 @@ export const Loading = meta.story({
 export const ErrorState = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/We could not load the audit log/iu);
+		canvas.getByText(/Couldn’t load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No settings changes yet")).toBeNull();
 	},
@@ -235,12 +254,12 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not refresh the audit log");
+		canvas.getByText("Couldn’t refresh the audit log");
 		await expect(canvas.getByRole("button", { name: /Retrying/u })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("10");
 	},
 });
 
@@ -262,7 +281,7 @@ export const LoadMoreFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load more changes");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		canvas.getByText(/cooldownMinutes: 30 → 10/u);
+		canvas.getByText("10");
 	},
 });
 
@@ -292,7 +311,7 @@ export const ElevatedRowDetail = meta.story({
 		await userEvent.click(details);
 		const dialog = within(await screen.findByRole("dialog"));
 		dialog.getByText("Access");
-		await expectSettledVisible(dialog.getByText(/not a member of/iu));
+		await expectSettledVisible(dialog.getByText(/Access through the instance admin role/iu));
 	},
 });
 

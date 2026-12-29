@@ -8,7 +8,7 @@ import {
 	Delayed,
 } from "@/areas/reviews/admin/overview/WorkspaceNow.stories";
 import { WorkspaceNowLine } from "@/areas/reviews/admin/overview/WorkspaceNowLine";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
+import type { ReviewRange } from "@/lib/review-range";
 import { Stateful } from "@/stories/stateful";
 import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
 
@@ -51,7 +51,7 @@ export function reviewSections(phase: Phase) {
 								name: practiceName,
 							}))}
 							activityLink={(part) => <a href={`#${part}`} />}
-							budget={<WorkspaceBudgetLines workspaceSlug="orbit" view={budget} />}
+							budget={<WorkspaceBudgetLines workspaceSlug="orbit" range={range} view={budget} />}
 						/>
 					);
 				}}

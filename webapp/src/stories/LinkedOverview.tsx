@@ -13,10 +13,10 @@ import { WorkspaceActivityPage } from "@/areas/reviews/admin/overview/WorkspaceA
 import { WorkspaceActivitySummary } from "@/areas/reviews/admin/overview/WorkspaceActivitySummary";
 import { Idle, InProgress } from "@/areas/reviews/admin/overview/WorkspaceNow.stories";
 import { WorkspaceNowLine } from "@/areas/reviews/admin/overview/WorkspaceNowLine";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { healthy } from "@/areas/workspaces/admin/overview/overview-fixtures";
 import { WorkspaceOverviewPage } from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
 import type { LaneSelection } from "@/components/patterns/metrics/DayLanes";
+import type { ReviewRange } from "@/lib/review-range";
 
 import { inUse, overviewPeriod, scopeOf, type Workspace, workOf } from "./linked-overview-fixtures";
 import { monthlyBudget } from "./overview-activity-fixtures";
@@ -149,7 +149,9 @@ export function LinkedPages({
 					}
 				}}
 				work={workOf(workspace, period, selection)}
-				budget={<WorkspaceBudgetSnapshot workspaceSlug="orbit" view={budgetOf(workspace)} />}
+				budget={
+					<WorkspaceBudgetSnapshot range={range} workspaceSlug="orbit" view={budgetOf(workspace)} />
+				}
 			/>
 		);
 	}
@@ -169,7 +171,13 @@ export function LinkedPages({
 					practices={inUse(workspace)}
 					range={range === "today" ? "7d" : range}
 					onRangeChange={setRange}
-					budget={<WorkspaceBudgetLines workspaceSlug="orbit" view={budgetOf(workspace)} />}
+					budget={
+						<WorkspaceBudgetLines
+							range={range === "today" ? "7d" : range}
+							workspaceSlug="orbit"
+							view={budgetOf(workspace)}
+						/>
+					}
 					activityLink={(part, days) => open("activity", part, days)}
 				/>
 			}

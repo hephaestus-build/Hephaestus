@@ -78,7 +78,7 @@ describe("useSlackConsentHistory", () => {
 		expect(requestCount).toBe(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "Open history" }));
-		await screen.findByText(/could not load the consent history/iu);
+		await screen.findByText(/couldn’t load the consent history/iu);
 		fireEvent.click(screen.getByRole("button", { name: /^retry$/iu }));
 
 		await waitFor(() => screen.getByText(/no consent changes recorded yet/iu));

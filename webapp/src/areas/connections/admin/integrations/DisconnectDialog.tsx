@@ -74,7 +74,7 @@ function Effects({
 							</ul>
 						</DescriptionListRow>
 						{lists.atProvider.length > 0 && (
-							<DescriptionListRow label={`Still to do in ${name}`}>
+							<DescriptionListRow label={`Remaining steps in ${name}`}>
 								{lists.atProvider.map((step) => (
 									<p key={step}>{step}</p>
 								))}

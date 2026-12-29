@@ -7,10 +7,6 @@ import {
 	type ReviewListTarget,
 	scopeSearch,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import {
-	REVIEW_RANGE_DEFS,
-	REVIEW_RANGE_OPTIONS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatCostUsd } from "@/lib/money";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
+import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS } from "@/lib/review-range";
 import { REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
 import { mentoringRuns, runs } from "./activity-lanes";

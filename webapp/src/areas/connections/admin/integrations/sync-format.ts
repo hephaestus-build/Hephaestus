@@ -151,7 +151,7 @@ export function returnedJobMessage(
 ): string {
 	const noun = job.type === "BACKFILL" ? "Backfill" : "Sync";
 	if (isActiveSyncJob(job) && job.cancelRequested) {
-		return `Still stopping; no new ${noun.toLowerCase()} started`;
+		return `Stopping… No new ${noun.toLowerCase()} started`;
 	}
 	if (job.status === "PENDING") {
 		return `${noun} queued`;

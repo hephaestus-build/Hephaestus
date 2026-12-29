@@ -176,7 +176,7 @@ describe("disconnect", () => {
 		};
 
 		const reportsOnce = () =>
-			expect(failed).toHaveBeenCalledExactlyOnceWith("We could not disconnect GitLab", {
+			expect(failed).toHaveBeenCalledExactlyOnceWith("Couldn’t disconnect GitLab", {
 				description: "The connection changed.",
 			});
 

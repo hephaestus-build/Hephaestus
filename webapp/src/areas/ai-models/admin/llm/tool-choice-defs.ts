@@ -25,7 +25,7 @@ export const TOOL_CHOICE_DEFS: StatusDefs<ToolChoiceState> = {
 		icon: CircleDashedIcon,
 		badgeVariant: "warning",
 		description:
-			"No test has finished, so reviews let the model decide when to call the tool. Test the model to find out.",
+			"Until a test finishes, the model decides when to call the tool. Test the model to check whether reviews can require a tool call.",
 	},
 };
 

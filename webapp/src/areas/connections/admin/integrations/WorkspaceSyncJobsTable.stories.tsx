@@ -274,7 +274,17 @@ export const ErrorState = meta.story({
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });
-export const Empty = meta.story({ args: { jobs: [] } });
+export const Empty = meta.story({
+	args: { jobs: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No syncs yet")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"Sync history includes the initial sync, automatic checks for changes and syncs you start.",
+			),
+		).toBeVisible();
+	},
+});
 
 /** A failed refresh keeps the jobs last read, with their warnings, under the failure. */
 export const RefreshFailed = meta.story({
@@ -289,7 +299,7 @@ export const RefreshFailed = meta.story({
 		canvas.getByText("The sync history may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		canvas.getByRole("button", { name: "Show error for sync 30" });
-		await expect(canvas.queryByText("We could not load the sync history")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the sync history")).not.toBeInTheDocument();
 	},
 });
 

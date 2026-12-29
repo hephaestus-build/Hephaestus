@@ -1,0 +1,246 @@
+import { useState } from "react";
+import type { z } from "zod";
+import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import {
+	IntegrationResourceSync,
+	IntegrationServicePage,
+	IntegrationSyncHistory,
+} from "./-IntegrationServicePage";
+
+import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+
+import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
+import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
+import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
+import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
+import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
+import { WorkspaceScmDisconnect } from "@/areas/connections/admin/integrations/WorkspaceScmDisconnect";
+import {
+	SCM_CONNECTION_HEADING_ID,
+	WorkspaceScmTokenSettings,
+} from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
+import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
+import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
+import { useScmIntegration } from "@/areas/connections/hooks/use-scm-integration";
+import { buttonVariants } from "@/components/ui/button";
+import { OutboundMark } from "@/components/ui/inline-link";
+import { useRetryView } from "@/hooks/use-retry-view";
+import { problemIsRetryable } from "@/lib/problem-detail";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
+import { useSearchState } from "@/lib/search-params";
+
+import { useConnectResult } from "./-connect-result";
+import type { scmSearch } from "./-scm-route-data";
+
+const SYNC_HISTORY_ID = "scm-sync-history";
+
+// The status and history reads can arrive in either order. The same run cannot go backwards.
+function runStage(job: SyncJob) {
+	if (!isActiveSyncJob(job)) {
+		return 3;
+	}
+	if (job.cancelRequested) {
+		return 2;
+	}
+	return job.status === "RUNNING" ? 1 : 0;
+}
+
+function latestJob(job: SyncJob, ...candidates: (SyncJob | undefined)[]) {
+	let latest = job;
+	for (const candidate of candidates) {
+		if (candidate?.id === job.id && runStage(candidate) >= runStage(latest)) {
+			latest = candidate;
+		}
+	}
+	return latest;
+}
+
+function followSyncJob(
+	knownJob: SyncJob | undefined,
+	status: ConnectionSyncStatus | undefined,
+	history: SyncJob[],
+) {
+	const activeJob = status?.activeJob;
+	const latest =
+		knownJob &&
+		latestJob(
+			knownJob,
+			history.find((job) => job.id === knownJob.id),
+			status?.lastJob,
+			activeJob,
+		);
+	if (!activeJob || activeJob.id === latest?.id || (latest && isActiveSyncJob(latest))) {
+		return latest;
+	}
+	return latestJob(
+		activeJob,
+		history.find((job) => job.id === activeJob.id),
+		activeJob,
+	);
+}
+
+export function ScmIntegrationPage({
+	workspaceSlug: slug,
+	search,
+	provider,
+}: {
+	workspaceSlug: string;
+	search: z.infer<typeof scmSearch>;
+	provider: "GITHUB" | "GITLAB";
+}) {
+	const { repository, cleanupConnection } = search;
+	const setSearch = useSearchState();
+	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
+	const scm = useScmIntegration(slug, {
+		confirmsConnect: search.status === "success",
+		onJobReceived: (job, path) => {
+			setReceipt((current) =>
+				path.workspaceSlug === slug && current.connectionId === path.connectionId
+					? { ...current, job: latestJob(job, current.job) }
+					: current,
+			);
+		},
+	});
+	const confirmation = credentialConfirmation(scm.tokenWrite, SCM_CONNECTION_HEADING_ID);
+	// Only GitHub connects at the provider. GitLab connects with a token on this page.
+	useConnectResult("GitHub", search, scm.connectionStored);
+	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
+	const canReadRun = header.state.status !== "error" || problemIsRetryable(header.state.error);
+	const status = header.state.status === "error" ? undefined : header.status;
+	const knownJob = receipt.connectionId === connectionId ? receipt.job : undefined;
+	const followedJob = canReadRun ? followSyncJob(knownJob, status, history.jobs) : undefined;
+	if (receipt.connectionId !== connectionId || receipt.job !== followedJob) {
+		setReceipt({ connectionId, job: followedJob });
+	}
+
+	let runDetails: string | undefined;
+	if (followedJob) {
+		if (header.state.status === "error") {
+			runDetails = "Details couldn’t load. Status unconfirmed.";
+		} else if (retainedReadFailure(history.state)) {
+			runDetails = "Details couldn’t load.";
+		} else if (
+			history.state.status === "ready" &&
+			(header.pendingCommand == null || header.pendingCommand === "CANCEL") &&
+			!history.jobs.some((job) => job.id === followedJob.id)
+		) {
+			runDetails = "This run is outside this page.";
+		}
+	}
+	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
+	const { kind, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	const label = getProviderLabel(provider);
+	const canManageRepositories = isConnectionActive && !isManagedAtProvider;
+
+	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
+	const { pendingCommand, onSync, onBackfill, onCancel, ...headerReads } = header;
+	const { view: shownHeader, failure: headerRetry } = useRetryView(
+		slug,
+		{
+			connectionId,
+			label,
+			header: headerReads,
+			managesInstallation: scm.managesInstallation,
+			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
+		},
+		scm.syncHeaderRetry,
+	);
+
+	return (
+		<IntegrationServicePage workspaceSlug={slug} provider={provider}>
+			{hasConnection && kind && (
+				<WorkspaceConnectionStateNotice problem={scm.problem} kind={kind} displayName={label} />
+			)}
+
+			<WorkspaceSyncStatusHeader
+				key={shownHeader.connectionId}
+				label={shownHeader.label}
+				actions={
+					shownHeader.managesInstallation ? (
+						<a
+							href="https://github.com/settings/installations"
+							target="_blank"
+							rel="noreferrer"
+							className={buttonVariants({ variant: "outline", size: "sm" })}
+						>
+							Manage installation on GitHub
+							<OutboundMark />
+						</a>
+					) : undefined
+				}
+				{...shownHeader.header}
+				pendingCommand={pendingCommand}
+				onSync={onSync}
+				onBackfill={onBackfill}
+				onCancel={onCancel}
+				state={
+					shownHeader.header.state.status === "error" && headerRetry
+						? {
+								...shownHeader.header.state,
+								pending: headerRetry.pending,
+								onRetry: headerRetry.onRetry,
+							}
+						: shownHeader.header.state
+				}
+				syncRun={shownHeader.syncRun}
+			/>
+
+			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
+
+			{confirmation}
+			{!confirmation &&
+				(isConnectionActive || scm.reconnectsWithToken) &&
+				kind &&
+				!isManagedAtProvider && (
+					<WorkspaceScmTokenSettings
+						key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
+						{...scm.tokenSettingsProps}
+					/>
+				)}
+
+			{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
+
+			{scm.followsGitLabGroup && <WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />}
+
+			{canManageRepositories && (
+				<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
+			)}
+
+			{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
+			{hasConnection && (
+				<IntegrationResourceSync
+					provider={provider}
+					{...scm.syncResourcesProps}
+					search={{
+						query: repository ?? "",
+						onChange: (query) => {
+							void setSearch((previous) => ({ ...previous, repository: query || undefined }), {
+								replace: true,
+							});
+						},
+					}}
+				/>
+			)}
+
+			{hasConnection && (
+				<IntegrationSyncHistory
+					id={SYNC_HISTORY_ID}
+					{...history}
+					jobs={history.jobs.map((job) => (job.id === followedJob?.id ? followedJob : job))}
+					followedJobId={followedJob?.id}
+				/>
+			)}
+			{scm.disconnectProps && <WorkspaceScmDisconnect {...scm.disconnectProps} />}
+			{typeof cleanupId === "number" && (
+				<WorkspaceProviderResourceCleanups
+					key={`${slug}/${cleanupId}`}
+					workspaceSlug={slug}
+					connectionId={cleanupId}
+				/>
+			)}
+		</IntegrationServicePage>
+	);
+}

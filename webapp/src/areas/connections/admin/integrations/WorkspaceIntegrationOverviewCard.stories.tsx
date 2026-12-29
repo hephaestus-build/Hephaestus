@@ -1,5 +1,11 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse, studioCourse } from "#screenshot-story";
+import { SettingGroup } from "@/components/patterns/forms/SettingGroup";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -53,11 +59,97 @@ const meta = preview.meta({
 /** Enter on the focused button starts the sync. */
 export const Connected = meta.story({
 	play: async ({ args, canvas, userEvent: user }) => {
+		await expect(canvas.getByText("12 repositories")).toBeVisible();
 		canvas.getByRole("button", { name: /^1 minute ago/iu }).focus();
 		await user.tab();
 		await expect(canvas.getByRole("button", { name: "Sync now" })).toHaveFocus();
 		await user.keyboard("{Enter}");
 		await expect(args.onSync).toHaveBeenCalledOnce();
+	},
+});
+
+export const RecentActivity = meta.story({
+	args: {
+		status: {
+			...status,
+			successfulDays: [14, 21, 17, 6, 9, 16, 12].map((amount, index) => ({
+				day: daysBefore(index),
+				amount,
+			})),
+			lastSyncedResource: {
+				name: "orbit/flight",
+				type: "REPOSITORY",
+				id: 12,
+				externalId: "orbit/flight",
+				state: "SYNCED",
+				counts: [],
+				freshness: "FRESH",
+				lastSyncedAt: minutesBefore(6),
+			},
+		},
+		latestPost: {
+			location: "GITHUB",
+			feedbackId: "4eb4ab39-d4bf-4c33-9498-97b8b148f240",
+			postedAt: minutesBefore(28),
+			item: { id: "41", kind: "scm.pull_request", title: "Retry a timed out export", label: "#41" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+			"href",
+			"/w/demo/integrations/github",
+		);
+		await expect(canvas.queryByText("orbit/flight")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Activity for GitHub" }));
+		await expect(canvas.getByText("orbit/flight")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Retry a timed out export" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/practices/reviews/feedback?feedbackId=4eb4ab39-d4bf-4c33-9498-97b8b148f240",
+		);
+	},
+});
+
+export const StudioCourse = meta.story({
+	args: {
+		workspaceSlug: studioCourse.slug,
+		entry: {
+			kind: "FIGMA",
+			displayName: "Figma",
+			nextAction: "NONE",
+			managedAtProvider: false,
+			credentialsStored: false,
+		},
+		status: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("FigJam plugin")).toBeVisible();
+		await expect(canvas.getByText(/each person pairs the FigJam plugin/iu)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /sync/iu })).toBeNull();
+	},
+});
+
+export const ThesisSeminar = meta.story({
+	args: {
+		workspaceSlug: seminarCourse.slug,
+		entry: { ...meta.input.args.entry, kind: "OUTLINE", displayName: "Outline" },
+		status: {
+			...status,
+			kind: "OUTLINE",
+			resourceCounts: {
+				total: new Set(seminarCourse.work.map(({ item }) => item.container)).size,
+				errored: 0,
+				pending: 0,
+				stale: 0,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("2 collections")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Outline" })).toHaveAttribute(
+			"href",
+			`/w/${seminarCourse.slug}/integrations/outline`,
+		);
+		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
 	},
 });
 
@@ -78,7 +170,7 @@ export const WithErroredResources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("3 errored");
-		canvas.getByText(/of 12 resources/iu);
+		canvas.getByText("12 repositories");
 	},
 });
 
@@ -180,7 +272,7 @@ export const StatusError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/could not load sync status/iu);
+		canvas.getByText(/couldn’t load sync status/iu);
 		canvas.getByText(/github api is unavailable/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(retryStatus).toHaveBeenCalledTimes(1);
@@ -220,7 +312,7 @@ export const CredentialUnreadable = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent: user }) => {
-		await expect(canvas.getByText("The stored token cannot be read")).toBeVisible();
+		await expect(canvas.getByText("The stored token can’t be read")).toBeVisible();
 		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Degraded");
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 		canvas.getByRole("button", { name: /1 minute ago/iu }).focus();
@@ -313,7 +405,8 @@ export const WebhookConnectionError = meta.story({
 		status: { ...status, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
 		await expect(canvas.getByText("GitLab reported a failed webhook delivery")).toBeVisible();
 		await expect(canvas.getByText(/ask your instance operator/iu)).toBeVisible();
 	},
@@ -325,7 +418,8 @@ export const WebhookHttpError = meta.story({
 		status: { ...status, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
 		await expect(canvas.getByText(/error status/iu)).toBeVisible();
 	},
 });
@@ -341,10 +435,25 @@ export const SlackTokenRefused = meta.story({
 			problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" },
 		},
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
+		notices: [
+			{
+				tool: "SLACK",
+				cause: "CREDENTIAL_REFUSED",
+				action: "RECONNECT",
+				openedAt: daysBefore(2),
+			},
+		],
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
+	play: async ({ canvas, userEvent: user }) => {
+		await expect(canvas.getByText("Slack didn’t accept the token")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
+		await expect(canvas.queryByText(/IP address/iu)).not.toBeInTheDocument();
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
+		await expect(canvas.getByText(/IP address/iu)).toBeVisible();
+		await expect(canvas.getByText(/Opened/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/connect the same Slack workspace before that date/u),
+		).toBeVisible();
 	},
 });
 
@@ -387,7 +496,7 @@ export const DisconnectedGitLab = meta.story({
 		const reconnect = canvas.getByRole("link", { name: "Reconnect GitLab" });
 		await user.tab();
 		await expect(reconnect).toHaveFocus();
-		await expect(reconnect).toHaveAttribute("href", "/w/demo/admin/integrations/scm");
+		await expect(reconnect).toHaveAttribute("href", "/w/demo/integrations/gitlab");
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 	},
 });
@@ -408,7 +517,7 @@ export const GitHubDisconnected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Reconnect GitHub" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/integrations/scm",
+			"/w/demo/integrations/github",
 		);
 	},
 });
@@ -503,8 +612,9 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: /connection details/iu }));
+		await expect(canvas.getByText("Slack didn’t accept the token")).toBeVisible();
 		await expect(
 			canvas.getByText(/the connection can be repaired after slack is enabled/iu),
 		).toBeVisible();
@@ -531,7 +641,7 @@ export const StillErasing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Hephaestus is still erasing the data. It tries again every few minutes."),
+			canvas.getByText("Data deletion is still in progress. Hephaestus retries every few minutes."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
@@ -576,6 +686,24 @@ export const UnrecognizedNoActionReason = meta.story({
 	},
 });
 
+export const NoCollections = meta.story({
+	args: {
+		...ThesisSeminar.input.args,
+		status: {
+			...status,
+			kind: "OUTLINE",
+			resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
+			lastSuccessfulSyncAt: undefined,
+			lastEventProcessedAt: undefined,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: "Choose collections for Outline" }),
+		).toHaveAttribute("href", `/w/${seminarCourse.slug}/integrations/outline`);
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
+	},
+});
 export const Loading = meta.story({
 	args: { status: undefined, statusState: { status: "loading" } },
 });
@@ -616,5 +744,31 @@ export const UnrecognizedKind = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Jira")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /View details/u })).toBeNull();
+	},
+});
+
+export const Integrations = meta.story({
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage, withSettingsTab("integrations", "demo")],
+	render: (args) => (
+		<PageLayout>
+			<PageHeader title="Integrations" />
+			<SettingGroup title="Integrations" titleHidden className="border-b">
+				<WorkspaceIntegrationOverviewCard {...args} {...SlackTokenRefused.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...RecentActivity.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...DisconnectedGitLab.input.args} />
+				<WorkspaceIntegrationOverviewCard {...args} {...Disconnected.input.args} />
+				<WorkspaceIntegrationOverviewCard
+					{...args}
+					{...StudioCourse.input.args}
+					workspaceSlug="demo"
+				/>
+			</SettingGroup>
+		</PageLayout>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("navigation", { name: "Workspace settings" })).toBeVisible();
 	},
 });

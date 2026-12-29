@@ -12,23 +12,33 @@ import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import type { WorkspacePasskeyPolicySectionProps } from "@/areas/workspaces/admin/settings/WorkspacePasskeyPolicySection";
 
-export function useWorkspacePasskeySettings({ workspaceSlug }: { workspaceSlug: string }) {
+export function useWorkspacePasskeySettings({
+	workspaceSlug,
+	outsideMembership = false,
+}: {
+	workspaceSlug: string;
+	outsideMembership?: boolean;
+}) {
 	const queryClient = useQueryClient();
 	const options = { path: { workspaceSlug } };
 	const policy = useQuery(getWorkspacePasskeyPolicyOptions(options));
-	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
+	const membership = useQuery({
+		...workspaceMembershipQueryOptions(workspaceSlug),
+		enabled: !outsideMembership,
+	});
 	const mutation = useMutation({
 		...updateWorkspacePasskeyPolicyMutation(),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: getWorkspacePasskeyPolicyQueryKey(options) });
 		},
 	});
-	const pending = readInFlight(policy) || readInFlight(membership);
+	const pending = readInFlight(policy) || (!outsideMembership && readInFlight(membership));
 	function readPolicy(): WorkspacePasskeyPolicySectionProps["state"] {
-		if (membership.isError || policy.isError) {
+		const membershipError = !outsideMembership && membership.isError;
+		if (membershipError || policy.isError) {
 			return {
 				status: "error",
-				error: membership.isError ? membership.error : policy.error,
+				error: membershipError ? membership.error : policy.error,
 				pending,
 				onRetry: () => {
 					if (pending) {
@@ -36,17 +46,19 @@ export function useWorkspacePasskeySettings({ workspaceSlug }: { workspaceSlug: 
 					}
 					// Read the policy and the permission together before offering a change.
 					void policy.refetch({ cancelRefetch: false });
-					void membership.refetch({ cancelRefetch: false });
+					if (!outsideMembership) {
+						void membership.refetch({ cancelRefetch: false });
+					}
 				},
 			};
 		}
-		if (membership.isPending || policy.isPending) {
+		if ((!outsideMembership && membership.isPending) || policy.isPending) {
 			return { status: "loading" };
 		}
 		return {
 			status: "ready",
 			...policy.data,
-			owner: hasMinimumWorkspaceRole(membership.data.role, "OWNER"),
+			owner: !outsideMembership && hasMinimumWorkspaceRole(membership.data?.role, "OWNER"),
 		};
 	}
 	return {

@@ -88,7 +88,7 @@ export function WorkspaceGitLabProjectSelection({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the project choice"
+				title="Couldn’t load the project choice"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -114,8 +114,8 @@ export function WorkspaceGitLabProjectSelection({
 						<FieldContent className="min-w-0">
 							<FieldLabel htmlFor={`${id}-all`}>All projects in the group</FieldLabel>
 							<FieldDescription>
-								Projects that Hephaestus later finds in the group are added. Projects you stopped
-								stay stopped.
+								Hephaestus adds new projects in this group automatically. Projects you stopped
+								syncing stay excluded until you add them again.
 							</FieldDescription>
 						</FieldContent>
 					</Field>
@@ -124,7 +124,7 @@ export function WorkspaceGitLabProjectSelection({
 						<FieldContent className="min-w-0">
 							<FieldLabel htmlFor={`${id}-selected`}>Only the projects listed below</FieldLabel>
 							<FieldDescription>
-								New projects in the group are not added. To change the list, use Manage repositories
+								New projects in the group aren’t added. To change the list, use Manage repositories
 								below.
 							</FieldDescription>
 						</FieldContent>
@@ -147,7 +147,7 @@ export function WorkspaceGitLabProjectSelection({
 					)}
 				</p>
 				{saveState.status === "error" && (
-					<QueryErrorAlert error={saveState.error} title="We could not change the project choice" />
+					<QueryErrorAlert error={saveState.error} title="Couldn’t change the project choice" />
 				)}
 			</>
 		);
@@ -160,7 +160,7 @@ export function WorkspaceGitLabProjectSelection({
 				<CardDescription>
 					Choose whether new projects in the GitLab group are added to this workspace. With only the
 					listed projects, members come from those projects and the subgroups that contain them,
-					after the next successful sync. Teams and work that is already synced stay.
+					after the next successful sync. Teams and work that’s already synced stay.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
@@ -181,9 +181,9 @@ export function WorkspaceGitLabProjectSelection({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Add new projects from the group?</AlertDialogTitle>
 						<AlertDialogDescription>
-							From now on, Hephaestus adds the projects it finds in the group, including projects
-							created later. Projects you stopped stay stopped until you add them again. Workspace
-							members also come from the whole group after the next successful sync.
+							Hephaestus adds current and future group projects automatically. Stopped projects stay
+							excluded until you add them again. The next successful sync imports members from the
+							entire group.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

@@ -40,7 +40,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/admin/models"),
+	async () => loadRouteCode("/w/acme/admin/practices/review", "/w/acme/models"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -255,13 +255,13 @@ describe("review route", () => {
 		);
 		await router.load();
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/practices/review");
-		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /: back to instance workspaces$/u }, ROUTE_RENDER_WAIT);
 		screen.getByText("Tutors administration");
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
 		expect(
 			screen.getAllByRole("link", { name: "Settings" }).map((link) => link.getAttribute("href")),
-		).toContain("/w/tutors/admin/settings");
+		).toContain("/w/tutors/settings");
 		const automatic = await screen.findByRole(
 			"switch",
 			{ name: "Start from work activity" },
@@ -291,7 +291,7 @@ describe("review route", () => {
 			stubReaderWithRole(role);
 			renderRouteAt("/w/acme/admin/practices/review");
 			const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
-			expect(link.getAttribute("href")).toBe("/w/acme/admin/models?purpose=PRACTICE_REVIEW");
+			expect(link.getAttribute("href")).toBe("/w/acme/models?purpose=PRACTICE_REVIEW");
 		},
 	);
 
@@ -300,11 +300,16 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
+		const group = await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+		expect(group.getAttribute("aria-expanded")).toBe("true");
+		await userEvent.click(group);
 
-		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");
-		expect(screen.queryByText("States the motivation")).toBeNull();
+		const summary = screen.getByRole("link", {
+			name: "2 practices: 1 set to off and 1 set to automatic.",
+		});
+		expect(summary.parentElement?.textContent).toContain("1 practice set by hand.");
+		expect(group.getAttribute("aria-expanded")).toBe("false");
 	});
 
 	it("retries a lost estimate with the original dates and key and starts a fresh estimate after success", async () => {
@@ -941,7 +946,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review?section=automated-review");
 
-		await screen.findByText("We could not load eligible members", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load eligible members", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /retry/iu })).not.toBeNull();
 	});
 
@@ -1065,7 +1070,7 @@ describe("review route", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Delete recurring check" }));
 
 		await waitFor(() => expect(deletes).toStrictEqual(['"5"']));
-		await screen.findByText("Nothing is checked on a schedule", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No recurring checks", undefined, ROUTE_RENDER_WAIT);
 	});
 
 	it("saves and clears generated patterns through the settings API with its ETag", async () => {

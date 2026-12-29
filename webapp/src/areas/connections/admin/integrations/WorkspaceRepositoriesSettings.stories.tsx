@@ -65,11 +65,11 @@ export const ManyRepositories = meta.story({
 export const RemoveConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring octocat\/Hello-World/iu }),
+			canvas.getByRole("button", { name: /stop and erase octocat\/Hello-World/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/stop monitoring octocat\/Hello-World/iu);
+		within(dialog).getByText(/stop and erase octocat\/Hello-World/iu);
 		const description = within(dialog).getByText(/repository on GitHub is not affected/iu);
 		await expect(description).toHaveTextContent(
 			/if no other workspace on this instance still monitors it, Hephaestus also erases/iu,
@@ -77,7 +77,7 @@ export const RemoveConfirm = meta.story({
 		await expect(description).toHaveTextContent(/practice reviews and feedback can remain/iu);
 		await expect(description).toHaveTextContent(/to sync it again, add it below/iu);
 		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
-		await expect(within(dialog).getByRole("button", { name: /stop monitoring/iu })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: /stop and erase/iu })).toBeEnabled();
 	},
 });
 
@@ -93,11 +93,11 @@ export const RemoveConfirmGitLab = meta.story({
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		const description = within(dialog).getByText(/project on GitLab is not affected/iu);
+		const description = within(dialog).getByText(/GitLab project won’t change/iu);
 		await expect(description).toHaveTextContent(
-			/keeps the work Hephaestus already synced from it, under Stopped projects/iu,
+			/Previously synced work stays under Stopped projects/iu,
 		);
-		await expect(description).toHaveTextContent(/add it below with its current path/iu);
+		await expect(description).toHaveTextContent(/add the project below using its current path/iu);
 		// A GitLab Stop keeps the work, so it neither promises nor threatens to erase it.
 		await expect(description).not.toHaveTextContent(/erases|if no other workspace/iu);
 		await expect(within(dialog).getByRole("button", { name: "Stop monitoring" })).toBeEnabled();
@@ -108,7 +108,7 @@ export const RemoveConfirmUnknownProvider = meta.story({
 	args: { provider: undefined, providerLabel: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Stop monitoring octocat/Hello-World" }),
+			canvas.getByRole("button", { name: "Stop and erase octocat/Hello-World" }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
@@ -125,7 +125,7 @@ export const RemoveInProgress = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring microsoft\/vscode/iu }),
+			canvas.getByRole("button", { name: /stop and erase microsoft\/vscode/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
@@ -137,12 +137,10 @@ export const RemoveInProgress = meta.story({
 
 export const RemoveHoldsDialogOpen = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring facebook\/react/iu }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: /stop and erase facebook\/react/iu }));
 
 		const dialog = await screen.findByRole("alertdialog");
-		await userEvent.click(within(dialog).getByRole("button", { name: /stop monitoring/iu }));
+		await userEvent.click(within(dialog).getByRole("button", { name: /stop and erase/iu }));
 
 		await expect(args.onRemoveRepository).toHaveBeenCalledWith("facebook/react");
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
@@ -179,7 +177,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/could not load the monitored repositories/iu);
+		canvas.getByText(/couldn’t load the monitored repositories/iu);
 		canvas.getByText(/repositories service is unavailable/iu);
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
@@ -214,7 +212,7 @@ export const RefreshFailed = meta.story({
 		).toBeEnabled();
 		await expect(canvas.getByLabelText("Add a repository")).toBeVisible();
 		await expect(
-			canvas.queryByText(/could not load the monitored repositories/iu),
+			canvas.queryByText(/couldn’t load the monitored repositories/iu),
 		).not.toBeInTheDocument();
 	},
 });
@@ -264,7 +262,7 @@ export const ListRefused = meta.story({
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await expect(
-			canvas.queryByRole("button", { name: /stop monitoring/iu }),
+			canvas.queryByRole("button", { name: /stop and erase/iu }),
 		).not.toBeInTheDocument();
 	},
 });

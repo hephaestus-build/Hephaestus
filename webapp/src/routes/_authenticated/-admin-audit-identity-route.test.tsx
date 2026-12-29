@@ -12,7 +12,7 @@ import { apiPathOf } from "@/test/api-path";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/audit", "/w/acme/admin/audit"),
+	async () => loadRouteCode("/admin/audit", "/w/acme/settings/audit"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -106,25 +106,25 @@ describe("audit detail follows the read it was opened from", () => {
 				return HttpResponse.json(auditPage([settingsChange(2, "Other operator", "ARCHIVED")]));
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/other/admin/audit");
+		const { router } = renderRouteAtWithRouter("/w/other/settings/audit");
 		await screen.findByText("Other operator", undefined, ROUTE_RENDER_WAIT);
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/audit",
+				to: "/w/$workspaceSlug/settings/audit",
 				params: { workspaceSlug: "acme" },
 			});
 		});
 		await user.click(await screen.findByRole("button", { name: /^View details for/u }));
-		within(await screen.findByRole("dialog")).getByText("SUSPENDED");
+		within(await screen.findByRole("dialog")).getByText("Suspended");
 
 		await act(async () => {
 			router.history.back();
 		});
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/other/admin/audit"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/other/settings/audit"));
 		// B answers from its cache, so its rows are ready at once; A's detail must not stand over them.
 		await screen.findByText("Other operator");
 		expect.soft(screen.queryByRole("dialog")).toBeNull();
-		expect.soft(screen.queryByText("SUSPENDED", { exact: true })).toBeNull();
+		expect.soft(screen.queryByText("Suspended", { exact: true })).toBeNull();
 		expect.soft(screen.queryByText("Acme operator")).toBeNull();
 		expect(paths.slice(0, 2)).toStrictEqual([
 			"/workspaces/other/config-audit",
@@ -162,7 +162,7 @@ describe("audit detail follows the read it was opened from", () => {
 				exact: true,
 			});
 		});
-		await screen.findByText("We could not refresh the audit log");
+		await screen.findByText("Couldn’t refresh the audit log");
 		within(screen.getByRole("dialog")).getByText("192.0.2.17");
 		// The open detail is modal, so the retained rows sit behind it, out of the accessibility tree.
 		within(screen.getByRole("table", { hidden: true })).getByText("Identity Ada");

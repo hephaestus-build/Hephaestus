@@ -755,6 +755,9 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
+	GetUsageBreakdownData,
+	GetUsageBreakdownErrors,
+	GetUsageBreakdownResponses,
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
@@ -764,6 +767,9 @@ import type {
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
+	GetWorkspaceConfigAuditEventData,
+	GetWorkspaceConfigAuditEventErrors,
+	GetWorkspaceConfigAuditEventResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceOverviewAttentionData,
@@ -856,6 +862,9 @@ import type {
 	ListInstanceProviderResourceCleanupsData,
 	ListInstanceProviderResourceCleanupsErrors,
 	ListInstanceProviderResourceCleanupsResponses,
+	ListLatestFeedbackPostsData,
+	ListLatestFeedbackPostsErrors,
+	ListLatestFeedbackPostsResponses,
 	ListLinkedIdentitiesData,
 	ListLinkedIdentitiesErrors,
 	ListLinkedIdentitiesResponses,
@@ -928,6 +937,9 @@ import type {
 	ListProductFeedbackNeedsActionData,
 	ListProductFeedbackNeedsActionErrors,
 	ListProductFeedbackNeedsActionResponses,
+	ListRecentModelUsageData,
+	ListRecentModelUsageErrors,
+	ListRecentModelUsageResponses,
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysErrors,
 	ListResearchReservedDaysResponses,
@@ -1385,6 +1397,9 @@ import type {
 	UpdateWorkspaceLlmBudgetData,
 	UpdateWorkspaceLlmBudgetErrors,
 	UpdateWorkspaceLlmBudgetResponses,
+	UpdateWorkspaceNameData,
+	UpdateWorkspaceNameErrors,
+	UpdateWorkspaceNameResponses,
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
@@ -7075,6 +7090,32 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		...options,
 	});
 
+/**
+ * Read a workspace configuration change
+ */
+export const getWorkspaceConfigAuditEvent = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceConfigAuditEventData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceConfigAuditEventResponses,
+	GetWorkspaceConfigAuditEventErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceConfigAuditEventResponses,
+		GetWorkspaceConfigAuditEventErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/config-audit/{id}",
+		...options,
+	});
+
 export const list = <ThrowOnError extends boolean = false>(
 	options: Options<ListData, ThrowOnError>,
 ): RequestResult<ListResponses, ListErrors, ThrowOnError> =>
@@ -8263,6 +8304,26 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * Break down charges by practice, kind of work and review
+ */
+export const getUsageBreakdown = <ThrowOnError extends boolean = false>(
+	options: Options<GetUsageBreakdownData, ThrowOnError>,
+): RequestResult<GetUsageBreakdownResponses, GetUsageBreakdownErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetUsageBreakdownResponses, GetUsageBreakdownErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/llm/usage/breakdown",
+			...options,
+		},
+	);
+
+/**
  * Read confirmed workspace AI spend by model and payer for whole UTC days
  */
 export const getPeriodUsage = <ThrowOnError extends boolean = false>(
@@ -8277,6 +8338,28 @@ export const getPeriodUsage = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/llm/usage/period",
+		...options,
+	});
+
+/**
+ * Closed calls by model in the last seven days
+ */
+export const listRecentModelUsage = <ThrowOnError extends boolean = false>(
+	options: Options<ListRecentModelUsageData, ThrowOnError>,
+): RequestResult<ListRecentModelUsageResponses, ListRecentModelUsageErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListRecentModelUsageResponses,
+		ListRecentModelUsageErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/llm/usage/recent-models",
 		...options,
 	});
 
@@ -8699,6 +8782,32 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Change the workspace display name
+ */
+export const updateWorkspaceName = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceNameData, ThrowOnError>,
+): RequestResult<UpdateWorkspaceNameResponses, UpdateWorkspaceNameErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateWorkspaceNameResponses,
+		UpdateWorkspaceNameErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/name",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
 
 /**
  * List workspace notices, with open problems first
@@ -10759,6 +10868,25 @@ export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback",
+		...options,
+	});
+
+export const listLatestFeedbackPosts = <ThrowOnError extends boolean = false>(
+	options: Options<ListLatestFeedbackPostsData, ThrowOnError>,
+): RequestResult<ListLatestFeedbackPostsResponses, ListLatestFeedbackPostsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListLatestFeedbackPostsResponses,
+		ListLatestFeedbackPostsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/latest-posts",
 		...options,
 	});
 

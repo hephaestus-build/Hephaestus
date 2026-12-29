@@ -562,6 +562,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				ownProviderTotalCostUsd: 0,
 				unpricedEventCount: 0,
 				...tokens(calls),
+				reasoningTokens: 0,
 				totalCalls: calls,
 			},
 		],

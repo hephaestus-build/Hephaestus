@@ -102,7 +102,7 @@ export const LoadError = meta.story({
 	},
 	play: async ({ args, userEvent }) => {
 		const sheet = within(await screen.findByRole("dialog"));
-		await expectSettledVisible(await sheet.findByText(/could not load the consent history/iu));
+		await expectSettledVisible(await sheet.findByText(/couldn’t load the consent history/iu));
 		await userEvent.click(sheet.getByRole("button", { name: /^retry$/iu }));
 		await expect(args.history.status === "error" && args.history.onRetry).toHaveBeenCalledOnce();
 	},

@@ -121,7 +121,7 @@ const ROLES: [string, Role, boolean, SidebarContext[]][] = [
 
 const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
-/** Setup and catalog updates open from Practices. The server opens on its Overview. */
+/** Practice administration opens from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Practice setup": "Practices",
 	[PAGE_LABELS["practice-updates"]]: "Practices",

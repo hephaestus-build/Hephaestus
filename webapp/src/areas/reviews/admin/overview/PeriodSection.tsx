@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { Section } from "@/components/patterns/page/Section";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ReviewRange } from "@/lib/review-range";
 
 import type { PeriodState, PeriodView } from "./overview-period";
 

@@ -6,19 +6,16 @@ import type {
 	PeriodModelUsage,
 } from "@/api/types.gen";
 import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
 import { loads } from "@/areas/reviews/admin/overview/review-flow-fixtures";
-import { mergeBreakdowns } from "@/areas/reviews/admin/overview/review-timeline";
 import {
 	practiceReviewOverview,
 	practiceReviewTiming,
 	quietPracticeReviewOverview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	REVIEW_RANGE_DEFS,
-	type ReviewRange,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
+import { mergeBreakdowns } from "@/components/patterns/metrics/review-timeline";
 import { toUtcDayParam } from "@/lib/date-range-search";
+import { groupsOf } from "@/lib/resource-groups";
+import { REVIEW_RANGE_DEFS, type ReviewRange } from "@/lib/review-range";
 
 export type Phase = "new" | "first" | "busy" | "held" | "quiet" | "recovered" | "fault";
 const dayMs = 86_400_000;

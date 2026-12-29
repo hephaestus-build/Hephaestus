@@ -5,6 +5,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
+import type { ReviewRange } from "@/lib/review-range";
 
 import { CapMeter } from "./CapMeter";
 import { formatMonthLabel, purseCap, pursesOf } from "./usage-utils";
@@ -13,22 +14,32 @@ import type { UsageView } from "./WorkspaceLlmUsagePage";
 /** This month's budget in one line for each payer. `WorkspaceBudgetSnapshot` has the pace and the gaps. */
 export function WorkspaceBudgetLines({
 	view,
+	range,
 	workspaceSlug,
 }: {
 	view: UsageView;
+	range: ReviewRange;
 	workspaceSlug: string;
 }) {
 	if (view.status === "loading") {
 		return <Skeleton className="h-16 w-full" />;
 	}
 	if (view.status === "error") {
-		return <QueryErrorAlert title="We could not load this month’s budget" {...view} />;
+		return <QueryErrorAlert title="Couldn’t load this month’s budget" {...view} />;
 	}
 	const { report } = view;
 	return (
 		<div className="grid gap-2 text-sm tabular-nums">
 			<h4 className="text-xs text-muted-foreground">
-				<InlineLink render={<Link params={{ workspaceSlug }} to="/w/$workspaceSlug/admin/usage" />}>
+				<InlineLink
+					render={
+						<Link
+							params={{ workspaceSlug }}
+							to="/w/$workspaceSlug/models/usage"
+							search={{ range }}
+						/>
+					}
+				>
 					Budget for {formatMonthLabel(report.month)}
 				</InlineLink>
 			</h4>

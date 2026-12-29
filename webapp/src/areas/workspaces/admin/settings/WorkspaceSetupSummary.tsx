@@ -72,7 +72,7 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 		case "reviewModel": {
 			return (
 				<Link
-					to="/w/$workspaceSlug/admin/models"
+					to="/w/$workspaceSlug/models"
 					params={params}
 					search={{ purpose: "PRACTICE_REVIEW" }}
 				/>
@@ -136,7 +136,7 @@ export function WorkspaceSetupSummary({
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the setup summary"
+					title="Couldn’t load the setup summary"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

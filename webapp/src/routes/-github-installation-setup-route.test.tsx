@@ -10,8 +10,7 @@ import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-h
 
 beforeAll(async () => loadRouteCode("/github/installations/4242/setup"), ROUTE_RENDER_WAIT.timeout);
 
-const APPROVAL_NOTICE =
-	"An instance administrator must approve this installation before Hephaestus can use it.";
+const APPROVAL_NOTICE = "Waiting for an instance admin to approve the installation";
 
 /** Serves the claim with the outcome the test chose and records each body that the page sends. */
 function serveClaim(answer: GitHubInstallationClaim) {

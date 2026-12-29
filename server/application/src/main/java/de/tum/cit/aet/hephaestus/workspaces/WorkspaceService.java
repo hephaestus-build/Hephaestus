@@ -126,6 +126,10 @@ public class WorkspaceService {
         return workspaceMembershipService.accountIdForUser(ownerUserId);
     }
 
+    public Workspace updateName(WorkspaceContext workspaceContext, String displayName) {
+        return workspaceSettingsService.updateName(workspaceContext.id(), displayName.strip());
+    }
+
     public Workspace updatePublicActivity(WorkspaceContext workspaceContext, PublicActivityChoice choice) {
         return workspaceSettingsService.updatePublicActivity(workspaceContext.id(), choice);
     }

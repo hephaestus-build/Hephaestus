@@ -141,7 +141,8 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
                 reviews
                         ? (workspaceId == null ? "Review the instance audit log" : "Review the workspace audit log")
                         : linksWorkspace ? "Open the workspace" : "Open Hephaestus");
-        model.put("reviewPath", reviews ? "/admin/audit" : "");
+        String auditPath = linksWorkspace ? "/settings/audit" : "/admin/audit";
+        model.put("reviewPath", reviews ? auditPath : "");
         if (linksWorkspace) model.put("workspaceSlug", workspace.get().workspaceSlug());
         var rendered = renderer.render(EmailKind.ROLE_CHANGED, model);
         return Prepared.send(EmailMessage.of(EmailKind.ROLE_CHANGED, recipient.get(), rendered));

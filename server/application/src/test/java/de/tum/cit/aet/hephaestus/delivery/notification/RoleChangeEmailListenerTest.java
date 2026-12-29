@@ -71,7 +71,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
                 .contains("Ada Lovelace’s role in the workspace “Delivery team” changed from member to owner.")
                 .contains("Grace Hopper made this change on 10 November 2026 at 15:05 CET.")
                 .contains("Review the workspace audit log: " + EmailTestSupport.WEBAPP_URL
-                        + "/w/delivery-team/admin/audit");
+                        + "/w/delivery-team/settings/audit");
         assertThat(sent.message().unsubscribeUrl()).isNull();
     }
 
@@ -85,7 +85,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
                 .contains("You became an admin of the workspace “Delivery team”.")
                 .contains("Grace Hopper made this change on 10 November 2026 at 14:05 UTC.")
                 .contains("If you did not expect this change, contact an owner of the workspace.")
-                .contains("/w/delivery-team/admin/audit");
+                .contains("/w/delivery-team/settings/audit");
     }
 
     @Test
@@ -106,7 +106,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("Your role in the workspace “Delivery team” changed from admin to member.")
                 .contains("Open the workspace: " + EmailTestSupport.WEBAPP_URL + "/w/delivery-team\n")
-                .doesNotContain("/admin/audit");
+                .doesNotContain("/settings/audit");
     }
 
     @Test
@@ -127,7 +127,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("changed from member to admin.")
                 .contains("Open the workspace: " + EmailTestSupport.WEBAPP_URL + "/w/delivery-team\n")
-                .doesNotContain("/admin/audit");
+                .doesNotContain("/settings/audit");
     }
 
     @Test
@@ -136,7 +136,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         when(memberships.isActiveVisibleMember(WORKSPACE, AFFECTED)).thenReturn(true);
         var sent = send(workspaceChange(RoleChangedEvent.Role.ADMIN, null), AFFECTED);
 
-        assertThat(sent.message().text()).contains("You were removed").contains("/w/delivery-team/admin/audit");
+        assertThat(sent.message().text()).contains("You were removed").contains("/w/delivery-team/settings/audit");
     }
 
     @Test

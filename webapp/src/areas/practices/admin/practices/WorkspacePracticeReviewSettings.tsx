@@ -6,12 +6,13 @@ import type {
 	UpdateReviewSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 } from "@/api/types.gen";
+import { SettingGroup, SettingSwitch } from "@/components/patterns/forms/SettingGroup";
 import { reviewModelRunnable } from "@/components/practice-vocabulary/review-readiness";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Switch } from "@/components/ui/switch";
+
+import { formatNumber } from "@/lib/numbers";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
 	WorkspacePracticeReviewScopeSettings,
@@ -55,6 +56,15 @@ export function WorkspacePracticeReviewSettings({
 		<div className="space-y-8">
 			<ReviewStatusSection workspaceSlug={workspaceSlug} model={model} workspace={workspace} />
 			<ReviewTimingSection workspace={workspace} />
+			<p className="text-sm text-muted-foreground">
+				<InlineLink
+					render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
+				>
+					{formatNumber(policy.settings.scopeSummary.selectedPeople)} of{" "}
+					{formatNumber(policy.settings.scopeSummary.eligiblePeople)} eligible members
+				</InlineLink>{" "}
+				are in the saved review scope.
+			</p>
 			<WorkspacePracticeReviewScopeSettings
 				settings={policy.settings}
 				preview={scope.preview}
@@ -80,36 +90,23 @@ function ReviewStatusSection({
 	const modelRunnable = reviewModelRunnable(model);
 
 	return (
-		<section className="space-y-4" aria-labelledby="review-status-heading">
-			<div className="space-y-1">
-				<h2 id="review-status-heading" className="text-lg font-semibold">
-					Automated review
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Hephaestus checks new work against practices set to automated review. Feedback mode
-					controls where members receive feedback.
-				</p>
-			</div>
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start practice reviews</FieldLabel>
-					<FieldDescription>
-						Turn this off to stop new reviews and end reviews in progress.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.enabled}
-					disabled={workspace.pending}
-					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practicesEnabled: checked });
-					}}
-				/>
-			</Field>
+		<SettingGroup
+			title="Automated review"
+			description="Hephaestus checks new work against practices set to automated review. Feedback mode controls where members receive feedback."
+		>
+			<SettingSwitch
+				label="Start practice reviews"
+				description={<>Turn this off to stop new reviews and end reviews in progress.</>}
+				checked={workspace.enabled}
+				disabled={workspace.pending}
+				data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
+				onChange={(checked) => {
+					workspace.onUpdate({ practicesEnabled: checked });
+				}}
+			/>
+
 			<ModelReadiness workspaceSlug={workspaceSlug} model={model} runnable={modelRunnable} />
-		</section>
+		</SettingGroup>
 	);
 }
 
@@ -126,7 +123,7 @@ function ModelReadiness({
 		return (
 			<Alert variant="warning" role="status">
 				<AlertCircle />
-				<AlertTitle>We could not check the review model</AlertTitle>
+				<AlertTitle>Couldn’t check the review model</AlertTitle>
 				<AlertDescription>
 					<Button variant="outline" size="sm" onClick={model.onRetry}>
 						Retry
@@ -138,7 +135,7 @@ function ModelReadiness({
 
 	const modelLink = (
 		<Link
-			to="/w/$workspaceSlug/admin/models"
+			to="/w/$workspaceSlug/models"
 			params={{ workspaceSlug }}
 			search={{ purpose: "PRACTICE_REVIEW" }}
 		/>
@@ -157,7 +154,7 @@ function ModelReadiness({
 				{model.binding ? "The review model is unavailable" : "No review model selected"}
 			</AlertTitle>
 			<AlertDescription>
-				<p>Only practices that need no model can run until a review model is ready.</p>
+				<p>Until a review model is available, only practices that don’t require one can run.</p>
 				<InlineLink render={modelLink}>Choose a review model</InlineLink>
 			</AlertDescription>
 		</Alert>
@@ -170,63 +167,45 @@ function ReviewTimingSection({
 	const noWayIn = workspace.enabled && !workspace.startsFromActivity && !workspace.startsOnRequest;
 
 	return (
-		<section className="space-y-4" aria-labelledby="review-timing-heading">
-			<div className="space-y-1">
-				<h2 id="review-timing-heading" className="text-lg font-semibold">
-					How reviews start
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Reviews start from activity on connected work or from a request.
-				</p>
-			</div>
+		<SettingGroup title="How reviews start">
 			{noWayIn ? (
 				<Alert variant="warning" role="status">
 					<AlertCircle />
-					<AlertTitle>Nothing can start a review</AlertTitle>
+					<AlertTitle>No review triggers enabled</AlertTitle>
 					<AlertDescription>
 						Practice reviews are on, but both ways to start one are turned off.
 					</AlertDescription>
 				</Alert>
 			) : null}
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start from work activity</FieldLabel>
-					<FieldDescription>
-						A review starts when connected work reaches an event a practice reviews on, such as
-						opened, merged, or published.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.startsFromActivity}
-					disabled={workspace.pending}
-					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practiceReviewEventEnabled: checked });
-					}}
-				/>
-			</Field>
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start requested reviews</FieldLabel>
-					<FieldDescription>
+			<SettingSwitch
+				label="Start from work activity"
+				description={
+					<>A practice can start a review when someone opens, merges or publishes work.</>
+				}
+				checked={workspace.startsFromActivity}
+				disabled={workspace.pending}
+				data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
+				onChange={(checked) => {
+					workspace.onUpdate({ practiceReviewEventEnabled: checked });
+				}}
+			/>
+
+			<SettingSwitch
+				label="Start requested reviews"
+				description={
+					<>
 						Covers the <strong>Request review</strong> button, reviews of past work, recurring
 						checks, and <code>/hephaestus review</code> in a GitLab merge request comment. Turning
 						this off stops all of them.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.startsOnRequest}
-					disabled={workspace.pending}
-					data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practiceReviewRequestEnabled: checked });
-					}}
-				/>
-			</Field>
-		</section>
+					</>
+				}
+				checked={workspace.startsOnRequest}
+				disabled={workspace.pending}
+				data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
+				onChange={(checked) => {
+					workspace.onUpdate({ practiceReviewRequestEnabled: checked });
+				}}
+			/>
+		</SettingGroup>
 	);
 }

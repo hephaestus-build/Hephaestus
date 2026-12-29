@@ -1,18 +1,16 @@
-import { Section } from "@/components/patterns/page/Section";
+import {
+	SettingGroup,
+	SettingRow,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { CopyButton } from "@/components/ui/copy-button";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { MCP_READ_DESCRIPTION } from "@/lib/mcp-permissions";
 
 /** One connected MCP client, as the workspace's admins see it. */
 export interface McpClientGrantView {
@@ -34,6 +32,7 @@ export interface McpClientGrantView {
 export interface WorkspaceMcpClientGrantsSectionProps {
 	state: RetainedReadState;
 	grants: McpClientGrantView[];
+	address?: string;
 	/** Why the last disconnection failed. */
 	revokeError?: unknown;
 	/** The grant whose disconnection is in flight. */
@@ -41,104 +40,106 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	onRevoke: (grantId: string) => void;
 }
 
-/** What the scopes let a client do. Changing practices includes reading them; drafting plans does not. */
-function allowedWords(scopes: string[]) {
-	const words = [];
-	if (scopes.includes("practices:write")) {
-		words.push("Reads and changes the practice configuration");
-	} else if (scopes.includes("practices:read")) {
-		words.push("Reads the practice configuration");
+function ClientPermissions({ scopes }: { scopes: string[] }) {
+	const canChange = scopes.includes("practices:write");
+	const canPublish = scopes.includes("practices:publish");
+	const publish = "Can publish and use practice versions";
+	if (!canChange && !scopes.includes("practices:read")) {
+		return <p>{canPublish ? publish : scopes.join(", ")}</p>;
 	}
-	if (scopes.includes("practices:publish")) {
-		words.push("Publishes and uses practice versions");
-	}
-	return words.join(". ");
+
+	return (
+		<Collapsible>
+			<CollapsibleSummary>
+				Can read practices, members, reviews and feedback
+				{canChange && ". Can change practices"}
+				{canPublish && `. ${publish}`}
+			</CollapsibleSummary>
+			<CollapsibleContent>
+				<p className="pb-2">{MCP_READ_DESCRIPTION}</p>
+			</CollapsibleContent>
+		</Collapsible>
+	);
 }
 
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
 export function WorkspaceMcpClientGrantsSection({
 	grants,
+	address,
 	state,
 	revokeError,
 	revokingId,
 	onRevoke,
 }: WorkspaceMcpClientGrantsSectionProps) {
 	return (
-		<Section
-			size="lg"
+		<SettingGroup
 			title="Connected MCP clients"
-			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
+			description="Disconnect a client to end access immediately. Reconnect it to change permissions."
 		>
-			{state.status === "loading" && (
-				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
-					<Item render={<li />} variant="row">
-						<ItemContent>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-3 w-56" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-24" />
-						</ItemActions>
-					</Item>
-				</ItemGroup>
-			)}
+			{state.status === "loading" && <SettingSkeleton aria-busy="true" aria-hidden="true" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the connected clients"
+					title="Couldn’t load the connected clients"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
 			{revokeError !== undefined && (
-				<QueryErrorAlert error={revokeError} title="We could not disconnect the client" />
+				<QueryErrorAlert error={revokeError} title="Couldn’t disconnect the client" />
 			)}
 			{state.status === "ready" && state.refreshFailure && (
-				<QueryErrorAlert
-					title="We could not refresh the connected clients"
-					{...state.refreshFailure}
-				/>
+				<QueryErrorAlert title="Couldn’t refresh the connected clients" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="text-sm text-muted-foreground">No client is connected.</p>
+				<p className="text-sm text-muted-foreground">No connected clients</p>
+			)}
+			{address !== undefined && (
+				<SettingRow
+					label="MCP address"
+					description={<code className="wrap-anywhere">{address}</code>}
+				>
+					<CopyButton value={address} aria-label="Copy MCP address" />
+				</SettingRow>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
+				<SettingGroup level={3} title="Clients" titleHidden list>
 					{grants.map((grant) => (
-						<Item key={grant.id} render={<li />} variant="row">
-							<ItemContent>
-								<ItemTitle>{grant.clientHost}</ItemTitle>
-								{/* Outside the clamped description, so a long name never hides what the client may do. */}
-								<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
-								<ItemDescription>
-									Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
-									{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
-								</ItemDescription>
-								{/* Outside the clamped description, so a long name never hides when the access ends. */}
-								<p className="text-sm text-muted-foreground">
-									{grant.lastUsedAt !== undefined &&
-										`Last used ${formatDateTime(grant.lastUsedAt)}. `}
-									Lapses on {formatDate(grant.expiresAt)} if unused.
-									{grant.passkeyBacked && " Confirmed with a passkey."}
-								</p>
-							</ItemContent>
-							<ItemActions>
-								<Button
-									pending={revokingId === grant.id}
-									variant="outline"
-									size="sm"
-									disabled={revokingId !== undefined}
-									focusableWhenDisabled
-									aria-label={`Disconnect ${grant.clientHost}`}
-									onClick={() => onRevoke(grant.id)}
-								>
-									Disconnect
-								</Button>
-							</ItemActions>
-						</Item>
+						<SettingRow
+							role="listitem"
+							key={grant.id}
+							label={grant.clientHost}
+							description={
+								<>
+									<ClientPermissions scopes={grant.scopes} />
+									<p>
+										Name supplied by the client {grant.clientName}. Allowed by {grant.approvedBy}
+										{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
+									</p>
+									<p className="text-sm text-muted-foreground">
+										{grant.lastUsedAt !== undefined &&
+											`Last used ${formatDateTime(grant.lastUsedAt)}. `}
+										Access expires on {formatDate(grant.expiresAt)} if unused.
+										{grant.passkeyBacked && " Confirmed with a passkey."}
+									</p>
+								</>
+							}
+						>
+							<Button
+								pending={revokingId === grant.id}
+								variant="outline"
+								size="sm"
+								disabled={revokingId !== undefined}
+								focusableWhenDisabled
+								aria-label={`Disconnect ${grant.clientHost}`}
+								onClick={() => onRevoke(grant.id)}
+							>
+								Disconnect
+							</Button>
+						</SettingRow>
 					))}
-				</ItemGroup>
+				</SettingGroup>
 			)}
-		</Section>
+		</SettingGroup>
 	);
 }

@@ -5,7 +5,7 @@ import type { LlmBudgetChoice, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { renderWithRouter } from "@/test/router-harness";
 
-import { eurRate, usageReport, withOwnProvider } from "./fixtures";
+import { eurRate, usageReport, withMonthTotals, withOwnProvider } from "./fixtures";
 import { WorkspaceLlmUsagePage, type WorkspaceLlmUsagePageProps } from "./WorkspaceLlmUsagePage";
 
 const pricedReport = withOwnProvider(usageReport("2026-07"));
@@ -37,9 +37,13 @@ async function renderPage(
 			now={new Date("2026-07-10T12:00:00.000Z")}
 			{...props}
 		/>,
-		"/w/acme/admin/usage",
+		"/w/acme/models/usage",
 	);
 	await screen.findByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] });
+	const numbers = screen.queryByRole("button", { name: "All numbers" });
+	if (numbers) {
+		fireEvent.click(numbers);
+	}
 }
 
 /** The banner's fix link, or null where the reader is not the one who can apply it. */
@@ -70,7 +74,7 @@ describe("WorkspaceLlmUsagePage", () => {
 		within(tiles).getByText("of $10");
 		within(tiles).getByText("Billed to you by your provider");
 
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
+		const byJobType = screen.getByRole("table", { name: "AI spend by run type" });
 		within(byJobType).getByRole("columnheader", { name: "Shared models" });
 		within(byJobType).getByRole("columnheader", { name: "Own provider" });
 		within(byJobType).getByRole("columnheader", { name: "Unavailable cost" });
@@ -88,7 +92,7 @@ describe("WorkspaceLlmUsagePage", () => {
 	it("leaves the own-provider columns out of every table while the workspace has none", async () => {
 		await renderPage(usageReport("2026-07"));
 
-		for (const name of ["AI spend by use", "AI spend by day"]) {
+		for (const name of ["AI spend by run type", "AI spend by day"]) {
 			const table = screen.getByRole("table", { name });
 			expect(within(table).queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 			expect(within(table).queryByRole("columnheader", { name: "Unavailable cost" })).toBeNull();
@@ -107,10 +111,10 @@ describe("WorkspaceLlmUsagePage", () => {
 	it("gives the right pricing owner an actionable no-price-set warning", async () => {
 		await renderPage();
 
-		screen.getByText("2 uses have unavailable cost");
+		screen.getByText("2 runs have unavailable cost");
 		screen.getByText(
 			paragraphContaining(
-				"Adding rates repairs only verified usage. Set rates for your own models in AI models. For shared models, ask an instance admin.",
+				"Adding rates only reprices verified usage. Set rates for your own models in AI models. For shared models, ask an instance admin.",
 			),
 		);
 	});
@@ -118,10 +122,10 @@ describe("WorkspaceLlmUsagePage", () => {
 	it("averages each purse over the run count on its own, never the two summed", async () => {
 		await renderPage();
 
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		expect(within(byJobType).getAllByRole("columnheader", { name: "Avg per use" })).toHaveLength(2);
+		const byJobType = screen.getByRole("table", { name: "AI spend by run type" });
+		expect(within(byJobType).getAllByRole("columnheader", { name: "Avg per run" })).toHaveLength(2);
 		const conversationAnswers = within(byJobType).getByRole("row", {
-			name: /^Conversation answer/u,
+			name: /^Mentoring/u,
 		});
 		expect(
 			within(conversationAnswers)
@@ -139,12 +143,12 @@ describe("WorkspaceLlmUsagePage", () => {
 			byJobType: [{ ...review, jobType: "PRACTICE_REVIEW" }, ...pricedReport.byJobType.slice(1)],
 		});
 
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		const cells = within(within(byJobType).getByRole("row", { name: /^Practice review/u }))
+		const byJobType = screen.getByRole("table", { name: "AI spend by run type" });
+		const cells = within(within(byJobType).getByRole("row", { name: /^Reviews/u }))
 			.getAllByRole("cell")
 			.map((cell) => cell.textContent);
 		expect([cells[0], cells[1], cells[5], cells.at(-1)]).toStrictEqual([
-			"Practice review",
+			"Reviews",
 			"$8.20",
 			"41",
 			"312",
@@ -160,28 +164,28 @@ describe("WorkspaceLlmUsagePage", () => {
 					ownProviderBudgetVerdict: "EXHAUSTED",
 					ownProviderTotalCostUsd: 10,
 				},
-				"Your provider cap is reached",
+				"Provider spending cap reached",
 				"Paused until 1 August (UTC), or until you raise the cap or choose No limit.",
 				null,
 			],
 			[
 				"an unenforceable provider cap",
 				{ ownProviderPaused: true, ownProviderBudgetVerdict: "UNVERIFIABLE" },
-				"Your provider cap cannot be enforced",
-				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
-				"/w/acme/admin/models",
+				"Your provider cap can’t be enforced",
+				"Calls are paused because some costs are unconfirmed. Rates may be missing or measurements unverified. Adding rates only reprices verified usage. You can also select No limit to resume calls.",
+				"/w/acme/models",
 			],
 			[
 				"an exhausted shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "EXHAUSTED", instanceTotalCostUsd: 25 },
 				"Shared-model budget reached",
 				"Paused until 1 August (UTC), or until an instance admin raises the budget. Practice reviews and conversations can keep running on your own models.",
-				"/w/acme/admin/models",
+				"/w/acme/models",
 			],
 			[
 				"an unverifiable shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "UNVERIFIABLE" },
-				"Shared-model spend cannot be verified",
+				"Shared-model spend can’t be verified",
 				"Shared models are paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Only an instance admin can add shared-model rates, and only verified usage can be repriced.",
 				null,
 			],
@@ -209,7 +213,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				{ onEditOwnProviderCap },
 			);
 
-			const banner = screen.getByText("Your provider cap is reached").closest("[role='alert']");
+			const banner = screen.getByText("Provider spending cap reached").closest("[role='alert']");
 			assert(banner instanceof HTMLElement, "Provider pause banner not found");
 			const adjust = within(banner).getByRole("button", { name: "Adjust cap" });
 
@@ -225,37 +229,38 @@ describe("WorkspaceLlmUsagePage", () => {
 				{ month: "2026-06", isCurrentMonth: false },
 			);
 
-			expect(screen.queryByText("Your provider cap is reached")).toBeNull();
+			expect(screen.queryByText("Provider spending cap reached")).toBeNull();
 		});
 	});
 
 	describe("approaching a cap", () => {
-		it.each<[string, Partial<WorkspaceLlmUsageReport>, Date, string | null]>([
+		const nearCap = withMonthTotals(pricedReport, { ownProviderTotalCostUsd: 8.4 });
+		it.each<[string, WorkspaceLlmUsageReport, Date, string | null]>([
 			[
 				"warns at 80% with the date the pace reaches the cap",
-				{ ownProviderTotalCostUsd: 8.4 },
+				nearCap,
 				new Date("2026-07-10T12:00:00.000Z"),
 				"You’ve used 84% of your provider cap$8.40 of $10. At this pace, the cap is reached around 12 July.",
 			],
 			[
 				"keeps the warning but withholds a projection the month is too young to support",
-				{ ownProviderTotalCostUsd: 8.4 },
+				nearCap,
 				new Date("2026-07-02T12:00:00.000Z"),
 				"You’ve used 84% of your provider cap$8.40 of $10.",
 			],
-			["stays quiet below the threshold", {}, new Date("2026-07-10T12:00:00.000Z"), null],
+			["stays quiet below the threshold", pricedReport, new Date("2026-07-10T12:00:00.000Z"), null],
 			[
 				"says nothing about a cap that is already paused, which the banner covers",
 				{
-					ownProviderTotalCostUsd: 10,
+					...withMonthTotals(pricedReport, { ownProviderTotalCostUsd: 10 }),
 					ownProviderPaused: true,
 					ownProviderBudgetVerdict: "EXHAUSTED",
 				},
 				new Date("2026-07-10T12:00:00.000Z"),
 				null,
 			],
-		])("%s", async (_name, patch, now, pace) => {
-			await renderPage({ ...pricedReport, ...patch }, { now });
+		])("%s", async (_name, report, now, pace) => {
+			await renderPage(report, { now });
 
 			expect(paceNote()).toBe(pace);
 		});
@@ -392,11 +397,12 @@ describe("WorkspaceLlmUsagePage", () => {
 		it("converts the projected month-end figure in the same breath as the spend it follows", async () => {
 			await renderPage(
 				{
-					...pricedReport,
+					...withMonthTotals(pricedReport, {
+						instanceTotalCostUsd: 43.9,
+						ownProviderTotalCostUsd: 0,
+					}),
 					instanceMonthlyBudgetUsd: 50,
-					instanceTotalCostUsd: 43.9,
 					ownProviderMonthlyBudgetUsd: undefined,
-					ownProviderTotalCostUsd: 0,
 					fx: eurRate,
 				},
 				{ now: new Date("2026-07-28T12:00:00.000Z") },

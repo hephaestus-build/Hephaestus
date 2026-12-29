@@ -75,7 +75,7 @@ function sectionOf(
 	if (page.tab === undefined || tabs.length < 2) {
 		return undefined;
 	}
-	const title = entryLabel(entry.id);
+	const title = entry.id === "workspace-settings" ? "Workspace settings" : entryLabel(entry.id);
 	const setup = entry.pages.find(({ id }) => id === "practice-setup");
 	return {
 		title,

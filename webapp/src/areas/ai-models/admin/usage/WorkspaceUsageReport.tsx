@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleDollarSign } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 
 import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
@@ -10,6 +10,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
@@ -31,35 +33,46 @@ import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
+	dailySpendMatchesTotal,
+	spendOf,
 	formatMonthLabel,
 	hasBreakdown,
 	hasExpiredDetails,
-	projectBudget,
 	purseCap,
 	pursesOf,
 	type UnchosenState,
 	unchosenState,
 	unmeasuredOf,
 	unmeasuredSpendText,
+	workspaceBudgetProjection,
 } from "./usage-utils";
+
+const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
+	monthPicker?: ReactNode;
+	/** The explorer puts the tables beside the cache details after the review list. */
+	deferNumbers?: boolean;
 	month: string;
 	isCurrentMonth: boolean;
 	workspaceSlug: string;
 	onEditOwnProviderCap: () => void;
 	/** The instant the projection is measured against. */
 	now: Date;
+	previous?: WorkspaceLlmUsageReport;
 }
 
 export function WorkspaceUsageReport({
+	monthPicker,
+	deferNumbers = false,
 	report,
 	month,
 	isCurrentMonth,
 	workspaceSlug,
 	onEditOwnProviderCap,
 	now,
+	previous,
 }: WorkspaceUsageReportProps) {
 	const shared = purseCap(report, "SHARED");
 	const provider = purseCap(report, "OWN_PROVIDER");
@@ -76,6 +89,12 @@ export function WorkspaceUsageReport({
 	const hasTables = hasBreakdown(report);
 	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
+	const trend = (purse: Purse) =>
+		hasTables && dailySpendMatchesTotal(report, purse) && spendOf(report, purse) > 0 ? (
+			<Suspense fallback={<Skeleton className="h-36 w-full" />}>
+				<WorkspaceUsageTrend report={report} purse={purse} now={now} previous={previous} />
+			</Suspense>
+		) : null;
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
 	const providerCapAction =
@@ -133,7 +152,7 @@ export function WorkspaceUsageReport({
 						percent={alert.percent}
 						spendUsd={alert.spendUsd}
 						capUsd={alert.capUsd}
-						projection={projectBudget(alert.spendUsd, alert.capUsd, month, now)}
+						projection={workspaceBudgetProjection(report, alert.purse, now)}
 						fx={fx}
 					/>
 				);
@@ -154,16 +173,20 @@ export function WorkspaceUsageReport({
 			<Section
 				title={isCurrentMonth ? "Spend this month" : `Spend in ${formatMonthLabel(month)}`}
 				actions={
-					isCurrentMonth && usesOwnProvider ? (
-						<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
-							{providerCapAction}
-						</Button>
-					) : undefined
+					<div className="flex flex-wrap items-center gap-2">
+						{monthPicker}
+						{isCurrentMonth && usesOwnProvider ? (
+							<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
+								{providerCapAction}
+							</Button>
+						) : undefined}
+					</div>
 				}
 			>
 				<div className="grid gap-4 md:grid-cols-2">
 					<PurseTile
 						purse="SHARED"
+						trend={trend("SHARED")}
 						spendUsd={sharedSpend}
 						capUsd={sharedBudget}
 						titleFx={sharedTitleFx}
@@ -177,6 +200,7 @@ export function WorkspaceUsageReport({
 					{usesOwnProvider ? (
 						<PurseTile
 							purse="OWN_PROVIDER"
+							trend={trend("OWN_PROVIDER")}
 							spendUsd={providerSpend}
 							capUsd={providerCap}
 							titleFx={providerTitleFx}
@@ -201,27 +225,22 @@ export function WorkspaceUsageReport({
 						</StatTile>
 					)}
 				</div>
+				{isCurrentMonth &&
+					!providerPaused &&
+					!sharedPaused &&
+					(sharedBudget != null || (usesOwnProvider && providerCap != null)) && (
+						<p className="text-sm text-muted-foreground">
+							At the cap, new calls on that budget pause until the cap changes or the next month
+							starts in UTC.
+						</p>
+					)}
 				{hasExpiredDetails(report, purses, isCurrentMonth) && (
 					<ExpiredDetailsNote hasTables={hasTables} />
 				)}
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="cap" />}
 			</Section>
 
-			{hasTables && (
-				<>
-					<Section title="By use">
-						<LlmUsageByJobTypeTable report={report} purses={purses} />
-					</Section>
-
-					<Section title="By day">
-						{report.byDay.length === 0 ? (
-							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
-						) : (
-							<LlmUsageByDayTable report={report} purses={purses} />
-						)}
-					</Section>
-				</>
-			)}
+			{hasTables && !deferNumbers && <MonthlyNumbers report={report} />}
 			{!hasUsage && (
 				<EmptyState
 					icon={<CircleDollarSign />}
@@ -229,7 +248,7 @@ export function WorkspaceUsageReport({
 					description="Spend appears here after practice reviews or conversations use a model."
 					action={
 						<Link
-							to="/w/$workspaceSlug/admin/models"
+							to="/w/$workspaceSlug/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
 						>
@@ -247,7 +266,7 @@ export function WorkspaceUsageReport({
 function AiModelsLink({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
 		<Link
-			to="/w/$workspaceSlug/admin/models"
+			to="/w/$workspaceSlug/models"
 			params={{ workspaceSlug }}
 			className="underline underline-offset-4"
 		>
@@ -266,6 +285,7 @@ function TileLine({ children }: { children: ReactNode }) {
 }
 
 interface PurseTileProps {
+	trend: ReactNode;
 	purse: Purse;
 	spendUsd: number;
 	capUsd: number | undefined;
@@ -281,6 +301,7 @@ interface PurseTileProps {
 }
 
 function PurseTile({
+	trend,
 	purse,
 	spendUsd,
 	capUsd,
@@ -343,6 +364,31 @@ function PurseTile({
 					</div>
 				</div>
 			)}
+			{trend}
 		</StatTile>
+	);
+}
+
+export function MonthlyNumbers({ report }: { report: WorkspaceLlmUsageReport }) {
+	const purses = pursesOf(report);
+	return (
+		<Collapsible>
+			<CollapsibleSummary>All numbers</CollapsibleSummary>
+			<CollapsibleContent>
+				<div className="space-y-6 pt-3">
+					<Section title="By run type">
+						<LlmUsageByJobTypeTable report={report} purses={purses} />
+					</Section>
+
+					<Section title="By day" id="daily-spend">
+						{report.byDay.length === 0 ? (
+							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
+						) : (
+							<LlmUsageByDayTable report={report} purses={purses} />
+						)}
+					</Section>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }

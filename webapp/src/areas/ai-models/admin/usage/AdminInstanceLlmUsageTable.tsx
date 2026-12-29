@@ -252,7 +252,7 @@ export function AdminInstanceLlmUsageTable({
 				),
 				columnHelper.accessor("events", {
 					id: "runs",
-					header: "Uses",
+					header: "Runs",
 					cell: ({ getValue }) => formatNumber(getValue()),
 					enableGlobalFilter: false,
 					sortDescFirst: true,
@@ -297,7 +297,7 @@ export function AdminInstanceLlmUsageTable({
 		return (
 			<QueryErrorAlert
 				error={usage.error}
-				title="We could not load AI usage"
+				title="Couldn’t load AI usage"
 				pending={usage.pending}
 				onRetry={usage.onRetry}
 			/>
@@ -485,7 +485,7 @@ function WorkspaceUsageDetails({
 			{detail.status === "error" ? (
 				<QueryErrorAlert
 					error={detail.error}
-					title={`We could not load usage details for ${workspace.displayName}`}
+					title={`Couldn’t load usage details for ${workspace.displayName}`}
 					pending={detail.pending}
 					onRetry={detail.onRetry}
 				/>
@@ -532,7 +532,7 @@ function WorkspaceUsageDetails({
 					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
 					{hasTables && (
 						<>
-							<Section level={3} title="By use">
+							<Section level={3} title="By run type">
 								<LlmUsageByJobTypeTable report={report} purses={purses} />
 							</Section>
 							<Section level={3} title="By day">

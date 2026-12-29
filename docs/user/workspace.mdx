@@ -99,7 +99,7 @@ Hephaestus mirrors the repositories that you grant to the app.
 
 For a **token-managed** workspace:
 
-1. Under **Admin**, open **Integrations**, then GitHub or GitLab.
+1. Open **Settings → Integrations**, then GitHub or GitLab.
 2. Under **Manage repositories**, enter the full repository path in **Add a repository**.
 
 The first sync takes longer for large repositories and long histories.
@@ -109,7 +109,7 @@ Webhooks and scheduled syncs collect later changes.
 
 You can change which projects of the GitLab group the workspace follows while the GitLab connection is active.
 
-1. Under **Admin**, open **Integrations**, then **GitLab**.
+1. Open **Settings → Integrations**, then **GitLab**.
 2. Under **Projects to follow**, choose one option:
    - **All projects in the group** adds each project that Hephaestus finds in the group at its next check. Select **Add new projects** to confirm.
    - **Only the projects listed below** keeps the current projects and adds no new ones.
@@ -121,7 +121,7 @@ To change the list itself, use **Add a repository** and [Stop monitoring](#stop-
 
 ### Stop monitoring a repository
 
-In a token-managed workspace, select **Stop monitoring** on the repository under **Manage repositories**.
+Under **Manage repositories**, select **Stop monitoring** for GitLab or **Stop and erase** for GitHub.
 Nothing changes in GitHub or GitLab.
 
 A stopped GitLab project stays out of later discovery, webhooks, and syncs.
@@ -136,7 +136,7 @@ Practice reviews, feedback, and conversations about that work keep their usual r
 
 :::caution
 
-**Stop monitoring** on a GitHub repository and **Remove synced work** on a GitLab project remove the repository from this workspace.
+**Stop and erase** on a GitHub repository and **Remove synced work** on a GitLab project remove the repository from this workspace.
 If no other workspace monitors or keeps the same repository, Hephaestus deletes its mirrored data.
 An answer about the repository that a member already has [stays in that member's conversation](./privacy.mdx#your-conversation).
 
@@ -220,7 +220,7 @@ These emails go to your verified address. You cannot turn them off.
 Workspace admins choose these settings:
 
 - The practices of the workspace, in **Practice setup**, a button on **Practices**. [Practices](./practices.mdx) gives the steps.
-- Whether practice reviews run, their work and feedback mode, under **Reviews**, on the **Settings** tab. [Practice reviews and feedback mode](./practice-reviews.mdx) gives the steps.
+- Whether practice reviews run, their work and feedback mode, under **Settings → Reviews and feedback**. [Practice reviews and feedback mode](./practice-reviews.mdx) gives the steps.
 - The models for practice reviews and conversations, in **AI models**, and your provider's cap, on **Usage and budget**. [AI models and spending](./ai-models.mdx) gives the steps.
 
 To hide members or teams from workspace activity, see [Activity](./activity).
@@ -255,7 +255,7 @@ If you must change the account, first mark the observations that are wrong, whil
 If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
 Create a separate token for this workspace instead.
 
-1. Under **Admin**, open **Integrations**, and select **Replace token** on the card of GitHub or GitLab.
+1. Open **Settings → Integrations**, and select **Replace token** in the GitHub or GitLab row.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
@@ -294,6 +294,20 @@ A successful check clears the error and resumes sync.
 
 If the workspace does not need the repository, remove it as [Repositories](#repositories) describes.
 
+## Change the workspace name
+
+1. Open **Settings**, then **General**.
+2. Enter the new **Workspace name**.
+3. Select **Save name**.
+
+The workspace address stays the same.
+
+## Suspend a workspace
+
+1. Open **Settings**, then **General**.
+2. Select **Suspend workspace**.
+3. Confirm **Suspend workspace**.
+
 ## Resume a suspended workspace
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
@@ -313,7 +327,6 @@ Hephaestus also erases what it stored of an issue, a comment or a repository tha
 If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
 
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
-A workspace is suspended when an admin suspends it through the API.
 
 Hephaestus does not collect the work that the connected tools report in the meantime.
 After the workspace resumes, the next sync brings the current work.
@@ -395,7 +408,7 @@ Only an owner can delete a workspace, and you must have signed in recently.
 A suspended workspace can be deleted too.
 
 1. Under **Admin**, open **Settings**.
-2. Under **Danger zone**, select **Delete workspace**.
+2. Under **Suspend or delete**, select **Delete workspace**.
 3. Read what the dialog says that deletion erases and what survives.
 4. Enter the short name of the workspace, and select **Delete workspace** again.
    If you have not signed in recently, Hephaestus then asks you to sign in again.
@@ -460,7 +473,7 @@ If the provider sends you back in another browser, if the connection took longer
 ### Members do not see a Practices page [#members-do-not-see-a-practice-profile]
 
 Practice reviews are off in this workspace.
-Turn them on under **Reviews**, on the **Settings** tab, and check the [setup steps](#set-up-practice-reviews).
+Turn them on under **Settings → Reviews and feedback**, and check the [setup steps](#set-up-practice-reviews).
 
 ### Hephaestus does not answer
 

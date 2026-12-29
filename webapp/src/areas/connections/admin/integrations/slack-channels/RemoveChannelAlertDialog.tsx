@@ -123,7 +123,7 @@ export function RemoveChannelAlertDialog({
 						{nothingCollected ? (
 							<>
 								This stops the setup for this channel. Nothing has been collected from it yet,
-								because no announcement was ever posted. You cannot undo this.
+								because no announcement was ever posted. You can’t undo this.
 							</>
 						) : (
 							<>
@@ -162,7 +162,7 @@ export function RemoveChannelAlertDialog({
 							/>
 							{mismatch && (
 								<FieldError match>
-									That does not match. Enter the channel ID exactly: {channelId}
+									That doesn’t match. Enter the channel ID exactly: {channelId}
 								</FieldError>
 							)}
 						</Field>
@@ -176,7 +176,7 @@ export function RemoveChannelAlertDialog({
 							onChange={(e) => setReason(e.target.value)}
 						/>
 						<FieldDescription>
-							Saved in the consent history. Entries cannot be edited.
+							Saved in the consent history. Entries can’t be edited.
 						</FieldDescription>
 					</Field>
 

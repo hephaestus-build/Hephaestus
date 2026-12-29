@@ -53,7 +53,7 @@ export const Offline = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/you’re offline/iu);
-		canvas.getByText(/snapshot/iu);
+		canvas.getByText(/Sync status will update when you reconnect/iu);
 		// Announced politely: the reader shouldn't be interrupted, but must not be left guessing.
 		await expect(canvas.getByRole("status")).toHaveTextContent(/you’re offline/iu);
 	},

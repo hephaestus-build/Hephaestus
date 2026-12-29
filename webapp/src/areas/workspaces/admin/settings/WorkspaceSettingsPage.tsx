@@ -1,27 +1,13 @@
-import {
-	Blocks,
-	CircleAlert,
-	ClipboardList,
-	Globe,
-	KeyRound,
-	LifeBuoy,
-	Plug,
-	StickyNote,
-	UserRoundX,
-} from "lucide-react";
 import type { ReactNode } from "react";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { Section } from "@/components/patterns/page/Section";
 import {
-	SettingsSections,
-	type SettingsSection,
-} from "@/components/patterns/page/SettingsSections";
+	SettingGroup,
+	SettingSwitch,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
+import { integrationDetail } from "@/lib/provider/integration-details";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
@@ -38,30 +24,24 @@ import {
 } from "./WorkspacePublicActivitySettings";
 
 export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
-	return (
-		<PageHeader
-			title={PAGE_LABELS["workspace-settings"]}
-			headingId={headingId}
-			description="Manage workspace features, access, and public activity."
-		/>
-	);
+	return <PageHeader title="Workspace settings" headingId={headingId} />;
 }
 
 export interface WorkspaceSettingsPageProps {
 	showSetup?: ReactNode;
-	connectionNotices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
-	security?: ReactNode;
-	/** The connected MCP clients; absent while the instance has MCP clients turned off. */
-	mcpClients?: ReactNode;
 	workspaceSlug: string;
+	provider?: string;
 	practicesEnabled: boolean;
 	boardReviews: PanelState<{
 		enabled: boolean;
 		pending: boolean;
 		onChange: (enabled: boolean) => void;
 	}>;
+	name?: ReactNode;
+	firstVisit?: ReactNode;
+	suspend?: ReactNode;
 	publicActivity: WorkspacePublicActivitySettingsProps;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
@@ -69,118 +49,118 @@ export interface WorkspaceSettingsPageProps {
 
 export function WorkspaceSettingsPage({
 	showSetup,
-	connectionNotices,
 	supportResources,
-	security,
-	mcpClients,
 	workspaceSlug,
+	provider,
 	practicesEnabled,
 	boardReviews,
+	name,
+	firstVisit,
+	suspend,
 	publicActivity,
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
-	const sections: SettingsSection[] = [
+	const repositoryActivity = integrationDetail(provider).repositorySettings === true;
+	const canUnpublish = publicActivity.state.status === "ready" && publicActivity.state.enabled;
+	const hasHiddenPeople =
+		hiddenPeople.state.status === "ready" && hiddenPeople.state.people.length > 0;
+	const sections = [
+		{
+			id: "workspace-name",
+			content: name,
+		},
+		{
+			id: "first-visit",
+			content: firstVisit,
+		},
 		{
 			id: "get-started",
-			label: "Get started",
-			icon: <ClipboardList aria-hidden />,
 			content: rendersContent(showSetup) && (
-				<Section title="Get started" size="lg">
-					{showSetup}
-				</Section>
+				<SettingGroup title="Get started">{showSetup}</SettingGroup>
 			),
-		},
-		{
-			id: "capabilities",
-			label: "Capabilities",
-			icon: <Blocks aria-hidden />,
-			content: (
-				<WorkspaceCapabilitiesSettings
-					workspaceSlug={workspaceSlug}
-					practicesEnabled={practicesEnabled}
-				/>
-			),
-		},
-		{
-			id: "connection-notices",
-			label: "Connection notices",
-			icon: <Plug aria-hidden />,
-			content: connectionNotices,
 		},
 		{
 			id: "board-reviews",
-			label: "Board reviews",
-			icon: <StickyNote aria-hidden />,
 			content: (
-				<Section size="lg" title="Board reviews">
-					{boardReviews.status === "loading" && <Skeleton className="h-16 rounded-lg" />}
+				<SettingGroup title="Board reviews">
+					{boardReviews.status === "loading" && <SettingSkeleton />}
 					{boardReviews.status === "error" && (
 						<QueryErrorAlert
-							title="We could not load board review settings"
+							title="Couldn’t load board review settings"
 							retrySubject="board reviews"
 							{...boardReviews}
 						/>
 					)}
 					{boardReviews.status === "ready" && (
-						<Field orientation="horizontal" className="rounded-lg border p-4">
-							<FieldContent>
-								<FieldLabel>Enable board reviews</FieldLabel>
-								<FieldDescription>
-									Members can ask for a review of a FigJam board in the Hephaestus plugin.
-								</FieldDescription>
-							</FieldContent>
-							<Switch
-								checked={boardReviews.enabled}
-								pending={boardReviews.pending}
-								data-agent-hidden
-								data-agent-confirm="Turns board reviews on or off in this workspace."
-								onCheckedChange={(enabled, details) => {
-									details.cancel();
-									boardReviews.onChange(enabled);
-								}}
-							/>
-						</Field>
+						<SettingSwitch
+							label="Enable board reviews"
+							description="Members can ask for a review of a FigJam board in the Hephaestus plugin."
+							checked={boardReviews.enabled}
+							pending={boardReviews.pending}
+							data-agent-hidden
+							data-agent-confirm="Turns board reviews on or off in this workspace."
+							onChange={boardReviews.onChange}
+						/>
 					)}
-				</Section>
+				</SettingGroup>
 			),
 		},
 		{
 			id: "public-activity",
-			label: "Public activity page",
-			icon: <Globe aria-hidden />,
-			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+			content: (repositoryActivity || canUnpublish) && (
+				<WorkspacePublicActivitySettings {...publicActivity} />
+			),
+		},
+		{
+			id: "capabilities",
+			content: (
+				<WorkspaceCapabilitiesSettings
+					workspaceSlug={workspaceSlug}
+					provider={provider}
+					practicesEnabled={practicesEnabled}
+				/>
+			),
 		},
 		{
 			id: "hidden-people",
-			label: "Hidden people",
-			icon: <UserRoundX aria-hidden />,
-			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
+			content: (repositoryActivity || hasHiddenPeople) && (
+				<WorkspaceHiddenPeopleSettings
+					workspaceSlug={workspaceSlug}
+					provider={provider}
+					{...hiddenPeople}
+				/>
+			),
 		},
 		{
 			id: "support-resources",
-			label: "Support resources",
-			icon: <LifeBuoy aria-hidden />,
 			content: supportResources,
 		},
 		{
-			id: "admin-passkeys",
-			label: "Admin passkeys",
-			icon: <KeyRound aria-hidden />,
-			content: security,
-		},
-		{
-			id: "mcp-clients",
-			label: "Connected MCP clients",
-			icon: <Plug aria-hidden />,
-			content: mcpClients,
-		},
-		{
 			id: "danger-zone",
-			label: "Danger zone",
-			icon: <CircleAlert aria-hidden />,
-			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
+			content: (
+				<WorkspaceDangerZoneSettings
+					workspaceSlug={workspaceSlug}
+					{...dangerZone}
+					suspend={suspend}
+				/>
+			),
 		},
 	];
-	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
+	return (
+		<div className="space-y-6">
+			{sections
+				.filter(({ content }) => rendersContent(content))
+				.map(({ id, content }) => (
+					<div
+						key={id}
+						id={id}
+						tabIndex={-1}
+						className="min-w-0 scroll-mt-20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring [&_:focus]:scroll-mt-20"
+					>
+						{content}
+					</div>
+				))}
+		</div>
+	);
 }

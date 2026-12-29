@@ -27,7 +27,8 @@ beforeAll(async () => {
 		"/settings",
 		"/w/acme/people",
 		"/w/acme/conversation",
-		"/w/acme/admin/integrations/scm",
+		"/w/acme/integrations/github",
+		"/w/acme/integrations/gitlab",
 	);
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -222,11 +223,11 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 
 describe("repositories by name", () => {
 	it.each([
-		["GitHub", "GITHUB"],
-		["GitLab", "GITLAB"],
+		["GitHub", "GITHUB", "Search repositories"],
+		["GitLab", "GITLAB", "Search projects"],
 	] as const)(
 		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind) => {
+		async (label, kind, searchName) => {
 			mockWorkspace({ role: "ADMIN", providerType: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
@@ -242,7 +243,7 @@ describe("repositories by name", () => {
 				await user.keyboard("{Enter}");
 
 				await waitFor(() =>
-					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
+					expect(router.state.location.pathname).toBe(`/w/acme/integrations/${kind.toLowerCase()}`),
 				);
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
@@ -250,26 +251,26 @@ describe("repositories by name", () => {
 				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
 				const search = await screen.findByRole(
 					"searchbox",
-					{ name: "Search repositories" },
+					{ name: searchName },
 					ROUTE_RENDER_WAIT,
 				);
 				expect(search).toHaveProperty("value", repository);
-				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
+				await screen.findByRole("cell", { name: repository });
 				expect(screen.queryByRole("cell", { name: other })).toBeNull();
 			}
 
 			await act(async () => router.history.back());
 			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
-			const search = screen.getByRole("searchbox", { name: "Search repositories" });
+			const search = screen.getByRole("searchbox", { name: searchName });
 			expect(search).toHaveProperty("value", "acme/api");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
+			await screen.findByRole("cell", { name: "acme/api" });
 			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
 
 			await user.clear(search);
 			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
 			expect(search).toHaveProperty("value", "");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
+			await screen.findByRole("cell", { name: "acme/api" });
+			await screen.findByRole("cell", { name: "acme/web" });
 		},
 	);
 });

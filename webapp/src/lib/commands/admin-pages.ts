@@ -5,7 +5,6 @@ import type { NavigationEntry } from "./navigation-entry";
 /** What only the admins of a workspace run, under the heading Admin. */
 export function workspaceAdminEntries({
 	workspaceSlug,
-	isOwner,
 }: {
 	workspaceSlug: string;
 	isOwner: boolean;
@@ -17,9 +16,9 @@ export function workspaceAdminEntries({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
 	});
-	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
-	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
-	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
+	const integrations = linkOptions({ to: "/w/$workspaceSlug/integrations", params });
+	const models = linkOptions({ to: "/w/$workspaceSlug/models", params });
+	const settings = linkOptions({ to: "/w/$workspaceSlug/settings", params });
 	return [
 		{
 			id: "workspace-overview",
@@ -52,18 +51,6 @@ export function workspaceAdminEntries({
 					tab: "Problems",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
 				},
-				{
-					id: "review-settings",
-					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-					keywords: [
-						"review settings",
-						"scope",
-						"automatic reviews",
-						"feedback mode",
-						"pause feedback",
-					],
-				},
 			],
 		},
 		{
@@ -85,30 +72,6 @@ export function workspaceAdminEntries({
 			],
 		},
 		{
-			id: "integrations",
-			link: integrations,
-			pages: [
-				{
-					id: "integrations",
-					link: integrations,
-					keywords: ["connections", "GitHub", "GitLab", "Slack", "Outline"],
-				},
-			],
-		},
-		{
-			id: "workspace-ai-models",
-			link: models,
-			pages: [
-				{ id: "workspace-ai-models", tab: "Models", link: models, keywords: ["provider"] },
-				{
-					id: "workspace-ai-usage",
-					tab: "Usage and budget",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
-					keywords: ["AI usage", "cost"],
-				},
-			],
-		},
-		{
 			id: "workspace-settings",
 			link: settings,
 			pages: [
@@ -118,20 +81,60 @@ export function workspaceAdminEntries({
 					link: settings,
 					keywords: ["workspace settings", "hidden people", "public activity", "delete workspace"],
 				},
-				...(isOwner
-					? [
-							{
-								id: "member-onboarding" as const,
-								tab: "Member onboarding",
-								link: linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
-								keywords: ["first visit"],
-							},
-						]
-					: []),
+				{
+					id: "member-onboarding",
+					link: linkOptions({ to: "/w/$workspaceSlug/settings", params, hash: "first-visit" }),
+					keywords: ["first visit"],
+				},
+				{
+					id: "review-settings",
+					tab: "Reviews and feedback",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+					keywords: [
+						"review settings",
+						"scope",
+						"automatic reviews",
+						"feedback mode",
+						"pause feedback",
+						"past work",
+					],
+				},
+				{
+					id: "integrations",
+					tab: "Integrations",
+					link: integrations,
+					keywords: [
+						"integrations",
+						"connections",
+						"GitHub",
+						"GitLab",
+						"Slack",
+						"Outline",
+						"FigJam",
+					],
+				},
+				{
+					id: "workspace-ai-models",
+					tab: "AI models",
+					link: models,
+					keywords: ["AI models", "provider"],
+				},
+				{
+					id: "workspace-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/w/$workspaceSlug/models/usage", params }),
+					keywords: ["AI usage", "cost", "tokens", "resources"],
+				},
+				{
+					id: "workspace-security",
+					tab: "Security",
+					link: linkOptions({ to: "/w/$workspaceSlug/settings/security", params }),
+					keywords: ["passkeys", "AI clients"],
+				},
 				{
 					id: "workspace-audit-log",
 					tab: "Audit log",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
+					link: linkOptions({ to: "/w/$workspaceSlug/settings/audit", params, search: {} }),
 				},
 			],
 		},

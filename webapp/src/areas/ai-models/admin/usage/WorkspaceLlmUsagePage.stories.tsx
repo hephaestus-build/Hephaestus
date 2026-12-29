@@ -1,5 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withSettingsTab } from "@/stories/workspace-settings";
+import { resourceReport, resources } from "./resource-fixtures";
 
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { withStandardPage } from "@/stories/decorators";
@@ -31,13 +33,14 @@ const meta = preview.meta({
 });
 
 export const Ready = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		await expect(
 			canvas.getByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] }),
 		).toBeVisible();
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toStrictEqual(["Spend this month", "By use", "By day"]);
+		).toStrictEqual(["Spend this month", "By run type", "By day"]);
 		canvas.getByRole("region", { name: "Spend this month" });
 	},
 });
@@ -45,7 +48,7 @@ export const Ready = meta.story({
 export const Loading = meta.story({
 	args: { view: { status: "loading" } },
 	play: async ({ canvas }) => {
-		const table = await canvas.findByRole("table", { name: "AI spend by use" });
+		const table = await canvas.findByRole("table", { name: "AI spend by run type" });
 		await expect(table.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
 		// The skeleton must not claim the landmarks the report will own.
 		await expect(canvas.queryByRole("region", { name: /spend/u })).toBeNull();
@@ -103,8 +106,21 @@ export const MobileReflow = meta.story({
 		chromatic: { viewports: [320, 375, 768, 1024] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvasElement }) => {
+	play: async ({ canvasElement, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace(canvasElement);
+	},
+});
+
+export const Resources = meta.story({
+	decorators: [withSettingsTab("workspace-ai-usage", "acme")],
+	args: { resources, view: { status: "ready", report: resourceReport } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "AI spend by purpose" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "All numbers" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
 	},
 });

@@ -88,7 +88,7 @@ export const NoVisibleCollections = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(
-			await within(dialog).findByText(/this token cannot see any collections/iu),
+			await within(dialog).findByText(/this token can’t see any collections/iu),
 		);
 		within(dialog).getByText(/add the bot user/iu);
 	},

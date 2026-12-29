@@ -1,6 +1,10 @@
 import { InfoIcon } from "lucide-react";
-import { useId, useState } from "react";
-import { Section } from "@/components/patterns/page/Section";
+import { useState } from "react";
+import {
+	SettingGroup,
+	SettingSwitch,
+	SettingSkeleton,
+} from "@/components/patterns/forms/SettingGroup";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
@@ -14,16 +18,6 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -75,16 +69,15 @@ export function WorkspacePublicActivitySettings({
 	onContributorsWithoutAccountChange,
 }: WorkspacePublicActivitySettingsProps) {
 	return (
-		<Section
-			size="lg"
+		<SettingGroup
 			title="Public activity page"
-			description="Show who contributes to this workspace’s public repositories. Anyone can view the page without signing in."
+			description={`Show who contributes to this workspace’s public ${getProviderTerms(providerType).repositories.toLowerCase()}. Anyone can view the page without signing in.`}
 		>
-			{state.status === "loading" && <Skeleton className="h-24 rounded-xl" />}
+			{state.status === "loading" && <SettingSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the public activity page settings"
+					title="Couldn’t load the public activity page settings"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -100,7 +93,7 @@ export function WorkspacePublicActivitySettings({
 					onContributorsWithoutAccountChange={onContributorsWithoutAccountChange}
 				/>
 			)}
-		</Section>
+		</SettingGroup>
 	);
 }
 
@@ -120,78 +113,76 @@ function ReadySettingsBody({
 	const [confirmation, setConfirmation] = useState<"page" | "contributors" | null>(null);
 	return (
 		<>
-			<div className="space-y-3">
-				{state.refreshFailure !== undefined && (
-					<QueryErrorAlert title="These settings may be out of date" {...state.refreshFailure} />
+			{state.refreshFailure !== undefined && (
+				<QueryErrorAlert title="These settings may be out of date" {...state.refreshFailure} />
+			)}
+
+			<SettingSwitch
+				label="Publish the page"
+				description={publishDescription(state.enabled, state.live, address)}
+				data-agent-confirm="Publishes or takes down the public activity page of this workspace."
+				checked={state.enabled}
+				pending={state.pending === "enabled"}
+				onChange={(next) => {
+					if (next) {
+						setConfirmation("page");
+					} else {
+						onEnabledChange(false);
+					}
+				}}
+			/>
+			{state.enabled && (
+				<SettingSwitch
+					label="Allow search engines"
+					data-agent-confirm="Asks search engines to list or not to list the public activity page of this workspace."
+					description={
+						state.allowSearchEngines
+							? "On. Search engines are allowed to list the page when it’s public."
+							: "Off. Search engines are asked not to list the page. Anyone with the link can still open a public page."
+					}
+					checked={state.allowSearchEngines}
+					pending={state.pending === "search-engines"}
+					onChange={onSearchEnginesChange}
+				/>
+			)}
+			{state.enabled && (
+				<SettingSwitch
+					label="Show contributors without an account"
+					data-agent-confirm="Names or stops naming people without an account on the public activity page of this workspace."
+					description={
+						state.contributorsWithoutAccount
+							? "On. People without an account are named on the page until they object."
+							: "Off. People without an account are counted on the page, not named."
+					}
+					checked={state.contributorsWithoutAccount}
+					pending={state.pending === "contributors-without-account"}
+					onChange={(next) => {
+						if (next) {
+							setConfirmation("contributors");
+						} else {
+							onContributorsWithoutAccountChange(false);
+						}
+					}}
+				/>
+			)}
+
+			<AlertRegion>
+				{state.enabled && !state.live && (
+					<Alert variant="warning">
+						<InfoIcon />
+						<AlertDescription>
+							Public availability isn’t confirmed. Public pages also require instance permission and
+							an active workspace.
+						</AlertDescription>
+					</Alert>
 				)}
-				<ItemGroup variant="outline" render={<ul />}>
-					<SettingRow
-						title="Publish the page"
-						description={publishDescription(state.enabled, state.live, address)}
-						confirm="Publishes or takes down the public activity page of this workspace."
-						checked={state.enabled}
-						pending={state.pending === "enabled"}
-						onCheckedChange={(next) => {
-							if (next) {
-								setConfirmation("page");
-							} else {
-								onEnabledChange(false);
-							}
-						}}
-					/>
-					{state.enabled && (
-						<SettingRow
-							title="Allow search engines"
-							confirm="Asks search engines to list or not to list the public activity page of this workspace."
-							description={
-								state.allowSearchEngines
-									? "On. Search engines are allowed to list the page when it is public."
-									: "Off. A public page asks search engines not to list it. This is a request, not an access restriction."
-							}
-							checked={state.allowSearchEngines}
-							pending={state.pending === "search-engines"}
-							onCheckedChange={onSearchEnginesChange}
-						/>
-					)}
-					{state.enabled && (
-						<SettingRow
-							title="Show contributors without an account"
-							confirm="Names or stops naming people without an account on the public activity page of this workspace."
-							description={
-								state.contributorsWithoutAccount
-									? "On. People without an account are named on the page until they object."
-									: "Off. People without an account are counted on the page, not named."
-							}
-							checked={state.contributorsWithoutAccount}
-							pending={state.pending === "contributors-without-account"}
-							onCheckedChange={(next) => {
-								if (next) {
-									setConfirmation("contributors");
-								} else {
-									onContributorsWithoutAccountChange(false);
-								}
-							}}
-						/>
-					)}
-				</ItemGroup>
-				<AlertRegion>
-					{state.enabled && !state.live && (
-						<Alert variant="warning">
-							<InfoIcon />
-							<AlertDescription>
-								Public availability is not confirmed. Public pages also require instance permission
-								and an active workspace.
-							</AlertDescription>
-						</Alert>
-					)}
-				</AlertRegion>
-				{state.enabled && state.live && (
-					<p className="max-w-2xl text-xs text-muted-foreground">
-						Signed-in members open their workspace home at this address. To preview the page, open
-						it in a private window.
-					</p>
-				)}
-			</div>
+			</AlertRegion>
+			{state.enabled && state.live && (
+				<p className="max-w-2xl pt-3 text-xs text-muted-foreground">
+					Signed-in members open their workspace home at this address. To preview the page, open it
+					in a private window.
+				</p>
+			)}
 			<PublishDialog
 				open={confirmation === "page"}
 				onOpenChange={(open) => setConfirmation(open ? "page" : null)}
@@ -220,50 +211,9 @@ function ReadySettingsBody({
  */
 function publishDescription(enabled: boolean, live: boolean, address: string): string {
 	if (!enabled) {
-		return "Off. This workspace is not set to publish a public activity page.";
+		return "Off. This workspace isn’t set to publish a public activity page.";
 	}
 	return live ? `On. Anyone can see it at ${address}.` : "On for this workspace.";
-}
-
-function SettingRow({
-	title,
-	description,
-	confirm,
-	checked,
-	pending,
-	onCheckedChange,
-}: {
-	title: string;
-	description: string;
-	/** What the switch changes, for a browser assistant: only the person turns it (ADR 0170). */
-	confirm: string;
-	checked: boolean;
-	pending: boolean;
-	onCheckedChange: (checked: boolean) => void;
-}) {
-	const id = useId();
-	return (
-		<Item render={<li />} variant="row">
-			<ItemContent>
-				<ItemTitle id={`${id}-title`}>{title}</ItemTitle>
-				<ItemDescription id={`${id}-description`}>{description}</ItemDescription>
-			</ItemContent>
-			<ItemActions>
-				<Switch
-					checked={checked}
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(next, details) => {
-						details.cancel();
-						onCheckedChange(next);
-					}}
-					pending={pending}
-					aria-labelledby={`${id}-title`}
-					aria-describedby={`${id}-description`}
-					data-agent-confirm={confirm}
-				/>
-			</ItemActions>
-		</Item>
-	);
 }
 
 function PublishDialog({

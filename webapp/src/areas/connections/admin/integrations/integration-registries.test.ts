@@ -8,6 +8,7 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
+import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import {
 	connectionProblemCopy,
@@ -16,7 +17,6 @@ import {
 	TOOL_WORDS,
 } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
-import { KIND_ICON } from "./WorkspaceIntegrationOverviewCard";
 
 describe("integration registries", () => {
 	it("does not offer a settings page for submitted Figma work", () => {
@@ -31,7 +31,7 @@ describe("integration registries", () => {
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
 		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
 		["integration words", Object.keys(TOOL_WORDS), IntegrationKindSchema],
-		["integration icon", Object.keys(KIND_ICON), IntegrationKindSchema],
+		["integration icon", Object.keys(PROVIDER_ICONS), IntegrationKindSchema],
 	] as const)("the %s registry covers the API examples", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});
@@ -39,18 +39,18 @@ describe("integration registries", () => {
 	it.each([
 		[
 			["acme/api"],
-			"Hephaestus could not confirm the webhook of 1 project: acme/api.",
+			"Couldn’t confirm the webhook of 1 project: acme/api.",
 			"on this project, or stop monitoring it.",
 		],
 		[
 			["acme/api", "acme/web"],
-			"Hephaestus could not confirm the webhooks of 2 projects: acme/api and acme/web.",
+			"Couldn’t confirm the webhooks of 2 projects: acme/api and acme/web.",
 			"on these projects, or stop monitoring them.",
 		],
 		// The admin stopped monitoring the only project, and the next check has not run yet.
 		[
 			[],
-			"Hephaestus could not confirm the webhooks of some projects.",
+			"Couldn’t confirm the webhooks of some projects.",
 			"on these projects, or stop monitoring them.",
 		],
 	])("says which projects have no webhook: %j", (projects, happened, repair) => {

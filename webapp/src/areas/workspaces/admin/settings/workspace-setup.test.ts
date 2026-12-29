@@ -125,10 +125,12 @@ describe("workspace setup summary", () => {
 	it("marks the step done once a default mode is chosen, and says whether copies post on the work", () => {
 		expect(automaticAllOffRow(false)?.status).toBe("done");
 		expect(automaticAllOffRow(false)?.summary).toMatch(
-			/Hephaestus posts no copies on the work\.$/u,
+			/Hephaestus doesn’t post feedback on the work\.$/u,
 		);
 		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
-		expect(automaticAllOffRow(true)?.summary).toMatch(/Hephaestus posts no copies on the work\.$/u);
+		expect(automaticAllOffRow(true)?.summary).toMatch(
+			/Hephaestus doesn’t post feedback on the work\.$/u,
+		);
 	});
 
 	it("says for how many Automatic practices copies post on the work", () => {

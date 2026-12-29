@@ -10,7 +10,6 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/remembered-range";
 import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { clearedScope, readScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
 import { overviewSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { ReviewScopeFilters } from "@/areas/reviews/admin/practice-reviews/ReviewScopeFilters";
@@ -27,6 +26,7 @@ import { reviewReadinessTone } from "@/components/practice-vocabulary/review-rea
 import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
 import { useNow } from "@/hooks/use-now";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { ALL_TIME, reviewRangeStart } from "@/lib/review-range";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute(

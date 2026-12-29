@@ -16,7 +16,7 @@ const meta = preview.meta({
 
 export const WorkspaceConsole = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("note")).toHaveTextContent("42 uses have unavailable cost");
+		await expect(canvas.getByRole("note")).toHaveTextContent("42 runs have unavailable cost");
 		await expect(canvas.getByRole("note")).toHaveTextContent(/ask an instance admin\.$/u);
 	},
 });
@@ -28,7 +28,7 @@ export const InstanceConsole = meta.story({
 			"Set rates for shared models in AI models. Acme’s admins set rates for its own models.",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("note")).toHaveTextContent("1,234 uses have unavailable cost");
+		await expect(canvas.getByRole("note")).toHaveTextContent("1,234 runs have unavailable cost");
 		await expect(canvas.getByRole("note")).toHaveTextContent(/Acme’s admins set rates/u);
 	},
 });
@@ -36,6 +36,6 @@ export const InstanceConsole = meta.story({
 export const SingleUse = meta.story({
 	args: { uses: 1 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 use has unavailable cost")).toBeVisible();
+		await expect(canvas.getByText("1 run has unavailable cost")).toBeVisible();
 	},
 });

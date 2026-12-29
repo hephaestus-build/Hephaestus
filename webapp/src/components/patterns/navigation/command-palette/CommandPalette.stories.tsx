@@ -381,14 +381,15 @@ export const RecentAdminPages = meta.story({
 		commands: instanceAndWorkspaceCommands,
 		recent: instanceAndWorkspaceCommands.filter(
 			(command): command is Extract<Command, { kind: "page" }> =>
-				command.kind === "page" && command.label === "AI models: Usage and budget",
+				command.kind === "page" &&
+				(command.id === "workspace-ai-usage" || command.id === "instance-ai-usage"),
 		),
 	},
 	play: async ({ args }) => {
 		await search();
 		const recent = within(screen.getByRole("group", { name: "Recent" }));
 		await expect(
-			recent.getByRole("option", { name: "AI models: Usage and budget Workspace" }),
+			recent.getByRole("option", { name: "Settings: Usage and budget Workspace" }),
 		).toHaveAttribute("aria-selected", "true");
 		await expect(
 			recent.getByRole("option", { name: "AI models: Usage and budget Instance" }),

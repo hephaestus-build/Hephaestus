@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -23,16 +24,17 @@ public class FailedEventService {
     }
 
     @Transactional(readOnly = true)
-    public CursorPageDTO<FailedEventDTO> listWorkspace(Long workspaceId, @Nullable String cursor, int size) {
+    public CursorPageDTO<FailedEventDTO> listWorkspace(
+            Long workspaceId, @Nullable IntegrationKind provider, @Nullable String cursor, int size) {
         int capped = Math.clamp(size, 1, MAX_PAGE);
-        return page(store.failedEvents(workspaceId, idAfter(cursor), capped + 1), capped);
+        return page(store.failedEvents(workspaceId, provider, idAfter(cursor), capped + 1), capped);
     }
 
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("Instance administrators can read only unassigned installation rows (workspace IS NULL)")
     public CursorPageDTO<FailedEventDTO> listInstallation(@Nullable String cursor, int size) {
         int capped = Math.clamp(size, 1, MAX_PAGE);
-        return page(store.failedEvents(null, idAfter(cursor), capped + 1), capped);
+        return page(store.failedEvents(null, null, idAfter(cursor), capped + 1), capped);
     }
 
     private static CursorPageDTO<FailedEventDTO> page(List<ProviderEventStore.FailedEvent> rows, int size) {

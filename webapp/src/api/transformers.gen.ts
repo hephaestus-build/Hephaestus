@@ -129,6 +129,8 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetUsageBreakdownResponse,
+	GetWorkspaceConfigAuditEventResponse,
 	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
@@ -145,6 +147,7 @@ import type {
 	ListHostBoardReviewsResponse,
 	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
+	ListLatestFeedbackPostsResponse,
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
@@ -165,6 +168,7 @@ import type {
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
 	ListProductFeedbackNeedsActionResponse,
+	ListRecentModelUsageResponse,
 	ListResearchReservedDaysResponse,
 	ListResponse,
 	ListResultMarksResponse,
@@ -251,6 +255,7 @@ import type {
 	UpdateSlackChannelConsentResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
+	UpdateWorkspaceNameResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WithheldScanReportItem,
@@ -1742,6 +1747,13 @@ export const listWorkspaceConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
+export const getWorkspaceConfigAuditEventResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceConfigAuditEventResponse> => {
+	data = configAuditEntryViewSchemaResponseTransformer(data);
+	return data;
+};
+
 const connectionProblemSchemaResponseTransformer = (data: any) => {
 	if (data.since) {
 		data.since = new Date(data.since);
@@ -1840,6 +1852,24 @@ const syncJobSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const syncResourceCountSchemaResponseTransformer = (data: any) => {
+	if (data.lastSyncedAt) {
+		data.lastSyncedAt = new Date(data.lastSyncedAt);
+	}
+	return data;
+};
+
+const syncResourceStateSchemaResponseTransformer = (data: any) => {
+	if (data.backfillCompletedThrough) {
+		data.backfillCompletedThrough = new Date(data.backfillCompletedThrough);
+	}
+	data.counts = data.counts.map((item: any) => syncResourceCountSchemaResponseTransformer(item));
+	if (data.lastSyncedAt) {
+		data.lastSyncedAt = new Date(data.lastSyncedAt);
+	}
+	return data;
+};
+
 const rateLimitSnapshotSchemaResponseTransformer = (data: any) => {
 	data.observedAt = new Date(data.observedAt);
 	if (data.resetAt) {
@@ -1848,6 +1878,11 @@ const rateLimitSnapshotSchemaResponseTransformer = (data: any) => {
 	if (data.throttledUntil) {
 		data.throttledUntil = new Date(data.throttledUntil);
 	}
+	return data;
+};
+
+const successfulSyncDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
 	return data;
 };
 
@@ -1864,11 +1899,19 @@ const connectionSyncStatusSchemaResponseTransformer = (data: any) => {
 	if (data.lastSuccessfulSyncAt) {
 		data.lastSuccessfulSyncAt = new Date(data.lastSuccessfulSyncAt);
 	}
+	if (data.lastSyncedResource) {
+		data.lastSyncedResource = syncResourceStateSchemaResponseTransformer(data.lastSyncedResource);
+	}
 	if (data.nextScheduledSyncAt) {
 		data.nextScheduledSyncAt = new Date(data.nextScheduledSyncAt);
 	}
 	if (data.rateLimit) {
 		data.rateLimit = rateLimitSnapshotSchemaResponseTransformer(data.rateLimit);
+	}
+	if (data.successfulDays) {
+		data.successfulDays = data.successfulDays.map((item: any) =>
+			successfulSyncDaySchemaResponseTransformer(item),
+		);
 	}
 	return data;
 };
@@ -1903,24 +1946,6 @@ export const updateConnectionSyncJobResponseTransformer = async (
 	data: any,
 ): Promise<UpdateConnectionSyncJobResponse> => {
 	data = syncJobSchemaResponseTransformer(data);
-	return data;
-};
-
-const syncResourceCountSchemaResponseTransformer = (data: any) => {
-	if (data.lastSyncedAt) {
-		data.lastSyncedAt = new Date(data.lastSyncedAt);
-	}
-	return data;
-};
-
-const syncResourceStateSchemaResponseTransformer = (data: any) => {
-	if (data.backfillCompletedThrough) {
-		data.backfillCompletedThrough = new Date(data.backfillCompletedThrough);
-	}
-	data.counts = data.counts.map((item: any) => syncResourceCountSchemaResponseTransformer(item));
-	if (data.lastSyncedAt) {
-		data.lastSyncedAt = new Date(data.lastSyncedAt);
-	}
 	return data;
 };
 
@@ -2250,10 +2275,29 @@ const periodUsageSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+export const getUsageBreakdownResponseTransformer = async (
+	data: any,
+): Promise<GetUsageBreakdownResponse> => {
+	data = periodUsageSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getPeriodUsageResponseTransformer = async (
 	data: any,
 ): Promise<GetPeriodUsageResponse> => {
 	data = periodUsageSchemaResponseTransformer(data);
+	return data;
+};
+
+const recentModelUsageSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+export const listRecentModelUsageResponseTransformer = async (
+	data: any,
+): Promise<ListRecentModelUsageResponse> => {
+	data = data.map((item: any) => recentModelUsageSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -2394,6 +2438,13 @@ export const listMyReviewStepsResponseTransformer = async (
 	data: any,
 ): Promise<ListMyReviewStepsResponse> => {
 	data = reviewStepsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateWorkspaceNameResponseTransformer = async (
+	data: any,
+): Promise<UpdateWorkspaceNameResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3549,6 +3600,21 @@ export const listReviewFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewFeedbackResponse> => {
 	data = offsetPageDtoReviewFeedbackSchemaResponseTransformer(data);
+	return data;
+};
+
+const latestFeedbackPostSchemaResponseTransformer = (data: any) => {
+	if (data.item) {
+		data.item = itemRefSchemaResponseTransformer(data.item);
+	}
+	data.postedAt = new Date(data.postedAt);
+	return data;
+};
+
+export const listLatestFeedbackPostsResponseTransformer = async (
+	data: any,
+): Promise<ListLatestFeedbackPostsResponse> => {
+	data = data.map((item: any) => latestFeedbackPostSchemaResponseTransformer(item));
 	return data;
 };
 

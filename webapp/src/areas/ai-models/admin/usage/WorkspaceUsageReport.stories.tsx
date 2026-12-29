@@ -14,7 +14,7 @@ import {
 	withMonthTotals,
 	withOwnProvider,
 } from "./fixtures";
-import { addMonths, formatMonthLabel } from "./usage-utils";
+import { addMonths, formatDayLabel, formatMonthLabel } from "./usage-utils";
 import { WorkspaceUsageReport } from "./WorkspaceUsageReport";
 
 const FX_DISCLOSURE = /reference rate published on/u;
@@ -95,7 +95,7 @@ export const BothCapsHealthy = meta.story({
 		await expect(own.getByText("of $10")).toBeVisible();
 		await expect(own.getByText("Billed to you by your provider")).toBeVisible();
 		await expect(canvas.queryByText(/^Near the /u)).toBeNull();
-		await expect(canvas.queryByText(/whose usage was not measured$/u)).toBeNull();
+		await expect(canvas.queryByText(/whose usage wasn’t measured$/u)).toBeNull();
 		const sharedTile = await tileOf(canvas, "Shared models");
 		const ownTile = await tileOf(canvas, "Own provider");
 		await expect(sharedTile.getBoundingClientRect().height).toBe(
@@ -117,22 +117,23 @@ export const UnmeasuredCalls = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("$13.48")).toBeVisible();
 		await expect(
-			shared.getByText("Up to $0.42 more from 3 calls whose usage was not measured"),
+			shared.getByText("Up to $0.42 more from 3 calls whose usage wasn’t measured"),
 		).toBeVisible();
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(
-			own.getByText("Up to $0.05 more from 1 call whose usage was not measured"),
+			own.getByText("Up to $0.05 more from 1 call whose usage wasn’t measured"),
 		).toBeVisible();
 	},
 });
 
 export const NoProviderConnected = meta.story({
 	args: { report: baseReport },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText(/^Work on a provider you connect in/u);
 		await expect(canvas.queryByRole("button", { name: /cap/u })).toBeNull();
-		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
+		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 	},
 });
@@ -161,20 +162,19 @@ export const ConnectedBeforeFirstSpend = meta.story({
 	args: {
 		report: { ...baseReport, ownProviderInUse: true, ownProviderBudgetChoice: "NOT_CHOSEN" },
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(own.getByText("$0.00")).toBeVisible();
 		await expect(own.getByText("Not chosen")).toBeVisible();
 		own.getByText(
-			"Nobody has chosen this cap yet, so paid models wait. A workspace admin chooses an amount or No limit.",
+			"No cap is set. Paid models are paused until a workspace admin selects an amount or No limit.",
 		);
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("Choose a cap for your own provider");
-		alert.getByText(
-			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
-		);
+		alert.getByText("Paid models on your provider are paused. Choose a monthly cap or No limit.");
 		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
-		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
+		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
 	},
 });
@@ -190,9 +190,9 @@ export const ProviderNoLimitNotChosenByPerson = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
-		await expect(own.getByText("No limit (not chosen by a person)")).toBeVisible();
+		await expect(own.getByText("No limit (inherited on upgrade)")).toBeVisible();
 		own.getByText(
-			"An upgrade kept this cap without a limit. A workspace admin confirms No limit or sets an amount.",
+			"An upgrade left this cap uncapped. A workspace admin must confirm No limit or set an amount.",
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 		canvas.getByRole("button", { name: "Choose provider cap" });
@@ -222,13 +222,13 @@ export const SharedBudgetNotChosen = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("Not chosen")).toBeVisible();
 		shared.getByText(
-			"Nobody has chosen this budget yet, so paid models wait. An instance admin chooses an amount or No limit.",
+			"No budget is set. Paid models are paused until an instance admin selects an amount or No limit.",
 		);
 		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
 		const alert = within(canvas.getByRole("status"));
-		alert.getByText("No shared-model budget is chosen yet");
+		alert.getByText("No shared-model budget set");
 		alert.getByText(
-			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+			"Paid shared models are paused until an instance admin sets a monthly budget or selects No limit for this workspace.",
 		);
 		await expect(canvas.queryByRole("button", { name: /budget/u })).toBeNull();
 	},
@@ -244,9 +244,9 @@ export const SharedNoLimitNotChosenByPerson = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const shared = within(await tileOf(canvas, "Shared models"));
-		await expect(shared.getByText("No limit (not chosen by a person)")).toBeVisible();
+		await expect(shared.getByText("No limit (inherited on upgrade)")).toBeVisible();
 		shared.getByText(
-			"An upgrade kept this budget without a limit. An instance admin confirms No limit or sets an amount.",
+			"An upgrade left this budget uncapped. An instance admin must confirm No limit or set an amount.",
 		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
@@ -299,6 +299,47 @@ export const ApproachingWithoutProjection = meta.story({
 	},
 });
 
+export const SpendAndBudgetOverTime = meta.story({
+	args: {
+		now: dayOfMonth(STORY_MONTH, 20),
+		report: { ...capped, instanceMonthlyBudgetUsd: 16 },
+		previous: withMonthTotals(usageReport(LAST_MONTH), { instanceTotalCostUsd: 10.36 }),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const trend = within(await tileOf(canvas, "Shared models"));
+		await expect(await trend.findByText(/per day/u)).toBeVisible();
+		await expect(
+			trend.getByText(
+				new RegExp(`could be reached by ${formatDayLabel(dayOfMonth(STORY_MONTH, 24))}`, "u"),
+			),
+		).toBeVisible();
+		await expect(trend.getByText(/compared with \$10\.36 through the same day/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
+		const daily = within(canvas.getByRole("table", { name: "AI spend by day" }));
+		await expect(daily.getByRole("columnheader", { name: "Shared models to date" })).toBeVisible();
+	},
+});
+
+export const OneMeasuredDayHasNoForecast = meta.story({
+	args: {
+		now: dayOfMonth(STORY_MONTH, 20),
+		report: {
+			...baseReport,
+			instanceMonthlyBudgetUsd: 16,
+			byDay: baseReport.byDay.slice(0, 1).map((row) => ({
+				...row,
+				instanceTotalCostUsd: baseReport.instanceTotalCostUsd,
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		const trend = within(await tileOf(canvas, "Shared models"));
+		await expect(await trend.findByText(/Cumulative spend/u)).toBeVisible();
+		await expect(trend.queryByText(/could be reached by/u)).toBeNull();
+		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
+	},
+});
+
 export const ProviderCapUnenforceable = meta.story({
 	args: {
 		report: {
@@ -308,7 +349,7 @@ export const ProviderCapUnenforceable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Your provider cap cannot be enforced");
+		canvas.getByText("Your provider cap can’t be enforced");
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText("Paused");
 		own.getByText("Unavailable cost");
@@ -324,7 +365,7 @@ export const SharedBudgetUnverifiable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Shared-model spend cannot be verified");
+		canvas.getByText("Shared-model spend can’t be verified");
 	},
 });
 
@@ -340,9 +381,9 @@ export const BothCapsUnverifiable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Your provider cap cannot be enforced");
-		canvas.getByText("Shared-model spend cannot be verified");
-		canvas.getByText("7 uses have unavailable cost");
+		canvas.getByText("Your provider cap can’t be enforced");
+		canvas.getByText("Shared-model spend can’t be verified");
+		canvas.getByText("7 runs have unavailable cost");
 		const banners = canvas.getAllByRole("alert");
 		await expect(banners).toHaveLength(2);
 		for (const banner of banners) {
@@ -363,7 +404,7 @@ export const BothPaused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const own = await canvas.findByText("Your provider cap is reached");
+		const own = await canvas.findByText("Provider spending cap reached");
 		const shared = canvas.getByText("Shared-model budget reached");
 		await expect(own.getBoundingClientRect().top).toBeLessThan(shared.getBoundingClientRect().top);
 		await expect(within(await tileOf(canvas, "Shared models")).getByText("Paused")).toBeVisible();
@@ -400,7 +441,7 @@ export const ZeroProviderCapNotInUse = meta.story({
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText(/^Work on a provider you connect in/u);
-		await expect(canvas.queryByText("Your provider cap is reached")).toBeNull();
+		await expect(canvas.queryByText("Provider spending cap reached")).toBeNull();
 		await expect(canvas.queryByText("Paused")).toBeNull();
 		await expect(canvas.queryByText(/^Near the /u)).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();
@@ -413,7 +454,7 @@ export const RunsWithUnavailableCost = meta.story({
 		report: withMonthTotals(capped, { unpricedEventCount: 42 }),
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("42 uses have unavailable cost");
+		canvas.getByText("42 runs have unavailable cost");
 	},
 });
 
@@ -422,7 +463,7 @@ export const SingleRunWithUnavailableCost = meta.story({
 		report: withMonthTotals(capped, { unpricedEventCount: 1 }),
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("1 use has unavailable cost");
+		canvas.getByText("1 run has unavailable cost");
 	},
 });
 
@@ -491,8 +532,9 @@ export const NoDailyBreakdown = meta.story({
 	args: {
 		report: { ...capped, byDay: [] },
 	},
-	play: async ({ canvas }) => {
-		canvas.getByText("No daily breakdown yet");
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
+		await expect(await canvas.findByText("No daily breakdown yet")).toBeVisible();
 	},
 });
 

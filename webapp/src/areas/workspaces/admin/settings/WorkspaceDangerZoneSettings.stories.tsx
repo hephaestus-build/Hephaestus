@@ -72,7 +72,7 @@ const retryOwnerCheck = fn();
 export const PermissionCheckFailed = meta.story({
 	args: { ownerCheck: { status: "failed", retrying: false, onRetry: retryOwnerCheck } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not verify/iu);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/couldn’t verify/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /^retry$/iu }));
 		await expect(retryOwnerCheck).toHaveBeenCalled();
 	},

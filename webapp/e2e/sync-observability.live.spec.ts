@@ -39,7 +39,11 @@ test.describe("live integration operations", () => {
 		await loginAsDevAdmin(page, USERNAME);
 		await page.goto(`/w/${GITHUB_WORKSPACE}/admin/integrations`);
 
-		await expect(page.getByRole("heading", { name: "Integrations" })).toBeVisible();
+		await expect(
+			page
+				.getByRole("navigation", { name: "Workspace settings" })
+				.getByRole("link", { name: "Integrations" }),
+		).toBeVisible();
 		await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
 		await expect(page.getByRole("heading", { name: "GitLab", exact: true })).toHaveCount(0);
 	});

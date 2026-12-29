@@ -429,6 +429,7 @@ const workspaceDetail: Wire<Workspace> = {
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
 	id: 1,
+	kind: "GITHUB",
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,

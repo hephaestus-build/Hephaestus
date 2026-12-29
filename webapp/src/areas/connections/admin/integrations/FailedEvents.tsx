@@ -63,14 +63,21 @@ export interface FailedEventsProps {
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
 	onReplay: (event: FailedEvent) => void;
+	/** Shows just the error type in the instance console. */
+	showErrorClass?: boolean;
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
-export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) {
+export function FailedEvents({
+	state,
+	replaying,
+	onReplay,
+	showErrorClass = false,
+}: FailedEventsProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load failed events"
+				title="Couldn’t load failed events"
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}
@@ -80,7 +87,7 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 	if (state.status === "loading") {
 		return (
 			<Table bordered aria-label="Failed events" aria-busy>
-				<FailedEventsHeader />
+				<FailedEventsHeader showErrorClass={showErrorClass} />
 				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
@@ -101,17 +108,18 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 			) : (
 				<>
 					<p className="max-w-prose text-sm text-muted-foreground">
-						A replay handles the stored event again, without the steps that already finished. It
-						does not undo later events. If the cause is still there, the event fails again. By
-						default, Hephaestus deletes a failed event 30 days after it failed.
+						Replay retries unfinished steps for the stored event. It doesn’t undo later events. Fix
+						the cause first or the event may fail again. By default, failed events are deleted after
+						30 days.
 					</p>
 					<Table bordered aria-label="Failed events" aria-busy={more.isLoadingMore || undefined}>
-						<FailedEventsHeader />
+						<FailedEventsHeader showErrorClass={showErrorClass} />
 						<TableBody>
 							{events.map((event) => (
 								<FailedEventRow
 									key={event.id}
 									event={event}
+									showErrorClass={showErrorClass}
 									replaying={replaying.has(event.id)}
 									onReplay={() => onReplay(event)}
 								/>
@@ -128,12 +136,12 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 	);
 }
 
-function FailedEventsHeader() {
+function FailedEventsHeader({ showErrorClass }: { showErrorClass: boolean }) {
 	return (
 		<TableHeader>
 			<TableRow>
 				<TableHead scope="col">Event</TableHead>
-				<TableHead scope="col">Error type</TableHead>
+				<TableHead scope="col">{showErrorClass ? "Error type" : "Problem"}</TableHead>
 				<TableHead scope="col">Received</TableHead>
 				<TableHead scope="col">Failed</TableHead>
 				<TableHead scope="col">Status</TableHead>
@@ -147,10 +155,12 @@ function FailedEventsHeader() {
 
 function FailedEventRow({
 	event,
+	showErrorClass,
 	replaying,
 	onReplay,
 }: {
 	event: FailedEvent;
+	showErrorClass: boolean;
 	replaying: boolean;
 	onReplay: () => void;
 }) {
@@ -175,7 +185,10 @@ function FailedEventRow({
 					</span>
 				</span>
 			</TableCell>
-			<TableCell className="font-mono text-xs">{errorTypeOf(event.errorClass)}</TableCell>
+			<TableCell className="text-sm">
+				{!showErrorClass && <p>{problemOf(event.errorClass)}</p>}
+				<code className="text-xs break-all">{errorTypeOf(event.errorClass)}</code>
+			</TableCell>
 			<TableCell className="whitespace-nowrap">
 				<RelativeTime value={event.receivedAt} />
 			</TableCell>
@@ -219,4 +232,18 @@ function FailedEventRow({
 /** The class without its package. The server log writes the full name. */
 function errorTypeOf(errorClass: string): string {
 	return errorClass.slice(errorClass.lastIndexOf(".") + 1);
+}
+
+function problemOf(errorClass: string): string {
+	switch (errorTypeOf(errorClass)) {
+		case "HandlerTimeoutException": {
+			return "Timed out";
+		}
+		case "MismatchedInputException": {
+			return "Couldn’t read the event";
+		}
+		default: {
+			return "Couldn’t handle the event";
+		}
+	}
 }

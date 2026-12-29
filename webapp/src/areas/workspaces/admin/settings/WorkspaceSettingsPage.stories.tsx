@@ -1,12 +1,16 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse } from "#screenshot-story";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
-import { daysAfter, daysBefore } from "@/stories/story-clock";
 
-import { WorkspaceMcpClientGrantsSection } from "./WorkspaceMcpClientGrantsSection";
+import { WorkspaceOnboardingSettingsPage } from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
+import { WorkspaceNameSettings } from "./WorkspaceNameSettings";
+import { WorkspaceSetupLinks } from "./WorkspaceSetupLinks";
+import { WorkspaceSuspendSettings } from "./WorkspaceSuspendSettings";
 
 import {
 	WorkspaceSettingsHeader,
@@ -56,9 +60,13 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
+		provider: "GITHUB",
 		practicesEnabled: true,
 		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
+
 		publicActivity,
+		name: <WorkspaceNameSettings displayName="AET" pending={false} onSave={fn()} />,
+		suspend: <WorkspaceSuspendSettings workspaceName="AET" pending={false} onSuspend={fn()} />,
 		hiddenPeople,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
@@ -75,16 +83,83 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	decorators: [withSettingsTab("workspace-settings", "ase")],
+	args: {
+		firstVisit: (
+			<WorkspaceOnboardingSettingsPage
+				embedded
+				workspaceSlug="ase"
+				state={{
+					status: "ready",
+					settings: { enabled: true, revision: 1, requiredConnectionIds: [1] },
+					links: [
+						{
+							connectionId: 1,
+							displayName: "Slack",
+							providerType: "SLACK",
+							teamName: "Engineering",
+							required: true,
+							available: true,
+							linked: true,
+						},
+					],
+					submission: { status: "idle" },
+					onSave: fn(async () => undefined),
+				}}
+			/>
+		),
+		showSetup: (
+			<WorkspaceSetupLinks
+				workspaceSlug="ase"
+				notices={{ status: "ready", open: 1 }}
+				setup={{
+					status: "ready",
+					facts: {
+						repositories: { status: "synced", repositories: 12 },
+						practiceReviews: { status: "on", automatic: true, onRequest: true },
+						practices: { status: "known", chosen: 5 },
+						reviewModel: { status: "known", serves: true },
+						feedbackMode: {
+							status: "known",
+							automatic: 2,
+							onRequest: 0,
+							off: 3,
+							automaticWorkCopyOff: 0,
+							defaultMode: "AUTOMATIC",
+							defaultModeChosen: false,
+							defaultWorkCopyEnabled: true,
+						},
+						firstReview: { status: "done" },
+					},
+				}}
+			/>
+		),
+	},
 	play: async ({ canvas }) => {
-		// Activity and Hephaestus have no switch here: this card only says where each is decided.
-		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.queryByRole("switch")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("switch", { name: "Publish the page" })).not.toBeChecked();
-		await expect(canvas.getByRole("link", { name: /AI models/u })).toHaveAttribute(
+		await expect(canvas.getByRole("checkbox", { name: "Slack" })).toBeChecked();
+		await expect(canvas.getByRole("link", { name: "Setup" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/models",
+			"/w/ase/overview#setup-summary",
 		);
-		await canvas.findByRole("button", { name: /^delete workspace$/iu });
+		const danger = within(canvas.getByRole("region", { name: "Suspend or delete" }));
+		await expect(danger.getByRole("button", { name: "Suspend workspace" })).toBeVisible();
+		await expect(danger.getByRole("button", { name: "Delete workspace" })).toBeVisible();
+		await expect(canvas.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+	},
+});
+
+export const ThesisSeminar = meta.story({
+	args: {
+		workspaceSlug: seminarCourse.slug,
+		provider: "OUTLINE",
+		hiddenPeople: { ...hiddenPeople, state: { status: "ready", people: [] } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Capabilities" })).toBeVisible();
+		await expect(canvas.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Hidden people" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: /^delete workspace$/iu })).toBeVisible();
 	},
 });
 
@@ -114,11 +189,6 @@ export const RestoreGetStarted = meta.story({
  */
 export const HiddenPeople = meta.story({
 	play: async ({ canvas }) => {
-		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/settings#hidden-people",
-		);
 		const section = canvas.getByRole("region", { name: "Hidden people" });
 		const target = section.closest("#hidden-people");
 		await expect(target).toHaveAttribute("tabindex", "-1");
@@ -128,11 +198,13 @@ export const HiddenPeople = meta.story({
 	},
 });
 
-export const PracticeReviewsOff = meta.story({
-	args: { practicesEnabled: false },
+export const AsAdmin = meta.story({
+	args: {
+		dangerZone: { ...meta.input.args.dangerZone, ownerCheck: { status: "known", owner: false } },
+	},
 	play: async ({ canvas }) => {
-		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByText("Off")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Suspend workspace" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Delete workspace" })).toBeNull();
 	},
 });
 
@@ -198,34 +270,5 @@ export const BoardReviewsUnavailable = meta.story({
 		await expect(canvas.getByRole("button", { name: "Retry (board reviews)" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry (board reviews)" }));
 		await expect(retryBoardReviews).toHaveBeenCalledOnce();
-	},
-});
-
-/** An instance with MCP clients on shows the clients that an admin connected, before the danger zone. */
-export const WithConnectedMcpClients = meta.story({
-	args: {
-		mcpClients: (
-			<WorkspaceMcpClientGrantsSection
-				state={{ status: "ready" }}
-				grants={[
-					{
-						id: "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b",
-						clientHost: "claude.ai",
-						clientName: "Claude Code",
-						approvedBy: "Ada Lovelace",
-						scopes: ["practices:read"],
-						approvedAt: daysBefore(3),
-						passkeyBacked: false,
-						lastUsedAt: daysBefore(1),
-						expiresAt: daysAfter(4),
-					},
-				]}
-				onRevoke={fn()}
-			/>
-		),
-	},
-	play: async ({ canvas }) => {
-		const clients = within(canvas.getByRole("region", { name: "Connected MCP clients" }));
-		await expect(clients.getByRole("button", { name: "Disconnect claude.ai" })).toBeEnabled();
 	},
 });

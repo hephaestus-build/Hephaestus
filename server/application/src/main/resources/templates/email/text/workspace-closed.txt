@@ -8,7 +8,7 @@ To reopen the workspace, install the app again on the same GitHub organization o
 
 To remove its data, delete the workspace in its settings, or have it erased in 30 days. Until then, each owner gets this email again every 30 days.
 
-Open the workspace settings: [(${workspaceAddress})]/admin/settings
+Open the workspace settings: [(${workspaceAddress})]/settings
 
 --
 [(#{email.footer(${webappUrl})})]

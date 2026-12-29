@@ -10,17 +10,37 @@ import { useWorkspacePasskeySettings } from "./use-workspace-passkey-settings";
 
 const membership = ownMembership("OWNER");
 
-function setup() {
+function setup(outsideMembership = false) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	function Wrapper({ children }: { children: ReactNode }) {
 		return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 	}
-	return renderHook(() => useWorkspacePasskeySettings({ workspaceSlug: "acme" }), {
-		wrapper: Wrapper,
-	});
+	return renderHook(
+		() => useWorkspacePasskeySettings({ workspaceSlug: "acme", outsideMembership }),
+		{
+			wrapper: Wrapper,
+		},
+	);
 }
 
 describe("useWorkspacePasskeySettings", () => {
+	it("shows a verified nonmember admin the policy without requesting a membership", async () => {
+		let requests = 0;
+		server.use(
+			http.get("*/workspaces/acme/passkey-policy", () =>
+				HttpResponse.json({ assuranceEnforced: true, required: true, instanceRequired: false }),
+			),
+			http.get("*/workspaces/acme/members/me", () => {
+				requests += 1;
+				return new HttpResponse(null, { status: 404 });
+			}),
+		);
+		const { result } = setup(true);
+		await waitFor(() =>
+			expect(result.current.state).toMatchObject({ status: "ready", owner: false, required: true }),
+		);
+		expect(requests).toBe(0);
+	});
 	it("reports an unverifiable membership and retries both requests", async () => {
 		let policyRequests = 0;
 		let membershipRequests = 0;

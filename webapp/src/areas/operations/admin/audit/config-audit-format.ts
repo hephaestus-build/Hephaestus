@@ -1,5 +1,7 @@
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { refLabel } from "@/areas/operations/admin/audit/ref-label";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { MODEL_PURPOSE_DEFS } from "@/components/practice-vocabulary/model-purpose-defs";
 import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";
 
@@ -82,7 +84,7 @@ export function actionLabel(action: string | undefined): string {
 }
 
 export interface ActorDisplay {
-	kind: ActorKind;
+	kind: ActorKind | undefined;
 	primary: string;
 	primaryEmail?: string;
 	actingAs?: string;
@@ -94,7 +96,7 @@ export interface ActorDisplay {
  * they assumed: swapping them attributes the operator's changes to their victim.
  */
 export function actorDisplay(entry: ConfigAuditEntryView): ActorDisplay {
-	const kind = entry.actorKind ?? "SYSTEM";
+	const kind = entry.actorKind;
 	if (kind === "SYSTEM") {
 		return { kind, primary: "System" };
 	}
@@ -137,10 +139,16 @@ export function formatLeaf(value: unknown, path?: string): string {
 	) {
 		return value ? "••••••" : "not set";
 	}
-	if (typeof value === "boolean" || typeof value === "number") {
+	if (typeof value === "boolean") {
+		return value ? "On" : "Off";
+	}
+	if (typeof value === "number") {
 		return String(value);
 	}
 	if (typeof value === "string") {
+		if (path === "status" && (value === "ACTIVE" || value === "SUSPENDED")) {
+			return value === "ACTIVE" ? "Active" : "Suspended";
+		}
 		return value.length === 0 ? '""' : value;
 	}
 	return JSON.stringify(value);
@@ -157,12 +165,20 @@ export function fieldChanges(entry: ConfigAuditEntryView): FieldChange[] {
 }
 
 export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint?: string } {
-	const type = entityTypeLabel(entry.entityType);
+	const type =
+		entry.entityType === "WORKSPACE_FEATURES" && entry.changedKeys?.includes("displayName") === true
+			? "Workspace name"
+			: entityTypeLabel(entry.entityType);
 	const snapshot = parseSnapshot(entry.newValue) ?? parseSnapshot(entry.oldValue);
-	const name =
-		snapshot && typeof snapshot.name === "string" && snapshot.name ? snapshot.name : undefined;
+	const name = snapshot?.name ?? snapshot?.displayName;
 	const id = entry.entityId;
-	if (hasText(name)) {
+	if (entry.entityType === "MODEL_ASSIGNMENT" && hasText(id)) {
+		const purpose = definitionFor(MODEL_PURPOSE_DEFS, id, undefined);
+		if (purpose) {
+			return { label: `${type} for ${purpose.title}`, hint: id };
+		}
+	}
+	if (typeof name === "string" && hasText(name) && type !== "Workspace name") {
 		return {
 			label: `${type} “${name}”`,
 			hint: hasText(id) ? `${type} ${identifier(id)}` : undefined,
@@ -183,21 +199,41 @@ function isPerPersonResultsRemoval(entry: ConfigAuditEntryView): boolean {
 	);
 }
 
+const FIELD_NAMES: Record<string, string | undefined> = {
+	cooldownMinutes: "Time between reviews (minutes)",
+	timeoutSeconds: "Time limit (seconds)",
+	llmApiKeySet: "API key",
+	modelName: "Model",
+	instanceModelId: "Shared model ID",
+	workspaceModelId: "Workspace model ID",
+	perPersonResultsForAdmins: "Names in admin practice results",
+	displayName: "Display name",
+	"volumeCaps.perPullRequest": "Limit per pull request",
+};
+
+export function fieldLabel(path: string): string {
+	return (
+		FIELD_NAMES[path] ??
+		path
+			.split(".")
+			.map((part) => {
+				const words = part
+					.replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower> $<upper>")
+					.replaceAll("_", " ")
+					.toLowerCase();
+				return words.charAt(0).toUpperCase() + words.slice(1);
+			})
+			.join(" / ")
+	);
+}
+
 export function changeSummary(entry: ConfigAuditEntryView): string {
 	if (isPerPersonResultsRemoval(entry)) {
-		return "Names in admin practice results removed";
+		return "removed names from admin practice results";
 	}
-	if (entry.action === "CREATED" || entry.action === "DELETED") {
-		return "";
-	}
-	const changes = fieldChanges(entry);
-	if (changes.length === 0) {
-		return "";
-	}
-	if (changes.length <= 2) {
-		return changes.map((c) => `${c.path}: ${c.before ?? "—"} → ${c.after ?? "—"}`).join(" · ");
-	}
-	return `${changes.length} fields changed`;
+	const subject = subjectLabel(entry).label;
+	const setting = subject.replace(/^[A-Z](?=[a-z])/u, (letter) => letter.toLowerCase());
+	return `${actionLabel(entry.action).toLowerCase()} ${setting}`;
 }
 
 function identifier(entityId: string): string {

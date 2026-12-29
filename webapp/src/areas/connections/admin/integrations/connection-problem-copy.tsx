@@ -58,9 +58,9 @@ export const TOOL_WORDS = {
 	SLACK: {
 		...TOKEN,
 		refused: {
-			title: "Slack did not confirm this token",
+			title: "Slack didn’t confirm this token",
 			happened:
-				"Until Slack accepts a token, Hephaestus does not use the Slack data of this workspace.",
+				"Until Slack accepts a token, Hephaestus doesn’t use the Slack data of this workspace.",
 			repair:
 				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 		},
@@ -98,8 +98,8 @@ function webhooksOf(projects: string[]) {
 
 export const PROBLEM_COPY = {
 	CREDENTIAL_UNREADABLE: ({ name, credential }) => ({
-		title: `The stored ${credential} cannot be read`,
-		happened: `This server’s current keys cannot decrypt the stored ${name} ${credential}. That usually happens after a key change or after you restore the database under another key. Nothing that needs the ${credential} can run.`,
+		title: `The stored ${credential} can’t be read`,
+		happened: `This server’s current keys can’t decrypt the stored ${name} ${credential}. That usually happens after a key change or after you restore the database under another key. Nothing that needs the ${credential} can run.`,
 		operatorRepair: (
 			<>
 				Ask your instance operator to{" "}
@@ -121,44 +121,44 @@ export const PROBLEM_COPY = {
 	}),
 	PROVIDER_SUSPENDED: ({ name }) => ({
 		title: `The app is suspended in ${name}`,
-		happened: `Nothing syncs from ${name} while the app is suspended.`,
+		happened: `Syncing from ${name} is paused while the app is suspended.`,
 	}),
 	PROVIDER_REFUSED: ({ name }) => ({
 		title: `${name} refuses the Hephaestus app`,
-		happened: `Nothing new syncs from ${name} while it refuses the app. Your synced work stays.`,
+		happened: `Syncing is paused because ${name} rejected the app. Previously synced work is still available.`,
 		repair: `In ${name}, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, ask your instance operator to check the server log.`,
 	}),
 	CREDENTIAL_REFUSED: ({ name, credential, refused }) =>
 		refused ?? {
 			title: `${name} no longer accepts this ${credential}`,
-			happened: `Nothing syncs from ${name} while it refuses the ${credential}. Your synced work stays.`,
+			happened: `Syncing is paused because ${name} rejected the ${credential}. Previously synced work is still available.`,
 		},
 	CREDENTIAL_SHARED: ({ name, credential, replace }) => ({
 		title: `Another workspace uses the same ${credential}`,
-		happened: `Hephaestus does not renew a shared ${credential}, because that would end it for the other workspace. Syncing continues until the ${credential} expires.`,
+		happened: `Hephaestus doesn’t renew a shared ${credential}, because that would end it for the other workspace. Syncing continues until the ${credential} expires.`,
 		repair: `Create a separate ${credential} for this workspace in ${name}. ${replace}`,
 	}),
 	CREDENTIAL_EXPIRING: ({ name, credential }) => ({
 		title: `The ${name} ${credential} is about to expire`,
-		happened: `Hephaestus could not renew it, so syncing stops when the ${credential} expires.`,
+		happened: `Couldn’t renew it, so syncing stops when the ${credential} expires.`,
 	}),
 	WEBHOOK_UNAVAILABLE: ({ name }, projects) =>
 		projects
 			? {
 					title: `New work in ${projects.length === 1 ? "1 project" : "some projects"} shows only after a sync`,
-					happened: `Hephaestus could not confirm ${webhooksOf(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
+					happened: `Couldn’t confirm ${webhooksOf(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
 					repair: `Give the token the Maintainer role on ${projects.length === 1 ? "this project, or stop monitoring it" : "these projects, or stop monitoring them"}. If the token already has the role, ask your instance operator to check the server log.`,
 					afterwards: RETRIED_WEBHOOK,
 				}
 			: {
 					title: "New work shows only after a sync",
-					happened: `Hephaestus could not confirm its webhook in ${name}, so changes may show only after the scheduled sync or Sync now.`,
+					happened: `Couldn’t confirm its webhook in ${name}, so changes may show only after the scheduled sync or Sync now.`,
 					afterwards: RETRIED_WEBHOOK,
 				},
 	WEBHOOK_AT_OTHER_ADDRESS: ({ name }) => ({
 		title: "New work shows only after a sync",
-		happened: `The webhook in ${name} sends its events to another address of Hephaestus, so Hephaestus does not change or replace it.`,
-		repair: `If Hephaestus moved to this address, ask an instance admin to confirm the move. If it did not move and no other Hephaestus uses the webhook, delete it in ${name}.`,
+		happened: `The webhook in ${name} sends its events to another address of Hephaestus, so Hephaestus doesn’t change or replace it.`,
+		repair: `If Hephaestus moved to this address, ask an instance admin to confirm the move. If it didn’t move and no other Hephaestus uses the webhook, delete it in ${name}.`,
 	}),
 	WEBHOOK_CONNECTION_ERROR: ({ name }) => ({
 		title: `${name} reported a failed webhook delivery`,
@@ -182,7 +182,7 @@ export const REPAIR_COPY = {
 
 const unknownProblem = ({ name }: NamedTool): ProblemCopy => ({
 	title: `${name} needs attention`,
-	happened: "We could not identify the connection problem. Reload the page for details.",
+	happened: "Couldn’t identify the connection problem. Reload the page for details.",
 });
 
 /** What an admin reads about a problem. A newer server can name a type, action or tool that this build does not know. */

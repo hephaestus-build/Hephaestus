@@ -29,7 +29,11 @@ export const AllProjects = meta.story({
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).not.toBeChecked();
 		canvas.getByText(/members come from those projects and the subgroups that contain them/iu);
-		canvas.getByText(/Projects you stopped stay stopped/u);
+		await expect(
+			canvas.getByText(
+				"Hephaestus adds new projects in this group automatically. Projects you stopped syncing stay excluded until you add them again.",
+			),
+		).toBeVisible();
 	},
 });
 
@@ -39,7 +43,7 @@ export const SelectedProjects = meta.story({
 		await expect(
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toBeChecked();
-		canvas.getByText(/New projects in the group are not added/u);
+		canvas.getByText(/New projects in the group aren’t added/u);
 		canvas.getByText(/To change the list, use Manage repositories below\./u);
 	},
 });
@@ -72,7 +76,7 @@ export const LoadError = meta.story({
 		state: { status: "error", error: unavailable, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load the project choice");
+		canvas.getByText("Couldn’t load the project choice");
 		canvas.getByText(/GitLab is unavailable/u);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
@@ -115,9 +119,7 @@ export const RefreshFailed = meta.story({
 		await expect(
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toBeChecked();
-		await expect(
-			canvas.queryByText("We could not load the project choice"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the project choice")).not.toBeInTheDocument();
 	},
 });
 
@@ -135,7 +137,7 @@ export const SaveFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not change the project choice");
+		canvas.getByText("Couldn’t change the project choice");
 		canvas.getByText(/changed while we checked them\. Try again\./u);
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();
 		await expect(
@@ -156,11 +158,9 @@ export const WideningConfirmation = meta.story({
 			name: "Add new projects from the group?",
 		});
 		await expectSettledVisible(dialog);
-		within(dialog).getByText(/including projects created later/u);
-		within(dialog).getByText(/Projects you stopped stay stopped until you add them again/u);
-		within(dialog).getByText(
-			/Workspace members also come from the whole group after the next successful sync/u,
-		);
+		within(dialog).getByText(/adds current and future group projects automatically/u);
+		within(dialog).getByText(/Stopped projects stay excluded until you add them again/u);
+		within(dialog).getByText(/The next successful sync imports members from the entire group/u);
 		await expect(within(dialog).getByRole("button", { name: "Add new projects" })).toBeEnabled();
 		await expect(selected).toBeChecked();
 	},

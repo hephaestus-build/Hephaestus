@@ -31,6 +31,10 @@ export const workspaceAuditSearchSchema = auditSearchSchema.omit({
 	accountId: true,
 });
 
+export const workspaceAuditEntrySearchSchema = workspaceAuditSearchSchema.extend({
+	entry: z.number().int().positive().optional().catch(undefined),
+});
+
 export type ConfigAuditSearch = z.infer<typeof workspaceAuditSearchSchema>;
 
 export {

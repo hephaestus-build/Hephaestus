@@ -151,7 +151,7 @@ export const RefreshFailed = meta.story({
 		notice: (
 			<QueryErrorAlert
 				error={{ status: 503 }}
-				title="We could not refresh your AI providers"
+				title="Couldn’t refresh your AI providers"
 				pending={false}
 				onRetry={fn()}
 			/>
@@ -159,7 +159,7 @@ export const RefreshFailed = meta.story({
 	},
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
-		await expectSettledVisible(within(dialog).getByText("We could not refresh your AI providers"));
+		await expectSettledVisible(within(dialog).getByText("Couldn’t refresh your AI providers"));
 		await expect(within(dialog).getByRole("button", { name: "Retry" })).toBeEnabled();
 		const name = within(dialog).getByLabelText("Display name");
 		await userEvent.clear(name);
@@ -175,7 +175,7 @@ export const RefreshRetrying = meta.story({
 		notice: (
 			<QueryErrorAlert
 				error={{ status: 503 }}
-				title="We could not refresh your AI providers"
+				title="Couldn’t refresh your AI providers"
 				pending
 				onRetry={fn()}
 			/>

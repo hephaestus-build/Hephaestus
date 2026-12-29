@@ -3009,6 +3009,10 @@ export const ConnectionSyncStatusSchema = {
 			format: "date-time",
 			description: "Most recent successful job's finish time",
 		},
+		lastSyncedResource: {
+			$ref: "#/components/schemas/SyncResourceState",
+			description: "Resource with the latest successful sync, if known",
+		},
 		nextScheduledSyncAt: {
 			type: "string",
 			format: "date-time",
@@ -3021,6 +3025,13 @@ export const ConnectionSyncStatusSchema = {
 		resourceCounts: {
 			$ref: "#/components/schemas/ResourceCounts",
 			description: "Resource-level rollup",
+		},
+		successfulDays: {
+			type: "array",
+			description: "Successful syncs per UTC day for the last seven days, including today",
+			items: {
+				$ref: "#/components/schemas/SuccessfulSyncDay",
+			},
 		},
 		webhookRegistered: {
 			type: "boolean",
@@ -8124,6 +8135,28 @@ export const LastEmailResultSchema = {
 	enum: ["SENT", "UNCONFIRMED", "NOT_SENT"],
 } as const;
 
+export const LatestFeedbackPostSchema = {
+	type: "object",
+	description: "A confirmed comment on work that the reader may see.",
+	properties: {
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		location: {
+			$ref: "#/components/schemas/FeedbackLocation",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["feedbackId", "location", "postedAt"],
+} as const;
+
 export const LatestReleaseSchema = {
 	type: "object",
 	description:
@@ -8897,6 +8930,11 @@ export const LlmUsageByJobTypeSchema = {
 			format: "decimal",
 			description: "Spend on this workspace's own connected provider(s) for this job type, in USD.",
 		},
+		reasoningTokens: {
+			type: "integer",
+			format: "int64",
+			description: "Reasoning tokens already included in output.",
+		},
 		totalCalls: {
 			type: "integer",
 			format: "int64",
@@ -8919,6 +8957,7 @@ export const LlmUsageByJobTypeSchema = {
 		"jobType",
 		"outputTokens",
 		"ownProviderTotalCostUsd",
+		"reasoningTokens",
 		"totalCalls",
 		"unpricedEventCount",
 	],
@@ -11174,6 +11213,10 @@ export const PeriodModelUsageSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		cancelledUsd: {
+			type: "number",
+			format: "decimal",
+		},
 		confirmedUsd: {
 			type: "number",
 			format: "decimal",
@@ -11183,12 +11226,19 @@ export const PeriodModelUsageSchema = {
 			format: "date-time",
 			description: "Start of the UTC day or requested hour. Board activity stays at UTC midnight.",
 		},
+		failedUsd: {
+			type: "number",
+			format: "decimal",
+		},
 		funding: {
 			type: "string",
 		},
 		inputTokens: {
 			type: "integer",
 			format: "int64",
+		},
+		itemKind: {
+			type: "string",
 		},
 		model: {
 			type: "string",
@@ -11200,10 +11250,17 @@ export const PeriodModelUsageSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		practice: {
+			type: "string",
+		},
 		reasoningTokens: {
 			type: "integer",
 			format: "int64",
 			description: "Reasoning tokens already included in output.",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
 		},
 		unmeasured: {
 			type: "integer",
@@ -15631,6 +15688,85 @@ export const ReasonCountSchema = {
 export const ReasoningEffortSchema = {
 	type: "string",
 	enum: ["NONE", "MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH", "MAX"],
+} as const;
+
+export const RecentModelUsageSchema = {
+	type: "object",
+	description:
+		"Closed calls in the last seven days. Only calls with a recorded end contribute to the mean.",
+	properties: {
+		cacheReadTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		cacheWriteTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		calls: {
+			type: "integer",
+			format: "int64",
+		},
+		costUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+		},
+		failures: {
+			type: "integer",
+			format: "int64",
+		},
+		incompleteCost: {
+			type: "boolean",
+		},
+		inputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		meanSeconds: {
+			type: "number",
+			format: "decimal",
+		},
+		model: {
+			type: "string",
+		},
+		modelId: {
+			type: "integer",
+			format: "int64",
+		},
+		operation: {
+			type: "string",
+		},
+		outputTokens: {
+			type: "integer",
+			format: "int64",
+		},
+		scope: {
+			$ref: "#/components/schemas/LlmModelScope",
+		},
+		timedCalls: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"cacheReadTokens",
+		"cacheWriteTokens",
+		"calls",
+		"costUsd",
+		"day",
+		"failures",
+		"incompleteCost",
+		"inputTokens",
+		"modelId",
+		"operation",
+		"outputTokens",
+		"scope",
+		"timedCalls",
+	],
 } as const;
 
 export const ReconnectGitLabRequestSchema = {
@@ -22842,6 +22978,21 @@ export const StoppedPracticesEvidenceSchema = {
 	required: ["practicesStopped", "slugs"],
 } as const;
 
+export const SuccessfulSyncDaySchema = {
+	type: "object",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["amount", "day"],
+} as const;
+
 export const SupportResourcesSchema = {
 	type: "object",
 	description:
@@ -24337,6 +24488,18 @@ export const UpdateWorkspaceLlmModelRequestSchema = {
 	},
 } as const;
 
+export const UpdateWorkspaceNameRequestSchema = {
+	type: "object",
+	properties: {
+		displayName: {
+			type: "string",
+			maxLength: 120,
+			minLength: 0,
+		},
+	},
+	required: ["displayName"],
+} as const;
+
 export const UpdateWorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -25809,6 +25972,11 @@ export const WorkspaceMembershipSchema = {
 	properties: {
 		account: {
 			$ref: "#/components/schemas/AccountRef",
+		},
+		elevatedViaInstanceAdmin: {
+			type: "boolean",
+			description:
+				"True when the instance admin role gives the reader admin access beyond their workspace membership.",
 		},
 		eligibleForPracticeReview: {
 			type: "boolean",

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckFactsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.LatestFeedbackPostDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
@@ -56,6 +57,26 @@ public class FeedbackReadService implements CommentDeliveryChecks {
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         return listRead.list(workspaceId, filter, pageable);
+    }
+
+    public List<LatestFeedbackPostDTO> latestPosts(long workspaceId) {
+        var posts = queries.latestPosts(workspaceId);
+        var items = references.items(
+                workspaceId,
+                posts.stream()
+                        .map(FeedbackQueryRepository.LatestPost::getItemId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        return posts.stream()
+                .map(post -> {
+                    var id = post.getItemId();
+                    return new LatestFeedbackPostDTO(
+                            post.getLocation(),
+                            post.getFeedbackId(),
+                            post.getPostedAt(),
+                            id == null ? null : items.get(id));
+                })
+                .toList();
     }
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {

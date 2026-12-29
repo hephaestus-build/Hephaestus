@@ -56,6 +56,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
 	[/^\/connections\//u, { id: "connection" }],
+	[/^\/config-audit\//u, { id: "auditEntry" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
 	[

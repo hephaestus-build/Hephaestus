@@ -10,12 +10,12 @@ import {
 	scopeSearch,
 	type OutcomeScope,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import type { LaneSelection } from "@/components/patterns/metrics/DayLanes";
 import { utcBucketLabel, utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
 import { toUtcDayParam, utcDayWindow } from "@/lib/date-range-search";
 import { formatUtcDayRange, formatUtcShortDay, formatUtcShortMonth } from "@/lib/dates";
 import type { LoadState, PanelState } from "@/lib/panel-state";
+import type { ReviewRange } from "@/lib/review-range";
 
 /** The reads of one period. Mentoring and usage can be missing while the reviews are there. */
 export interface OverviewPeriod {

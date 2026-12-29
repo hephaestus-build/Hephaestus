@@ -36,7 +36,7 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     private static final Instant CLOSED = Instant.parse("2026-11-10T14:05:00Z");
     private static final long OWNER = 4L;
     private static final long WORKSPACE = 7L;
-    private static final String SETTINGS = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/settings";
+    private static final String SETTINGS = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/settings";
 
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final People accounts = mock(People.class);

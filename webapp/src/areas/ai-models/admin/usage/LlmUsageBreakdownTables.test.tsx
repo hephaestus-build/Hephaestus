@@ -50,6 +50,7 @@ const report: WorkspaceLlmUsageReport = {
 			outputTokens: 200,
 			cacheReadTokens: 600,
 			cacheWriteTokens: 50,
+			reasoningTokens: 10,
 			totalCalls: 12,
 			events: 10,
 		},
@@ -62,6 +63,7 @@ const report: WorkspaceLlmUsageReport = {
 			outputTokens: 400,
 			cacheReadTokens: 1400,
 			cacheWriteTokens: 150,
+			reasoningTokens: 10,
 			totalCalls: 24,
 			events: 20,
 		},
@@ -84,7 +86,7 @@ function cellTexts(row: HTMLElement): (string | null)[] {
 describe("usage breakdown totals", () => {
 	it.each<[string, () => ReactElement, string]>([
 		["day", () => <LlmUsageByDayTable report={report} purses={BOTH} />, "AI spend by day"],
-		["use", () => <LlmUsageByJobTypeTable report={report} purses={BOTH} />, "AI spend by use"],
+		["use", () => <LlmUsageByJobTypeTable report={report} purses={BOTH} />, "AI spend by run type"],
 	])("adds up only the %s rows whose details remain", (_name, table, name) => {
 		render(table());
 
@@ -98,7 +100,7 @@ describe("usage breakdown totals", () => {
 	it("adds the runs up itself, takes the runs with no price from the month, and averages each purse on its own", () => {
 		render(<LlmUsageByJobTypeTable report={report} purses={BOTH} />);
 
-		const footer = totalsRowOf("AI spend by use");
+		const footer = totalsRowOf("AI spend by run type");
 		within(footer).getByRole("rowheader", { name: "Total" });
 		expect(cellTexts(footer)).toStrictEqual([
 			"$9.00",
@@ -111,6 +113,7 @@ describe("usage breakdown totals", () => {
 			"2,000",
 			"200",
 			"600",
+			"20",
 			"36",
 		]);
 	});
@@ -118,10 +121,10 @@ describe("usage breakdown totals", () => {
 	it("shows cache reads and writes separately", () => {
 		render(<LlmUsageByJobTypeTable report={report} purses={BOTH} />);
 
-		const table = screen.getByRole("table", { name: "AI spend by use" });
+		const table = screen.getByRole("table", { name: "AI spend by run type" });
 		within(table).getByRole("columnheader", { name: "Cache reads" });
 		within(table).getByRole("columnheader", { name: "Cache writes" });
-		const cells = cellTexts(within(table).getByRole("row", { name: /Practice review/u }));
+		const cells = cellTexts(within(table).getByRole("row", { name: /Reviews/u }));
 		expect(cells[8]).toBe("600");
 		expect(cells[9]).toBe("50");
 	});
@@ -138,7 +141,7 @@ describe("usage breakdown columns", () => {
 	it("puts each purse's name over its own spend and average", () => {
 		render(<LlmUsageByJobTypeTable report={report} purses={BOTH} />);
 
-		const table = screen.getByRole("table", { name: "AI spend by use" });
+		const table = screen.getByRole("table", { name: "AI spend by run type" });
 		const groups = within(table)
 			.getAllByRole("columnheader")
 			.filter((header) => header.getAttribute("colspan") === "2");
@@ -146,7 +149,7 @@ describe("usage breakdown columns", () => {
 			["Shared models", "col"],
 			["Own provider", "col"],
 		]);
-		expect(within(table).getAllByRole("columnheader", { name: "Avg per use" })).toHaveLength(2);
+		expect(within(table).getAllByRole("columnheader", { name: "Avg per run" })).toHaveLength(2);
 	});
 
 	it("shows each purse's spend by day, with no daily average", () => {
@@ -157,7 +160,7 @@ describe("usage breakdown columns", () => {
 			within(table)
 				.getAllByRole("columnheader")
 				.map((header) => header.textContent),
-		).toStrictEqual(["Day", "Shared models", "Own provider", "Uses", "Unavailable cost"]);
+		).toStrictEqual(["Day", "Shared models", "Own provider", "Runs", "Unavailable cost"]);
 		expect(cellTexts(totalsRowOf("AI spend by day"))).toStrictEqual(["$9.00", "$3.00", "30", "2"]);
 	});
 
@@ -176,7 +179,7 @@ describe("usage breakdown columns", () => {
 		};
 		render(<LlmUsageByJobTypeTable report={priced} purses={BOTH} />);
 
-		const table = screen.getByRole("table", { name: "AI spend by use" });
+		const table = screen.getByRole("table", { name: "AI spend by run type" });
 		expect(within(table).queryByRole("columnheader", { name: "Unavailable cost" })).toBeNull();
 	});
 
@@ -191,7 +194,7 @@ describe("usage breakdown columns", () => {
 		};
 		render(<LlmUsageByJobTypeTable report={free} purses={BOTH} />);
 
-		const row = screen.getByRole("row", { name: /^Practice review/u });
+		const row = screen.getByRole("row", { name: /^Reviews/u });
 		expect(cellTexts(row).slice(1, 5)).toStrictEqual(["$4.50", "$0.45", "$0.00", "$0.00"]);
 	});
 
@@ -204,10 +207,10 @@ describe("usage breakdown columns", () => {
 		};
 		render(<LlmUsageByJobTypeTable report={current} purses={BOTH} />);
 
-		const table = screen.getByRole("table", { name: "AI spend by use" });
-		const row = within(table).getByRole("row", { name: /^Practice review/u });
+		const table = screen.getByRole("table", { name: "AI spend by run type" });
+		const row = within(table).getByRole("row", { name: /^Reviews/u });
 		expect(cellTexts(row)).toStrictEqual([
-			"Practice review",
+			"Reviews",
 			"$4.50",
 			"$0.45",
 			"$1.50",
@@ -218,6 +221,7 @@ describe("usage breakdown columns", () => {
 			"600",
 			"50",
 			"200",
+			"10",
 			"12",
 		]);
 	});
@@ -229,7 +233,7 @@ describe("usage breakdown columns", () => {
 		};
 		render(<LlmUsageByJobTypeTable report={unpriced} purses={BOTH} />);
 
-		const row = screen.getByRole("row", { name: /^Practice review/u });
+		const row = screen.getByRole("row", { name: /^Reviews/u });
 		expect(cellTexts(row).slice(3, 5)).toStrictEqual(["$0.00", "—"]);
 	});
 });

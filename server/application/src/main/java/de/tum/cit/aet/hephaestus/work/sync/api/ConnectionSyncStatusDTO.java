@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -52,5 +53,14 @@ public record ConnectionSyncStatusDTO(
         @Schema(description = "Connection-level backfill rollup, if applicable") @Nullable
         BackfillSummaryDTO backfill,
 
+        @Schema(description = "Resource with the latest successful sync, if known") @Nullable
+        SyncResourceStateDTO lastSyncedResource,
+
+        @Schema(description = "Successful syncs per UTC day for the last seven days, including today") @Nullable
+        List<SyncDay> successfulDays,
+
         @NonNull @Schema(description = "Resource-level rollup")
-        ResourceCountsDTO resourceCounts) {}
+        ResourceCountsDTO resourceCounts) {
+    @Schema(name = "SuccessfulSyncDayDTO")
+    public record SyncDay(@NonNull Instant day, @NonNull Long amount) {}
+}

@@ -31,7 +31,7 @@ function AdminFailedEventsPage() {
 				}
 			/>
 
-			<FailedEvents {...failedEvents} />
+			<FailedEvents {...failedEvents} showErrorClass />
 
 			<ConfirmAccessDialog
 				open={challenge !== undefined}

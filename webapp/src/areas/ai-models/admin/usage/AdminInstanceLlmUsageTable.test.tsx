@@ -67,6 +67,7 @@ const detailReport: WorkspaceLlmUsageReport = {
 			outputTokens: 25,
 			cacheReadTokens: 0,
 			cacheWriteTokens: 0,
+			reasoningTokens: 10,
 			totalCalls: 4,
 			events: 2,
 		},
@@ -287,8 +288,8 @@ describe("AdminInstanceLlmUsageTable", () => {
 				.getByRole("button", { name: "Details for Example Workspace" })
 				.getAttribute("aria-expanded"),
 		).toBe("true");
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		within(byJobType).getByText("Conversation answer");
+		const byJobType = screen.getByRole("table", { name: "AI spend by run type" });
+		within(byJobType).getByText("Mentoring");
 		within(byJobType).getByText("$1.75");
 		const byDay = screen.getByRole("table", { name: "AI spend by day" });
 		const julyFifthRow = within(byDay).getByRole("row", { name: /^5 Jul/u });
@@ -296,7 +297,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			within(julyFifthRow)
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["5 Jul", "$4.25", "$1.75", "1"]);
+		).toStrictEqual(["5 Jul", "$4.25", "$1.75", "$4.25", "$1.75", "1"]);
 	});
 
 	it("names the expanded workspace's practice reviews beside its conversation turns", () => {
@@ -314,13 +315,13 @@ describe("AdminInstanceLlmUsageTable", () => {
 			},
 		});
 
-		const byJobType = screen.getByRole("table", { name: "AI spend by use" });
-		const reviews = within(byJobType).getByRole("row", { name: /^Practice review/u });
+		const byJobType = screen.getByRole("table", { name: "AI spend by run type" });
+		const reviews = within(byJobType).getByRole("row", { name: /^Reviews/u });
 		const cells = within(reviews)
 			.getAllByRole("cell")
 			.map((cell) => cell.textContent);
-		expect([cells[0], cells[5], cells.at(-1)]).toStrictEqual(["Practice review", "23", "46"]);
-		within(byJobType).getByRole("row", { name: /^Conversation answer/u });
+		expect([cells[0], cells[5], cells.at(-1)]).toStrictEqual(["Reviews", "23", "46"]);
+		within(byJobType).getByRole("row", { name: /^Mentoring/u });
 	});
 
 	it("projects a near-cap month in the panel, in the third person the host is reading in", () => {

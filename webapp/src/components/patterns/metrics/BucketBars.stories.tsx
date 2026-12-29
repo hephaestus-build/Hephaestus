@@ -183,3 +183,26 @@ export const SingleDay = meta.story({
 		await expect(canvas.queryByRole("slider")).toBeNull();
 	},
 });
+
+export const SpendByPurpose = meta.story({
+	args: {
+		large: true,
+		inspectable: true,
+		name: "AI spend",
+		formatValue: formatCostUsd,
+		rows: days([3, 5, 0, 9, 6, 8, 2]).map((row) => ({
+			...row,
+			segments: [
+				{ key: "Reviews", count: (row.count ?? 0) * 0.75, fill: "var(--color-foreground)" },
+				{ key: "Mentoring", count: (row.count ?? 0) * 0.25, fill: "var(--color-muted-foreground)" },
+			],
+		})),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const slider = canvas.getByRole("slider", { name: "Date for ai spend" });
+		await userEvent.tab();
+		await expect(slider).toHaveFocus();
+		await userEvent.keyboard("{ArrowLeft}");
+		await expect(slider).toHaveAttribute("aria-valuetext", expect.stringContaining("$8.00"));
+	},
+});

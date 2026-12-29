@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { REVIEW_RANGE_OPTIONS } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { REVIEW_RANGE_OPTIONS } from "@/lib/review-range";
 import { withStandardPage } from "@/stories/decorators";
 import { PeriodSection } from "./PeriodSection";
 

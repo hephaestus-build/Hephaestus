@@ -66,7 +66,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 		// Only an admin finds a suspended workspace, and its settings are the one page it still answers.
 		const leaveSuspended = (status: WorkspaceListItem["status"]) => {
 			if (status === "SUSPENDED" && access?.suspended !== true) {
-				throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
+				throw redirect({ to: "/w/$workspaceSlug/settings", params, replace: true });
 			}
 		};
 		if (workspace) {

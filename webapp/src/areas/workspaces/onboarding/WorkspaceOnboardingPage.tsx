@@ -132,7 +132,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					{state.status === "error" && (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load your setup"
+							title="Couldn’t load your setup"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -228,7 +228,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					{ready?.refresh?.status === "error" && (
 						<QueryErrorAlert
 							error={ready.refresh.error}
-							title="We could not refresh your setup"
+							title="Couldn’t refresh your setup"
 							pending={ready.refresh.pending}
 							onRetry={ready.refresh.onRetry}
 						/>
@@ -238,8 +238,8 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 							<Alert variant="destructive">
 								<AlertTitle>
 									{submission.action === "save"
-										? "We could not save your AI choice"
-										: "We could not continue to your workspace"}
+										? "Couldn’t save your AI choice"
+										: "Couldn’t continue to your workspace"}
 								</AlertTitle>
 								<AlertDescription>{submission.message}</AlertDescription>
 							</Alert>
@@ -302,7 +302,7 @@ function skipHint(data: WorkspaceOnboarding | undefined): string {
 	if (data?.aiChoice != null) {
 		return `Your saved choice (${memberAiChoiceTitle(data.aiChoice)}) stays in effect.`;
 	}
-	return "Without a choice, Hephaestus cannot answer your questions. Practice reviews still use the workspace’s model.";
+	return "Without a choice, Hephaestus can’t answer your questions. Practice reviews still use the workspace’s model.";
 }
 
 function memberSetupState(
@@ -335,7 +335,7 @@ function memberSetupState(
 				? `Save your AI choice now. Connect ${openRequiredNames} to finish setup.`
 				: `Connect ${openRequiredNames} to finish setup.`;
 		} else if (!firstVisit && changed) {
-			hint = "Changes apply to future requests. Requests already sent cannot be recalled.";
+			hint = "Changes apply to future requests. Requests already sent can’t be recalled.";
 		} else if (afterLink) {
 			hint = "You can return to your workspace.";
 		} else if (!firstVisit) {

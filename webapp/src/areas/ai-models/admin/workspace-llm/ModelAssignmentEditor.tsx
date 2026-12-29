@@ -2,7 +2,13 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { z } from "zod";
-import type { ModelAssignment, ModelAssignmentRequest, AvailableLlmModel } from "@/api/types.gen";
+import type {
+	RecentModelUsage,
+	ModelAssignment,
+	ModelAssignmentRequest,
+	AvailableLlmModel,
+} from "@/api/types.gen";
+import { priceLabel } from "@/areas/ai-models/lib/llm-pricing";
 import {
 	BINDING_READINESS_DEFS,
 	type BindingReadiness,
@@ -28,7 +34,17 @@ import {
 } from "@/components/ui/field";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import { formatCostUsd, formatRateUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
+import { estimateCost, usageFor } from "./model-activity";
 import type { BindingTarget, BindingWrite } from "./ModelAssignmentsPage";
 import { ModelPicker, type ModelSelection } from "./ModelPicker";
 
@@ -101,6 +117,7 @@ function refusalOf(
 }
 
 interface ModelAssignmentEditorProps {
+	recentUsage?: RecentModelUsage[];
 	target: BindingTarget;
 	binding?: ModelAssignment;
 	availableModels: AvailableLlmModel[];
@@ -113,6 +130,7 @@ interface ModelAssignmentEditorProps {
 }
 
 export function ModelAssignmentEditor({
+	recentUsage,
 	target,
 	binding,
 	availableModels,
@@ -159,6 +177,15 @@ export function ModelAssignmentEditor({
 	const modelError = showErrors && !selection ? "Choose the model this runs on." : null;
 	const timeoutError = showErrors ? fieldErrors?.timeoutSeconds?.[0] : undefined;
 
+	const selected = availableModels.find(
+		(model) => model.scope === selection?.scope && model.id === selection.id,
+	);
+	const changedModel = selected !== undefined && selected !== boundModel;
+	const affected = binding?.servedTiers.map((served) =>
+		served === "UNDECLARED"
+			? "No selection"
+			: definitionFor(DATA_HANDLING_DEFS, served, UNKNOWN_DATA_HANDLING_DEF).label,
+	);
 	const modelLabelId = `${rowId}-model-label`;
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -209,6 +236,31 @@ export function ModelAssignmentEditor({
 							onChange={setSelection}
 							disabled={pending || noModels}
 						/>
+						{selected && !boundModelMoved && (
+							<div className="space-y-1 text-sm text-muted-foreground" aria-live="polite">
+								{changedModel && boundModel && enabled ? (
+									<RateComparison current={boundModel} next={selected} rows={recentUsage ?? []} />
+								) : (
+									<>
+										<p>{priceLabel(selected, "workspace")}</p>
+										{selected.pricingMode === "PRICED" &&
+											(selected.per1mCacheReadUsd != null ||
+												selected.per1mCacheWriteUsd != null) && (
+												<p>
+													Cache reads {formatRateUsd(selected.per1mCacheReadUsd)} · Cache writes{" "}
+													{formatRateUsd(selected.per1mCacheWriteUsd)} per 1M tokens
+												</p>
+											)}
+									</>
+								)}
+								{(changedModel || !enabled) &&
+									!practiceReviewsOff &&
+									affected &&
+									affected.length > 0 && (
+										<p>Currently serves {new Intl.ListFormat("en").format(affected)}.</p>
+									)}
+							</div>
+						)}
 						{hintShown && (
 							<ModelHint
 								movedModel={boundModelMoved ? boundModel : undefined}
@@ -412,7 +464,7 @@ function bindingAudience(
 	}
 	switch (tier) {
 		case "IN_HOUSE": {
-			return "Every review uses this one when it is ready.";
+			return "Every review uses this one when it’s ready.";
 		}
 		case "CLOUD": {
 			return "Reviews use this one when no In-house assignment is ready. Members who chose In-house then get no review.";
@@ -421,4 +473,106 @@ function bindingAudience(
 			return "Reviews use this one when no In-house or Cloud assignment is ready. Members who chose In-house then get no review.";
 		}
 	}
+}
+
+function rate(model: AvailableLlmModel, value?: number) {
+	if (model.pricingMode === "NO_CHARGE") {
+		return "$0";
+	}
+	return value == null ? "—" : formatRateUsd(value);
+}
+
+function RateComparison({
+	current,
+	next,
+	rows,
+}: {
+	current: AvailableLlmModel;
+	next: AvailableLlmModel;
+	rows: RecentModelUsage[];
+}) {
+	const usage = usageFor(current, rows);
+
+	const candidate = usageFor(next, rows);
+	return (
+		<Table
+			aria-label="Model comparison"
+			className="table-fixed [&_td]:wrap-anywhere [&_td]:whitespace-normal [&_th]:wrap-anywhere [&_th]:whitespace-normal"
+		>
+			<TableHeader>
+				<TableRow>
+					<TableHead scope="col">Model</TableHead>
+					<TableHead scope="col">Now</TableHead>
+					<TableHead scope="col">After saving</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{[
+					["Name", current.displayName, next.displayName],
+					[
+						"Runs in",
+						definitionFor(DATA_HANDLING_DEFS, current.dataHandlingTier, UNKNOWN_DATA_HANDLING_DEF)
+							.label,
+						definitionFor(DATA_HANDLING_DEFS, next.dataHandlingTier, UNKNOWN_DATA_HANDLING_DEF)
+							.label,
+					],
+					["Input per 1M", rate(current, current.per1mInputUsd), rate(next, next.per1mInputUsd)],
+					["Output per 1M", rate(current, current.per1mOutputUsd), rate(next, next.per1mOutputUsd)],
+					[
+						"Cache reads per 1M",
+						rate(current, current.per1mCacheReadUsd),
+						rate(next, next.per1mCacheReadUsd),
+					],
+					[
+						"Cache writes per 1M",
+						rate(current, current.per1mCacheWriteUsd),
+						rate(next, next.per1mCacheWriteUsd),
+					],
+					[
+						"Reasoning effort",
+						current.reasoningEffort?.toLowerCase() ?? "—",
+						next.reasoningEffort?.toLowerCase() ?? "—",
+					],
+				].map(([label, now, after]) => (
+					<TableRow key={label} variant="static">
+						<TableHead scope="row">{label}</TableHead>
+						<TableCell>{now}</TableCell>
+						<TableCell>{after}</TableCell>
+					</TableRow>
+				))}
+				{usage && (
+					<TableRow variant="static">
+						<TableHead scope="row">Cost for the same tokens</TableHead>
+						{[current, next].map((model) => {
+							const amount = estimateCost(usage, model);
+							return (
+								<TableCell key={model.id + model.scope}>
+									{amount == null ? "—" : formatCostUsd(amount)}
+								</TableCell>
+							);
+						})}
+					</TableRow>
+				)}
+				{rows.length > 0 && (
+					<TableRow variant="static">
+						<TableHead colSpan={3} scope="colgroup">
+							Last 7 days across this workspace
+						</TableHead>
+					</TableRow>
+				)}
+				{rows.length > 0 &&
+					[
+						["Average time per call", usage?.time, candidate?.time],
+						["Failed calls", usage?.failures, candidate?.failures],
+						["AI spend", usage?.spend, candidate?.spend],
+					].map(([label, before, after]) => (
+						<TableRow key={label} variant="static">
+							<TableHead scope="row">{label}</TableHead>
+							<TableCell>{before ?? "—"}</TableCell>
+							<TableCell>{after ?? "—"}</TableCell>
+						</TableRow>
+					))}
+			</TableBody>
+		</Table>
+	);
 }

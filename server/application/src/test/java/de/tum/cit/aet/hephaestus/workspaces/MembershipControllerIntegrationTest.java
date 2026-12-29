@@ -111,6 +111,34 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithAdminUser
+    void shouldDistinguishInstanceAdminAccessFromAnAdminMembership() {
+        var workspace = createWorkspace(
+                "elevated-reader",
+                "Elevated reader",
+                "elevated-reader",
+                AccountType.ORG,
+                persistUser("elevated-owner"));
+        var admin = ensureAdminMembership(workspace);
+        for (var role : List.of(WorkspaceRole.ADMIN, WorkspaceRole.MEMBER)) {
+            admin.setRole(role);
+            workspaceMembershipRepository.saveAndFlush(admin);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/members/me", workspace.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.role")
+                    .isEqualTo("ADMIN")
+                    .jsonPath("$.elevatedViaInstanceAdmin")
+                    .isEqualTo(role == WorkspaceRole.MEMBER);
+        }
+    }
+
+    @Test
+    @WithAdminUser
     void shouldShowAnAdminWhoHasNotAnsweredThePublicActivityQuestionOnlyWhereTheWorkspacePublishes() {
         User owner = persistUser("public-answer-owner");
         Workspace workspace =

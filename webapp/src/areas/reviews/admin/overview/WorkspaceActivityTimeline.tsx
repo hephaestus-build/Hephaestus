@@ -1,15 +1,12 @@
 import { type ReactNode, useRef, useState } from "react";
 
-import {
-	REVIEW_RANGE_DEFS,
-	REVIEW_RANGE_OPTIONS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { DayLanes, type LaneSelection } from "@/components/patterns/metrics/DayLanes";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatNumber } from "@/lib/numbers";
 import type { ProviderType } from "@/lib/provider/provider-terms";
+import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS } from "@/lib/review-range";
 
 import { activityLanes, mentoringRuns, runs } from "./activity-lanes";
 import { overviewNews } from "./overview-news";

@@ -5,12 +5,12 @@ import { IntegrationCallbackPage } from "@/areas/connections/admin/integrations/
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 
-import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-connect-result-search";
+import { connectResultSearch } from "./w/$workspaceSlug/integrations/-connect-result-search";
 
 /** The page of each tool that connects at its provider and comes back here. */
 const TOOL_PAGE = {
-	GITHUB: "/w/$workspaceSlug/admin/integrations/scm",
-	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
+	GITHUB: "/w/$workspaceSlug/integrations/github",
+	SLACK: "/w/$workspaceSlug/integrations/slack",
 } as const;
 
 export const Route = createFileRoute("/_authenticated/integrations")({

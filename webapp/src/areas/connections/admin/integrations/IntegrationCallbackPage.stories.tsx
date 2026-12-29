@@ -17,12 +17,12 @@ export const AnswerReceived = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", {
-				name: "Open your integrations to see whether it is connected",
+				name: "Open your integrations to see whether it’s connected",
 			}),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
 			"href",
-			"/w/intro-course/admin/integrations",
+			"/w/intro-course/integrations",
 		);
 	},
 });
@@ -41,7 +41,7 @@ export const OtherAccount = meta.story({
 	args: { status: "error", reason: "other_account" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/could not confirm .* that this workspace used before/u),
+			canvas.getByText(/Couldn’t confirm .* that this workspace used before/u),
 		).toBeVisible();
 	},
 });
@@ -58,7 +58,7 @@ export const ConnectedElsewhere = meta.story({
 export const UnknownReason = meta.story({
 	args: { status: "error", reason: "not_a_reason" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The connection did not finish. Start it again.")).toBeVisible();
+		await expect(canvas.getByText("The connection didn’t finish. Start it again.")).toBeVisible();
 		await expect(canvas.queryByText(/not_a_reason/u)).toBeNull();
 	},
 });

@@ -137,6 +137,7 @@ export function WorkspaceActivityRoute() {
 				provider={providers.length === 1 ? providers[0] : undefined}
 				budget={
 					<WorkspaceBudgetSnapshot
+						range={range}
 						workspaceSlug={workspaceSlug}
 						view={panelState(month, (report) => ({ status: "ready" as const, report }))}
 					/>

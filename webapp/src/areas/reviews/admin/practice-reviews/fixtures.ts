@@ -59,10 +59,6 @@ import {
 } from "@/mocks/fixtures/practice";
 
 import {
-	REVIEW_RANGE_DEFS,
-	reviewRangeStart,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
-import {
 	deniedFeedbackCheck,
 	itemTrace,
 	itemRef,
@@ -84,6 +80,7 @@ import type { KnownReviewStatus } from "@/components/practice-vocabulary/review-
 import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
+import { REVIEW_RANGE_DEFS, reviewRangeStart } from "@/lib/review-range";
 import { hasText } from "@/lib/text";
 import { minutesAfter, minutesBefore, STORY_NOW } from "@/stories/story-clock";
 

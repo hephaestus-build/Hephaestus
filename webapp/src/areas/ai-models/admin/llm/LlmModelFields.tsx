@@ -151,7 +151,7 @@ const COPY = {
 			"New models are saved inactive. Review the saved price and sharing before activating.",
 		deactivationTitle: "Work on this model stops immediately, in every workspace",
 		deactivationBody:
-			"Practice reviews and conversations cannot run on it until you reactivate it, or until each workspace picks another model.",
+			"Practice reviews and conversations can’t run on it until you reactivate it, or until each workspace picks another model.",
 	},
 	workspace: {
 		displayNamePlaceholder: "e.g. GPT-5 mini",
@@ -161,7 +161,7 @@ const COPY = {
 		activeHintCreate: "Starts inactive. Add a price, then activate.",
 		deactivationTitle: "Work on this model stops immediately",
 		deactivationBody:
-			"Practice reviews and conversations cannot run until you reactivate this model or pick another.",
+			"Practice reviews and conversations can’t run until you reactivate this model or pick another.",
 	},
 } satisfies Record<LlmAudience, Record<string, string>>;
 
@@ -392,7 +392,7 @@ export function LlmModelFields({
 						aria-labelledby={`${idPrefix}-brand-label`}
 					>
 						<SelectInput placeholder="Search model makers…" aria-label="Search model makers" />
-						<SelectEmpty>No matching maker. Leave this blank if it is not listed.</SelectEmpty>
+						<SelectEmpty>No matching maker. Leave this blank if it’s not listed.</SelectEmpty>
 						<SelectList aria-labelledby={`${idPrefix}-brand-label`}>
 							{BRAND_OPTIONS.map((brand) => (
 								<SelectItem key={brand} value={brand}>
@@ -404,7 +404,7 @@ export function LlmModelFields({
 					</SelectContent>
 				</Select>
 				<FieldDescription>
-					Shown beside this model in workspace AI choices. It does not identify the service that
+					Shown beside this model in workspace AI choices. It doesn’t identify the service that
 					receives requests or who operates the model.
 				</FieldDescription>
 			</Field>
@@ -480,7 +480,7 @@ export function LlmModelFields({
 							</AlertTitle>
 							<AlertDescription>
 								A row holds only models declared as its own tier. Nothing runs on this model there
-								until it is reassigned.
+								until it’s reassigned.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -530,11 +530,11 @@ export function LlmModelFields({
 				{unbounded && (
 					<Alert variant="warning">
 						<AlertTriangle aria-hidden />
-						<AlertTitle>This model cannot run yet</AlertTitle>
+						<AlertTitle>This model can’t run yet</AlertTitle>
 						<AlertDescription>
-							Hephaestus does not know its output limit, so it refuses its calls. Set Max output
-							tokens or Context window under Limits and capabilities, or test the connection to read
-							them from the provider.
+							Set Max output tokens or Context window under Limits and capabilities. You can also
+							test the connection to get the limits from the provider. Calls are blocked until the
+							output limit is known.
 						</AlertDescription>
 					</Alert>
 				)}

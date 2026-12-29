@@ -71,7 +71,7 @@ function testOutcome(test: ProviderTestResult): TestOutcome {
 		const count = result.modelCount;
 		return { tone: "ok", message: `Connected. ${count} model${count === 1 ? "" : "s"} available.` };
 	}
-	return { tone: "failed", message: result.message ?? "We could not reach the provider." };
+	return { tone: "failed", message: result.message ?? "Couldn’t reach the provider." };
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -137,8 +137,8 @@ export function WorkspaceLlmProviderPanel({
 							error={failure.error}
 							title={
 								state.status === "error"
-									? "We could not load your AI providers"
-									: "We could not refresh your AI providers"
+									? "Couldn’t load your AI providers"
+									: "Couldn’t refresh your AI providers"
 							}
 							pending={failure.pending}
 							onRetry={failure.onRetry}
@@ -197,7 +197,7 @@ export function WorkspaceLlmProviderPanel({
 				subject={disconnecting}
 				onClose={() => setDisconnecting(null)}
 				title={(connection) => `Disconnect “${connection.displayName}”?`}
-				description="The stored credential will be permanently removed. You cannot undo this."
+				description="This permanently deletes the stored credential. You can’t undo this."
 				confirmLabel="Disconnect provider"
 				onConfirm={onDisconnect}
 			/>

@@ -34,16 +34,16 @@ const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> =
 const STATE_COPY: Record<ProviderResourceCleanup["state"], string> = {
 	REGISTERING:
 		"The provider may still finish creating this resource. Its outcome needs confirmation.",
-	PENDING: "Removal is waiting to run. This resource cannot be reused yet.",
+	PENDING: "Removal queued. You can’t reuse this resource yet.",
 	CHECKING: "Hephaestus is checking whether the old resource is still owned and present.",
 	CONFIRMATION_REQUIRED:
 		"Removal may still finish after an earlier timeout. An instance admin must confirm the old operation is complete before reuse.",
 	DISPATCHING:
 		"The removal request may have reached the provider. Hephaestus is waiting for its result.",
 	AWAITING_CONFIRMATION:
-		"The provider has not confirmed that removal is complete. Use a distinct resource when reconnecting.",
+		"The provider hasn’t confirmed that removal is complete. Use a distinct resource when reconnecting.",
 	NEEDS_AUTHORIZATION:
-		"Hephaestus cannot verify removal with the available credentials. An instance admin must check at the provider.",
+		"Can’t verify removal with the available credentials. An instance admin must check at the provider.",
 };
 
 const REVOKE_IN_GITLAB =
@@ -54,10 +54,10 @@ const ACCESS_TOKEN_COPY: Record<ProviderResourceCleanup["state"], string> = {
 	PENDING:
 		"This token still works. Hephaestus revokes it once no webhook removal needs it, and not while silent mode is on.",
 	CHECKING: "Hephaestus is asking GitLab whether this token still works.",
-	DISPATCHING: "Hephaestus asked GitLab to revoke this token and waits for the answer.",
-	AWAITING_CONFIRMATION: `GitLab has not confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
-	CONFIRMATION_REQUIRED: `GitLab has not confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
-	NEEDS_AUTHORIZATION: `Hephaestus could not revoke this token, so it can still work. ${REVOKE_IN_GITLAB}`,
+	DISPATCHING: "GitLab hasn’t confirmed the revocation request yet.",
+	AWAITING_CONFIRMATION: `GitLab hasn’t confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
+	CONFIRMATION_REQUIRED: `GitLab hasn’t confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
+	NEEDS_AUTHORIZATION: `Couldn’t revoke this token, so it can still work. ${REVOKE_IN_GITLAB}`,
 };
 
 /** A GitLab token is one that a person made, and not one that an app of Hephaestus got. */
@@ -87,12 +87,14 @@ export interface ProviderResourceCleanupsProps {
 
 function owningPage(kind: ProviderResourceCleanup["kind"]) {
 	if (kind === "SLACK") {
-		return "/w/$workspaceSlug/admin/integrations/slack";
+		return "/w/$workspaceSlug/integrations/slack";
 	}
 	if (kind === "OUTLINE") {
-		return "/w/$workspaceSlug/admin/integrations/outline";
+		return "/w/$workspaceSlug/integrations/outline";
 	}
-	return "/w/$workspaceSlug/admin/integrations/scm";
+	return kind === "GITLAB"
+		? "/w/$workspaceSlug/integrations/gitlab"
+		: "/w/$workspaceSlug/integrations/github";
 }
 
 export function ProviderResourceCleanups({
@@ -111,15 +113,15 @@ export function ProviderResourceCleanups({
 			<CardHeader>
 				<CardTitle>Provider resource cleanup</CardTitle>
 				<CardDescription>
-					An old webhook, token or app installation stays blocked while its removal is uncertain.
-					Reconnecting can use a fresh one.
+					You can’t reuse a webhook, token or app installation until removal is confirmed. You can
+					reconnect with a new one.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load provider resource cleanup"
+						title="Couldn’t load provider resource cleanup"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -128,7 +130,7 @@ export function ProviderResourceCleanups({
 					<div
 						role="status"
 						aria-busy="true"
-						aria-label="Loading provider resource cleanup"
+						aria-label="Loading cleanup status…"
 						className="space-y-3"
 					>
 						<Skeleton className="h-20" />
@@ -137,7 +139,7 @@ export function ProviderResourceCleanups({
 				) : (
 					<>
 						{cleanups.length === 0 && state.status === "ready" && (
-							<p className="text-sm text-muted-foreground">Nothing waits for cleanup.</p>
+							<p className="text-sm text-muted-foreground">No resources pending cleanup</p>
 						)}
 						{cleanups.map((cleanup) => {
 							const words = wordsOf(cleanup);
@@ -153,9 +155,7 @@ export function ProviderResourceCleanups({
 									<AlertDescription className="space-y-2">
 										<p>{words.state}</p>
 										{cleanup.replacementInUse && (
-											<p>
-												A connection is using a different resource while this removal stays open.
-											</p>
+											<p>A connection is using a different resource while removal is pending.</p>
 										)}
 										<p className="font-mono text-xs break-all">
 											{[cleanup.origin, cleanup.parentId, cleanup.resourceId]
@@ -281,7 +281,7 @@ function ReleaseConfirmation({
 						</FieldLabel>
 					</Field>
 					{request.status === "error" && (
-						<QueryErrorAlert error={request.error} title="We could not release this block" />
+						<QueryErrorAlert error={request.error} title="Couldn’t release this block" />
 					)}
 				</div>
 				<DialogFooter>

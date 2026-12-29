@@ -17,7 +17,7 @@ describe("LLM API protocol labels", () => {
 	it("explains only the options an admin can misread", () => {
 		expect(llmApiProtocolDescription("openai-responses")).toBeUndefined();
 		expect(llmApiProtocolDescription("openai-completions")).toBe(
-			"Use only if the endpoint does not serve the Responses API.",
+			"Use only if the endpoint doesn’t serve the Responses API.",
 		);
 		expect(llmApiProtocolDescription("anthropic-messages")).toMatch(/^Anthropic’s native API/u);
 	});

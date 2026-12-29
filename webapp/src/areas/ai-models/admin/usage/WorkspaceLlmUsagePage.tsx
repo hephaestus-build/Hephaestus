@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { UsageExplorer, type UsageExplorerProps } from "./UsageExplorer";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
@@ -11,16 +12,19 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { MonthNavigator } from "./MonthNavigator";
-import { WorkspaceUsageReport } from "./WorkspaceUsageReport";
+import { hasBreakdown } from "./usage-utils";
+import { MonthlyNumbers, WorkspaceUsageReport } from "./WorkspaceUsageReport";
 
 export type UsageView = PanelState<{ report: WorkspaceLlmUsageReport }>;
 
 export interface WorkspaceLlmUsagePageProps {
 	month: string;
+	resources?: Omit<UsageExplorerProps, "month" | "numbers" | "children">;
 	isCurrentMonth: boolean;
 	canGoNext: boolean;
 	workspaceSlug: string;
 	view: UsageView;
+	previous?: WorkspaceLlmUsageReport;
 	onEditOwnProviderCap: () => void;
 	/** The instant the projection is measured against. */
 	now: Date;
@@ -28,39 +32,44 @@ export interface WorkspaceLlmUsagePageProps {
 
 export function WorkspaceLlmUsagePage({
 	month,
+	resources,
 	isCurrentMonth,
 	canGoNext,
 	workspaceSlug,
 	view,
+	previous,
 	onEditOwnProviderCap,
 	now,
 }: WorkspaceLlmUsagePageProps) {
-	return (
-		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["workspace-ai-usage"]}
-				description="Track model spend and usage for this workspace."
-				actions={
-					<MonthNavigator
-						month={month}
-						canGoNext={canGoNext}
-						renderMonthLink={(nextMonth, props) => (
-							<Link
-								{...props}
-								to="/w/$workspaceSlug/admin/usage"
-								params={{ workspaceSlug }}
-								search={(previous) => ({ ...previous, month: nextMonth })}
-								resetScroll={false}
-							/>
-						)}
-					/>
-				}
-			/>
-
+	const picker = (
+		<MonthNavigator
+			month={month}
+			canGoNext={canGoNext}
+			renderMonthLink={(nextMonth, props) => (
+				<Link
+					{...props}
+					to="/w/$workspaceSlug/models/usage"
+					params={{ workspaceSlug }}
+					search={(search) => ({ ...search, month: nextMonth })}
+					resetScroll={false}
+				/>
+			)}
+		/>
+	);
+	const deferNumbers =
+		resources?.state.status === "ready" && view.status === "ready" && hasBreakdown(view.report);
+	const budget = (
+		<div className="space-y-4">
+			{view.status !== "ready" && (
+				<div className="flex items-center justify-between gap-2">
+					<h2 className="text-lg font-semibold">Monthly budget</h2>
+					{picker}
+				</div>
+			)}
 			{view.status === "error" && (
 				<QueryErrorAlert
 					error={view.error}
-					title="We could not load AI usage"
+					title="Couldn’t load AI usage"
 					pending={view.pending}
 					onRetry={view.onRetry}
 				/>
@@ -68,13 +77,33 @@ export function WorkspaceLlmUsagePage({
 			{view.status === "loading" && <UsageSkeleton />}
 			{view.status === "ready" && (
 				<WorkspaceUsageReport
+					monthPicker={picker}
+					deferNumbers={deferNumbers}
 					report={view.report}
+					previous={previous}
 					month={month}
 					isCurrentMonth={isCurrentMonth}
 					workspaceSlug={workspaceSlug}
 					onEditOwnProviderCap={onEditOwnProviderCap}
 					now={now}
 				/>
+			)}
+		</div>
+	);
+	return (
+		<PageLayout>
+			<PageHeader title={PAGE_LABELS["workspace-ai-usage"]} />
+			{resources ? (
+				<UsageExplorer
+					key={month + (resources.range ?? "")}
+					month={month}
+					{...resources}
+					numbers={deferNumbers ? <MonthlyNumbers report={view.report} /> : undefined}
+				>
+					{budget}
+				</UsageExplorer>
+			) : (
+				budget
 			)}
 		</PageLayout>
 	);

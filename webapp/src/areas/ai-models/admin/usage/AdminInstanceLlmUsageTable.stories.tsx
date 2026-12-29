@@ -176,6 +176,7 @@ function detailReportFor(row: AdminWorkspaceLlmUsage): WorkspaceLlmUsageReport {
 				outputTokens: events * 600,
 				cacheReadTokens: events * 500,
 				cacheWriteTokens: events * 100,
+				reasoningTokens: 10,
 				totalCalls: events * 3,
 			},
 		],
@@ -306,9 +307,9 @@ export const UnmeasuredCalls = meta.story({
 		const row = within(await canvas.findByRole("row", { name: /^Hephaestus Dev/u }));
 		await expect(row.getByText("$13.48")).toBeVisible();
 		await expect(
-			row.getByText("Up to $1.50 more from 2 calls whose usage was not measured"),
+			row.getByText("Up to $1.50 more from 2 calls whose usage wasn’t measured"),
 		).toBeVisible();
-		await expect(row.queryAllByText(/whose usage was not measured$/u)).toHaveLength(1);
+		await expect(row.queryAllByText(/whose usage wasn’t measured$/u)).toHaveLength(1);
 	},
 });
 
@@ -322,7 +323,7 @@ export const BudgetsNobodyChose = meta.story({
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		for (const [workspace, shared, own, action] of [
 			["Fresh Start", "Not chosen", "—", "Choose budget"],
-			["Legacy Lab", "No limit (not chosen by a person)", "Not chosen", "Choose budget"],
+			["Legacy Lab", "No limit (inherited on upgrade)", "Not chosen", "Choose budget"],
 			["Sandbox", "No limit", "—", "Change budget"],
 		] as const) {
 			await expect(capCellOf(canvas, workspace, "SHARED").textContent).toBe(shared);
@@ -332,7 +333,7 @@ export const BudgetsNobodyChose = meta.story({
 			).toBeVisible();
 		}
 		const badge = within(capCellOf(canvas, "Legacy Lab", "SHARED")).getByText(
-			"No limit (not chosen by a person)",
+			"No limit (inherited on upgrade)",
 		);
 		await expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth);
 	},
@@ -418,7 +419,7 @@ export const Expanded = meta.story({
 		await expect(panel.getByText("Usage details")).toBeVisible();
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual(["By use", "By day"]);
+		).toStrictEqual(["By run type", "By day"]);
 		await expect(element.closest("table")).toBeNull();
 
 		// A filter can remove the trigger while the report stays open.
@@ -473,7 +474,7 @@ export const ExpandedBudgetNotChosen = meta.story({
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Fresh Start has no shared-model budget yet");
 		await expect(alert).toHaveTextContent(
-			"Its paid shared models wait. Choose a monthly amount or No limit.",
+			"Paid shared models are paused. Choose a monthly budget or No limit.",
 		);
 	},
 });
@@ -490,7 +491,7 @@ export const ExpandedProviderCapNotChosen = meta.story({
 		const alert = panel.getByRole("status");
 		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
 		await expect(alert).toHaveTextContent(
-			"Paid models on its own provider wait until Legacy Lab’s admins choose a monthly amount or No limit.",
+			"Paid models on this workspace’s provider are paused until Legacy Lab’s admins set a monthly cap or select No limit.",
 		);
 	},
 });
@@ -507,12 +508,12 @@ export const ExpandedWithUnavailableCost = meta.story({
 	play: async ({ canvas }) => {
 		const panel = within(await expandedPanelFor(canvas, nearingItsOwnProviderCap.displayName));
 		const alert = panel.getByRole("note");
-		await expect(alert).toHaveTextContent("7 uses have unavailable cost");
+		await expect(alert).toHaveTextContent("7 runs have unavailable cost");
 		await expect(alert).toHaveTextContent(
 			`${nearingItsOwnProviderCap.displayName}’s admins set rates for its own models.`,
 		);
-		const runTypes = within(panel.getByRole("table", { name: "AI spend by use" }));
-		const row = runTypes.getByRole("row", { name: /^Practice review/u });
+		const runTypes = within(panel.getByRole("table", { name: "AI spend by run type" }));
+		const row = runTypes.getByRole("row", { name: /^Reviews/u });
 		await expect(within(row).getByText("$13.48")).toBeVisible();
 		await expect(within(row).getByText("$21.40")).toBeVisible();
 		await expect(within(row).getByText("74")).toBeVisible();

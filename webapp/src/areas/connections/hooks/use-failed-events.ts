@@ -13,7 +13,7 @@ import {
 	replayFailedEventMutation,
 	replayInstanceFailedEventMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { FailedEvent, CursorPageDtoFailedEvent } from "@/api/types.gen";
+import type { FailedEvent, CursorPageDtoFailedEvent, IntegrationKind } from "@/api/types.gen";
 import type { FailedEventsProps } from "@/areas/connections/admin/integrations/FailedEvents";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import {
@@ -41,12 +41,15 @@ const READS_OF_FAILED_EVENTS: ReadonlySet<string> = new Set(["listFailedEvents"]
 /** Nothing tells the client that a replayed event failed again, so the list is read again after a replay. */
 const AFTER_REPLAY_POLL_MS = 15_000;
 
-export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsProps {
+export function useWorkspaceFailedEvents(
+	workspaceSlug: string,
+	provider?: IntegrationKind,
+): FailedEventsProps {
 	const queryClient = useQueryClient();
 	const workspace = { workspaceSlug };
 	const options = listFailedEventsInfiniteOptions({
 		path: workspace,
-		query: { size: PAGE_SIZE },
+		query: { size: PAGE_SIZE, provider },
 	});
 	const replays = useReplays(syncPollInterval(false));
 	const query = useInfiniteQuery({
@@ -113,16 +116,16 @@ function useReplays(idlePoll: number | false) {
 		},
 		onSuccess: (event: FailedEvent) => {
 			setReplayed((current) => [...current.filter(({ id }) => id !== event.id), event]);
-			toast.success(`Event ${event.id} waits to be handled again`, {
-				description: "If it fails again, this page says so.",
+			toast.success(`Event ${event.id} queued for replay`, {
+				description: "Any new failure will appear here.",
 			});
 		},
 		onError: (error: unknown, id: number) => {
-			toast.error(`We could not replay event ${id}`, {
+			toast.error(`Couldn’t replay event ${id}`, {
 				// The server gives the same answer to a reader who lost access to the workspace.
 				description:
 					problemStatusOf(error) === 404
-						? "It is no longer a failed event, or you no longer have access to it."
+						? "It’s no longer a failed event, or you no longer have access to it."
 						: problemDetailOf(error),
 			});
 		},

@@ -8,8 +8,7 @@ import { Badge } from "@/components/ui/badge";
  */
 export const ELEVATION_LABEL = "Elevated";
 
-export const ELEVATION_DESCRIPTION =
-	"Instance-admin access to a workspace the actor is not a member of";
+export const ELEVATION_DESCRIPTION = "Access through the instance admin role";
 
 export interface ElevationBadgeProps {
 	elevated: boolean;

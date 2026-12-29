@@ -5,8 +5,8 @@ import { passkeyChallengeHandler, passkeyLeaveTo, passkeyReturnTo } from "./pass
 
 describe("passkeyReturnTo", () => {
 	it("returns to the exact local page, with its search and fragment", () => {
-		expect(passkeyReturnTo("/w/acme/admin/integrations?tab=slack#channels")).toBe(
-			"/w/acme/admin/integrations?tab=slack#channels",
+		expect(passkeyReturnTo("/w/acme/integrations?tab=slack#channels")).toBe(
+			"/w/acme/integrations?tab=slack#channels",
 		);
 	});
 	it.each([
@@ -24,7 +24,7 @@ describe("passkeyReturnTo", () => {
 
 describe("passkeyLeaveTo", () => {
 	it.each([
-		["a workspace administration page", "/w/tutors/admin/integrations?tab=slack", "/w/tutors"],
+		["a workspace administration page", "/w/tutors/integrations?tab=slack", "/w/tutors"],
 		["an ordinary workspace page", "/w/tutors/people#members", "/w/tutors"],
 		["instance administration", "/admin/users", "/"],
 		["another site", "//evil.example/w/tutors", "/"],

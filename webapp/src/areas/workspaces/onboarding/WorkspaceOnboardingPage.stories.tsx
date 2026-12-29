@@ -663,7 +663,7 @@ export const ReturnVisit = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(
 			canvas.getByText(
-				"Changes apply to future requests. Requests already sent cannot be recalled.",
+				"Changes apply to future requests. Requests already sent can’t be recalled.",
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: IN_HOUSE }));
@@ -692,7 +692,7 @@ export const ReturnVisitRequiredLinkOpen = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await expect(
 			canvas.getByText(
-				"Changes apply to future requests. Requests already sent cannot be recalled.",
+				"Changes apply to future requests. Requests already sent can’t be recalled.",
 			),
 		).toBeVisible();
 		await expect(save).toBeEnabled();
@@ -793,7 +793,7 @@ export const SaveFailed = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not save your AI choice");
+		await expect(alert).toHaveTextContent("Couldn’t save your AI choice");
 		await expect(alert).toHaveTextContent("Your choice could not be saved.");
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveFocus();
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
@@ -816,7 +816,7 @@ export const SkipFailed = meta.story({
 		await userEvent.click(skip);
 		await expect(skip).toHaveFocus();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not continue to your workspace",
+			"Couldn’t continue to your workspace",
 		);
 	},
 });
@@ -830,7 +830,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("We could not refresh your setup")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh your setup")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		const { refresh } = readyArgs(args);
 		if (refresh?.status !== "error") {
@@ -859,7 +859,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("We could not load your setup")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load your setup")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status !== "error") {
 			throw new Error("Expected the retryable error state");
@@ -946,7 +946,7 @@ export const SkipWithoutSaving = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		const skip = canvas.getByRole("button", { name: "Skip for now" });
 		await expect(skip).toHaveAccessibleDescription(
-			"Skipping discards unsaved changes. Without a choice, Hephaestus cannot answer your questions. Practice reviews still use the workspace’s model.",
+			"Skipping discards unsaved changes. Without a choice, Hephaestus can’t answer your questions. Practice reviews still use the workspace’s model.",
 		);
 		await userEvent.click(skip);
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();

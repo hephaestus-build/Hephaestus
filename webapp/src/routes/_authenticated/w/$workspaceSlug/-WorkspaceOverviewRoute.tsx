@@ -16,7 +16,6 @@ import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { WorkspaceActivitySummary } from "@/areas/reviews/admin/overview/WorkspaceActivitySummary";
 import { WorkspaceNowLine } from "@/areas/reviews/admin/overview/WorkspaceNowLine";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { useOverviewPeriod } from "@/areas/reviews/hooks/use-overview-period";
 import {
 	usePracticeReviewQueue,
@@ -34,6 +33,7 @@ import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { combinePanelStates, panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { reviewRangeStart } from "@/lib/review-range";
 import { useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -249,7 +249,13 @@ function OverviewDetails(
 								hash={part}
 							/>
 						)}
-						budget={<WorkspaceBudgetLines workspaceSlug={workspaceSlug} view={budget} />}
+						budget={
+							<WorkspaceBudgetLines
+								workspaceSlug={workspaceSlug}
+								range={period.status === "ready" ? period.range : shownRange}
+								view={budget}
+							/>
+						}
 					/>
 				}
 			/>

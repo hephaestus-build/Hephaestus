@@ -25,7 +25,7 @@ export function SlackChannelPasteField({
 	onChange,
 	disabled = false,
 	invalid = false,
-	description = "For a channel that is not in the list yet. Private channels only appear after someone invites Hephaestus to them in Slack.",
+	description = "For a channel that’s not in the list yet. Private channels only appear after someone invites Hephaestus to them in Slack.",
 }: SlackChannelPasteFieldProps) {
 	return (
 		<Field invalid={invalid}>

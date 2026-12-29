@@ -17,31 +17,31 @@ export const MODEL_READINESS_DEFS: StatusDefs<ModelNotReady> = {
 		label: "Off",
 		icon: CircleOffIcon,
 		badgeVariant: "secondary",
-		description: "Turned off, so nothing new runs on it until it is turned on again.",
+		description: "This model is off. Turn it on to allow new requests.",
 	},
 	CONNECTION_OFF: {
 		label: "Provider off",
 		icon: UnplugIcon,
 		badgeVariant: "secondary",
-		description: "Its provider is turned off, so nothing new runs on this model.",
+		description: "The provider is off. This model can’t accept new requests.",
 	},
 	PRICE_MISSING: {
 		label: "Price missing",
 		icon: CircleDollarSignIcon,
 		badgeVariant: "warning",
-		description: "It cannot be turned on until it has a price or is marked as having no cost.",
+		description: "It can’t be turned on until it has a price or is marked as having no cost.",
 	},
 	LIMITS_MISSING: {
 		label: "Limits missing",
 		icon: GaugeIcon,
 		badgeVariant: "warning",
 		description:
-			"Hephaestus refuses its calls until it knows its output limit. Set Max output tokens or Context window, or test the connection.",
+			"Calls are blocked until the output limit is known. Set Max output tokens or Context window, or test the connection.",
 	},
 	NO_WORKSPACE_ACCESS: {
 		label: "No workspace access",
 		icon: LockIcon,
 		badgeVariant: "warning",
-		description: "It is shared with no workspace, so none can pick it.",
+		description: "It’s shared with no workspace, so none can pick it.",
 	},
 };

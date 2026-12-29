@@ -1,15 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
 
 import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { WorkspaceNotice } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
-import type { PanelState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
@@ -30,64 +27,61 @@ const titles = {
 
 interface WorkspaceNoticesProps {
 	workspaceSlug: string;
-	state: PanelState<{ notices: WorkspaceNotice[] }>;
+	notices: WorkspaceNotice[];
 }
 
-export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps) {
-	const section = useId();
-	if (state.status === "loading" || (state.status === "ready" && state.notices.length === 0)) {
-		return null;
-	}
+/** Open notices without a catalog entry, or the latest recoveries below the catalog. */
+export function WorkspaceNotices({ workspaceSlug, notices }: WorkspaceNoticesProps) {
+	const recovered = notices.every((notice) => notice.closedAt != null);
+	const id = recovered ? "closed-connection-notices" : "connection-notices";
 	return (
-		<Section id={section} title="Connection notices">
-			{state.status === "error" ? (
-				<QueryErrorAlert
-					title="We could not load connection notices"
-					error={state.error}
-					pending={state.pending}
-					onRetry={state.onRetry}
-					retrySubject="connection notices"
-				/>
-			) : (
-				<ItemGroup variant="outline" render={<ul />} aria-labelledby={`${section}-title`}>
-					{state.notices.map((notice) => (
-						<NoticeRow
-							key={`${notice.tool}-${notice.cause}`}
-							notice={notice}
-							workspaceSlug={workspaceSlug}
-						/>
-					))}
-				</ItemGroup>
-			)}
+		<Section id={id} title={recovered ? "Resolved connection problems" : "Connection notices"}>
+			<ItemGroup variant="outline" render={<ul />} aria-labelledby={`${id}-title`}>
+				{notices.map((notice) => (
+					<NoticeRow
+						key={`${notice.tool}-${notice.cause}`}
+						notice={notice}
+						workspaceSlug={workspaceSlug}
+					/>
+				))}
+			</ItemGroup>
 		</Section>
 	);
 }
 
 function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspaceSlug: string }) {
 	const name = getProviderLabel(notice.tool);
-	const open = notice.closedAt === undefined;
-	const title = definitionFor(titles, notice.cause, () => "Connection needs attention")(name);
-	const to =
-		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/admin/integrations";
+	const title = definitionFor(titles, notice.cause, () => `${name} needs attention`)(name);
+	const to = definitionFor(DETAIL_ROUTE, notice.tool, undefined);
 	return (
 		<Item render={<li />} variant="row">
 			<ItemContent>
 				<ItemTitle>
-					{open ? (
+					{notice.closedAt == null && to ? (
 						<InlineLink render={<Link to={to} params={{ workspaceSlug }} />}>{title}</InlineLink>
 					) : (
 						title
 					)}
 				</ItemTitle>
-				{open && notice.tool === "SLACK" && notice.cause === "CREDENTIAL_REFUSED" && (
-					<ItemDescription>
-						If Slack ended access, check the deletion date in Integrations. To keep the data,
-						connect the same Slack workspace before that date.
-					</ItemDescription>
-				)}
+				{notice.closedAt == null &&
+					notice.tool === "SLACK" &&
+					notice.cause === "CREDENTIAL_REFUSED" && (
+						<ItemDescription>
+							If Slack ended access, open the Slack connection to check the deletion date. To keep
+							the data, connect the same Slack workspace before that date.
+						</ItemDescription>
+					)}
 				<ItemDescription>
-					{name} · {open ? "Opened" : "Closed"}{" "}
-					<RelativeTime value={notice.closedAt ?? notice.openedAt} />
+					<span className="flex flex-wrap gap-x-4">
+						<span>
+							Opened <RelativeTime value={notice.openedAt} />
+						</span>
+						{notice.closedAt != null && (
+							<span>
+								Resolved <RelativeTime value={notice.closedAt} />
+							</span>
+						)}
+					</span>
 				</ItemDescription>
 			</ItemContent>
 		</Item>

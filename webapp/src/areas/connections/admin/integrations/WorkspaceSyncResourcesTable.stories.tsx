@@ -500,7 +500,7 @@ export const RowHover = meta.story({
 		await userEvent.click(canvas.getByText("ls1intum/Artemis"));
 		await expect(await screen.findByRole("dialog", { name: "ls1intum/Artemis" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText("Records"));
-		await expectSettledVisible(await screen.findByText(/no backfill has run/iu));
+		await expectSettledVisible(await screen.findByText(/no backfill date is available/iu));
 	},
 });
 
@@ -749,7 +749,7 @@ export const RefreshFailed = meta.story({
 		await userEvent.type(canvas.getByRole("searchbox"), "Artemis");
 		canvas.getByText(/1 of 5 repositories/iu);
 		await expect(
-			canvas.queryByText("We could not load the repository sync state"),
+			canvas.queryByText("Couldn’t load the repository sync state"),
 		).not.toBeInTheDocument();
 
 		await userEvent.type(canvas.getByRole("searchbox"), "-missing");

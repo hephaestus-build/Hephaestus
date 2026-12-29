@@ -118,9 +118,7 @@ export const ErasureFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/could not change the erasure date/iu,
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/couldn’t change the erasure date/iu);
 		await expect(canvas.getByRole("button", { name: "Erase in 30 days" })).toBeEnabled();
 	},
 });
@@ -131,7 +129,7 @@ export const ResumeFailed = meta.story({
 		resumeError: "This workspace is being deleted.",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not resume the workspace/iu);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/couldn’t resume the workspace/iu);
 		await expect(canvas.getByRole("button", { name: "Resume workspace" })).toBeEnabled();
 	},
 });

@@ -29,9 +29,7 @@ export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("switch")).toBeNull();
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not load the passkey policy",
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load the passkey policy");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry (admin passkeys)" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},

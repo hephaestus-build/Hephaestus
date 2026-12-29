@@ -34,9 +34,9 @@ export function LlmModelCapabilities({ supported, test, onProbe }: LlmModelCapab
 				)}
 			</AlertRegion>
 			<FieldDescription>
-				Tests whether reviews can require a tool call. Hephaestus also tests a model when you add
-				it, turn it on or change its key. Each test sends two short requests that your provider can
-				charge for.
+				Check whether reviews can require a tool call. Hephaestus also runs this test when you add
+				or enable a model or change its key. Each test sends two short requests. Your provider may
+				charge for both.
 			</FieldDescription>
 			<div>
 				<Button pending={isPending} type="button" variant="outline" size="sm" onClick={onProbe}>

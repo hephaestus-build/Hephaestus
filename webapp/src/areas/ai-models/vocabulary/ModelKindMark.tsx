@@ -5,7 +5,7 @@ import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,
 	type ModelPurpose,
-} from "./model-purpose-defs";
+} from "@/components/practice-vocabulary/model-purpose-defs";
 
 const TILE = {
 	sm: "size-5 rounded-sm",

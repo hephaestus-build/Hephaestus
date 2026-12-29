@@ -28,7 +28,7 @@ export const PURPOSE_STATUS_DEFS = {
 		label: "Needs attention",
 		icon: TriangleAlertIcon,
 		badgeVariant: "destructive",
-		description: "An assigned model cannot run.",
+		description: "An assigned model can’t run.",
 	},
 	OFF: {
 		label: "Off",

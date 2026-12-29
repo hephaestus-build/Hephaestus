@@ -132,7 +132,7 @@ export const BudgetHold = meta.story({
 		await expect(canvas.getByText(/Paused/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^Budget for/u })).toHaveAttribute(
 			"href",
-			expect.stringContaining("/admin/usage"),
+			"/w/orbit/models/usage?range=30d",
 		);
 	},
 });

@@ -56,7 +56,7 @@ export const TypeToConfirm = meta.story({
 		await userEvent.click(confirm);
 
 		await expect(args.onConfirm).not.toHaveBeenCalled();
-		dialog.getByText(/that does not match/iu);
+		dialog.getByText(/that doesn’t match/iu);
 
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), active.slackChannelId);
 		await userEvent.click(dialog.getByLabelText(/reason/iu));
@@ -78,14 +78,14 @@ export const ConfirmMismatch = meta.story({
 		await userEvent.type(input, "C0-WRONG{Enter}");
 
 		await expect(input).toHaveAttribute("aria-invalid", "true");
-		dialog.getByText(/that does not match/iu);
+		dialog.getByText(/that doesn’t match/iu);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 
 		// Correcting the value clears the invalid state — the error is not sticky.
 		await userEvent.clear(input);
 		await userEvent.type(input, active.slackChannelId);
 		await expect(input).toBeValid();
-		await expect(dialog.queryByText(/that does not match/iu)).not.toBeInTheDocument();
+		await expect(dialog.queryByText(/that doesn’t match/iu)).not.toBeInTheDocument();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConfirm).toHaveBeenCalledWith({
 			slackChannelId: active.slackChannelId,

@@ -117,6 +117,10 @@ export const SelectedScope = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 selected · 3 monitored repositories")).toBeVisible();
 		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "1 of 8 eligible members" })).toHaveAttribute(
+			"href",
+			"/w/acme/admin/members",
+		);
 	},
 });
 
@@ -252,8 +256,8 @@ export const OptionLoadFailure = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load repositories")).toBeVisible();
-		await expect(canvas.getByText("We could not load eligible members")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load repositories")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load eligible members")).toBeVisible();
 		await expect(canvas.queryByText("Source unavailable")).not.toBeInTheDocument();
 	},
 });
@@ -322,10 +326,10 @@ export const NarrowingAppliesAfterOnePreview = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Choose repositories" })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Choose people" })).toBeVisible();
 		await expect(
-			canvas.getByText(/With no repositories selected, Hephaestus reviews no repository work/u),
+			canvas.getByText(/Select at least one repository to include repository work in reviews/u),
 		).toBeVisible();
 		await expect(
-			canvas.getByText(/With no people selected, Hephaestus reviews nobody’s work/u),
+			canvas.getByText(/Select at least one person to include anyone’s work in reviews/u),
 		).toBeVisible();
 		await expect(args.scope.preview).not.toHaveBeenCalled();
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
@@ -366,9 +370,7 @@ export const ScopePreviewUnavailable = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "All monitored repositories" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/^We could not estimate the impact\./u,
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/^Couldn’t estimate the impact\./u);
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
 		await expect(args.scope.preview).toHaveBeenCalledTimes(2);
 	},
@@ -427,9 +429,7 @@ export const ScopeSaveRollsBack = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected people" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
 		await expect(args.policy.onUpdate).toHaveBeenCalledTimes(1);
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/^We could not save the review scope\./u,
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent(/^Couldn’t save the review scope\./u);
 		await expect(canvas.getByRole("radio", { name: "Selected repositories" })).toBeChecked();
 		await expect(canvas.getByRole("radio", { name: "Selected people" })).toBeChecked();
 		await expect(canvas.getByRole("textbox", { name: "acme/widgets" })).toHaveValue(

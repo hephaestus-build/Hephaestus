@@ -15,6 +15,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { asDate } from "@/lib/dates";
 import {
 	type AverageDigits,
 	averageFractionDigits,
@@ -28,6 +29,7 @@ import { PurseHeading } from "./PurseHeading";
 import {
 	averageSpend,
 	breakdownSpend,
+	dailySpendMatchesTotal,
 	FIRST_COLUMN,
 	formatUsageDay,
 	jobTypeLabel,
@@ -35,7 +37,6 @@ import {
 	spendOf,
 	TOTAL_CELL,
 	UNPRICED_RUNS,
-	WIDE_ONLY,
 } from "./usage-utils";
 
 function sumBy<T>(rows: readonly T[], pick: (row: T) => number): number {
@@ -92,7 +93,7 @@ function PurseLeafHeads() {
 				Spend
 			</TableHead>
 			<TableHead scope="col" numeric>
-				Avg per use
+				Avg per run
 			</TableHead>
 		</>
 	);
@@ -146,11 +147,12 @@ function EmptyRow({ columns }: { columns: number }) {
 }
 
 const TOKEN_COLUMNS: TrailingHead[] = [
-	{ label: "Input tokens", className: WIDE_ONLY },
-	{ label: "Cache reads", className: WIDE_ONLY },
-	{ label: "Cache writes", className: WIDE_ONLY },
-	{ label: "Output tokens", className: WIDE_ONLY },
-	{ label: "Calls", className: WIDE_ONLY },
+	{ label: "New input" },
+	{ label: "Cache reads" },
+	{ label: "Cache writes" },
+	{ label: "Output" },
+	{ label: "Reasoning within output" },
+	{ label: "Calls" },
 ];
 
 function skeletonColumns(
@@ -178,7 +180,7 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 	const rows = report?.byJobType;
 	const hasUnpriced = rows?.some((row) => row.unpricedEventCount > 0) === true;
 	const trailing: TrailingHead[] = [
-		{ label: "Uses" },
+		{ label: "Runs" },
 		...(hasUnpriced ? [UNPRICED_RUNS] : []),
 		...TOKEN_COLUMNS,
 	];
@@ -199,14 +201,15 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 					cacheReadTokens: sumBy(rows, (row) => row.cacheReadTokens),
 					cacheWriteTokens: sumBy(rows, (row) => row.cacheWriteTokens),
 					outputTokens: sumBy(rows, (row) => row.outputTokens),
+					reasoningTokens: sumBy(rows, (row) => row.reasoningTokens),
 					calls: sumBy(rows, (row) => row.totalCalls),
 				};
 	const digits = averageColumnDigits(total == null ? rowFigures : [...rowFigures, total]);
 
 	return (
 		<Table bordered aria-busy={rows == null || undefined}>
-			<TableCaption className="sr-only">AI spend by use</TableCaption>
-			<PurseHeaderRows purses={purses} leading="Use" trailing={trailing} />
+			<TableCaption className="sr-only">AI spend by run type</TableCaption>
+			<PurseHeaderRows purses={purses} leading="Run type" trailing={trailing} />
 			{rows == null ? (
 				<TableSkeleton rows={3} columns={skeletonColumns(purses, 2, trailing)} />
 			) : (
@@ -220,21 +223,12 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 							<PurseCells purses={purses} figures={row} digits={digits} />
 							<TableCell numeric>{formatNumber(row.events)}</TableCell>
 							{hasUnpriced && <TableCell numeric>{formatNumber(row.unpricedEventCount)}</TableCell>}
-							<TableCell numeric className={WIDE_ONLY}>
-								{formatOptionalNumber(row.inputTokens)}
-							</TableCell>
-							<TableCell numeric className={WIDE_ONLY}>
-								{formatOptionalNumber(row.cacheReadTokens)}
-							</TableCell>
-							<TableCell numeric className={WIDE_ONLY}>
-								{formatOptionalNumber(row.cacheWriteTokens)}
-							</TableCell>
-							<TableCell numeric className={WIDE_ONLY}>
-								{formatOptionalNumber(row.outputTokens)}
-							</TableCell>
-							<TableCell numeric className={WIDE_ONLY}>
-								{formatNumber(row.totalCalls)}
-							</TableCell>
+							<TableCell numeric>{formatOptionalNumber(row.inputTokens)}</TableCell>
+							<TableCell numeric>{formatOptionalNumber(row.cacheReadTokens)}</TableCell>
+							<TableCell numeric>{formatOptionalNumber(row.cacheWriteTokens)}</TableCell>
+							<TableCell numeric>{formatOptionalNumber(row.outputTokens)}</TableCell>
+							<TableCell numeric>{formatNumber(row.reasoningTokens)}</TableCell>
+							<TableCell numeric>{formatNumber(row.totalCalls)}</TableCell>
 						</TableRow>
 					))}
 				</TableBody>
@@ -252,19 +246,22 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 								{formatNumber(total.unpriced)}
 							</TableCell>
 						)}
-						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatOptionalNumber(total.inputTokens)}
 						</TableCell>
-						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatOptionalNumber(total.cacheReadTokens)}
 						</TableCell>
-						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatOptionalNumber(total.cacheWriteTokens)}
 						</TableCell>
-						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatOptionalNumber(total.outputTokens)}
 						</TableCell>
-						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
+							{formatNumber(total.reasoningTokens)}
+						</TableCell>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatNumber(total.calls)}
 						</TableCell>
 					</TableRow>
@@ -291,8 +288,10 @@ export interface LlmUsageByDayTableProps {
 
 export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) {
 	const rows = report?.byDay;
+	const cumulative =
+		report === undefined ? [] : purses.filter((purse) => dailySpendMatchesTotal(report, purse));
 	const hasUnpriced = rows?.some((row) => row.unpricedEventCount > 0) === true;
-	const trailing: TrailingHead[] = [{ label: "Uses" }, ...(hasUnpriced ? [UNPRICED_RUNS] : [])];
+	const trailing: TrailingHead[] = [{ label: "Runs" }, ...(hasUnpriced ? [UNPRICED_RUNS] : [])];
 	const total =
 		report == null || rows == null || rows.length < 2
 			? null
@@ -316,6 +315,11 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 							<PurseHeading purse={purse} />
 						</TableHead>
 					))}
+					{cumulative.map((purse) => (
+						<TableHead key={purse} scope="col" numeric>
+							<PurseHeading purse={purse} /> to date
+						</TableHead>
+					))}
 					{trailing.map(({ label, className }) => (
 						<TableHead key={label} scope="col" numeric className={className}>
 							{label}
@@ -327,13 +331,31 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 				<TableSkeleton rows={3} columns={skeletonColumns(purses, 1, trailing)} />
 			) : (
 				<TableBody>
-					{rows.length === 0 && <EmptyRow columns={1 + purses.length + trailing.length} />}
+					{rows.length === 0 && (
+						<EmptyRow columns={1 + purses.length + cumulative.length + trailing.length} />
+					)}
 					{rows.map((row) => (
 						<TableRow key={String(row.day)} variant="static">
 							<TableCell className={cn(FIRST_COLUMN, "font-medium")}>
 								{formatUsageDay(row.day)}
 							</TableCell>
 							<DaySpendCells purses={purses} figures={row} />
+							{cumulative.map((purse) => (
+								<TableCell key={purse} numeric>
+									<MoneyCell>
+										{formatCostUsd(
+											breakdownSpend(
+												rows.filter(
+													(earlier) =>
+														(asDate(earlier.day)?.getTime() ?? Infinity) <=
+														(asDate(row.day)?.getTime() ?? -Infinity),
+												),
+												purse,
+											),
+										)}
+									</MoneyCell>
+								</TableCell>
+							))}
 							<TableCell numeric>{formatNumber(row.events)}</TableCell>
 							{hasUnpriced && <TableCell numeric>{formatNumber(row.unpricedEventCount)}</TableCell>}
 						</TableRow>
@@ -345,6 +367,7 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 					<TableRow variant="static">
 						<TotalHead />
 						<DaySpendCells purses={purses} figures={total} className={TOTAL_CELL} />
+						<DaySpendCells purses={cumulative} figures={total} className={TOTAL_CELL} />
 						<TableCell numeric className={TOTAL_CELL}>
 							{formatNumber(total.runs)}
 						</TableCell>

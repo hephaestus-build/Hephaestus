@@ -33,18 +33,18 @@ const CONVERSATION_NOTICE_COPY = {
 	"no-ai": {
 		title: "Ask Hephaestus is off for you",
 		description:
-			"You chose No AI for all your workspaces. Hephaestus will not start new practice reviews of your work or answer new questions. You can still read past feedback and conversations.",
+			"You chose No AI for all your workspaces. Hephaestus won’t start new practice reviews of your work or answer new questions. You can still read past feedback and conversations.",
 		cta: "Change your AI choice",
 	},
 	"not-set-up": {
-		title: "Ask Hephaestus is not set up in this workspace yet",
+		title: "Ask Hephaestus isn’t set up in this workspace yet",
 		description: "Ask a workspace admin to set up a conversation model under AI models.",
 		admin: "Choose a conversation model for this workspace under AI models.",
 	},
 	erased: {
-		title: "Hephaestus cannot reply to you",
+		title: "Can’t reply to you",
 		description:
-			"Your personal data was erased. If you have questions, contact the person responsible for privacy on this server.",
+			"Your personal data was deleted. Contact this server’s privacy contact if you have questions.",
 	},
 	"choice-required": {
 		title: "Choose which AI may answer your questions",
@@ -52,7 +52,7 @@ const CONVERSATION_NOTICE_COPY = {
 		cta: "Make your AI choice",
 	},
 	unavailable: {
-		title: "Ask Hephaestus is not set up for your AI choice yet",
+		title: "Ask Hephaestus isn’t set up for your AI choice yet",
 		description: {
 			before: "No conversation model is set up for ",
 			after:
@@ -129,7 +129,7 @@ export function WorkspaceConversationNotice({
 				<EmptyContent>
 					{setUpModel && (
 						<Link
-							to="/w/$workspaceSlug/admin/models"
+							to="/w/$workspaceSlug/models"
 							params={{ workspaceSlug }}
 							className={buttonVariants()}
 						>

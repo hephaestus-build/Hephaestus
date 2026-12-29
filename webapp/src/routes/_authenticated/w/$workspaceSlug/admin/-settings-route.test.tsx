@@ -33,7 +33,8 @@ import { switchWorkspace } from "@/test/workspace-switcher";
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/admin/settings",
+			"/w/acme/settings",
+			"/w/acme/settings/security",
 			"/w/acme/admin/practices/review",
 			"/w/acme/admin/practices",
 			"/admin/workspaces",
@@ -56,7 +57,7 @@ function renderSettingsRoute(
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 	);
-	return renderRouteAt("/w/acme/admin/settings", queryClient);
+	return renderRouteAt("/w/acme/settings", queryClient);
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
@@ -105,100 +106,41 @@ function recordShowAgain() {
 	return shown;
 }
 
-describe("workspace settings route", () => {
-	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
-		let policyReads = 0;
-		server.use(
-			http.get("*/admin/settings/public-activity", () => {
-				policyReads += 1;
-				return HttpResponse.json({ allowed: true });
-			}),
-		);
-		renderSettingsRoute(true);
+it("keeps all seven workspace settings together and marks General as current", async () => {
+	renderSettingsRoute(true);
+	const tabs = within(
+		await screen.findByRole("navigation", { name: "Workspace settings" }, ROUTE_RENDER_WAIT),
+	);
+	expect(
+		tabs.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
+	).toStrictEqual([
+		["General", "/w/acme/settings"],
+		["Reviews and feedback", "/w/acme/admin/practices/review"],
+		["Integrations", "/w/acme/integrations"],
+		["AI models", "/w/acme/models"],
+		["Usage and budget", "/w/acme/models/usage"],
+		["Security", "/w/acme/settings/security"],
+		["Audit log", "/w/acme/settings/audit"],
+	]);
+	expect(tabs.getByRole("link", { current: "page" }).textContent).toBe("General");
+});
 
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		screen.getByText("On");
-		expect(
-			within(screen.getByRole("region", { name: "Capabilities" })).queryByRole("switch"),
-		).toBeNull();
-		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
-			"/w/acme/admin/practices/review",
-		);
-		expect(policyReads).toBe(0);
-	});
+it("saves the displayed workspace name at the same address", async () => {
+	let submitted: unknown;
+	server.use(
+		http.patch("*/workspaces/acme/name", async ({ request }) => {
+			submitted = await request.json();
+			return HttpResponse.json({ ...workspaceListItem("acme"), displayName: "Engineering Lab" });
+		}),
+	);
+	renderSettingsRoute(true);
 
-	it("saves either value of the board reviews setting and waits for the server", async () => {
-		const saving = deferred();
-		const writes: unknown[] = [];
-		let enabled = false;
-		const workspace = () => ({ ...workspaceListItem("acme"), boardReviewsEnabled: enabled });
-		server.use(
-			http.get("*/workspaces/acme", () => HttpResponse.json(workspace())),
-			http.patch("*/workspaces/acme/features", async ({ request }) => {
-				writes.push(await request.json());
-				await saving.promise;
-				enabled = !enabled;
-				return HttpResponse.json(workspace());
-			}),
-		);
-		renderSettingsRoute(true);
-
-		const user = userEvent.setup();
-		const control = await screen.findByRole(
-			"switch",
-			{ name: "Enable board reviews" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(control.getAttribute("aria-checked")).toBe("false");
-
-		await user.click(control);
-		await waitFor(() => expect(writes).toStrictEqual([{ boardReviewsEnabled: true }]));
-		expect(control.getAttribute("aria-busy")).toBe("true");
-		expect(control.getAttribute("aria-checked")).toBe("false");
-		await user.click(control);
-		expect(writes).toHaveLength(1);
-		saving.resolve();
-		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("true"));
-
-		await user.click(control);
-		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
-		expect(writes).toStrictEqual([{ boardReviewsEnabled: true }, { boardReviewsEnabled: false }]);
-	});
-
-	it("keeps the saved board reviews setting when the server refuses a change", async () => {
-		const saveError = vi.spyOn(toast, "error");
-		onTestFinished(() => saveError.mockRestore());
-		server.use(
-			http.get("*/workspaces/acme", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), boardReviewsEnabled: false }),
-			),
-			http.patch("*/workspaces/acme/features", () =>
-				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
-			),
-		);
-		renderSettingsRoute(true);
-
-		const control = await screen.findByRole(
-			"switch",
-			{ name: "Enable board reviews" },
-			ROUTE_RENDER_WAIT,
-		);
-		await userEvent.setup().click(control);
-
-		await waitFor(() =>
-			expect(saveError).toHaveBeenCalledWith(
-				"We could not save the board reviews setting.",
-				expect.anything(),
-			),
-		);
-		expect(control.getAttribute("aria-checked")).toBe("false");
-	});
-
-	it("says practice reviews are off when the workspace has not turned them on", async () => {
-		renderSettingsRoute(false);
-
-		await screen.findByText("Off", undefined, ROUTE_RENDER_WAIT);
-	});
+	const user = userEvent.setup();
+	const name = await screen.findByRole("textbox", { name: "Workspace name" }, ROUTE_RENDER_WAIT);
+	await user.clear(name);
+	await user.type(name, "Engineering Lab");
+	await user.click(screen.getByRole("button", { name: "Save name" }));
+	await waitFor(() => expect(submitted).toStrictEqual({ displayName: "Engineering Lab" }));
 });
 
 function serveSuspended() {
@@ -226,11 +168,11 @@ describe("a suspended workspace", () => {
 		serveSuspended();
 		const { router } = renderRouteAtWithRouter("/w/acme/practices?view=yours");
 		await screen.findByText("Acme is suspended", { exact: false }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe("/w/acme/admin/settings");
+		expect(router.state.location.pathname).toBe("/w/acme/settings");
 		screen.getByRole("button", { name: "Delete workspace" });
 		// Every other tab of Settings would lead back here.
-		expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
+		expect(screen.queryByRole("navigation", { name: "Workspace settings" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Suspend workspace" })).toBeNull();
 	});
 
 	it("tells the owner of a closed workspace to install the app again and offers no resume", async () => {
@@ -246,7 +188,7 @@ describe("a suspended workspace", () => {
 				]),
 			),
 		);
-		renderRouteAt("/w/acme/admin/settings");
+		renderRouteAt("/w/acme/settings");
 		await screen.findByText("Acme is closed", { exact: false }, ROUTE_RENDER_WAIT);
 		screen.getByText(/install the app again/iu);
 		screen.getByRole("button", { name: "Delete workspace" });
@@ -266,7 +208,7 @@ describe("a suspended workspace", () => {
 				]),
 			),
 		);
-		renderRouteAt("/w/acme/admin/settings");
+		renderRouteAt("/w/acme/settings");
 		await screen.findByText("Hephaestus is deleting Acme", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
@@ -296,7 +238,7 @@ describe("a suspended workspace", () => {
 				return HttpResponse.json(closed());
 			}),
 		);
-		renderRouteAt("/w/acme/admin/settings");
+		renderRouteAt("/w/acme/settings");
 
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Erase in 30 days" }, ROUTE_RENDER_WAIT),
@@ -320,11 +262,11 @@ describe("a suspended workspace", () => {
 
 	it("shows the settings again once the admin resumes it", async () => {
 		const resumed = serveSuspended();
-		renderRouteAt("/w/acme/admin/settings");
+		renderRouteAt("/w/acme/settings");
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
 		expect(screen.queryByText("Acme is suspended", { exact: false })).toBeNull();
 	});
@@ -344,7 +286,7 @@ describe("a suspended workspace", () => {
 			),
 			http.get("*/workspaces", () => HttpResponse.json([])),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/settings");
+		const { router } = renderRouteAtWithRouter("/w/acme/settings");
 		await waitFor(() => {
 			expect(router.state.location.pathname).toBe("/");
 		}, ROUTE_RENDER_WAIT);
@@ -361,7 +303,7 @@ describe("a suspended workspace", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/settings");
+		renderRouteAt("/w/acme/settings");
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT),
 		);
@@ -437,7 +379,7 @@ describe("the public activity page setting", () => {
 				HttpResponse.json([workspaceListItem("acme", { publishesPublicActivity: true })]),
 			);
 			await page.findByText("On. Anyone can see it at https://hephaestus.build/w/acme.");
-			expect(page.queryByText(/Public availability is not confirmed/u)).toBeNull();
+			expect(page.queryByText(/Public availability isn’t confirmed/u)).toBeNull();
 		} finally {
 			listed.resolve(HttpResponse.json([workspaceListItem("acme")]));
 		}
@@ -616,7 +558,7 @@ describe("the public activity page setting", () => {
 			await waitFor(() => expect(publish.getAttribute("aria-checked")).toBe("true"));
 			expect(page.queryByText(/^On\. Anyone can see it at/u)).toBeNull();
 			expect(page.queryByText(/An instance administrator has not allowed/u)).toBeNull();
-			await page.findByText(/Public availability is not confirmed/u);
+			await page.findByText(/Public availability isn’t confirmed/u);
 			expect(
 				page.getByRole("switch", { name: "Allow search engines" }).getAttribute("aria-checked"),
 			).toBe(String(allowSearchEngines));
@@ -645,14 +587,14 @@ describe("the public activity page setting", () => {
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
-		expect(within(page).queryByText("No hidden nonmembers.")).toBeNull();
+		expect(within(page).queryByText("No hidden nonmembers")).toBeNull();
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
-		await within(page).findByText("We could not load hidden people");
+		await within(page).findByText("Couldn’t load hidden people");
 		expect(control.getAttribute("aria-checked")).toBe("true");
 		await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
 		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-		within(page).getByText("We could not load hidden people");
+		within(page).getByText("Couldn’t load hidden people");
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
 				reads += 1;
@@ -674,7 +616,7 @@ describe("the public activity page setting", () => {
 			);
 		}
 		await within(page).findByRole("button", { name: "Show again" });
-		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
+		expect(within(page).queryByText("Couldn’t load hidden people")).toBeNull();
 		expect(reads).toBe(2);
 	});
 
@@ -725,7 +667,7 @@ describe("the public activity page setting", () => {
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(3);
-		await page.findByText("We could not load hidden people");
+		await page.findByText("Couldn’t load hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
 
@@ -796,7 +738,7 @@ describe("the public activity page setting", () => {
 		settingsRead.answer = { status: 503 };
 		await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
 		expect(settingsRead.count).toBe(3);
-		await page.findByText("We could not load the public activity page settings");
+		await page.findByText("Couldn’t load the public activity page settings");
 		expect(page.queryByRole("switch")).toBeNull();
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 
@@ -846,7 +788,7 @@ describe("the public activity page setting", () => {
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			settingsRead.answer = { status: 503 };
 			await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-			await page.findByText("We could not load the public activity page settings");
+			await page.findByText("Couldn’t load the public activity page settings");
 			expect(page.queryByRole("switch")).toBeNull();
 			expect(page.queryByText("These settings may be out of date")).toBeNull();
 
@@ -899,7 +841,7 @@ function renderTwoWorkspaces() {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 	);
-	return renderRouteAtWithRouter("/w/acme/admin/settings");
+	return renderRouteAtWithRouter("/w/acme/settings");
 }
 
 function publishSwitch(): HTMLElement {
@@ -940,7 +882,7 @@ describe("workspace settings lifetime", () => {
 			await waitFor(() => expect(requests).toStrictEqual(["/workspaces/acme/public-activity"]));
 			// The workspace switcher keeps this portable settings route.
 			await switchWorkspace(user, "acme", "beta");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/settings"));
 			await screen.findByRole("switch", { name: "Allow search engines" }, ROUTE_RENDER_WAIT);
 			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
 			// The server accepts acme's change, so acme reads it from now on.
@@ -957,7 +899,7 @@ describe("workspace settings lifetime", () => {
 			await screen.findByText("The public activity page is off");
 			screen.getByText("In workspace acme. Visitors see the change when they load the page again.");
 			expect(screen.queryByText(/In workspace beta/u)).toBeNull();
-			expect(router.state.location.pathname).toBe("/w/beta/admin/settings");
+			expect(router.state.location.pathname).toBe("/w/beta/settings");
 			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
 			expect(
 				queryClient.getQueryData(
@@ -965,7 +907,7 @@ describe("workspace settings lifetime", () => {
 				),
 			).toStrictEqual(betaSettings);
 			await switchWorkspace(user, "beta", "acme");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/settings"));
 			await waitFor(() => expect(publishSwitch().getAttribute("aria-checked")).toBe("false"));
 			expect(requests).toStrictEqual(["/workspaces/acme/public-activity"]);
 		} finally {
@@ -1015,7 +957,7 @@ describe("workspace settings lifetime", () => {
 			);
 
 			await switchWorkspace(user, "acme", "beta");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/settings"));
 			await waitFor(() => expect(publishSwitch().getAttribute("aria-checked")).toBe("false"));
 			expect(publishSwitch().getAttribute("aria-readonly")).not.toBe("true");
 
@@ -1033,7 +975,7 @@ describe("workspace settings lifetime", () => {
 			).toStrictEqual(betaSettings);
 
 			await switchWorkspace(user, "beta", "acme");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/settings"));
 			const searchEngines = await screen.findByRole("switch", { name: "Allow search engines" });
 			expect(searchEngines.getAttribute("aria-checked")).toBe("false");
 			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
@@ -1100,7 +1042,7 @@ describe("workspace settings lifetime", () => {
 				);
 
 				await switchWorkspace(user, "acme", "beta");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/settings"));
 				const betaShowAgain = await screen.findByRole(
 					"button",
 					{ name: "Show again" },
@@ -1120,7 +1062,7 @@ describe("workspace settings lifetime", () => {
 				).not.toBe("true");
 
 				await switchWorkspace(user, "beta", "acme");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/settings"));
 				await waitFor(() =>
 					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(
 						acmeHiddenAfter.length,
@@ -1169,11 +1111,11 @@ describe("workspace settings lifetime", () => {
 		// as from the browser's history.
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/settings",
+				to: "/w/$workspaceSlug/settings",
 				params: { workspaceSlug: "beta" },
 			});
 		});
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/settings"));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT);
 		expect(changes).toStrictEqual([]);
@@ -1208,8 +1150,8 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 describe("instance administrator workspace settings", () => {
 	it("keeps Retry focused while the administration workspace loads again", async () => {
 		const target = serveTarget();
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 
 		const read = serveRead("*/workspaces/tutors", { status: 503 });
 		await act(async () => {
@@ -1228,17 +1170,14 @@ describe("instance administrator workspace settings", () => {
 		} finally {
 			release.resolve();
 		}
-		await screen.findByRole("heading", { name: "Capabilities" });
+		await screen.findByRole("heading", { name: "Suspend workspace" });
 	});
 
 	it("renders verified nonmember settings and observes native workspace cache updates without a membership", async () => {
 		const target = serveTarget();
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 		await screen.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
-			"/w/tutors/admin/practices/review",
-		);
 		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
 		await act(async () => {
 			queryClient.setQueryData(getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }), {
@@ -1248,7 +1187,6 @@ describe("instance administrator workspace settings", () => {
 			});
 		});
 		await screen.findByText("Tutors updated administration");
-		within(screen.getByRole("region", { name: "Capabilities" })).getByText("Off");
 		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
 			workspaceListItem("acme"),
 		]);
@@ -1257,9 +1195,7 @@ describe("instance administrator workspace settings", () => {
 	it("opens a nonmember workspace's administration from Workspaces on its settings", async () => {
 		serveTarget();
 		server.use(
-			http.get("*/admin/settings/silent-mode", () =>
-				HttpResponse.json({ etag: "1", engaged: false }),
-			),
+			http.get("*/settings/silent-mode", () => HttpResponse.json({ etag: "1", engaged: false })),
 			http.get("*/admin/workspaces", () =>
 				HttpResponse.json([
 					{
@@ -1279,8 +1215,8 @@ describe("instance administrator workspace settings", () => {
 		await userEvent.click(
 			await screen.findByRole("link", { name: "Open administration of Tutors" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe("/w/tutors/settings");
 	});
 
 	it("does not claim public publication when the instance does not allow it", async () => {
@@ -1288,7 +1224,7 @@ describe("instance administrator workspace settings", () => {
 		server.use(
 			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
 		);
-		renderRouteAt("/w/tutors/admin/settings");
+		renderRouteAt("/w/tutors/settings");
 		await screen.findByText("On for this workspace.", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("On. Anyone can see it at", { exact: false })).toBeNull();
 	});
@@ -1306,9 +1242,9 @@ describe("instance administrator workspace settings", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/tutors/admin/members");
 		await screen.findByText("Tutors is suspended", { exact: false }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
+		expect(router.state.location.pathname).toBe("/w/tutors/settings");
 		await userEvent.click(screen.getByRole("button", { name: "Resume workspace" }));
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
 	});
 
@@ -1316,7 +1252,7 @@ describe("instance administrator workspace settings", () => {
 		const target = serveTarget("SUSPENDED");
 		const deleting = { ...target, deletionRequestedAt: new Date("2026-12-01T00:00:00Z") };
 		server.use(http.get("*/workspaces/tutors", () => HttpResponse.json(deleting)));
-		renderRouteAt("/w/tutors/admin/settings");
+		renderRouteAt("/w/tutors/settings");
 		await screen.findByText("Hephaestus is deleting Tutors", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
@@ -1328,11 +1264,11 @@ describe("instance administrator workspace settings", () => {
 		});
 		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
 		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
 		const section = within(
 			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
 		);
-		await section.findByText("We could not load the public activity page settings");
+		await section.findByText("Couldn’t load the public activity page settings");
 
 		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
 			path: { workspaceSlug: "tutors" },
@@ -1384,7 +1320,7 @@ describe("instance administrator workspace settings", () => {
 		});
 		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
 		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
 		const section = within(
 			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
 		);
@@ -1443,7 +1379,7 @@ describe("instance administrator workspace settings", () => {
 				},
 			),
 		);
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
 		const section = within(
 			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
 		);
@@ -1480,7 +1416,7 @@ describe("instance administrator workspace settings", () => {
 			status: 200,
 			body: { allowed: true },
 		});
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
 		await screen.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
 		policy.answer = { status: 403 };
 		await act(async () => {
@@ -1494,8 +1430,8 @@ describe("instance administrator workspace settings", () => {
 	});
 	it("keeps a refused administration target separate from a failed member-list refresh", async () => {
 		serveTarget();
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/settings");
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 		const otherRequests: string[] = [];
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })),
@@ -1515,7 +1451,7 @@ describe("instance administrator workspace settings", () => {
 		});
 		await screen.findByText("You do not have access to workspace settings");
 		screen.getByRole("link", { name: /: back to instance workspaces$/u });
-		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Suspend workspace" })).toBeNull();
 		expect(screen.queryByRole("link", { name: /Review settings/u })).toBeNull();
 		expect(screen.queryByRole("link", { name: "Ask Hephaestus" })).toBeNull();
 		expect(otherRequests).toStrictEqual([]);
@@ -1536,8 +1472,8 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 		status: 200,
 		body: ownMembership("ADMIN"),
 	});
-	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
-	await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+	const client = renderRouteAt("/w/acme/settings", testQueryClient({ retryOnMount: false }));
+	await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 
 	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
 	membership.answer = { status: 503 };
@@ -1564,7 +1500,7 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 	}
 	// A healthy workspace list that failed now would take the error over and re-enable Retry.
 	expect(requested).not.toContain("/api/workspaces");
-	await screen.findByRole("heading", { name: "Capabilities" });
+	await screen.findByRole("heading", { name: "Suspend workspace" });
 });
 
 it("keeps Retry focused while the member workspace list loads again", async () => {
@@ -1575,7 +1511,7 @@ it("keeps Retry focused while the member workspace list loads again", async () =
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
 	);
 	const read = serveRead("*/workspaces", { status: 503 });
-	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const client = renderRouteAt("/w/acme/settings", testQueryClient({ retryOnMount: false }));
 	const listKey = listWorkspacesQueryKey();
 	await waitFor(() => {
 		expect(read.count).toBe(2);
@@ -1592,14 +1528,24 @@ it("keeps Retry focused while the member workspace list loads again", async () =
 	} finally {
 		release.resolve();
 	}
-	await screen.findByRole("heading", { name: "Capabilities" });
+	await screen.findByRole("heading", { name: "Suspend workspace" });
 });
+
+function renderWorkspaceSecurity() {
+	server.use(
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+	);
+	return renderRouteAt("/w/acme/settings/security");
+}
 
 describe("the connected MCP clients", () => {
 	it("leaves the section out while the instance has MCP clients turned off", async () => {
-		renderSettingsRoute(true);
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: "Connected MCP clients" })).toBeNull();
+		renderWorkspaceSecurity();
+		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(screen.queryByRole("heading", { name: "Connected MCP clients" })).toBeNull(),
+		);
 	});
 
 	it("names each client by its host and who allowed it, and disconnects it", async () => {
@@ -1630,19 +1576,19 @@ describe("the connected MCP clients", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderSettingsRoute(true);
+		renderWorkspaceSecurity();
 		const section = await screen.findByRole(
 			"region",
 			{ name: "Connected MCP clients" },
 			ROUTE_RENDER_WAIT,
 		);
-		within(section).getByText("claude.ai");
+		await within(section).findByText("claude.ai");
 		within(section).getByText(
-			/Calls itself Claude Code\. Allowed by Octo Cat on 15 November 2026\./u,
+			/Name supplied by the client Claude Code\. Allowed by Octo Cat on 15 November 2026\./u,
 		);
-		within(section).getByText("Reads the practice configuration");
+		within(section).getByText("Can read practices, members, reviews and feedback");
 		await userEvent.click(within(section).getByRole("button", { name: "Disconnect claude.ai" }));
-		await within(section).findByText("No client is connected.");
+		await within(section).findByText("No connected clients");
 		expect(revoked).toStrictEqual(["8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b"]);
 	});
 });
@@ -1655,7 +1601,7 @@ describe("the support resources that a workspace saved", () => {
 		server.use(http.get(SUPPORT, () => HttpResponse.json(instanceText)));
 		const queryClient = testQueryClient();
 		renderSettingsRoute(true, [], queryClient);
-		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Suspend workspace" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(queryClient.getQueryData(getWorkspaceSupportResourcesQueryKey(ACME))).toStrictEqual(
 				instanceText,
@@ -1684,10 +1630,10 @@ describe("the support resources that a workspace saved", () => {
 		);
 		within(section).getByText("Ask Dana, phone 123.");
 
-		await user.click(within(section).getByRole("button", { name: "Remove text" }));
+		await user.click(within(section).getByRole("button", { name: "Delete text" }));
 		const dialog = await screen.findByRole("alertdialog");
 		expect(saved).toStrictEqual([]);
-		await user.click(within(dialog).getByRole("button", { name: "Remove text" }));
+		await user.click(within(dialog).getByRole("button", { name: "Delete text" }));
 
 		await waitFor(() =>
 			expect(screen.queryByRole("heading", { name: "Support resources" })).toBeNull(),
@@ -1696,7 +1642,7 @@ describe("the support resources that a workspace saved", () => {
 		expect(screen.queryByText("Ask Dana, phone 123.")).toBeNull();
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { level: 1, name: "Settings" }),
+				screen.getByRole("heading", { level: 1, name: "Workspace settings" }),
 			),
 		);
 	});
@@ -1710,12 +1656,79 @@ describe("the support resources that a workspace saved", () => {
 			http.put(SUPPORT, () => new HttpResponse(null, { status: 503 })),
 		);
 		renderSettingsRoute(true);
-		await user.click(await screen.findByRole("button", { name: "Remove text" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("button", { name: "Delete text" }, ROUTE_RENDER_WAIT));
 		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove text" }),
+			within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete text" }),
 		);
 		await screen.findByText("We could not remove the support resources. Try again.");
 		screen.getByText("Ask Dana, phone 123.");
-		screen.getByRole("button", { name: "Remove text" });
+		screen.getByRole("button", { name: "Delete text" });
 	});
+});
+
+it("saves either value of the board reviews setting and waits for the server", async () => {
+	const saving = deferred();
+	const writes: unknown[] = [];
+	let enabled = false;
+	const workspace = () => ({ ...workspaceListItem("acme"), boardReviewsEnabled: enabled });
+	server.use(
+		http.get("*/workspaces/acme", () => HttpResponse.json(workspace())),
+		http.patch("*/workspaces/acme/features", async ({ request }) => {
+			writes.push(await request.json());
+			await saving.promise;
+			enabled = !enabled;
+			return HttpResponse.json(workspace());
+		}),
+	);
+	renderSettingsRoute(true);
+
+	const user = userEvent.setup();
+	const control = await screen.findByRole(
+		"switch",
+		{ name: "Enable board reviews" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(control.getAttribute("aria-checked")).toBe("false");
+
+	await user.click(control);
+	await waitFor(() => expect(writes).toStrictEqual([{ boardReviewsEnabled: true }]));
+	expect(control.getAttribute("aria-busy")).toBe("true");
+	expect(control.getAttribute("aria-checked")).toBe("false");
+	await user.click(control);
+	expect(writes).toHaveLength(1);
+	saving.resolve();
+	await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("true"));
+
+	await user.click(control);
+	await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
+	expect(writes).toStrictEqual([{ boardReviewsEnabled: true }, { boardReviewsEnabled: false }]);
+});
+
+it("keeps the saved board reviews setting when the server refuses a change", async () => {
+	const saveError = vi.spyOn(toast, "error");
+	onTestFinished(() => saveError.mockRestore());
+	server.use(
+		http.get("*/workspaces/acme", () =>
+			HttpResponse.json({ ...workspaceListItem("acme"), boardReviewsEnabled: false }),
+		),
+		http.patch("*/workspaces/acme/features", () =>
+			HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+		),
+	);
+	renderSettingsRoute(true);
+
+	const control = await screen.findByRole(
+		"switch",
+		{ name: "Enable board reviews" },
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.setup().click(control);
+
+	await waitFor(() =>
+		expect(saveError).toHaveBeenCalledWith(
+			"We could not save the board reviews setting.",
+			expect.anything(),
+		),
+	);
+	expect(control.getAttribute("aria-checked")).toBe("false");
 });

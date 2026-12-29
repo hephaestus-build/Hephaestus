@@ -11,8 +11,8 @@ import {
 	reviewQueueHead,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { toUtcDayParam } from "@/lib/date-range-search";
+import { reviewRangeStart } from "@/lib/review-range";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -91,7 +91,7 @@ it("keeps a known connection fault when another read fails", async () => {
 	);
 	renderRouteAtWithRouter("/w/acme/overview");
 	const link = await screen.findByText("Open GitHub", undefined, ROUTE_RENDER_WAIT);
-	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
+	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
 	expect(screen.getByText("Feedback outside Hephaestus is paused.")).not.toBeNull();
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
 

@@ -9,19 +9,16 @@ import type {
 	WorkspaceRunDay,
 } from "@/api/types.gen";
 import type { OverviewPeriod } from "@/areas/reviews/admin/overview/overview-period";
-import { groupsOf } from "@/areas/reviews/admin/overview/resource-groups";
-import { mergeBreakdowns } from "@/areas/reviews/admin/overview/review-timeline";
 import {
 	practiceReviewOverview,
 	practiceReviewTiming,
 	reviews as reviewFixtures,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	REVIEW_RANGE_DEFS,
-	type ReviewRange,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import type { LaneSelection } from "@/components/patterns/metrics/DayLanes";
+import { mergeBreakdowns } from "@/components/patterns/metrics/review-timeline";
 import { toUtcDayParam } from "@/lib/date-range-search";
+import { groupsOf } from "@/lib/resource-groups";
+import { REVIEW_RANGE_DEFS, type ReviewRange } from "@/lib/review-range";
 
 export type Workspace =
 	| "normal"

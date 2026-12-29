@@ -145,10 +145,7 @@ function ChangedElsewhere(args: WorkspaceOnboardingSettingsPageProps) {
  * A requirement on an unavailable link stays clearable, so an owner is never locked into a broken
  * integration; only requiring a broken one is out of reach.
  *
- * The switch is a one-way door on purpose, and its description says so: the first time it is on,
- * the server latches the AI choice as required, and turning the page off afterwards hides the only
- * place a member can answer. The info alert is that latch made visible. An owner-authored welcome
- * text was tried and dropped: Hephaestus introduces the page, and words nobody maintains go stale.
+ * The form keeps its draft while the owner chooses required accounts. Save and discard apply to both.
  *
  * "Configure AI models" sits beside the switch although it edits nothing here: what a member can
  * accept is decided by the data handling each of this workspace's models declares, and declaring
@@ -173,7 +170,7 @@ export const Empty = meta.story({
 		await expect(canvas.queryByText(/Members connect these/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
 			"href",
-			"/w/engineering/admin/integrations",
+			"/w/engineering/integrations",
 		);
 		// Nobody has been asked yet, so there is nobody still to choose.
 		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
@@ -201,14 +198,14 @@ export const Configured = meta.story({
 });
 export const EditAndDiscard = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		const save = canvas.getByRole("button", { name: "Save first visit" });
 		await expect(save).toHaveAttribute(
 			"data-agent-confirm",
 			"Saves the onboarding settings of this workspace.",
 		);
 		const ask = canvas.getByRole("switch", { name: SWITCH });
-		await expect(ask).toHaveAccessibleDescription(/finish it later from Your AI choice/u);
-		await expect(ask).toHaveAccessibleDescription(/Practice reviews do not wait for an answer/u);
+		await expect(ask).toHaveAccessibleDescription(/Members can choose later in Settings/u);
+		await expect(ask).toHaveAccessibleDescription(/Reviews can run before they choose/u);
 		await expectGenuinelyDisabled(save);
 		await userEvent.click(ask);
 		await expect(save).toBeEnabled();
@@ -222,7 +219,7 @@ export const SaveRequiredLink = meta.story({
 	render: (args) => <AfterSave {...args} outcome={{ status: "saved" }} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		await expect(readyState(args.state).onSave).toHaveBeenCalledWith({
 			enabled: true,
 			revision: 1,
@@ -230,14 +227,14 @@ export const SaveRequiredLink = meta.story({
 		});
 		// The saved payload came back as the settings, so the form is pristine again and still shows it.
 		await expect(canvas.getByRole("checkbox", { name: "Outline" })).toBeChecked();
-		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save first visit" }));
 	},
 });
 export const Saving = meta.story({
 	render: (args) => <AfterSave {...args} outcome={{ status: "saving" }} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -255,13 +252,13 @@ export const SaveFailed = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await userEvent.click(canvas.getByRole("button", { name: "Save onboarding settings" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save first visit" }));
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not save onboarding settings");
+		await expect(alert).toHaveTextContent("Couldn’t save onboarding settings");
 		await expect(alert).toHaveTextContent("Onboarding settings changed. Reload before saving.");
 		// The draft survives the failure, so the reader can retry without redoing it.
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
-		await expect(canvas.getByRole("button", { name: "Save onboarding settings" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Save first visit" })).toBeEnabled();
 		// The failure was about that draft; discarding it takes the alert with it.
 		await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
 		await expect(canvas.queryByRole("alert")).toBeNull();
@@ -277,7 +274,7 @@ export const Conflicted = meta.story({
 			userEvent.click(canvas.getByRole("button", { name: "Change settings elsewhere" })),
 		);
 		const region = canvas.getByText(conflict).closest('[role="status"]');
-		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		const save = canvas.getByRole("button", { name: "Save first visit" });
 		await expectGenuinelyDisabled(save);
 		// Out of the tab order, so the reason has to reach a reader through the description.
 		await expect(save).toHaveAccessibleDescription(/Someone changed these settings/u);
@@ -337,3 +334,19 @@ export const NarrowViewport = meta.story({
 	},
 });
 export const Dark = meta.story({ ...Configured.input, globals: { theme: "dark" } });
+
+export const ReadOnly = meta.story({
+	args: {
+		embedded: true,
+		state: {
+			status: "read-only",
+			settings: { enabled: true, revision: 1, requiredConnectionIds: [] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Member onboarding is on. The workspace owner can change it."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("switch")).toBeNull();
+	},
+});

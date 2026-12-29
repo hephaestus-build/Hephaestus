@@ -37,6 +37,19 @@ export function ReviewReadinessBanner({
 	const tone = reviewReadinessTone(readiness);
 	const { label, icon: ToneIcon, badgeVariant } = REVIEW_READINESS_DEFS[tone];
 
+	if (inReviewSettings && tone === "ready") {
+		return (
+			<p
+				role="note"
+				aria-label="Practice review readiness"
+				className="flex items-center gap-2 text-sm text-muted-foreground"
+			>
+				<ToneIcon className="size-4" aria-hidden />
+				{label}
+				<span className="sr-only">{reviewReadinessDescription(readiness)}</span>
+			</p>
+		);
+	}
 	return (
 		<Alert
 			variant={ALERT_VARIANTS[badgeVariant]}
@@ -64,7 +77,7 @@ export function ReviewReadinessBanner({
 					<InlineLink
 						render={
 							<Link
-								to="/w/$workspaceSlug/admin/models"
+								to="/w/$workspaceSlug/models"
 								params={{ workspaceSlug }}
 								search={{ purpose: "PRACTICE_REVIEW" }}
 							/>

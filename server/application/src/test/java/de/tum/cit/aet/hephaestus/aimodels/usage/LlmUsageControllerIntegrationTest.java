@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,24 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         webTestClient
                 .get()
                 .uri(
+                        "/workspaces/{slug}/llm/usage/breakdown?from={from}&to={to}",
+                        workspace.getWorkspaceSlug(),
+                        PREVIOUS.atDay(3) + "T00:00:00Z",
+                        PREVIOUS.atDay(4) + "T00:00:00Z")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totals[0].confirmedUsd")
+                .isEqualTo(1.25)
+                .jsonPath("$.models[0].reasoningTokens")
+                .isEqualTo(7)
+                .jsonPath("$.models[0].reviewId")
+                .doesNotExist();
+        webTestClient
+                .get()
+                .uri(
                         "/workspaces/{slug}/llm/usage/period?from={from}&to={to}",
                         workspace.getWorkspaceSlug(),
                         PREVIOUS.atDay(3) + "T00:00:00Z",
@@ -125,7 +144,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath("$.models[0].day")
                 .isEqualTo(PREVIOUS.atDay(3) + "T00:00:00Z")
                 .jsonPath("$.models[0].operation")
-                .exists()
+                .isEqualTo("REVIEW")
                 .jsonPath("$.models[0].funding")
                 .isEqualTo("INSTANCE");
         webTestClient
@@ -175,6 +194,45 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Workspace workspace = createWorkspace(slug, "Usage " + slug, slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCountOnlyRecentCallsOfThisWorkspaceByModelIdentity() {
+        var workspace = setupWorkspaceWithAdmin("recent-models");
+        var other = setupWorkspaceWithAdmin("other-models");
+        for (var owner : List.of(workspace, other)) {
+            seedEvent(owner, "PRACTICE_REVIEW", "0.75", CURRENT, 1);
+            seedEvent(owner, "PRACTICE_REVIEW", "3.00", PREVIOUS, 1);
+            jdbc.update("""
+                UPDATE llm_usage_event SET applied_instance_model_id=12,
+                  occurred_at=CASE WHEN cost_usd=0.75 THEN now()-interval '2 days' ELSE now()-interval '8 days' END,
+                  total_calls=1, started_at=now()-interval '2 days 3 seconds', ended_at=now()-interval '2 days'
+                WHERE workspace_id=?
+                """, owner.getId());
+        }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/recent-models", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].operation")
+                .isEqualTo("REVIEW")
+                .jsonPath("$[0].scope")
+                .isEqualTo("SHARED")
+                .jsonPath("$[0].modelId")
+                .isEqualTo(12)
+                .jsonPath("$[0].calls")
+                .isEqualTo(1)
+                .jsonPath("$[0].meanSeconds")
+                .isEqualTo(3)
+                .jsonPath("$[0].costUsd")
+                .isEqualTo(0.75)
+                .jsonPath("$[1]")
+                .doesNotExist();
     }
 
     private LlmUsageEvent seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
@@ -1023,6 +1081,22 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User member = persistUser("mentor");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/breakdown", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/recent-models", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/llm/usage", workspace.getWorkspaceSlug())

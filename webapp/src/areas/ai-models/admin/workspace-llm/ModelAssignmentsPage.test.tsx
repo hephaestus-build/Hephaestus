@@ -103,7 +103,7 @@ describe("ModelAssignmentsPage", () => {
 					},
 				]}
 			/>,
-			"/w/demo/admin/models",
+			"/w/demo/models",
 		);
 		const summary = await screen.findByRole("button", { name: rowName("Practice reviews") });
 		const cells = within(summary);

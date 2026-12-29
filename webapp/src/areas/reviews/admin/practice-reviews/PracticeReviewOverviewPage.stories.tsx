@@ -2,10 +2,10 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
 import { Button } from "@/components/ui/button";
+import type { ReviewRange } from "@/lib/review-range";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";

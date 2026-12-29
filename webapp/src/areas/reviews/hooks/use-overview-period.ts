@@ -7,21 +7,21 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { MentoringActivity, PeriodUsage, ReviewOverview } from "@/api/types.gen";
 import type { OverviewPeriod, PeriodState } from "@/areas/reviews/admin/overview/overview-period";
-import { alignReviewDates, runTimeline } from "@/areas/reviews/admin/overview/review-timeline";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import {
+	usePracticeReviewOverview,
+	usePreviousReviewPeriod,
+} from "@/areas/reviews/hooks/use-practice-review-overview";
+import { alignReviewDates, runTimeline } from "@/components/patterns/metrics/review-timeline";
+import { useNow } from "@/hooks/use-now";
+import { panelState, queryLoadState } from "@/lib/panel-state";
 import {
 	ALL_TIME,
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
 	reviewRangeStart,
 	UTC_DAY_MS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
-import {
-	usePracticeReviewOverview,
-	usePreviousReviewPeriod,
-} from "@/areas/reviews/hooks/use-practice-review-overview";
-import { useNow } from "@/hooks/use-now";
-import { panelState, queryLoadState } from "@/lib/panel-state";
+} from "@/lib/review-range";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /**

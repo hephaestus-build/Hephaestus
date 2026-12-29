@@ -1,19 +1,27 @@
 import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PAGES = "/w/acme/admin/integrations";
+const PAGES = "/w/acme/integrations";
 const STILL_ERASING = /^Hephaestus is still erasing the data/u;
 
 beforeAll(
-	async () => loadRouteCode(PAGES, `${PAGES}/slack`, `${PAGES}/outline`, `${PAGES}/scm`),
+	async () => loadRouteCode(PAGES, `${PAGES}/slack`, `${PAGES}/outline`, `${PAGES}/gitlab`),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(
+		...new ConversationFake("acme").handlers(),
+		...new ConversationFake("intro-course").handlers(),
+	);
+});
 
 function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	return {
@@ -50,6 +58,10 @@ function serve(readEntry: () => IntegrationCatalogEntry) {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/7/provider-resource-cleanup", () =>
 			HttpResponse.json([]),
 		),
@@ -62,19 +74,22 @@ describe("an ended connection whose data is not erased yet", () => {
 	});
 
 	it.each([
-		["the overview", PAGES, "OUTLINE", "Outline"],
-		["Slack", `${PAGES}/slack`, "SLACK", "Slack"],
-		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline"],
-		["GitLab", `${PAGES}/scm`, "GITLAB", "GitLab"],
-	])("offers no connection on the page of %s", async (_page, path, kind, displayName) => {
-		serve(() => erasing(kind, displayName));
-		renderRouteAt(path);
+		["the overview", PAGES, "OUTLINE", "Outline", /^Data deletion is still in progress/u],
+		["Slack", `${PAGES}/slack`, "SLACK", "Slack", STILL_ERASING],
+		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline", STILL_ERASING],
+		["GitLab", `${PAGES}/gitlab`, "GITLAB", "GitLab", STILL_ERASING],
+	] as const)(
+		"offers no connection on the page of %s",
+		async (_page, path, kind, displayName, notice) => {
+			serve(() => erasing(kind, displayName));
+			renderRouteAt(path);
 
-		await screen.findByText(STILL_ERASING, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
-		expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
-		expect(screen.queryByLabelText(/server url|access token/iu)).toBeNull();
-	});
+			await screen.findByText(notice, undefined, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
+			expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
+			expect(screen.queryByLabelText(/server url|access token/iu)).toBeNull();
+		},
+	);
 
 	it("offers the connection once the data is erased, without a reload", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });

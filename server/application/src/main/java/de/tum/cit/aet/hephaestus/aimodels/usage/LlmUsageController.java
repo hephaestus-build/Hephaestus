@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Pattern;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
@@ -50,6 +52,22 @@ public class LlmUsageController {
             @ParameterObject TimeRangeFilterParams range,
             @RequestParam(defaultValue = "false") boolean allTime,
             @RequestParam(defaultValue = "false") boolean hourly) {
+        return readPeriod(workspace, range, allTime, hourly, false);
+    }
+
+    @GetMapping("/breakdown")
+    @Operation(summary = "Break down charges by practice, kind of work and review", operationId = "getUsageBreakdown")
+    @RequireWorkspaceAdminMembership
+    public PeriodUsageDTO breakdown(
+            WorkspaceContext workspace,
+            @ParameterObject TimeRangeFilterParams range,
+            @RequestParam(defaultValue = "false") boolean allTime,
+            @RequestParam(defaultValue = "false") boolean hourly) {
+        return readPeriod(workspace, range, allTime, hourly, true);
+    }
+
+    private PeriodUsageDTO readPeriod(
+            WorkspaceContext workspace, TimeRangeFilterParams range, boolean allTime, boolean hourly, boolean details) {
         var retained = clock.instant().minus(usageProperties.retention());
         var window = allTime
                 ? new TimeRange(retained, clock.instant())
@@ -58,7 +76,14 @@ public class LlmUsageController {
             TimeRangeFilterParams.requireSingleDay(window);
         }
         return llmUsageService.period(
-                workspace.id(), window, allTime || window.from().isBefore(retained), hourly);
+                workspace.id(), window, allTime || window.from().isBefore(retained), hourly, details);
+    }
+
+    @GetMapping("/recent-models")
+    @Operation(summary = "Closed calls by model in the last seven days", operationId = "listRecentModelUsage")
+    @RequireAtLeastWorkspaceAdmin
+    public List<RecentModelUsageDTO> recentModels(WorkspaceContext workspace) {
+        return llmUsageService.recentModels(workspace.id(), clock.instant());
     }
 
     @GetMapping

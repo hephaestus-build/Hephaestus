@@ -43,13 +43,13 @@ function capStateDefs(limit: "budget" | "cap", chooser: string): StatusDefs<CapS
 			label: "Not chosen",
 			icon: CircleDashedIcon,
 			badgeVariant: "warning",
-			description: `Nobody has chosen this ${limit} yet, so paid models wait. ${chooser} chooses an amount or No limit.`,
+			description: `No ${limit} is set. Paid models are paused until ${chooser.toLowerCase()} selects an amount or No limit.`,
 		},
 		NO_LIMIT_NOT_CHOSEN_BY_PERSON: {
-			label: "No limit (not chosen by a person)",
+			label: "No limit (inherited on upgrade)",
 			icon: InfinityIcon,
 			badgeVariant: "outline",
-			description: `An upgrade kept this ${limit} without a limit. ${chooser} confirms No limit or sets an amount.`,
+			description: `An upgrade left this ${limit} uncapped. ${chooser} must confirm No limit or set an amount.`,
 		},
 	};
 }

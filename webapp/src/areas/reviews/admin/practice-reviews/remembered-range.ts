@@ -1,7 +1,4 @@
-import {
-	REVIEW_RANGES,
-	type ReviewRange,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
+import { REVIEW_RANGES, type ReviewRange } from "@/lib/review-range";
 
 /**
  * The overview's range, remembered while the browser tab is open: the lists have dates of their own,

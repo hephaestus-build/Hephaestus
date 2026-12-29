@@ -1,5 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
+import { WorkspacePasskeyPolicySection } from "./WorkspacePasskeyPolicySection";
 
 import { daysAfter, daysBefore, hoursBefore } from "@/stories/story-clock";
 
@@ -24,8 +29,15 @@ const meta = preview.meta({
 
 export const Connected = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByText("Reads the practice configuration")).toBeVisible();
-		await expect(canvas.getByText(/Last used .*Lapses on .* if unused/u)).toBeVisible();
+		const permission = canvas.getByRole("button", {
+			name: "Can read practices, members, reviews and feedback",
+		});
+		await userEvent.click(permission);
+		await expect(canvas.getByText(/the output of the steps, which can quote code/u)).toBeVisible();
+		await expect(canvas.getByText(/the answers that workspace admins can read/u)).toBeVisible();
+		await userEvent.click(permission);
+		await expect(permission).toHaveAttribute("aria-expanded", "false");
+		await expect(canvas.getByText(/Last used .*Access expires on .* if unused/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect claude.ai" }));
 		await expect(args.onRevoke).toHaveBeenCalledWith(grant.id);
 	},
@@ -35,7 +47,9 @@ export const Connected = meta.story({
 export const MayChange = meta.story({
 	args: { grants: [{ ...grant, scopes: ["practices:read", "practices:write"] }] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Reads and changes the practice configuration")).toBeVisible();
+		await expect(
+			canvas.getByText("Can read practices, members, reviews and feedback. Can change practices"),
+		).toBeVisible();
 	},
 });
 
@@ -44,7 +58,7 @@ export const MayPublish = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Reads and changes the practice configuration. Publishes and uses practice versions",
+				"Can read practices, members, reviews and feedback. Can change practices. Can publish and use practice versions",
 			),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Disconnect/u })).toBeEnabled();
@@ -75,14 +89,15 @@ export const LastUseUnknown = meta.story({
 	args: { grants: [{ ...grant, lastUsedAt: undefined }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/Last used/u)).toBeNull();
-		await expect(canvas.getByText(/Lapses on .* if unused/u)).toBeVisible();
+		await expect(canvas.getByText(/Access expires on .* if unused/u)).toBeVisible();
 	},
 });
 
 export const Empty = meta.story({
-	args: { grants: [] },
+	args: { grants: [], address: "https://hephaestus.example/api/workspaces/acme/mcp" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No client is connected.")).toBeVisible();
+		await expect(canvas.getByText("No connected clients")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy MCP address" })).toBeVisible();
 	},
 });
 
@@ -94,7 +109,7 @@ export const Error = meta.story({
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the connected clients")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the connected clients")).toBeVisible();
 	},
 });
 
@@ -107,7 +122,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh the connected clients")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh the connected clients")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });
@@ -116,9 +131,35 @@ export const RefreshFailed = meta.story({
 export const DisconnectFailed = meta.story({
 	args: { revokeError: { status: 503 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not disconnect the client")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t disconnect the client")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });
 
 export const Disconnecting = meta.story({ args: { revokingId: grant.id } });
+
+export const Security = meta.story({
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage, withSettingsTab("workspace-security")],
+	args: { address: "https://example.org/api/workspaces/acme/mcp" },
+	render: (args) => (
+		<PageLayout>
+			<PageHeader title="Security" />
+			<WorkspacePasskeyPolicySection
+				state={{
+					status: "ready",
+					owner: true,
+					required: true,
+					instanceRequired: false,
+					assuranceEnforced: true,
+				}}
+				onChange={fn()}
+			/>
+			<WorkspaceMcpClientGrantsSection {...args} />
+		</PageLayout>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Copy MCP address" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Disconnect claude.ai" })).toBeVisible();
+	},
+});

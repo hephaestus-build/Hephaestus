@@ -111,7 +111,7 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 					{props.eraseAfter !== undefined && (
 						<CardContent>
 							<ErasureDateNotice eraseAfter={props.eraseAfter}>
-								Hephaestus does not use the data. You cannot erase it earlier, because Slack is not
+								Hephaestus doesn’t use the data. You can’t erase it earlier, because Slack isn’t
 								enabled on this instance.
 							</ErasureDateNotice>
 						</CardContent>
@@ -158,7 +158,7 @@ function SlackDisconnected({
 			{erasure && (
 				<CardContent>
 					<ErasureDateNotice eraseAfter={erasure.eraseAfter}>
-						Until then, Hephaestus does not use the data. To keep it, connect the same Slack
+						Until then, Hephaestus doesn’t use the data. To keep it, connect the same Slack
 						workspace again. To connect a different one, erase the data first.
 					</ErasureDateNotice>
 				</CardContent>
@@ -245,11 +245,11 @@ const TOKEN_BADGE = {
 
 const TOKEN_DESCRIPTION = {
 	unreadable:
-		"Hephaestus cannot post with this token. Reconnect Slack to replace it, or restore the original server key.",
+		"Can’t post with this token. Reconnect Slack to replace it, or restore the original server key.",
 	refused:
-		"Slack did not confirm this token. Until it accepts one again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
+		"Slack didn’t confirm this token. Until it accepts one again, Hephaestus doesn’t use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 	"check-failed":
-		"Hephaestus could not ask Slack which permissions this token holds. Check again, or reconnect Slack if it keeps failing.",
+		"Couldn’t ask Slack which permissions this token holds. Check again, or reconnect Slack if it keeps failing.",
 	checking: "Hephaestus is asking Slack which permissions this token holds.",
 	connected: "Hephaestus is installed and can post in Slack.",
 } as const satisfies Record<Exclude<TokenStatus, "scopes-missing">, string>;
@@ -257,8 +257,8 @@ const TOKEN_DESCRIPTION = {
 function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 	return (
 		<>
-			Slack has not granted Hephaestus every permission it needs, so some of its work in Slack
-			fails. Reconnect Slack to grant{" "}
+			Slack hasn’t granted Hephaestus every permission it needs, so some of its work in Slack fails.
+			Reconnect Slack to grant{" "}
 			{scopes.map((scope, index) => (
 				<span key={scope}>
 					{index > 0 && ", "}

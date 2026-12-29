@@ -6,10 +6,11 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatCostUsd, formatCapUsd } from "@/lib/money";
+import type { ReviewRange } from "@/lib/review-range";
 import { CapMeter } from "./CapMeter";
 import {
 	formatMonthLabel,
-	projectBudget,
+	workspaceBudgetProjection,
 	purseCap,
 	pursesOf,
 	unmeasuredOf,
@@ -19,9 +20,11 @@ import type { UsageView } from "./WorkspaceLlmUsagePage";
 
 export function WorkspaceBudgetSnapshot({
 	view: budget,
+	range,
 	workspaceSlug,
 }: {
 	view: UsageView;
+	range?: ReviewRange;
 	workspaceSlug: string;
 }) {
 	const now = useNow();
@@ -29,7 +32,7 @@ export function WorkspaceBudgetSnapshot({
 		return <Skeleton className="h-16 w-full" />;
 	}
 	if (budget.status === "error") {
-		return <QueryErrorAlert title="We could not load this month’s budget" {...budget} />;
+		return <QueryErrorAlert title="Couldn’t load this month’s budget" {...budget} />;
 	}
 	const { report } = budget;
 	const title = (
@@ -44,7 +47,13 @@ export function WorkspaceBudgetSnapshot({
 				<h3 className="flex items-center gap-2 font-semibold">
 					<InlineLink
 						tone="action"
-						render={<Link params={{ workspaceSlug }} to="/w/$workspaceSlug/admin/usage" />}
+						render={
+							<Link
+								params={{ workspaceSlug }}
+								to="/w/$workspaceSlug/models/usage"
+								search={{ range }}
+							/>
+						}
 					>
 						{title}
 					</InlineLink>
@@ -58,13 +67,7 @@ export function WorkspaceBudgetSnapshot({
 					const { label } = PURSE_DEFS[purse];
 					const { spendUsd, capUsd, paused, choice, verdict } = purseCap(report, purse);
 					const unmeasured = unmeasuredOf(report, purse);
-					const pace =
-						!paused &&
-						verdict === "WITHIN" &&
-						unmeasured.calls === 0 &&
-						report.unpricedEventCount === 0
-							? projectBudget(spendUsd, capUsd, report.month, new Date(now))
-							: null;
+					const pace = workspaceBudgetProjection(report, purse, new Date(now));
 					const limit = choice === "NOT_CHOSEN" ? "Budget not set" : "No limit";
 					return (
 						<div key={purse} className="space-y-2">

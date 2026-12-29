@@ -14,9 +14,15 @@ import { type DateSpan, utcBucketWindow, utcBucketLabel, utcStartLabel } from ".
 
 const weekday = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "short", timeZone: "UTC" });
 
+const chartHeights = {
+	large: "h-52 pointer-coarse:data-horizontal:h-52",
+	regular: "h-16 pointer-coarse:data-horizontal:h-16",
+};
+
 export interface BucketBarsProps {
 	/** The tallest count across related charts. All those charts must cover the same intervals. */
 	scaleMax?: number;
+	large?: boolean;
 	/**
 	 * One count per bucket, oldest first, each keyed by its start in milliseconds; `null` for a
 	 * count the server withholds.
@@ -27,7 +33,7 @@ export interface BucketBarsProps {
 		detail?: ReactNode;
 		summary?: string;
 		/** Bottom to top in legend order. A partial breakdown falls back to the total. */
-		segments?: readonly { key: string; count: number; tone: BadgeVariant }[];
+		segments?: readonly { key: string; count: number; tone?: BadgeVariant; fill?: string }[];
 	}[];
 	/** Each link opens the records for the exact interval shown. */
 	linkFor?: (start: number) => ReactElement;
@@ -110,6 +116,7 @@ export function BucketBars({
 	previousLabel = "Previous period",
 	showPeak,
 	scaleMax,
+	large = false,
 	showAxis = true,
 	inspectable = false,
 	formatValue = String,
@@ -144,11 +151,12 @@ export function BucketBars({
 		]
 			.filter(Boolean)
 			.join(", ");
+	const heightClass = chartHeights[large ? "large" : "regular"];
 	const chart = (
 		<div
 			aria-hidden
 			data-slot="chart"
-			className="@container relative flex h-16 w-full pt-4"
+			className={cn("@container relative flex w-full pt-4", heightClass)}
 			onPointerLeave={() => setHovered(undefined)}
 		>
 			{rows.map(({ start, count, segments }, index) => {
@@ -185,7 +193,7 @@ export function BucketBars({
 									{stack && count > 0 && (
 										<div className="flex h-full flex-col-reverse">
 											{stack.map(
-												({ key, count: amount, tone }) =>
+												({ key, count: amount, tone, fill: segmentFill }) =>
 													amount > 0 && (
 														<span
 															key={key}
@@ -193,10 +201,14 @@ export function BucketBars({
 															data-outcome={key}
 															className={cn(
 																"relative h-(--share) shrink-0 bg-current",
-																statusToneClass(tone),
+																segmentFill !== undefined && "text-(--segment-fill)",
+																tone && statusToneClass(tone),
 																tone === "outline" && "opacity-55",
 															)}
-															style={{ "--share": `${(100 * amount) / count}%` }}
+															style={{
+																"--segment-fill": segmentFill,
+																"--share": `${(100 * amount) / count}%`,
+															}}
 														>
 															{(tone === "destructive" || tone === "warning") && (
 																<span className="text-background">
@@ -311,10 +323,10 @@ export function BucketBars({
 							}
 						}}
 					>
-						<SliderControl className="relative h-16 pointer-coarse:data-horizontal:h-16">
+						<SliderControl className={heightClass}>
 							{chart}
 							<div
-								className="pointer-events-none absolute inset-x-(--inset) opacity-0"
+								className="pointer-events-none absolute inset-x-(--inset) overflow-clip opacity-0"
 								style={{ "--inset": `${50 / rows.length}%` }}
 							>
 								<SliderTrack>

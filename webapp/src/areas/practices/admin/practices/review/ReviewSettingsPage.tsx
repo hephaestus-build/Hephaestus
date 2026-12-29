@@ -12,8 +12,6 @@ import { REVIEW_SECTIONS } from "./review-sections";
 
 export interface ReviewSettingsPageProps {
 	section: ReviewSectionId;
-	/** The tabs of Reviews, with the counts of its lists. */
-	tabs?: ReactNode;
 	/** Opens a section. The tab shows it until the returned navigation ends. */
 	onSectionChange: (section: ReviewSectionId) => Promise<void>;
 	/** Pass undefined while the workspace loads to hide the banner. */
@@ -26,7 +24,6 @@ export interface ReviewSettingsPageProps {
 /** Workspace admins choose how to send feedback and which work to review. Only the active tab loads its data. */
 export function ReviewSettingsPage({
 	section,
-	tabs,
 	onSectionChange,
 	readiness,
 	workspaceSlug,
@@ -40,17 +37,10 @@ export function ReviewSettingsPage({
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["review-settings"]}
-				tabs={tabs}
-				description={active?.description}
+				description={shown === "feedback-mode" ? undefined : active?.description}
 			/>
-			{readiness && (
-				<ReviewReadinessBanner
-					readiness={readiness}
-					workspaceSlug={workspaceSlug}
-					inReviewSettings
-				/>
-			)}
 			<Tabs
+				orientation="horizontal"
 				value={shown}
 				onValueChange={(next) => {
 					const opened = REVIEW_SECTIONS.find((candidate) => candidate.id === next);
@@ -61,15 +51,24 @@ export function ReviewSettingsPage({
 						});
 					}
 				}}
-				className="gap-6"
+				className="gap-5"
 			>
-				<TabsList aria-label="Review settings" className="flex-wrap justify-start">
-					{REVIEW_SECTIONS.map((candidate) => (
-						<TabsTrigger key={candidate.id} value={candidate.id} className="flex-none">
-							{candidate.label}
-						</TabsTrigger>
-					))}
-				</TabsList>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<TabsList aria-label="Review settings" className="flex-wrap">
+						{REVIEW_SECTIONS.map((candidate) => (
+							<TabsTrigger key={candidate.id} value={candidate.id} className="flex-none">
+								{candidate.label}
+							</TabsTrigger>
+						))}
+					</TabsList>
+					{readiness && (
+						<ReviewReadinessBanner
+							readiness={readiness}
+							workspaceSlug={workspaceSlug}
+							inReviewSettings
+						/>
+					)}
+				</div>
 				{REVIEW_SECTIONS.map((candidate) => (
 					<TabsContent key={candidate.id} value={candidate.id}>
 						{sections[candidate.id]}

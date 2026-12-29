@@ -38,6 +38,29 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("since") Instant since,
             @Param("incorrect") ResultMarkKind incorrect);
 
+    /** A piece with several copies can have a later post than its first delivery. */
+    @Query(value = """
+        SELECT DISTINCT ON (f.item_tool) f.item_tool AS location, f.id AS feedbackId, f.item_id AS itemId,
+          cp.posted_at AS postedAt
+        FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
+        JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=f.id
+        WHERE f.workspace_id=:workspaceId AND f.destination='ON_WORK' AND f.item_tool IN ('GITHUB','GITLAB')
+          AND f.state<>'REPLACED' AND cp.state='POSTED' AND cp.seen IS DISTINCT FROM 'GONE' AND cp.posted_at IS NOT NULL AND\s""" + FeedbackAudience.READABLE + """
+        ORDER BY f.item_tool,cp.posted_at DESC,f.id DESC
+        """, nativeQuery = true)
+    List<LatestPost> latestPosts(long workspaceId);
+
+    interface LatestPost {
+        FeedbackLocation getLocation();
+
+        UUID getFeedbackId();
+
+        @Nullable
+        Long getItemId();
+
+        Instant getPostedAt();
+    }
+
     String LOCATED = """
         WITH located AS (
           SELECT f.*,

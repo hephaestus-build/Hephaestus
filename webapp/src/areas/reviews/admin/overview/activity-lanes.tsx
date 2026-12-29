@@ -39,6 +39,7 @@ import { formatCostUsd } from "@/lib/money";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
+import { resourcePurpose as group } from "@/lib/resource-groups";
 import { RUN_FAILURES } from "./failures";
 import {
 	changeOf,
@@ -65,7 +66,6 @@ import {
 	charges,
 	cost,
 	elapsed,
-	group,
 	groups,
 	measuredTokens,
 	modelShares,

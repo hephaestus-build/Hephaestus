@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
+import { withSettingsTab } from "@/stories/workspace-settings";
 
 import { PracticeFeedbackModeSection } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection";
 import { WorkspaceDefaultUnset } from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection.stories";
@@ -111,6 +112,7 @@ const meta = preview.meta({
 });
 
 export const FeedbackMode = meta.story({
+	decorators: [withSettingsTab("review-settings", "acme")],
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "Feedback mode" })).toHaveAttribute(
 			"aria-selected",
@@ -202,7 +204,7 @@ export const NoModelIsReady = meta.story({
 		await expect(await canvas.findByText("No review model selected")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Choose a review model" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/acme/models?purpose=PRACTICE_REVIEW",
 		);
 	},
 });
@@ -220,7 +222,7 @@ export const StateNotKnownYet = meta.story({
 export const SectionsAreRealTabs = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		const list = canvas.getByRole("tablist");
+		const list = canvas.getByRole("tablist", { name: "Review settings" });
 		await expect(
 			within(list)
 				.getAllByRole("tab")

@@ -17,11 +17,6 @@ import type {
 } from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
 import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
-import {
-	REVIEW_RANGE_DEFS,
-	type ReviewRange,
-	UTC_DAY_MS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type {
 	PreviousReviewPeriodState,
@@ -31,6 +26,7 @@ import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/Re
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
 import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { REVIEW_RANGE_DEFS, type ReviewRange, UTC_DAY_MS } from "@/lib/review-range";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 

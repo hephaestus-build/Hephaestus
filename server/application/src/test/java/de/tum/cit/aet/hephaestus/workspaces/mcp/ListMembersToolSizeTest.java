@@ -30,6 +30,7 @@ class ListMembersToolSizeTest {
         var member = new WorkspaceMembershipDTO(
                 new AccountRefDTO("9000000000", Account.Status.ACTIVE, name, avatar, identities),
                 WorkspaceRole.MEMBER,
+                false,
                 RoleSource.PROVIDER,
                 Instant.parse("2026-11-30T12:00:00.123456Z"),
                 null,

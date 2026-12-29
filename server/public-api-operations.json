@@ -685,6 +685,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/config-audit/{id}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -772,7 +776,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/breakdown",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/period",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/llm/usage/recent-models",
 		"access": "internal"
 	},
 	{
@@ -1028,6 +1040,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/latest-posts",
 		"access": "internal"
 	},
 	{
@@ -1310,6 +1326,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/members/{accountId}/hidden",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/name",
 		"access": "internal"
 	},
 	{

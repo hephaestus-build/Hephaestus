@@ -15,7 +15,8 @@ describe("toolChoiceTestState", () => {
 			),
 		).toStrictEqual({
 			status: "failed",
-			message: "The AI budget is used up, so the test was not sent. The previous result is kept.",
+			message:
+				"The AI budget is used up, so the test wasn’t sent. The previous test result is still available.",
 		});
 	});
 
@@ -29,7 +30,7 @@ describe("toolChoiceTestState", () => {
 		).toStrictEqual({
 			status: "failed",
 			message:
-				"The installation budget blocked this test. Check Usage and budget. The previous result is kept.",
+				"The installation budget blocked this test. Check Usage and budget. The previous test result is still available.",
 		});
 	});
 
@@ -38,7 +39,7 @@ describe("toolChoiceTestState", () => {
 			toolChoiceTestState(7, { ...ofModel, status: "success", data: {} }, "workspace"),
 		).toStrictEqual({
 			status: "failed",
-			message: "The test was inconclusive. The previous result is kept.",
+			message: "The test was inconclusive. The previous test result is still available.",
 		});
 	});
 
@@ -68,7 +69,7 @@ describe("warnUntestedToolChoice", () => {
 		const warning = vi.spyOn(toast, "warning").mockReturnValue("");
 		warnUntestedToolChoice("AUTH", "instance");
 		expect(warning).toHaveBeenCalledWith("Tool choice not tested", {
-			description: "The provider did not accept the key. The model is saved and stays not tested.",
+			description: "The provider didn’t accept the key. The model is saved but untested.",
 		});
 	});
 

@@ -55,8 +55,8 @@ export function SuspendedWorkspaceCard({
 				</CardHeader>
 				<CardContent>
 					<p className="text-sm leading-relaxed text-muted-foreground">
-						An owner deleted this workspace. The deletion finishes by itself, and nobody can stop
-						it. Until then, members cannot open the workspace.
+						An owner started deleting this workspace. Deletion can’t be canceled. Members can’t open
+						the workspace.
 					</p>
 				</CardContent>
 			</Card>
@@ -73,14 +73,14 @@ export function SuspendedWorkspaceCard({
 			<CardContent className="space-y-3">
 				<div className="space-y-2 text-sm leading-relaxed text-muted-foreground">
 					<p>
-						While it is {closed ? "closed" : "suspended"}, it syncs nothing, runs no practice
+						While it’s {closed ? "closed" : "suspended"}, it syncs nothing, runs no practice
 						reviews, and sends no feedback. Its members cannot open it. Its data stays.
 					</p>
 					{closed && (
 						<p>
 							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
-							app again on the same GitHub organization or personal account. This does not work if
-							the person of a personal account left the workspace. It also does not work if the app
+							app again on the same GitHub organization or personal account. This doesn’t work if
+							the person of a personal account left the workspace. It also doesn’t work if the app
 							on that account now belongs to another workspace. To remove its data, delete the
 							workspace, or let an owner have it erased in 30 days.
 						</p>
@@ -94,13 +94,13 @@ export function SuspendedWorkspaceCard({
 				</div>
 				{erasure?.error !== undefined && (
 					<Alert variant="destructive">
-						<AlertTitle>We could not change the erasure date</AlertTitle>
+						<AlertTitle>Couldn’t change the erasure date</AlertTitle>
 						<AlertDescription>{erasure.error}</AlertDescription>
 					</Alert>
 				)}
 				{resumeError !== undefined && (
 					<Alert variant="destructive">
-						<AlertTitle>We could not resume the workspace</AlertTitle>
+						<AlertTitle>Couldn’t resume the workspace</AlertTitle>
 						<AlertDescription>{resumeError}</AlertDescription>
 					</Alert>
 				)}

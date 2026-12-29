@@ -25,7 +25,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/admin/members", "/w/acme/admin/settings"),
+	async () => loadRouteCode("/w/acme/admin/members", "/w/acme/settings"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -155,7 +155,7 @@ describe("workspace members route", () => {
 		await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
 
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/settings"));
 	});
 
 	it("shows one row per account, with every identity and unclaimed accounts marked", async () => {
@@ -818,7 +818,7 @@ it("reads the rows of the address a link points at, and opens on them", async ()
 	);
 	// The app's freshness: the page reuses the rows that the hover read instead of reading them again.
 	const { router } = renderRouteAtWithRouter(
-		"/w/acme/admin/settings",
+		"/w/acme/settings",
 		testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 	);
 	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);

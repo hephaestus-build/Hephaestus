@@ -78,7 +78,7 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
-			"/w/ase-complete/admin/models?purpose=PRACTICE_REVIEW",
+			"/w/ase-complete/models?purpose=PRACTICE_REVIEW",
 		);
 		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
 			"href",
@@ -99,7 +99,9 @@ export const FreshWorkspace = meta.story({
 		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
 		await expect(
-			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+			canvas.getByText(
+				"Until a review model is available, only practices that don’t require one can run.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
@@ -190,7 +192,9 @@ export const NoReviewModel = meta.story({
 			"To do",
 		);
 		await expect(
-			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+			canvas.getByText(
+				"Until a review model is available, only practices that don’t require one can run.",
+			),
 		).toBeVisible();
 	},
 });
@@ -342,7 +346,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/posts no copies on the work\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/doesn’t post feedback on the work\.$/u)).toBeVisible();
 	},
 });
 
@@ -354,7 +358,7 @@ export const UnknownRow = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
 			"Unknown",
 		);
-		await expect(canvas.getByText("We could not check the status.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t check the status.")).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(5);
 	},
 });
@@ -376,7 +380,7 @@ export const LoadError = meta.story({
 		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load the setup summary")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the setup summary")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();

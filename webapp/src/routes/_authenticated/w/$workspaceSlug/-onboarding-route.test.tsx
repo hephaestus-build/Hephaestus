@@ -24,7 +24,7 @@ beforeAll(
 		loadRouteCode(
 			"/w/acme/practices?view=yours",
 			"/w/acme/onboarding",
-			"/w/acme/admin/onboarding",
+			"/w/acme/settings",
 			"/w/acme/work?view=yours",
 			"/w/acme/people",
 		),
@@ -205,7 +205,7 @@ describe("workspace member onboarding route", () => {
 			).toBe("NO_AI"),
 		);
 		await waitFor(() => expect(disabled("Save AI choice")).toBe(true));
-		expect(screen.queryByText("We could not save your AI choice")).toBeNull();
+		expect(screen.queryByText("Couldn’t save your AI choice")).toBeNull();
 		expect(screen.queryByText("We are still saving its recovery record.")).toBeNull();
 
 		// Going back to the earlier answer is a change, so it is sent.
@@ -241,7 +241,7 @@ describe("workspace member onboarding route", () => {
 				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
 			});
 		});
-		await screen.findByText("We could not refresh your setup");
+		await screen.findByText("Couldn’t refresh your setup");
 		screen.getByRole("heading", { name: "Your AI choice" });
 		expect(disabled("Save AI choice")).toBe(true);
 		server.use(
@@ -255,7 +255,7 @@ describe("workspace member onboarding route", () => {
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByText("Connected");
-		expect(screen.queryByText("We could not refresh your setup")).toBeNull();
+		expect(screen.queryByText("Couldn’t refresh your setup")).toBeNull();
 		expect(disabled("Save AI choice")).toBe(false);
 	});
 
@@ -305,7 +305,7 @@ describe("workspace member onboarding route", () => {
 			}),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/onboarding?returnTo=%2Fw%2Facme%2Fpeople");
-		await screen.findByText("We could not load your setup", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load your setup", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Back to workspace" }));
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/people"),
@@ -589,11 +589,7 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 		const alert = within(screen.getByRole("main")).getByRole("alert");
-		await within(alert).findByText(
-			"We could not save your AI choice",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
+		await within(alert).findByText("Couldn’t save your AI choice", undefined, ROUTE_RENDER_WAIT);
 		expect(
 			queryClient.getQueryData<WorkspaceOnboarding>(
 				getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
@@ -721,14 +717,14 @@ describe("onboarding mutations across workspace navigation", () => {
 				});
 			}),
 		);
-		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/onboarding");
+		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/settings");
 		await screen.findByRole("switch", { name: ASK_ON_FIRST_VISIT }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("switch", { name: ASK_ON_FIRST_VISIT }));
-		fireEvent.click(screen.getByRole("button", { name: "Save onboarding settings" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save first visit" }));
 		await waitFor(() => expect(started).toBe(true));
 		await act(async () => {
 			await router.navigate({
-				to: "/w/$workspaceSlug/admin/onboarding",
+				to: "/w/$workspaceSlug/settings",
 				params: { workspaceSlug: "other" },
 			});
 		});

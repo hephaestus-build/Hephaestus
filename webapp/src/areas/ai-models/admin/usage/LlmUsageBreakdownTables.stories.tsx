@@ -12,6 +12,7 @@ const pullRequestReviewRow: LlmUsageByJobType = {
 	outputTokens: 318_000,
 	cacheReadTokens: 1_900_000,
 	cacheWriteTokens: 210_000,
+	reasoningTokens: 10,
 	totalCalls: 402,
 	instanceTotalCostUsd: 12.4,
 	ownProviderTotalCostUsd: 0,
@@ -27,6 +28,7 @@ const jobTypeRows: LlmUsageByJobType[] = [
 		outputTokens: 141_000,
 		cacheReadTokens: 0,
 		cacheWriteTokens: 0,
+		reasoningTokens: 10,
 		totalCalls: 61,
 		instanceTotalCostUsd: 0,
 		ownProviderTotalCostUsd: 3.15,
@@ -90,14 +92,14 @@ const meta = preview.meta({
 
 export const ByJobType = meta.story({
 	play: async ({ canvas }) => {
-		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
+		const table = within(await canvas.findByRole("table", { name: "AI spend by run type" }));
 		await expect(
 			table
 				.getAllByRole("columnheader")
 				.filter((header) => header.getAttribute("colspan") === "2")
 				.map((header) => header.textContent),
 		).toStrictEqual(["Shared models", "Own provider"]);
-		const conversations = table.getByRole("row", { name: /^Conversation answer/u });
+		const conversations = table.getByRole("row", { name: /^Mentoring/u });
 		await expect(
 			within(conversations)
 				.getAllByRole("cell")
@@ -137,6 +139,7 @@ export const CurrentRunTypes = meta.story({
 					outputTokens: 12_600,
 					cacheReadTokens: 0,
 					cacheWriteTokens: 0,
+					reasoningTokens: 10,
 					totalCalls: 19,
 					instanceTotalCostUsd: 0.42,
 					ownProviderTotalCostUsd: 0,
@@ -146,16 +149,16 @@ export const CurrentRunTypes = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
-		const runs = [/^Practice review/u, /^Conversation answer/u].map((name) => {
+		const table = within(await canvas.findByRole("table", { name: "AI spend by run type" }));
+		const runs = [/^Reviews/u, /^Mentoring/u].map((name) => {
 			const cells = within(table.getByRole("row", { name }))
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent);
 			return [cells[0], cells[1], cells[3], cells.at(-1)];
 		});
 		await expect(runs).toStrictEqual([
-			["Practice review", "$4.60", "23", "138"],
-			["Conversation answer", "$0.42", "7", "19"],
+			["Reviews", "$4.60", "23", "138"],
+			["Mentoring", "$0.42", "7", "19"],
 		]);
 	},
 });
@@ -163,7 +166,7 @@ export const CurrentRunTypes = meta.story({
 export const AllRunsPriced = meta.story({
 	args: { report: report({ byJobType: [pullRequestReviewRow] }) },
 	play: async ({ canvas }) => {
-		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
+		const table = within(await canvas.findByRole("table", { name: "AI spend by run type" }));
 		await expect(table.queryByRole("columnheader", { name: "Unavailable cost" })).toBeNull();
 		await expect(table.queryByRole("row", { name: /^Total/u })).toBeNull();
 	},
@@ -172,9 +175,9 @@ export const AllRunsPriced = meta.story({
 export const SharedModelsOnly = meta.story({
 	args: { purses: ["SHARED"] },
 	play: async ({ canvas }) => {
-		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
+		const table = within(await canvas.findByRole("table", { name: "AI spend by run type" }));
 		await expect(table.queryByText("Own provider")).toBeNull();
-		await expect(table.getAllByRole("columnheader", { name: "Avg per use" })).toHaveLength(1);
+		await expect(table.getAllByRole("columnheader", { name: "Avg per run" })).toHaveLength(1);
 	},
 });
 
@@ -195,12 +198,12 @@ export const SubCentAveragePerRun = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
-		const averages = [/^Practice review/u, /^Product feedback draft/u, /^Total/u].map((name) =>
+		const table = within(await canvas.findByRole("table", { name: "AI spend by run type" }));
+		const averages = [/^Reviews/u, /^Product feedback draft/u, /^Total/u].map((name) =>
 			within(table.getByRole("row", { name }))
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent)
-				.slice(-8, -6),
+				.slice(-9, -7),
 		);
 		await expect(averages).toStrictEqual([
 			["$12.40", "$0.0969"],
@@ -213,7 +216,9 @@ export const SubCentAveragePerRun = meta.story({
 export const Loading = meta.story({
 	args: { report: undefined },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("table", { name: "AI spend by use", busy: true })).toBeVisible();
+		await expect(
+			canvas.getByRole("table", { name: "AI spend by run type", busy: true }),
+		).toBeVisible();
 	},
 });
 
@@ -233,7 +238,7 @@ export const ByDay = meta.story({
 			within(footer)
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["$12.40", "$3.15", "189", "4"]);
+		).toStrictEqual(["$12.40", "$3.15", "$12.40", "$3.15", "189", "4"]);
 	},
 });
 

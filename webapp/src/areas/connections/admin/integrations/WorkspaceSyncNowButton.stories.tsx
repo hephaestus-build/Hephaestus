@@ -145,7 +145,7 @@ export const StoppingRecoverable = meta.story({
 			canvas.getByRole("button", { name: /check and retry backfill/iu }),
 		).toHaveAttribute(
 			"data-agent-confirm",
-			"Asks the server to run the sync that is stopping again.",
+			"Requests another sync while the current one is stopping.",
 		);
 		canvas.getByText("Backfill stopping");
 	},

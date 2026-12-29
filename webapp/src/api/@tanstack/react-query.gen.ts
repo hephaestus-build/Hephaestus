@@ -720,6 +720,10 @@ export {
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
 export {
+	getUsageBreakdownOptions,
+	getUsageBreakdownQueryKey,
+} from "./react-query/getUsageBreakdown.gen.js";
+export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 } from "./react-query/getUserSettings.gen.js";
@@ -729,6 +733,10 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
+export {
+	getWorkspaceConfigAuditEventOptions,
+	getWorkspaceConfigAuditEventQueryKey,
+} from "./react-query/getWorkspaceConfigAuditEvent.gen.js";
 export {
 	getWorkspaceOverviewOptions,
 	getWorkspaceOverviewQueryKey,
@@ -841,6 +849,10 @@ export {
 	listInstanceProviderResourceCleanupsQueryKey,
 } from "./react-query/listInstanceProviderResourceCleanups.gen.js";
 export {
+	listLatestFeedbackPostsOptions,
+	listLatestFeedbackPostsQueryKey,
+} from "./react-query/listLatestFeedbackPosts.gen.js";
+export {
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 } from "./react-query/listLinkedIdentities.gen.js";
@@ -947,6 +959,10 @@ export {
 	listProductFeedbackNeedsActionOptions,
 	listProductFeedbackNeedsActionQueryKey,
 } from "./react-query/listProductFeedbackNeedsAction.gen.js";
+export {
+	listRecentModelUsageOptions,
+	listRecentModelUsageQueryKey,
+} from "./react-query/listRecentModelUsage.gen.js";
 export {
 	listResearchReservedDaysOptions,
 	listResearchReservedDaysQueryKey,
@@ -1189,6 +1205,7 @@ export { updateStatusMutation } from "./react-query/updateStatus.gen.js";
 export { updateTeamVisibilityMutation } from "./react-query/updateTeamVisibility.gen.js";
 export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen.js";
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen.js";
+export { updateWorkspaceNameMutation } from "./react-query/updateWorkspaceName.gen.js";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
 export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen.js";
 export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.gen.js";

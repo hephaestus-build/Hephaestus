@@ -1,9 +1,9 @@
-import { expect, fn } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { WorkspaceNotice } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
-import { hoursBefore, minutesBefore } from "@/stories/story-clock";
+import { hoursBefore } from "@/stories/story-clock";
 import { WorkspaceNotices } from "./WorkspaceNotices";
 
 const suspension = {
@@ -17,44 +17,28 @@ const meta = preview.meta({
 	component: WorkspaceNotices,
 	decorators: [withStandardPage],
 	parameters: { chromatic: { viewports: [320, 1440] } },
-	args: { workspaceSlug: "ase", state: { status: "ready", notices: [] } },
-});
-
-export const Empty = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
-	},
-});
-
-export const Loading = meta.story({
-	args: { state: { status: "loading" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: "Connection notices" })).toBeNull();
-	},
+	args: { workspaceSlug: "ase", notices: [] },
 });
 
 export const Open = meta.story({
 	args: {
-		state: {
-			status: "ready",
-			notices: [
-				suspension,
-				{
-					tool: "SLACK",
-					cause: "CREDENTIAL_REFUSED",
-					action: "RECONNECT",
-					openedAt: hoursBefore(4),
-				},
-			],
-		},
+		notices: [
+			suspension,
+			{
+				tool: "SLACK",
+				cause: "CREDENTIAL_REFUSED",
+				action: "RECONNECT",
+				openedAt: hoursBefore(4),
+			},
+		],
 	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "The app is suspended in GitHub" }),
-		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
+		).toHaveAttribute("href", "/w/ase/integrations/github");
 		await expect(canvas.getByRole("link", { name: "Slack refused access" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/integrations/slack",
+			"/w/ase/integrations/slack",
 		);
 		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
 		await expect(canvas.queryByText(/disconnect Slack/iu)).toBeNull();
@@ -63,43 +47,40 @@ export const Open = meta.story({
 
 export const Webhook = meta.story({
 	args: {
-		state: {
-			status: "ready",
-			notices: [
-				{
-					tool: "GITLAB",
-					cause: "WEBHOOK_UNAVAILABLE",
-					action: "GRANT_WEBHOOK_ACCESS",
-					openedAt: hoursBefore(1),
-				},
-			],
-		},
+		notices: [
+			{
+				tool: "GITLAB",
+				cause: "WEBHOOK_UNAVAILABLE",
+				action: "GRANT_WEBHOOK_ACCESS",
+				openedAt: hoursBefore(1),
+			},
+		],
 	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Hephaestus could not confirm a webhook in GitLab" }),
-		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
+		).toHaveAttribute("href", "/w/ase/integrations/gitlab");
 	},
 });
 
-export const Closed = meta.story({
-	args: { state: { status: "ready", notices: [{ ...suspension, closedAt: minutesBefore(5) }] } },
+export const Resolved = meta.story({
+	args: {
+		notices: [
+			{
+				tool: "SLACK",
+				cause: "CREDENTIAL_REFUSED",
+				action: "RECONNECT",
+				openedAt: hoursBefore(8),
+				closedAt: hoursBefore(2),
+			},
+		],
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
-		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
-		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
+		await expect(
+			canvas.getByRole("heading", { name: "Resolved connection problems" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/^Resolved$/u)).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
-	},
-});
-
-const retry = fn();
-
-export const FailedLoad = meta.story({
-	args: { state: { status: "error", error: new Error("Offline"), pending: false, onRetry: retry } },
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Connection notices" })).toBeVisible();
-		await expect(canvas.getByText("We could not load connection notices")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Retry (connection notices)" }));
-		await expect(retry).toHaveBeenCalledOnce();
+		await expect(canvas.queryByText(/connect the same Slack workspace/u)).toBeNull();
 	},
 });

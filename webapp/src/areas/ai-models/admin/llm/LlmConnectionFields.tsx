@@ -207,7 +207,7 @@ export function LlmConnectionFields({
 						</Select>
 						{value.preset === "AZURE_OPENAI_V1" && (
 							<FieldDescription>
-								Replace RESOURCE below with your Azure resource name. The v1 API does not need an
+								Replace RESOURCE below with your Azure resource name. The v1 API doesn’t need an
 								api-version parameter.
 							</FieldDescription>
 						)}
@@ -261,7 +261,7 @@ export function LlmConnectionFields({
 				)}
 				{isEdit && (
 					<FieldDescription>
-						Endpoint, API and authentication cannot change. Add another provider instead.
+						Endpoint, API and authentication can’t change. Add another provider instead.
 					</FieldDescription>
 				)}
 				{hasText(errors.baseUrl) && <FieldError match>{errors.baseUrl}</FieldError>}
@@ -302,7 +302,7 @@ export function LlmConnectionFields({
 						aria-labelledby={connectionPlatformLabelId}
 					>
 						<SelectInput placeholder="Search services…" aria-label="Search services" />
-						<SelectEmpty>No matching service. Leave this blank if it is not listed.</SelectEmpty>
+						<SelectEmpty>No matching service. Leave this blank if it’s not listed.</SelectEmpty>
 						<SelectList aria-labelledby={connectionPlatformLabelId}>
 							{PLATFORM_OPTIONS.map((platform) => (
 								<SelectItem key={platform} value={platform}>
@@ -314,8 +314,8 @@ export function LlmConnectionFields({
 					</SelectContent>
 				</Select>
 				<FieldDescription>
-					For example, Logos, Azure, or a gateway. A logo does not show who runs the model or where
-					data stays.
+					For example, Logos, Azure or a gateway. A logo doesn’t identify the model operator or
+					where your data is stored.
 				</FieldDescription>
 			</Field>
 

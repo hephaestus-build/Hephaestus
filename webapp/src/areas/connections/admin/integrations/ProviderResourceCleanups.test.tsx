@@ -61,7 +61,7 @@ describe("provider resource cleanup confirmation", () => {
 		await user.click(screen.getByRole("button", { name: "Confirm removal" }));
 		await user.click(screen.getByRole("checkbox"));
 		await user.click(screen.getByRole("button", { name: "Release block" }));
-		await screen.findByText("We could not release this block");
+		await screen.findByText("Couldn’t release this block");
 		expect(screen.getByRole("dialog")).not.toBeNull();
 	});
 

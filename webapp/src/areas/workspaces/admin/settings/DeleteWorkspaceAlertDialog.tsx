@@ -62,7 +62,7 @@ export function DeleteWorkspaceAlertDialog({
 					<AlertDialogTitle ref={titleRef} tabIndex={-1}>
 						Permanently delete <span className="font-mono break-all">{workspaceSlug}</span>?
 					</AlertDialogTitle>
-					<AlertDialogDescription>You cannot undo this.</AlertDialogDescription>
+					<AlertDialogDescription>You can’t undo this.</AlertDialogDescription>
 					<div className="space-y-3 text-left text-sm text-muted-foreground">
 						<p>Deleting the workspace permanently erases:</p>
 						<ul className="list-disc space-y-1 pl-5">
@@ -80,7 +80,7 @@ export function DeleteWorkspaceAlertDialog({
 							</li>
 							<li>
 								GitHub access tokens, Outline API keys, and each GitLab access token that Hephaestus
-								does not revoke, at their providers
+								doesn’t revoke, at their providers
 							</li>
 							<li>the Slack app installation</li>
 							<li>security, audit, and accounting records for prior activity</li>
@@ -90,7 +90,7 @@ export function DeleteWorkspaceAlertDialog({
 							</li>
 						</ul>
 						<p>
-							Hephaestus revokes the GitLab access token only if it is a group or project access
+							Hephaestus revokes the GitLab access token only if it’s a group or project access
 							token that no other workspace uses. Everything else that uses a revoked token loses
 							access. Revoke the other tokens and keys at their providers if you no longer need
 							them.
@@ -118,7 +118,7 @@ export function DeleteWorkspaceAlertDialog({
 						/>
 						{mismatch && (
 							<FieldError match>
-								That does not match. Enter the workspace’s short name exactly.
+								That doesn’t match. Enter the workspace’s short name exactly.
 							</FieldError>
 						)}
 					</Field>

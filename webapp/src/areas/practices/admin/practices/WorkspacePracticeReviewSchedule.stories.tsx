@@ -40,7 +40,7 @@ export const Empty = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/nothing is checked on a schedule/iu)).toBeVisible();
+		await expect(canvas.getByText(/No recurring checks/iu)).toBeVisible();
 		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
 		await expectClosedSelectShows(canvas, /How often/u, "Every day");
 		await expect(
@@ -61,7 +61,7 @@ export const WeeklyOffersAFullWeek = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: /How often/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Every week" }));
 
-		await expectClosedSelectShows(canvas, /How far back/u, "The last 7 days");
+		await expectClosedSelectShows(canvas, /Lookback period/u, "The last 7 days");
 	},
 });
 
@@ -69,7 +69,9 @@ export const RepositoryScanNeedsABudget = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: /Kind of work/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Repositories" }));
-		await expect(canvas.queryByRole("combobox", { name: /How far back/u })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("combobox", { name: /Lookback period/u }),
+		).not.toBeInTheDocument();
 
 		const start = canvas.getByRole("button", { name: "Start checking repositories" });
 		await userEvent.click(start);
@@ -138,7 +140,7 @@ export const DeleteAsksFirst = meta.story({
 		});
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveTextContent(
-			"This deletes the schedule and its settings. You cannot undo this. To stop checking for a while, pause it instead.",
+			"This deletes the schedule and its settings. You can’t undo this. To stop checking for a while, pause it instead.",
 		);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 	},
@@ -169,14 +171,14 @@ export const DeleteAfterConfirming = meta.story({
 export const NotRunYet = meta.story({
 	args: { schedules: [schedule({ lastRunAt: null })] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/has not tried a scheduled check yet/iu)).toBeVisible();
+		await expect(canvas.getByText(/No scheduled check has run yet/iu)).toBeVisible();
 	},
 });
 
 export const Paused = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/nothing is being checked/iu)).toBeVisible();
+		await expect(canvas.getByText(/Checks paused/iu)).toBeVisible();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Resume checking pull or merge requests" }),
 		);
@@ -189,7 +191,7 @@ export const PausedBeforeItEverRan = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Every day, covering the last 2 days. Paused, so nothing is being checked. It has not tried a scheduled check yet.",
+				"Every day, covering the last 2 days. Checks paused. No scheduled check has run yet.",
 			),
 		).toBeVisible();
 	},
@@ -292,11 +294,11 @@ export const Error = meta.story({
 		scheduleLoad: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/could not load recurring checks/iu)).toBeVisible();
+		await expect(canvas.getByText(/couldn’t load recurring checks/iu)).toBeVisible();
 		await expect(canvas.getByText(/keep running/iu)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		// A failed read knows nothing of what is scheduled, so it neither says nothing is nor adds one.
-		await expect(canvas.queryByText("Nothing is checked on a schedule")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No recurring checks")).not.toBeInTheDocument();
 		await expect(
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
 		).toBeDisabled();
@@ -339,7 +341,7 @@ export const RunStatusUnavailable = meta.story({
 		runLoad: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load recent run statuses")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load recent run statuses")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Pause checking/u })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: /^Edit /u })).toBeEnabled();
 	},
