@@ -1144,7 +1144,8 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                // review_history keeps from when a review is context, and review_person who holds a role in it. They have no entity.
+                // review_history records when a review became context. review_person records who
+                // holds a role in it. Neither table has an entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof is the view of Work that says which proofs of repository access
