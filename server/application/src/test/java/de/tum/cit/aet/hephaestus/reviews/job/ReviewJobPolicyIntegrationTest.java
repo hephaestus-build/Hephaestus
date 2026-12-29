@@ -31,8 +31,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -90,30 +88,20 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -141,7 +129,6 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -195,13 +182,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private PersonDataService personData;
-
-    @Autowired
     private ReviewRunKind reviewRuns;
-
-    @Autowired
-    private ReviewJobPurgeContributor reviewPurge;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -265,31 +246,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldWithholdWithoutAModelWhenACompositionRunIsClaimedPastTheRetryLimit(boolean hadModel) {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        if (!hadModel) {
-            started.job().setConfigSnapshot(ReviewJob.programConfig(null));
-            jobs.saveAndFlush(started.job());
-        }
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        var composing = Objects.requireNonNull(
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
-                .orElseThrow();
-        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, composing.id());
-
-        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
-
-        assertThat(claimed.job().isHeldBy(claimed.fence())).isTrue();
-        assertThat(claimed.withholdOnly())
-                .isEqualTo(hadModel ? CompositionStop.RETRIES_EXHAUSTED : CompositionStop.NO_MODEL);
-    }
-
     /**
      * #5527 row 1: a queued board job that the board switch does not permit is cancelled before every refusal but
      * erasure, also with saved results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
@@ -318,7 +274,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var binding = binding(DataHandlingTier.IN_HOUSE);
         var permitted = queuedOf(binding, "design.board", true);
         var claimed = claimLeased(permitted, boardClaims(false)).orElseThrow();
-        assertThat(claimed.withholdOnly()).isNull();
+        assertThat(claimed.job().getConfigSnapshot().has(ReviewJob.MEASUREMENT_STOP))
+                .isFalse();
 
         var refused = queuedOf(binding, "design.board", true);
         doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
@@ -340,8 +297,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         defaultBoardRule();
         boardReviews(true);
         var permitted = queuedOf(binding, "design.board", true);
-        assertThat(claimLeased(permitted, boardClaims(false)).orElseThrow().withholdOnly())
-                .isNull();
+        assertThat(claimLeased(permitted, boardClaims(false))).isPresent();
 
         boardReviews(false);
         var refused = queuedOf(binding, "design.board", true);
@@ -353,28 +309,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         boardReviews(true);
         assertThat(claimLeased(refused, boardClaims(false))).isEmpty();
         assertThat(jobs.findById(refused.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-    }
-
-    /** #5527 row 2 claims an admitted board composition only to withhold with the board cause, never NO_AI. */
-    @Test
-    void shouldWithholdAnAdmittedCompositionOfBoardWorkWithTheBoardCause() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        Optional<AgentRunRef> composition = Objects.requireNonNull(
-                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
-        assertThat(composition)
-                .as("the measured review hands on to its composition")
-                .isPresent();
-        doReturn(true).when(policy).refusesBoardReview(anyLong(), any());
-
-        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), boardClaims(false))
-                .orElseThrow();
-
-        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.BOARD_REVIEWS_OFF);
     }
 
     /**
@@ -409,103 +343,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(ended.getCancellationReason()).isNull();
-    }
-
-    @Test
-    void shouldRecognizeAProgramWithoutAFeedbackModelAfterTheTimeLimitChanges() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var reviews = List.of(job.getReviewId());
-        jdbc.update("""
-            UPDATE review_job SET feedback_producer='LEGACY',
-                config_snapshot=jsonb_build_object('programsOnly', true, 'timeoutSeconds', 600, 'feedback', config_snapshot)
-            WHERE id=? AND workspace_id=?
-            """, job.getId(), job.getWorkspaceId());
-        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId(), reviews))
-                .isEmpty();
-
-        jdbc.update(
-                "UPDATE review_job SET config_snapshot=config_snapshot - 'feedback' WHERE id=? AND workspace_id=?",
-                job.getId(),
-                job.getWorkspaceId());
-        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId(), reviews))
-                .containsExactly(job.getReviewId());
-        assertThat(jobs.reviewsWithoutFeedbackModel(job.getWorkspaceId() + 1, reviews))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldComposeOnlyForALegacyProducer() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        for (var producer : FeedbackProducer.values()) {
-            jdbc.update("UPDATE review_job SET feedback_producer=? WHERE id=?", producer.name(), job.getId());
-            var stored = jobs.findById(job.getId()).orElseThrow();
-            assertThat(reviewRuns.composes(stored)).as(producer.name()).isEqualTo(producer == FeedbackProducer.LEGACY);
-        }
-    }
-
-    @Test
-    void shouldReportNoProducerBeforeTheSealAndStillComposeForTheJob() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT feedback_producer FROM review_job WHERE id=?", String.class, job.getId()))
-                .as("the stored producer")
-                .isNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT feedback_producer_reason FROM review_job WHERE id=?", String.class, job.getId()))
-                .as("the stored reason")
-                .isNull();
-        var stored = jobs.findById(job.getId()).orElseThrow();
-        assertThat(stored.getFeedbackProducer()).isNull();
-        assertThat(reviewRuns.composes(stored))
-                .as("an unsealed job composes as a LEGACY one")
-                .isTrue();
-    }
-
-    @Test
-    void shouldRefuseToComposeAReviewWhoseSealChoseTheMentor() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=?, feedback_producer='MENTOR' WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-
-        assertThatThrownBy(() ->
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_run WHERE kind='REVIEW_COMPOSE' AND concurrency_key=?",
-                        Integer.class,
-                        ReviewRunKind.subject(job.getReviewId())))
-                .isZero();
-    }
-
-    @Test
-    void shouldCompleteAMentorReviewWhoseLeaseWasLostWithoutAModelOrAComposition() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=?, feedback_producer='MENTOR' WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        Boolean requeued = transactions.execute(
-                status -> reviewRuns.requeue(job.getId(), started.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null));
-        assertThat(requeued).isTrue();
-
-        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow()))
-                .as("the claim ends the job instead of starting it")
-                .isEmpty();
-
-        var ended = jobs.findById(job.getId()).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-        assertThat(ended.getProcessingStatus()).isEqualTo(ProcessingStatus.PENDING);
-        assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_run WHERE kind='REVIEW_COMPOSE' AND concurrency_key=?",
-                        Integer.class,
-                        ReviewRunKind.subject(job.getReviewId())))
-                .isZero();
     }
 
     @Test
@@ -558,84 +395,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job)).isEmpty();
     }
 
-    /** An earlier release queued the composition of a closed review again, to read its comment and edit it. */
-    @Test
-    void shouldCancelAWaitingCompositionWhoseReviewIsComplete() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        transactions.executeWithoutResult(
-                status -> assertThat(reviewRuns.continueToCompose(job.getId(), started.fence()))
-                        .isPresent());
-        jdbc.update(
-                "UPDATE review SET status='COMPLETE',completed_at=clock_timestamp() WHERE workspace_id=? AND id=?",
-                job.getWorkspaceId(),
-                job.getReviewId());
-        UUID waiting = postedFeedbackWithReadback(job);
-        var before = storedFeedback(waiting);
-
-        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
-
-        var cancelled = jobs.findById(job.getId()).orElseThrow();
-        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
-        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
-        assertThat(parentStatus(job)).isEqualTo("COMPLETE");
-        assertThat(storedFeedback(waiting)).isEqualTo(before);
-    }
-
-    /**
-     * Posted feedback of the job's review as the last release left it when the composer could still correct the comment:
-     * the composition has the provider's readback and no stop.
-     */
-    private UUID postedFeedbackWithReadback(ReviewJob job) {
-        var item = jdbc.queryForMap(
-                "SELECT item_id, item_kind FROM review WHERE workspace_id=? AND id=?",
-                job.getWorkspaceId(),
-                job.getReviewId());
-        var developer = accounts.saveAndFlush(new Account("Developer"));
-        jdbc.update(
-                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
-                job.getWorkspaceId(),
-                developer.getId());
-        var at = Instant.now();
-        var posted = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(job.getWorkspaceId())
-                .reviewId(job.getReviewId())
-                .itemId((Long) item.get("item_id"))
-                .itemKind((String) item.get("item_kind"))
-                .developerId(Objects.requireNonNull(developer.getId()))
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.DELIVERED)
-                .body("Check the exception type.")
-                .createdAt(at)
-                .deliveredAt(at)
-                .build();
-        var copy = RetainedFeedbackTestData.posted(
-                posted, FeedbackCopyKind.SUMMARY, 0, "PRR_posted", "https://github.com/review/posted");
-        context.getBean(FeedbackRepository.class).saveAndFlush(posted);
-        context.getBean(FeedbackCopyRepository.class).saveAndFlush(copy);
-        jdbc.update("""
-                UPDATE feedback SET composition=jsonb_build_object('readback', jsonb_build_array(jsonb_build_object(
-                    'copyId', CAST(? AS text), 'status', 'FOUND', 'body', body, 'renderedBody', '<p>' || body || '</p>',
-                    'anchor', NULL, 'resolved', false, 'outdated', false)))
-                WHERE id=?
-                """, copy.getId(), posted.getId());
-        return posted.getId();
-    }
-
-    private String storedFeedback(UUID id) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT jsonb_build_array(to_jsonb(f), to_jsonb(c))::text
-                FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
-                WHERE f.id=?
-                """, String.class, id));
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"EVENT", "REQUEST"})
     void shouldClaimAQueuedReviewAlthoughAReviewSettingThatIsNotAboutItChangedWhileItWaited(String origin) {
@@ -685,23 +444,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, run)));
         return Objects.requireNonNull(transactions.execute(status -> agentRuns
                 .claimSubject(job.getWorkspaceId(), subject, Set.of(kind))
-                .flatMap(lease -> claims.claimLeased(lease.fence()).map(started -> {
-                    // ReviewComposeSandboxKind#claimed starts a composition's window in its claim transaction.
-                    if (lease.kind() == AgentRunKind.REVIEW_COMPOSE) claims.startCompositionWindow(lease);
-                    return started;
-                }))));
+                .flatMap(lease -> claims.claimLeased(lease.fence()))));
     }
 
     private int runAttempt(ReviewJob job) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT attempt FROM agent_run WHERE id=?", Integer.class, job.getRunId()));
-    }
-
-    private String runKind(ReviewJob job) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT kind FROM agent_run WHERE id=?",
-                String.class,
-                jobs.findById(job.getId()).orElseThrow().getRunId()));
     }
 
     @Test
@@ -1095,157 +843,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
     }
 
-    @Test
-    void shouldContinueACompositionThatTheProviderLeftUnansweredOnAFreshRunWithoutSpendingARetry() {
-        var claim = composing();
-        int spent = RuntimeJobTestData.spent(jdbc, claim.job());
-        var deadline = runDeadline(claim.fence().runId());
-        var metrics = new SimpleMeterRegistry();
-
-        assertThat(handOn(claim, new ModelCallFailure("WebClientRequestException", null), metrics))
-                .isTrue();
-
-        var waiting = jobs.findById(claim.job().getId()).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(waiting.getRunId())
-                .as("a fresh run continues it")
-                .isNotEqualTo(claim.fence().runId());
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isEqualTo(spent);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT deadline FROM agent_run WHERE id=?", Timestamp.class, waiting.getRunId()))
-                .as("the fresh run waits in the queue with no deadline")
-                .isNull();
-
-        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp() WHERE id=?", waiting.getRunId());
-        var continued = claimLeased(waiting).orElseThrow();
-        assertThat(continued.fence().runId()).isEqualTo(waiting.getRunId());
-        assertThat(runDeadline(continued.fence().runId()))
-                .as("its claim starts its own work deadline")
-                .isAfter(deadline);
-    }
-
-    @Test
-    void shouldContinueARateLimitedCompositionWithoutSpendingARetryAndCountItApart() {
-        var claim = composing();
-        int spent = RuntimeJobTestData.spent(jdbc, claim.job());
-        var metrics = new SimpleMeterRegistry();
-
-        assertThat(handOn(claim, new ModelCallFailure("upstream_status", 429), metrics))
-                .isTrue();
-
-        var waiting = jobs.findById(claim.job().getId()).orElseThrow();
-        assertThat(waiting.getRunId()).isNotEqualTo(claim.fence().runId());
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isEqualTo(spent);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "rate_limited")
-                        .count())
-                .isEqualTo(1);
-    }
-
-    @Test
-    void shouldSpendARetryWhenTheProviderAnsweredTheCompositionsFailedCall() {
-        var claim = composing();
-        int spent = RuntimeJobTestData.spent(jdbc, claim.job());
-        var metrics = new SimpleMeterRegistry();
-
-        assertThat(handOn(claim, new ModelCallFailure("upstream_status", 400), metrics))
-                .isTrue();
-
-        var retry = jobs.findById(claim.job().getId()).orElseThrow();
-        assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(retry.getRunId()).isNotEqualTo(claim.fence().runId());
-        assertThat(RuntimeJobTestData.spent(jdbc, retry)).isEqualTo(spent + 1);
-        assertThat(metrics.find(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED).counters().stream()
-                        .mapToDouble(Counter::count)
-                        .sum())
-                .isZero();
-    }
-
-    @Test
-    void shouldSpendARetryWhenACompositionHandsOnForAnotherCauseAfterATransientOutage() {
-        var claim = composing();
-        int spent = RuntimeJobTestData.spent(jdbc, claim.job());
-        var metrics = new SimpleMeterRegistry();
-        // A 503 that the loop retried, then a hand-on for its deadline: the outage did not stop the composition.
-        assertThat(handOn(claim, new ModelCallFailure("upstream_status", 503), metrics, false))
-                .isTrue();
-
-        var waiting = jobs.findById(claim.job().getId()).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(waiting.getRunId())
-                .as("a spent retry continues on a fresh run")
-                .isNotEqualTo(claim.fence().runId());
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isEqualTo(spent + 1);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isZero();
-    }
-
-    @Test
-    void shouldEndACompositionThatTheProviderLeftUnansweredPastItsOutageWindowAsProviderUnavailable() {
-        var claim = composing();
-        jdbc.update(
-                "UPDATE review_job SET (submitted_at, admitted_at) = (SELECT t, t FROM (SELECT clock_timestamp()"
-                        + " - make_interval(secs => ?) AS t) since) WHERE id=?",
-                runs().modelOutageWindow().plusMinutes(1).toSeconds(),
-                claim.job().getId());
-        var metrics = new SimpleMeterRegistry();
-
-        assertThat(handOn(claim, new ModelCallFailure("upstream_stalled", null), metrics))
-                .isTrue();
-
-        var ended = jobs.findById(claim.job().getId()).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
-        assertThat(ended.getAdmissionDigest()).as("its admitted results stay").isNotNull();
-        assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isZero();
-    }
-
-    /** The claim of the run that composes an admitted review. */
-    private ReviewJobClaimService.ClaimResult composing() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        Optional<AgentRunRef> composition = Objects.requireNonNull(
-                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
-        assertThat(composition)
-                .as("the measured review hands on to its composition")
-                .isPresent();
-        return claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
-    }
-
-    /** Ends the composition claim after a provider failure with {@code latestFailure} as the last failure. */
-    private boolean handOn(
-            ReviewJobClaimService.ClaimResult claim, ModelCallFailure latestFailure, SimpleMeterRegistry metrics) {
-        return handOn(claim, latestFailure, metrics, true);
-    }
-
-    /** @param providerFailure whether a provider failure caused the server to close the attempt */
-    private boolean handOn(
-            ReviewJobClaimService.ClaimResult claim,
-            ModelCallFailure latestFailure,
-            SimpleMeterRegistry metrics,
-            boolean providerFailure) {
-        var outages = outages(metrics, latestFailure);
-        var job = jobs.findById(claim.job().getId()).orElseThrow();
-        return Boolean.TRUE.equals(
-                transactions.execute(status -> outages.handOnComposition(job, claim.fence(), providerFailure)));
-    }
-
-    private Instant runDeadline(UUID runId) {
-        return Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT deadline FROM agent_run WHERE id=?", Timestamp.class, runId))
-                .toInstant();
-    }
-
     private ProviderOutages outages(SimpleMeterRegistry metrics, @Nullable ModelCallFailure latestFailure) {
         var usage = mock(RunModelUsage.class, CALLS_REAL_METHODS);
         when(usage.latestFailure(anyLong(), any(), anyInt())).thenReturn(latestFailure);
@@ -1540,123 +1137,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
     }
 
-    @Test
-    void shouldHandAMeasuredReviewOnToTheRunThatComposesIt() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        UUID measuring = started.fence().runId();
-
-        var composing = Objects.requireNonNull(
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
-                .orElseThrow();
-
-        var waiting = jobs.findById(job.getId()).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(waiting.getRunId()).isEqualTo(composing.id());
-        assertThat(jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, composing.id()))
-                .isEqualTo("REVIEW_COMPOSE");
-        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id=?", measuring))
-                .as("the job keeps its measuring run as history")
-                .containsEntry("state", "ENDED")
-                .containsEntry("stop_reason", "HANDED_OFF");
-        assertThat(waiting.getHandedOffRunId()).isEqualTo(measuring);
-        Optional<AgentRunRef> again = Objects.requireNonNull(
-                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
-        assertThat(again).as("a stale claim hands nothing on").isEmpty();
-    }
-
-    @Test
-    void shouldHandOffOnceAndKeepTheHandedOffRunUntilItsJobIsDeleted() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        UUID measuring = started.fence().runId();
-        var composing = Objects.requireNonNull(
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
-                .orElseThrow();
-
-        assertThatThrownBy(() -> jdbc.update("UPDATE review_job SET handed_off_run_id=NULL WHERE id=?", job.getId()))
-                .hasMessageContaining("a review job keeps the run that it handed off");
-        var composition = claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
-        int attempt = jobs.findById(job.getId()).orElseThrow().getAttempt();
-        Integer handedOffAgain = transactions.execute(
-                status -> jobs.handOffToRun(job.getId(), composition.fence().runId(), attempt, UUID.randomUUID()));
-        assertThat(handedOffAgain).as("a composition cannot hand off again").isZero();
-        assertThatThrownBy(() -> transactions.executeWithoutResult(
-                        status -> jdbc.update("DELETE FROM review_job WHERE id=?", job.getId())))
-                .rootCause()
-                .hasMessageContaining("a handed-off run is deleted with its review job");
-        assertThat(jobs.findById(job.getId())).isPresent();
-
-        // Retention returns both runs of the job it deletes, in the same transaction.
-        transactions.executeWithoutResult(status -> {
-            jdbc.update("""
-                    UPDATE review_job SET status='CANCELLED', processing_status='DONE',
-                      completed_at=now() - interval '400 days'
-                    WHERE id=?""", job.getId());
-            List<UUID> ended = jobs.deleteUnreferencedTerminalRowsOlderThan(Instant.now(), 500).stream()
-                    .flatMap(deleted -> deleted.runs().stream())
-                    .toList();
-            assertThat(ended).containsExactlyInAnyOrder(composing.id(), measuring);
-            agentRuns.retireAll(ended);
-        });
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE id=?", Integer.class, measuring))
-                .isZero();
-    }
-
-    /**
-     * #5381: a person's erasure completes when one of their review jobs handed its measuring run on. The deferred
-     * trigger review_job_deletes_handed_off_run refuses a commit that deletes the job and keeps that run.
-     */
-    @Test
-    void shouldCompleteThePersonsErasureWhenTheirReviewJobHandedOff() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        UUID measuring = started.fence().runId();
-        var composing = Objects.requireNonNull(
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
-                .orElseThrow();
-        long developer = Objects.requireNonNull(accounts.saveAndFlush(new Account("Developer of a handed-off review"))
-                .getId());
-        jdbc.update(
-                "UPDATE review SET requested_by_id=? WHERE id=? AND workspace_id=?",
-                developer,
-                job.getReviewId(),
-                workspace.getId());
-        var admin = new Account("Handed-off review erasure operator");
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
-        UUID request =
-                personData.preview(adminId, developer, List.of()).request().getId();
-
-        personData.requestErasure(request, adminId, true, false);
-        personData.run(request);
-
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE id=?", Integer.class, job.getId()))
-                .isZero();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_run WHERE id IN (?,?)", Integer.class, measuring, composing.id()))
-                .as("the job's run and the measuring run that handed it on")
-                .isZero();
-    }
-
-    @Test
-    void shouldDeleteTheHandedOffRunWithTheWorkspace() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        UUID measuring = started.fence().runId();
-        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence()));
-
-        transactions.executeWithoutResult(status -> {
-            reviewPurge.deleteWorkspaceData(workspace.getId());
-            agentRuns.deleteWorkspace(workspace.getId());
-        });
-
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE id=?", Integer.class, measuring))
-                .isZero();
-        assertThat(jobs.findById(job.getId())).isEmpty();
-    }
-
     private AgentCapacityProperties runs() {
         return agentRuns.capacity();
     }
@@ -1709,7 +1189,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 mapper,
                 metrics,
-                new ReviewJobTelemetry(metrics, Tracer.NOOP));
+                new ReviewJobTelemetry(metrics, Tracer.NOOP),
+                mock(ReviewFeedbackHandoff.class));
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {
@@ -2521,24 +2002,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotHoldAReviewForAWaitingCallOfAComposition() {
-        var pool = poolScenario();
-        var job = queued(pool.selected());
-        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)));
-        var composed = queued(pool.selected());
-        var measured = claimLeased(composed, pool.claims()).orElseThrow();
-        var composition = Objects.requireNonNull(transactions.execute(
-                        status -> reviewRuns.continueToCompose(composed.getId(), measured.fence())))
-                .orElseThrow();
-        assertThat(jobs.findById(composed.getId()).orElseThrow().getRunId())
-                .as("the composition took over the job")
-                .isEqualTo(composition.id());
-        waitingCall(pool, jobs.findById(composed.getId()).orElseThrow(), Duration.ofMinutes(2));
-
-        assertThat(claimLeased(job, pool.claims())).isPresent();
-    }
-
-    @Test
     void shouldNotHoldAReviewForAWaitingInteractiveCall() {
         var pool = poolScenario();
         var job = queued(pool.selected());
@@ -2724,6 +2187,35 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         assertThat(SandboxReviewClaims.poolAdmission(context, pool.pools()).heldByReason(workspace.getId()))
                 .containsExactly(entry(ReviewHoldReason.FULL, 1L));
+    }
+
+    @Test
+    void shouldHoldAProgramReviewForTheModelPoolAfterItHandsOnToFeedback() {
+        var pool = poolScenario();
+        var job = queued(pool.selected());
+        var running = runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 32);
+        var snapshot = ReviewJob.programConfig(job.getConfigSnapshot());
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?", snapshot.toString(), job.getId());
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var kinds = EnumSet.of(AgentRunKind.REVIEW);
+
+        assertThat(admission.pass(kinds).admits(due(job)))
+                .as("program measurement has no model")
+                .isTrue();
+
+        jdbc.update("""
+                UPDATE review_job SET config_snapshot=jsonb_set(config_snapshot,'{feedbackOnly}','true'::jsonb)
+                WHERE id=?
+                """, job.getId());
+
+        assertThat(admission.pass(kinds).admits(due(job)))
+                .as("feedback waits for its frozen model")
+                .isFalse();
+        assertThat(admission.heldByReason(workspace.getId())).containsExactly(entry(ReviewHoldReason.FULL, 1L));
+
+        jdbc.update("UPDATE review_job SET call_pool_id=NULL WHERE id=?", running.getId());
+        assertThat(admission.pass(kinds).admits(due(job))).isTrue();
     }
 
     @Test
@@ -3044,9 +2536,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldClaimTheLastSavedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
+    void shouldClaimTheLastSavedAttemptOnlyToWithholdWithoutAdmittingAnyModelCall() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        // Every retry is spent: only the handoff that seals what is staged is left.
+        // The final attempt closes the review with the work it saved.
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
         var budgets = mock(RunModelBudgets.class);
         var snapshots = mock(ReviewJobAssignments.class);
@@ -3070,7 +2562,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
         when(modelAdmission.withSessionLimit(any(), anyInt())).thenAnswer(call -> call.getArgument(0));
         assertThat(claimLeased(job, claims)).hasValueSatisfying(claimed -> {
-            assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.RETRIES_EXHAUSTED);
+            assertThat(claimed.job()
+                            .getConfigSnapshot()
+                            .path(ReviewJob.MEASUREMENT_STOP)
+                            .asString())
+                    .isEqualTo(ReviewStopReason.TIMED_OUT.name());
             assertThat(claimed.job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
         });
         verifyNoInteractions(budgets, pools);
@@ -3233,28 +2729,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
     }
 
-    @Test
-    void shouldWithholdAComposingJobWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var started = claimLeased(job).orElseThrow();
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        Optional<AgentRunRef> composition = Objects.requireNonNull(
-                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
-        assertThat(composition)
-                .as("the measured review hands on to its composition")
-                .isPresent();
-        doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
-        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
-
-        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), boardClaims(false))
-                .orElseThrow();
-
-        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
-    }
-
     /** As a job with saved results ends for No AI, so that its state does not tell which choice it was. */
     @Test
     void shouldCancelAJobWithSavedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
@@ -3297,44 +2771,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.QUEUED, null);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldHandAnAdmittedReviewOnToItsCompositionWhenItsSandboxClaimsItsReviewRun(boolean hadModel) {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        if (!hadModel) {
-            job.setConfigSnapshot(ReviewJob.programConfig(null));
-            jobs.saveAndFlush(job);
-        }
-        // Attempt 0 admitted the results and lost its run before it handed them on.
-        RuntimeJobTestData.passAttempt(jdbc, job);
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-
-        int spent = RuntimeJobTestData.spent(jdbc, jobs.findById(job.getId()).orElseThrow());
-
-        assertThat(claimedBySandbox(job, claimService(jobs))).isFalse();
-
-        var handedOn = jobs.findById(job.getId()).orElseThrow();
-        assertThat(handedOn.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(handedOn.getExecutionStartedAt()).isNull();
-        assertThat(runKind(handedOn)).isEqualTo("REVIEW_COMPOSE");
-        assertThat(RuntimeJobTestData.runState(jdbc, handedOn)).isEqualTo("QUEUED");
-        assertThat(RuntimeJobTestData.spent(jdbc, handedOn))
-                .as("a hand-on spends no attempt")
-                .isEqualTo(spent);
-
-        var claim = claimLeased(handedOn).orElseThrow();
-        assertThat(claim.job().isHeldBy(claim.fence())).isTrue();
-        if (hadModel) assertThat(claim.withholdOnly()).isNull();
-        else {
-            assertThat(claim.withholdOnly()).isEqualTo(CompositionStop.NO_MODEL);
-            assertThat(claim.model()).isNull();
-        }
-        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
     @Test
@@ -3423,64 +2859,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
                 context.getBean(AgentRunAuthority.class),
-                runModels);
-    }
-
-    /** Leases the job's review run as its review sandbox's pull does; false when the sandbox has nothing to measure. */
-    private boolean claimedBySandbox(ReviewJob job, ReviewJobClaimService claims) {
-        var sandboxRuns = reviewSandboxRuns(claims);
-        String subject = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
-
-        return Boolean.TRUE.equals(transactions.execute(status -> agentRuns
-                .claimSubject(job.getWorkspaceId(), subject, Set.of(AgentRunKind.REVIEW))
-                .map(lease -> sandboxRuns.claimed(
-                        new AgentSandboxes.LiveSandbox(
-                                UUID.randomUUID(), job.getWorkspaceId(), subject, AgentSandboxKind.REVIEW),
-                        lease))
-                .orElseThrow()));
-    }
-
-    @Test
-    void shouldClaimAContinuationOnlyToWithholdWhenTheBudgetIsSpent() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        // Attempt 0 admitted the results and was handed on to compose them.
-        RuntimeJobTestData.passAttempt(jdbc, job);
-        jdbc.update(
-                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
-                "a".repeat(64),
-                job.getId());
-        var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
-        var assignmentSnapshots = mock(ReviewJobAssignments.class);
-        when(assignmentSnapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        var metrics = new SimpleMeterRegistry();
-        var claims = new ReviewJobClaimService(
-                jobs,
-                policy,
-                SandboxReviewClaims.permission(context, policy, assignmentSnapshots),
-                methods,
-                assignmentSnapshots,
-                context.getBean(ReviewStart.class),
-                budgets,
                 runModels,
-                new ReviewJobTelemetry(metrics, Tracer.NOOP),
-                SandboxReviewClaims.poolAdmission(context, idleCalls()),
-                agentRuns,
-                reviewRuns);
-
-        // The review sandbox's claim hands the review on; the composition run's own claim decides to withhold only.
-        assertThat(claimedBySandbox(job, claims)).isFalse();
-        assertThat(claimLeased(job, claims))
-                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isEqualTo(CompositionStop.BUDGET));
-        verify(assignmentSnapshots, times(2)).load(any(ReviewJob.class));
-
-        var claimed = jobs.findById(job.getId()).orElseThrow();
-        assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
-        assertThat(runKind(claimed)).isEqualTo("REVIEW_COMPOSE");
-        assertThat(claimed.getExecutionStartedAt()).isNull();
-        assertThat(leasedUntil(claimed))
-                .as("the claim leases the attempt for one lease from now")
-                .isAfter(Instant.now().plus(runs().leaseTtl()).minusSeconds(60));
+                mock(ReviewSandboxBinding.class));
     }
 
     /** Nothing was erased: a source of a kind that no owner attributes cancels the claim with its own reason. */
@@ -3634,7 +3014,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         long authorId = Objects.requireNonNull(accounts.saveAndFlush(author).getId());
         var cloud = binding(DataHandlingTier.CLOUD);
         var job = queued(cloud);
-        job.setConfigSnapshot(ReviewJob.programConfig(null));
+        job.setConfigSnapshot(ReviewJob.programConfig());
         jobs.saveAndFlush(job);
         cloud.setEnabled(cloudReady);
         bindings.saveAndFlush(cloud);

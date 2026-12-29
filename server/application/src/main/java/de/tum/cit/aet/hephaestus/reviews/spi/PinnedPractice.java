@@ -32,6 +32,14 @@ public record PinnedPractice(
                 .toList();
     }
 
+    public String name() {
+        return definition.name();
+    }
+
+    public String criteria() {
+        return definition.criteria();
+    }
+
     public @Nullable String whyItMatters() {
         return definition.guidance().whyItMatters();
     }

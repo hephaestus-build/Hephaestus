@@ -1,19 +1,12 @@
 # debt: shrink-only
 Connections RecordedConnections
-Mentor CompositionAttemptEnded
-Mentor CompositionStop
 Mentor FeedbackErasure
-Mentor FeedbackProducer
-Mentor FeedbackProducerReason
-Mentor FeedbackProducerSelection
 Mentor FeedbackState
 Mentor OwnFeedbackRefDTO
 Mentor ResultCommunicationRepository
 Mentor ResultFeedback
 Mentor ReviewBoundFeedbackDTO
 Mentor ReviewCommand
-Mentor ReviewCompositionBasis
-Mentor ReviewCompositionBasisRepository
 Mentor ReviewFeedbackCountsDTO
 Mentor ReviewFeedbackTabCount
 Mentor SealedFeedbackMode
@@ -21,7 +14,6 @@ Mentor conversation_turn database-reads
 Mentor feedback reads
 Mentor text_source reads
 Mentor feedback_decision reads
-Mentor review_composition_basis reads
 Practices AppliesWhen
 Practices AppliesWhenClause
 Practices GroupRefDTO

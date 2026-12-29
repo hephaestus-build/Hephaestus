@@ -435,7 +435,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
                    reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             """, nativeQuery = true)
@@ -463,7 +463,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
                    reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
-                   deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline ELSE NULL END,
                    deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             RETURNING kind AS kind, concurrency_key AS "concurrencyKey",
@@ -475,15 +475,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("epoch") int epoch,
             @Param("waitSeconds") long waitSeconds,
             @Param("hold") @Nullable String hold);
-
-    @Modifying
-    @Query(value = """
-            UPDATE agent_run SET started_at = clock_timestamp()
-            WHERE id = :runId AND workspace_id = :workspaceId AND lease_epoch = :epoch
-              AND kind IN ('REVIEW_COMPOSE', 'REVIEW') AND state = 'LEASED' AND leased_until > clock_timestamp()
-            """, nativeQuery = true)
-    int restartCompositionPlan(
-            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("epoch") int epoch);
 
     /**
      * A holder's end. It keeps the caller's persistence context: a holder ends its run with its domain row, and the
@@ -705,20 +696,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("charge") int charge,
             @Param("time") AgentRunTiming.Reading time);
 
-    /** Ends only the still-expired lease, spending its attempt once before its successor is inserted. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-            UPDATE agent_run r SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, stop_reason = 'CANCELLED',
-                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
-                   attempt = attempt + 1, ended_at = clock_timestamp()
-             WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
-               AND leased_until < clock_timestamp() AND NOT\s""" + PAST_DEADLINE, nativeQuery = true)
-    int endExpiredForContinuation(
-            @Param("runId") UUID runId,
-            @Param("workspaceId") long workspaceId,
-            @Param("epoch") int epoch,
-            @Param("time") AgentRunTiming.Reading time);
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = TURN_STIMULI + """
             UPDATE agent_run r SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL, stop_reason = :reason,
@@ -860,12 +837,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                              AND state = 'QUEUED' AND hold_reason IS NOT NULL)
             """, nativeQuery = true)
     boolean isHeld(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    @Modifying(flushAutomatically = true)
-    @Query(
-            "DELETE FROM AgentRun r WHERE r.id = :id AND (r.workspaceId = :workspaceId OR (r.workspaceId IS NULL AND :workspaceId = 0))"
-                    + " AND r.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.ENDED")
-    int deleteEnded(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
     @Modifying(flushAutomatically = true)

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -173,11 +174,16 @@ public class ReviewJobCompletionService {
     }
 
     private void settle(ReviewJob job, ReviewKind kind) {
-        boolean admitted = ResultAdmissionService.isAdmitted(job);
         var outcome = job.getOutcome();
-        // A composition claim clears the attempt clock. Admission still proves that the review ran.
+        boolean authorityStopped =
+                outcome == RefusalOutcome.AUTHORITY_CHANGED || outcome == RefusalOutcome.PRACTICES_DISABLED;
+        boolean sealed = ResultAdmissionService.isAdmitted(job);
+        boolean savedBeforeRefusal =
+                !sealed && job.getStatus() == ReviewJobStatus.FAILED && authorityStopped && readyForFeedbackOnly(job);
+        boolean admitted = sealed || savedBeforeRefusal;
+        // A feedback claim clears the attempt clock. Saved measurements still prove that the review ran.
         boolean executionStarted = admitted || job.getExecutionStartedAt() != null;
-        boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
+        boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED || savedBeforeRefusal;
         // A review that the board review switch stopped ends with its reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
         // composition claim recorded.
@@ -336,6 +342,14 @@ public class ReviewJobCompletionService {
 
     private boolean keptResults(ReviewJob job) {
         return assignments.hasSavedResults(job);
+    }
+
+    private boolean readyForFeedbackOnly(ReviewJob job) {
+        try {
+            return assignments.readyForFeedbackOnly(job, assignments.load(job));
+        } catch (JobPreparationException missingAssignment) {
+            return false;
+        }
     }
 
     /**

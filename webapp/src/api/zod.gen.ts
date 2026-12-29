@@ -5310,6 +5310,8 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+export const zReviewFeedbackWriting = z.enum(["WRITTEN", "NOTHING_TO_SAY", "FAILED"]);
+
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
@@ -6030,9 +6032,10 @@ export const zReview = z.object({
 });
 
 /**
- * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
  */
 export const zReviewLive = z.object({
+	feedbackWriting: zReviewFeedbackWriting.optional(),
 	practices: z.array(zReviewLivePractice),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),

@@ -54,7 +54,7 @@ public final class RunModelPortFixtures {
     public static RunModelAdmission keepingFrozenModels(RunModelAdmission admission) {
         return new RunModelAdmission() {
             @Override
-            public FrozenRunModel freeze(ModelRoute route) {
+            public Optional<FrozenRunModel> freeze(ModelRoute route) {
                 return admission.freeze(route);
             }
 

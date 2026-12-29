@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -212,14 +213,16 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         when(models.models(anyLong(), any())).thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         when(runtime.queue(anyLong(), any(), anyInt(), any()))
                 .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), 0, List.of(), 0, 0));
-        // Acceptance is read between the review and the first post. A separate connection commits the post.
-        var timing = new ReviewTimingFactsQueryService(
-                reviews, feedback, items, events, mergeTimes, (workspace, reviewIds) -> {
-                    var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
-                    var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
-                    writer.postedCopy(result, piece);
-                    return Map.of();
-                });
+        // A separate connection commits a post after the timing query reads the review.
+        var afterReviewRead = mock(ReviewTimingRepository.class);
+        when(afterReviewRead.timelines(ws, ids)).thenAnswer(call -> {
+            var rows = reviews.timelines(ws, ids);
+            var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
+            var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+            writer.postedCopy(result, piece);
+            return rows;
+        });
+        var timing = new ReviewTimingFactsQueryService(afterReviewRead, feedback, items, events, mergeTimes);
         when(runtime.timing(anyLong(), any(), any(), any())).thenAnswer(call -> {
             assertThat(timing.timelines(ws, ids).getFirst().firstAutomaticPostedAt())
                     .isNull();

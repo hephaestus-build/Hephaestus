@@ -548,6 +548,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyReviewCallData,
+	GetMyReviewCallErrors,
+	GetMyReviewCallResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -8813,6 +8816,24 @@ export const listMyReviewCalls = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Open a call that wrote your feedback
+ */
+export const getMyReviewCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewCallData, ThrowOnError>,
+): RequestResult<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
 
 /**
  * List workspace notices, with open problems first

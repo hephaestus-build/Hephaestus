@@ -10,13 +10,12 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackHistoryQueryService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLedgerRecorder;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackListReadQuery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackContentDigest;
+import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
@@ -34,17 +33,16 @@ class FeedbackDeliveryRoleContextTest {
             PublicReviewEligibility.class,
             FeedbackStoreService.class,
             FeedbackSendQueue.class,
-            FeedbackContentDigest.class,
             FeedbackGate.class,
             FeedbackHistoryQueryService.class,
             PreviousPracticePageFeedback.class,
-            FeedbackPreparationService.class,
-            FeedbackCompositionContextService.class,
+            WorkflowFeedbackPreparation.class,
+            PracticePageAdmission.class,
             PracticePageSupportReader.class,
             PracticePageFeedbackBasis.class,
             FeedbackLedgerRecorder.class,
             FeedbackDeliveryPolicy.class,
-            FeedbackPreparationStore.class,
+            WorkflowFeedbackStore.class,
             FeedbackMarkListener.class,
             FeedbackPublicHistory.class,
             RepeatedSummaryCheck.class);

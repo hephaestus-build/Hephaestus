@@ -357,7 +357,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                                 ConversationLedgerFixtures.piId(), "Your reviews explain their decisions.")),
                         null,
                         null,
-                        null,
                         null));
         return asked;
     }
