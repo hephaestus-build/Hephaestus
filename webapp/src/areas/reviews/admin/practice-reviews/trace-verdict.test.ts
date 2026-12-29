@@ -76,7 +76,7 @@ describe("traceVerdict on a review", () => {
 			"This review failed after 9 min and recorded 1 result, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
-			sentence: "This review was cancelled after 1 min with nothing recorded.",
+			sentence: "This review was canceled after 1 min with nothing recorded.",
 			end: { kind: "lost" },
 		});
 	});

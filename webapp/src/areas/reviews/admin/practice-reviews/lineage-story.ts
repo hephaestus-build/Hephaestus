@@ -34,7 +34,7 @@ export const ASSESSED_NOTHING = {
 	COMPLETE: "The review ran to the end and recorded no result.",
 	PARTIAL: "The review closed before it recorded a result.",
 	FAILED: "The review stopped before it recorded a result.",
-	CANCELLED: "The review was cancelled before it recorded a result.",
+	CANCELLED: "The review was canceled before it recorded a result.",
 } satisfies Record<string, string>;
 
 export function reviewStepState(

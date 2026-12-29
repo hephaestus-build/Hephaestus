@@ -96,7 +96,7 @@ export const AfterALostAttempt = meta.story({
 export const Cancelled = meta.story({
 	args: { steps: [reviewStep("check-practice", { state: "CANCELLED", contents: "NONE" })] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Cancelled")).toBeVisible();
+		await expect(canvas.getByText("Canceled")).toBeVisible();
 	},
 });
 

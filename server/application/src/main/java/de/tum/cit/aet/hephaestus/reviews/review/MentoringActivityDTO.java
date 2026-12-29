@@ -31,7 +31,10 @@ public record MentoringActivityDTO(
             name = "WorkspaceTestDayDTO",
             description = "Practice tests by request date, including tests without a run.")
     public record TestDay(
-            @NonNull Instant day,
+            @Schema(description = "Start of the UTC day or requested hour. Board activity stays at UTC midnight.")
+            @NonNull
+            Instant day,
+
             @NonNull Long amount,
             @NonNull Long queued,
             @NonNull Long running,
@@ -60,7 +63,10 @@ public record MentoringActivityDTO(
     @NamedInterface(name = "overview", propagate = false)
     @Schema(name = "WorkspaceRunDayDTO")
     public record RunDay(
-            @NonNull Instant day,
+            @Schema(description = "Start of the UTC day or requested hour. Board activity stays at UTC midnight.")
+            @NonNull
+            Instant day,
+
             @NonNull String operation,
             @Nullable String outcome,
             @NonNull String state,

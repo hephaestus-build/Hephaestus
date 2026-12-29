@@ -35,7 +35,7 @@ export const REVIEW_STEP_STATE_DEFS: StatusDefs<ReviewStepState> = {
 		description: "The attempt ended before the step did.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "The step was stopped before it finished.",

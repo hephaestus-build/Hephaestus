@@ -61,6 +61,7 @@ Basis.practiceVersionId  # identifier
 BegunStep.output  # what the program of the same review stored for this step
 Breakdown.feedback
 Breakdown.results
+Breakdown.resultsByPractice  # result outcomes by practice
 Breakdown.reviews
 Breakdown.workKinds
 Calibration.cancelled

@@ -64,7 +64,7 @@ export const ReviewOutcomes = meta.story({
 				await expect(chart.querySelector('[data-outcome="notMet"]')).toHaveClass("text-warning");
 			}
 		}
-		for (const word of ["waiting", "running", "completed", "partial", "failed", "cancelled"]) {
+		for (const word of ["waiting", "running", "completed", "partial", "failed", "canceled"]) {
 			await expect(
 				canvas.getByRole("link", { name: new RegExp(String.raw`^\d+ ${word}$`, "u") }),
 			).toHaveAttribute("href", expect.stringContaining("status="));
