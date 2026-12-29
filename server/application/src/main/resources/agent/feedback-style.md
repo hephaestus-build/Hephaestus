@@ -32,7 +32,9 @@ Keep all limits and uncertainties.
 - Instructions show how to check the work. They do not prove that anyone checked it.
 - A report establishes only what someone reported.
 - Code and configuration show what they declare and the benefits of that structure.
-  They do not prove what happened at runtime, which tests passed or what other files lack.
+  They do not prove what happened at runtime or which tests passed.
+- A result applies only to the place it names. Say what that place does or does not do.
+  Never say that something is missing everywhere.
 - Read the whole quote. If the explanation contradicts it, omit the claim.
 - Keep references, names, identifiers and quantities exact. Use only counts the evidence states.
   Check comparisons against the values shown.
