@@ -47,13 +47,28 @@ const options = connection(
 if (values.set === "proof") {
 	const proof = await feedbackProof(options);
 	save("feedback-proof.json", proof);
-	const expected = [["WRITTEN"], ["WRITTEN", "WRITTEN", "WRITTEN"], ["NOTHING_TO_SAY"], ["FAILED"]];
+	const expected = [
+		["WRITTEN"],
+		["WRITTEN", "WRITTEN", "WRITTEN"],
+		["NOTHING_TO_SAY", "NOTHING_TO_SAY"],
+		["FAILED"],
+		["WRITTEN", "WRITTEN"],
+		["FAILED"],
+	];
+	const offline = proof.cases.find((row) => row.case === "connection-failed");
 	if (
-		proof.cases.some((row, index) =>
-			row.readers.some(
-				(reader, person) =>
-					reader.status !== expected[index]?.[person] || reader.model.length === 0,
-			),
+		offline?.providerFailed !== true ||
+		offline.requests !== 1 ||
+		offline.answers !== 0 ||
+		proof.cases.length !== expected.length ||
+		proof.cases.some(
+			(row, index) =>
+				row.readers.length !== expected[index]?.length ||
+				row.readers.some(
+					(reader, person) =>
+						reader.status !== expected[index]?.[person] ||
+						(row === offline ? reader.model.length !== 0 : reader.model.length === 0),
+				),
 		) ||
 		!Object.values(proof.privacy).every(Boolean)
 	) {

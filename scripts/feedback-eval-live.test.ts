@@ -3,41 +3,69 @@ import { test } from "node:test";
 
 import { feedbackProof } from "./feedback-eval/workflow-proof.ts";
 
-void test("the live adapter sends one reader and keeps its output and model name", async (t) => {
+void test("the live adapter sends reader-specific input and keeps the served model and answer", async (t) => {
 	const requests: string[] = [];
-	t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+	t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
 		const body = init?.body;
 		if (typeof body !== "string") {
 			assert.fail("The adapter sent no JSON request.");
 		}
 		requests.push(body);
+		if (new URL(url).port === "0") {
+			assert.equal(new Headers(init?.headers).get("Authorization"), null);
+			throw new TypeError("The synthetic endpoint could not be reached.");
+		}
 		let answer: unknown = { text: "Record the retry outcome.", results: ["work-retry"], notes: [] };
-		if (body.includes("marigold-checkpoint")) {
-			assert.doesNotMatch(body, /violet-checkpoint|the public retry queue/u);
+		if (body.includes("cache-checkpoint")) {
+			assert.doesNotMatch(body, /violet|The public retry queue/u);
+			assert.match(body, /onWork.*Record the retry outcome/u);
+			assert.match(body, /Cache cleanup #31.*Warm start #28/u);
 			answer = {
 				cards: [
 					{
-						practice: "record-retry-outcomes",
-						title: "Record retry outcomes",
-						text: "Use the marigold-checkpoint in both paths.",
-						results: ["page-one-import"],
+						practice: "keep-checkpoint-identities",
+						title: "Keep one identity",
+						text: "The marigold reset and Cache cleanup #31 both disconnect the recorded events.",
+						results: ["cache-checkpoint"],
 					},
 				],
 			};
-		} else if (body.includes("violet-checkpoint")) {
-			assert.doesNotMatch(body, /marigold-checkpoint|the public retry queue/u);
+		} else if (body.includes("report-import")) {
+			assert.doesNotMatch(body, /marigold|The public retry queue|onWork/u);
+			assert.match(body, /Send reports #18.*Report backfill #14/u);
 			answer = {
 				cards: [
 					{
-						practice: "record-retry-outcomes",
-						title: "Record retry outcomes",
-						text: "Use the violet-checkpoint in both paths.",
-						results: ["page-two-import"],
+						practice: "verify-checksums",
+						title: "Check before loading",
+						text: "The violet import and Send reports #18 both use the artifact before validating it.",
+						results: ["report-import"],
 					},
 				],
 			};
-		} else if (body.includes("The work records every retry outcome.")) {
+		} else if (body.includes("repeated-missing-outcome")) {
 			answer = { nothing: true };
+		} else if (body.includes("retry-reminder")) {
+			assert.match(body, /finishWelcomeRetry.*finishReminder/u);
+			answer = {
+				cards: [
+					{
+						practice: "record-retry-outcomes",
+						title: "Keep the last outcome",
+						text: "The Welcome handler and Reminder delivery #9 both lose the last outcome.",
+						results: ["retry-notification"],
+					},
+				],
+			};
+		} else if (body.includes("retry-notification")) {
+			assert.match(body, /lineNotes/u);
+			answer = {
+				text: "Record the final failure in finishWelcomeRetry.",
+				results: ["retry-notification"],
+				notes: [],
+			};
+		} else {
+			assert.doesNotMatch(body, /marigold|violet|onWork/u);
 		}
 		return Response.json({
 			model: "fixture-model",
@@ -57,15 +85,24 @@ void test("the live adapter sends one reader and keeps its output and model name
 		calls: 6,
 	});
 
-	assert.equal(requests.length, 6);
+	assert.equal(requests.length, 10);
 	assert.deepEqual(
 		result.cases.map((row) => row.readers.map((reader) => reader.status)),
-		[["WRITTEN"], ["WRITTEN", "WRITTEN", "WRITTEN"], ["NOTHING_TO_SAY"], ["FAILED"]],
+		[
+			["WRITTEN"],
+			["WRITTEN", "WRITTEN", "WRITTEN"],
+			["NOTHING_TO_SAY", "NOTHING_TO_SAY"],
+			["FAILED"],
+			["WRITTEN", "WRITTEN"],
+			["FAILED"],
+		],
 	);
-	assert.ok(
-		result.cases.every((row) =>
-			row.readers.every((reader) => reader.model.includes("fixture-model")),
-		),
-	);
+	for (const row of result.cases) {
+		for (const reader of row.readers) {
+			assert.ok(reader.input?.prompt);
+			assert.deepEqual(reader.model, row.case === "connection-failed" ? [] : ["fixture-model"]);
+		}
+	}
+	assert.ok(result.cases.at(-1)?.providerFailed);
 	assert.ok(Object.values(result.privacy).every(Boolean));
 });

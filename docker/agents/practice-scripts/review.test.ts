@@ -244,7 +244,8 @@ const publicReader = {
 	id: "work",
 	person: "41",
 	place: "WORK",
-	results: [{ id: "public-result" }],
+	results: [{ id: "public-result", lineNotes: true }],
+	earlier: [{ reason: "Private field on an unexpected WORK response" }],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
 } as const;
 const privateReader = {
@@ -252,9 +253,27 @@ const privateReader = {
 	person: "41",
 	place: "PAGE",
 	results: [{ id: "private-result", reason: "Private source material" }],
+	earlier: [
+		{ id: "earlier-private-result", practice: "P", reason: "Private history of person 41" },
+	],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Private earlier advice" }],
 } as const;
 const publicAnswer = { text: "Public guidance", results: ["public-result"], notes: [] };
+const pageForAnotherPerson = {
+	...privateReader,
+	id: "another-page",
+	person: "42",
+	results: [{ id: "another-result", reason: "The second reader's private source" }],
+	earlier: [
+		{ id: "earlier-another-result", practice: "P", reason: "Private history of person 42" },
+	],
+	said: [],
+} as const;
+const publicAnswerWithNote = {
+	...publicAnswer,
+	notes: [{ result: "public-result", evidence: 0, text: "Public line guidance" }],
+};
+
 const privateAnswer = {
 	cards: [
 		{
@@ -271,9 +290,10 @@ void test("each feedback call sees just its reader and keeps its corrections the
 	const { server, results } = scenario.local;
 	const requests: { reader: string; answer: Json }[] = [];
 	let saved: Parameters<Server["feedback"]>[0] | undefined;
+	const order: string[] = [];
 	server.readers = async () => {
 		assert.ok(results.has("P"));
-		return [privateReader, publicReader];
+		return [privateReader, pageForAnotherPerson, publicReader];
 	};
 	server.checkFeedback = async (reader, answer) => {
 		requests.push({ reader, answer });
@@ -286,25 +306,42 @@ void test("each feedback call sees just its reader and keeps its corrections the
 	};
 	await scenario.run(async (task) => {
 		const call = scenario.calls.get(task.call);
+		order.push(call?.reader ?? "missing reader");
 		assert.equal(task.model, "strong");
 		assert.equal(task.tools, false);
 		if (call?.reader === "page") {
 			assert.match(task.prompt, /Private source material.*Private earlier advice/su);
-			assert.doesNotMatch(task.prompt, /Public earlier advice/u);
+			assert.match(task.prompt, /"earlier":\[.*Private history of person 41/u);
+			assert.doesNotMatch(task.prompt, /Public earlier advice|second reader|history of person 42/u);
+			assert.match(
+				task.prompt,
+				/"onWork":\{"text":"Public guidance","notes":\["Public line guidance"\]\}/u,
+			);
 			return accept(task, privateAnswer);
+		}
+		if (call?.reader === "another-page") {
+			assert.match(task.prompt, /second reader's private source/u);
+			assert.doesNotMatch(
+				task.prompt,
+				/onWork|Public guidance|Public line guidance|Private source material|history of person 41/u,
+			);
+			return accept(task, { nothing: true });
 		}
 		assert.equal(call?.reader, "work");
 		assert.match(task.prompt, /public-result.*Public earlier advice/su);
-		assert.doesNotMatch(task.prompt, /Private|private-result/u);
+		assert.match(task.prompt, /"lineNotes":true/u);
+		assert.doesNotMatch(task.prompt, /"earlier"|onWork|Private|private-result|second reader/u);
 		assert.deepEqual(await task.answer({ ...publicAnswer, results: ["wrong"] }), {
 			refused: "The results field must name a result of this reader.",
 		});
-		return accept(task, publicAnswer);
+		return accept(task, publicAnswerWithNote);
 	});
+	assert.equal(order[0], "work");
 	assert.deepEqual(saved, {
 		pieces: [
 			{ reader: "page", answer: privateAnswer },
-			{ reader: "work", answer: publicAnswer },
+			{ reader: "another-page", answer: { nothing: true } },
+			{ reader: "work", answer: publicAnswerWithNote },
 		],
 	});
 	assert.equal(scenario.local.finished, true);
@@ -368,33 +405,81 @@ void test("feedback scripts cannot read answers, supply data or work, or omit th
 	]);
 });
 
-void test("a resumed feedback step reuses its journal and an ended step uses no model", async (t) => {
+for (const workOutcome of ["has nothing to say", "fails"] as const) {
+	void test(`practice-page feedback continues without onWork when the work call ${workOutcome}`, async (t) => {
+		const scenario = await setup(t, "", captured, (input) => {
+			input.practices = [];
+		});
+		const { server } = scenario.local;
+		server.readers = async () => [privateReader, publicReader];
+		let saved: Parameters<Server["feedback"]>[0] | undefined;
+		server.feedback = async (end) => {
+			saved = end;
+		};
+		const order: string[] = [];
+		await scenario.run(async (task) => {
+			const reader = scenario.calls.get(task.call)?.reader;
+			order.push(reader ?? "missing reader");
+			if (reader === "work") {
+				if (workOutcome === "fails") {
+					throw new Error("The test model stopped.");
+				}
+				return accept(task, { nothing: true });
+			}
+			assert.equal(reader, "page");
+			assert.doesNotMatch(task.prompt, /onWork/u);
+			return accept(task, privateAnswer);
+		});
+		assert.deepEqual(order, ["work", "page"]);
+		assert.deepEqual(saved, {
+			pieces: [
+				{ reader: "page", answer: privateAnswer },
+				...(workOutcome === "fails" ? [] : [{ reader: "work", answer: { nothing: true } }]),
+			],
+		});
+	});
+}
+
+void test("a resumed feedback step reuses the work and page answers and makes no second call", async (t) => {
 	const scenario = await setup(t, "", captured, (input) => {
 		input.practices = [];
 	});
 	const { server } = scenario.local;
 	let pending = true;
 	let writes = 0;
-	server.readers = async () => (pending ? [publicReader] : []);
+	server.readers = async () => (pending ? [privateReader, publicReader] : []);
 	server.feedback = async (end) => {
 		writes += 1;
 		if (writes === 1) {
 			throw new AttemptEndedError();
 		}
 		if (pending) {
-			assert.deepEqual(end, { pieces: [{ reader: "work", answer: publicAnswer }] });
+			assert.deepEqual(end, {
+				pieces: [
+					{ reader: "page", answer: privateAnswer },
+					{ reader: "work", answer: publicAnswerWithNote },
+				],
+			});
 		} else {
 			assert.deepEqual(end, { pieces: [] });
 		}
 		pending = false;
 	};
 	await assert.rejects(
-		scenario.run(async (task) => accept(task, publicAnswer)),
+		scenario.run(async (task) => {
+			const reader = scenario.calls.get(task.call)?.reader;
+			if (reader === "page") {
+				assert.match(task.prompt, /onWork.*Public guidance.*Public line guidance/su);
+				return accept(task, privateAnswer);
+			}
+			assert.equal(reader, "work");
+			return accept(task, publicAnswerWithNote);
+		}),
 		AttemptEndedError,
 	);
 	await scenario.run(noFeedbackModel);
 	await scenario.run(noFeedbackModel);
-	assert.equal(scenario.calls.size, 1);
+	assert.equal(scenario.calls.size, 2);
 	assert.equal(writes, 3);
 	assert.equal(scenario.local.finished, true);
 });

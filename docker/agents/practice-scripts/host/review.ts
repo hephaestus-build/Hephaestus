@@ -1,6 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
 import { constrainedMemory } from "node:process";
+import { z } from "zod";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
@@ -30,6 +31,9 @@ type Scope = ReturnType<Capture["scope"]>;
 
 // The server accepts at most one answer for each of 100 readers in one submission.
 const MAX_FEEDBACK_READERS = 100;
+
+const workFeedback = z.object({ text: z.string(), notes: z.array(z.object({ text: z.string() })) });
+type WorkFeedback = { text: string; notes: string[] };
 
 export const runReview: RunReview = async (input, outside) => {
 	const controller = new AbortController();
@@ -130,6 +134,7 @@ export const runReview: RunReview = async (input, outside) => {
 		frame: AgentFrame,
 		scope?: Scope,
 		reader?: Reader,
+		onWork?: WorkFeedback,
 	) {
 		const { request } = message;
 		if (request.op !== "agent") {
@@ -156,6 +161,16 @@ export const runReview: RunReview = async (input, outside) => {
 			contextSize(modelSpec.contextTokens).prompt -
 			(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema)));
 
+		const data =
+			reader === undefined
+				? request.data
+				: {
+						results: reader.results,
+						said: reader.said,
+						...(reader.place === "PAGE"
+							? { earlier: reader.earlier ?? [], ...(onWork === undefined ? {} : { onWork }) }
+							: {}),
+					};
 		const trace = {
 			...(reader === undefined
 				? promptFor(
@@ -172,7 +187,7 @@ export const runReview: RunReview = async (input, outside) => {
 						request.prompt,
 						input.feedback.style,
 						reader.place === "WORK" ? input.feedback.work : input.feedback.page,
-						reader,
+						data,
 						maxBytes,
 					)),
 			schema: request.schema,
@@ -595,6 +610,7 @@ export const runReview: RunReview = async (input, outside) => {
 			const byId = new Map(readers.map((reader) => [reader.id, reader]));
 			const called = new Set<string>();
 			const pieces = new Map<string, Json>();
+			const workByPerson = new Map<string, WorkFeedback>();
 			const frame: AgentFrame = {
 				practices: [],
 				people: [],
@@ -644,7 +660,18 @@ export const runReview: RunReview = async (input, outside) => {
 						}
 						called.add(reader.id);
 						try {
-							pieces.set(reader.id, await runAgent(message, frame, undefined, reader));
+							const onWork = reader.place === "PAGE" ? workByPerson.get(reader.person) : undefined;
+							const answer = await runAgent(message, frame, undefined, reader, onWork);
+							pieces.set(reader.id, answer);
+							if (reader.place === "WORK") {
+								const work = workFeedback.safeParse(answer).data;
+								if (work !== undefined) {
+									workByPerson.set(reader.person, {
+										text: work.text,
+										notes: work.notes.map((note) => note.text),
+									});
+								}
+							}
 						} catch (error) {
 							if (error instanceof AttemptEndedError) {
 								throw error;

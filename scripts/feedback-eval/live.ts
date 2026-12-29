@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import type {
+	AgentTask,
 	FeedbackEnd,
 	Reader,
 	ReviewInput,
@@ -58,7 +59,7 @@ export function connection(reasoningEffort: string, maxOutputTokens: number, cal
 
 export async function writeSyntheticFeedback(
 	readers: readonly Reader[],
-	options: ReturnType<typeof connection>,
+	options: Omit<ReturnType<typeof connection>, "key"> & { key?: string; recordInputs?: boolean },
 	check: Server["checkFeedback"],
 	failReader?: string,
 ) {
@@ -67,6 +68,7 @@ export async function writeSyntheticFeedback(
 	let answers = 0;
 	let providerFailed = false;
 	const models = new Map<string, Set<string>>();
+	const inputs = new Map<string, Pick<AgentTask, "system" | "prompt" | "schema">>();
 	const refusals: string[] = [];
 	const server: Server = {
 		begin: async (call) => ({ id: call.reader ?? "" }),
@@ -91,6 +93,9 @@ export async function writeSyntheticFeedback(
 	const runAgent: RunAgent = async (task) => {
 		const served = new Set<string>();
 		models.set(task.call, served);
+		if (options.recordInputs === true) {
+			inputs.set(task.call, { system: task.system, prompt: task.prompt, schema: task.schema });
+		}
 		let tokens = 0;
 		let correction = "";
 		for (let call = 0; call < task.maxModelCalls && requests < options.calls; call += 1) {
@@ -98,7 +103,10 @@ export async function writeSyntheticFeedback(
 			const response = await fetch(options.url, {
 				method: "POST",
 				redirect: "error",
-				headers: { Authorization: `Bearer ${options.key}`, "Content-Type": "application/json" },
+				headers: {
+					"Content-Type": "application/json",
+					...(options.key === undefined ? {} : { Authorization: `Bearer ${options.key}` }),
+				},
 				signal: task.signal,
 				body: JSON.stringify({
 					model: options.model.id,
@@ -175,6 +183,7 @@ export async function writeSyntheticFeedback(
 				id,
 				place,
 				model: [...(models.get(id) ?? [])],
+				input: inputs.get(id),
 				answer,
 				status,
 			};

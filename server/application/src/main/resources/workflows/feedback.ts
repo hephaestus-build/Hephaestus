@@ -32,13 +32,17 @@ const page = z.union([
 ]);
 
 export default (async ({ readers }) => {
-	await parallel(
-		readers.map(
-			({ id, place }) =>
-				async () =>
-					place === "WORK"
-						? agent("Write feedback on the current work.", { reader: id, schema: work })
-						: agent("Write cards for the practice page.", { reader: id, schema: page }),
-		),
-	);
+	for (const place of ["WORK", "PAGE"] as const) {
+		await parallel(
+			readers
+				.filter((reader) => reader.place === place)
+				.map(
+					({ id }) =>
+						async () =>
+							place === "WORK"
+								? agent("Write feedback on the current work.", { reader: id, schema: work })
+								: agent("Write cards for the practice page.", { reader: id, schema: page }),
+				),
+		);
+	}
 }) satisfies FeedbackWorkflow;

@@ -178,6 +178,7 @@ export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
 };
 
 export interface Reader extends FeedbackReader {
+	readonly earlier?: readonly Json[];
 	readonly results: readonly Json[];
 	readonly said: readonly { at: string; text: string }[];
 }

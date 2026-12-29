@@ -7,7 +7,7 @@ import { errorWith } from "../lib/core/workflow-failure.ts";
 import { quote, result, type EvidenceQuote, type Result } from "../lib/result.ts";
 import type { Json, Practice, Person } from "../lib/workflow.ts";
 import { answerShape } from "./answer-shape.ts";
-import type { Reader, Server, SavedResult } from "./contract.ts";
+import type { Server, SavedResult } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
 function subject(value: Result, practices: readonly Practice[]) {
@@ -120,11 +120,11 @@ export function feedbackPrompt(
 	task: string,
 	style: string,
 	instructions: string,
-	{ results, said }: Reader,
+	data: Json | undefined,
 	maxBytes: number,
 ) {
 	const system = `${style}\n\n${instructions}`;
-	const prompt = `${task}\n\n${block("data", JSON.stringify({ results, said }))}`;
+	const prompt = `${task}\n\n${block("data", JSON.stringify(data))}`;
 	if (Buffer.byteLength(system) + Buffer.byteLength(prompt) > maxBytes) {
 		throw errorWith({ reason: "LIMIT", message: "The feedback prompt is too large." });
 	}
