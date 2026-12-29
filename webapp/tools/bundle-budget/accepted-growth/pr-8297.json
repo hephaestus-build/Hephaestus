@@ -2,123 +2,219 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 11299,
+			"growthBytes": 11767,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
-			"growthBytes": 3286,
+			"growthBytes": 4942,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
-			"growthBytes": 1376,
+			"growthBytes": 1642,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
-			"growthBytes": 1874,
+			"growthBytes": 3287,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
-			"growthBytes": 1411,
+			"growthBytes": 1682,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"growthBytes": 2043,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
-			"growthBytes": 2017,
+			"growthBytes": 3451,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
+			"growthBytes": 1744,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
-			"growthBytes": 1256,
+			"growthBytes": 2856,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.tsx?tsr-split=component",
-			"growthBytes": 1741,
+			"growthBytes": 1768,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"growthBytes": 1042,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
-			"growthBytes": 1337,
+			"growthBytes": 1614,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"growthBytes": 4642,
+			"growthBytes": 17068,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
-			"growthBytes": 3278,
+			"growthBytes": 4937,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
-			"growthBytes": 2045,
+			"growthBytes": 2306,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 1406,
+			"growthBytes": 1688,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 1617,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 1385,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/index.tsx?tsr-split=component",
-			"growthBytes": 2025,
+			"growthBytes": 2297,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
-			"growthBytes": 1303,
+			"growthBytes": 2711,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/releases.tsx?tsr-split=component",
+			"growthBytes": 1066,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
+			"growthBytes": 2068,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 1226,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 1188,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 1261,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 1249,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 2534,
+			"growthBytes": 2978,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 1358,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/-CommandPaletteContainer.tsx",
+			"growthBytes": 2538,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/-GetStartedContainer.tsx",
-			"growthBytes": 20136,
+			"growthBytes": 20109,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/-ProductFeedbackComposer.tsx",
-			"growthBytes": 10044,
+			"growthBytes": 10050,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/about.tsx?tsr-split=component",
-			"growthBytes": 9649,
+			"growthBytes": 4832,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		},
 		{
 			"load": "src/routes/accessibility.tsx?tsr-split=component",
-			"growthBytes": 10074,
+			"growthBytes": 168723,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
-			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings load on opening."
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/imprint.tsx?tsr-split=component",
+			"growthBytes": 10115,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/privacy.tsx?tsr-split=component",
+			"growthBytes": 16568,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
+		},
+		{
+			"load": "src/routes/usage.tsx?tsr-split=component",
+			"growthBytes": 1789,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8297",
+			"reason": "The sidebar replaces the header, and on a phone it is a drawer that closes with a swipe. The account menu holds help and the running version. The settings open over the page and have a search. Privacy, Imprint and Accessibility show the text of the operator with its contents."
 		}
 	]
 }

@@ -73,7 +73,7 @@ export function AboutPage({ reader, people, build, showPublicUsage = false }: Ab
 			</Section>
 			<Section size="lg" title="Feedback on your work">
 				<p>
-					Hephaestus reviews your work against the practices your team has agreed on. It does not
+					Hephaestus reviews your work against the practices your team has agreed on. It doesn’t
 					assess your performance.
 				</p>
 				<p>AI can make mistakes. Check the feedback against your work before you act on it.</p>

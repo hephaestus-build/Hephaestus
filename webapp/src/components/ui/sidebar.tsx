@@ -304,7 +304,7 @@ function SidebarTrigger({ className, children, ...props }: React.ComponentProps<
 			className={cn(
 				buttonVariants({ variant: "quiet", size: "icon-sm" }),
 				// An open sidebar is the usual state, so the button that closes it wears no pressed fill.
-				"hover:bg-sidebar-accent aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground",
+				"hover:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-foreground",
 				className,
 			)}
 			{...props}
