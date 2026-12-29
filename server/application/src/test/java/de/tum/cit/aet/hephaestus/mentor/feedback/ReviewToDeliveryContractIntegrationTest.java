@@ -133,7 +133,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
@@ -1830,25 +1829,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .sum();
     }
 
-    private double recorded() {
-        return meters.find(PracticeMetrics.RESULT_RECORDED).counters().stream()
-                .mapToDouble(Counter::count)
-                .sum();
-    }
-
     private double count(String name, String... tags) {
         var counter = meters.find(name).tags(tags).counter();
         return counter == null ? 0 : counter.count();
-    }
-
-    /** The recorded files of the review's job, by path and digest. */
-    private List<String> capturedFiles(ClaimedReview review) {
-        return jdbc.query(
-                "SELECT copy_id || ' ' || path || ' ' || sha256 FROM review_attempt_input"
-                        + " WHERE workspace_id=? AND job_id=? ORDER BY path",
-                (row, number) -> Objects.requireNonNull(row.getString(1)),
-                review.workspaceId(),
-                review.identity().jobId());
     }
 
     /** One model call of the job's current attempt that ended with this measured usage. */
