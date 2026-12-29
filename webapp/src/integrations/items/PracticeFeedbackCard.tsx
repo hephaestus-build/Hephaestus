@@ -8,8 +8,8 @@ import {
 	PackageIcon,
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { workGlyph } from "@/integrations/registry";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -521,8 +521,13 @@ function CopyOnlyCard({
 	);
 }
 
+const grammar = providerGrammar({ kinds: [] });
+
 function recurringIcon(seenIn: WorkSeenIn | undefined) {
-	return seenIn?.kind === undefined ? Repeat2Icon : workGlyph(seenIn.kind);
+	if (seenIn?.kind === undefined || seenIn.provider === undefined) {
+		return Repeat2Icon;
+	}
+	return grammar.kind({ kind: seenIn.kind, provider: seenIn.provider }).icon;
 }
 
 function WordedCard({

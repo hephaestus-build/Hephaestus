@@ -36,6 +36,12 @@ describe("workSeenIn", () => {
 		expect(workSeenIn([ref(1, ITEM_KIND.thread, "SLACK")])?.label).toBe("Recurring in one thread");
 	});
 
+	it("only shows a tool-specific icon for work from one provider", () => {
+		const merge = ref(2, ITEM_KIND.pullRequest, "GITLAB");
+		expect(workSeenIn([merge])?.provider).toBe("GITLAB");
+		expect(workSeenIn([ref(1), merge])?.provider).toBeUndefined();
+	});
+
 	it("uses reviewed work when the providers differ", () => {
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.kind).toBe(
 			ITEM_KIND.pullRequest,

@@ -10,6 +10,7 @@ export const workKey = ({ id, reference }: ItemRef) =>
 
 export interface WorkSeenIn {
 	kind?: string;
+	provider?: string;
 	label: string;
 	pieces: ItemRef[];
 	these: string;
@@ -21,7 +22,9 @@ export function workSeenIn(refs: readonly ItemRef[]): WorkSeenIn | undefined {
 		return undefined;
 	}
 	const kinds = pieces.flatMap(({ reference }) =>
-		isVisibleReference(reference) ? [{ key: reference.kind, name: reference.noun }] : [],
+		isVisibleReference(reference)
+			? [{ key: reference.kind, name: reference.noun, provider: reference.origin.provider }]
+			: [],
 	);
 	const name = workNames(kinds);
 	const noun =
@@ -32,6 +35,11 @@ export function workSeenIn(refs: readonly ItemRef[]): WorkSeenIn | undefined {
 		kind:
 			kinds.length === pieces.length && kinds.every(({ key }) => key === kinds[0]?.key)
 				? kinds[0]?.key
+				: undefined,
+		provider:
+			kinds.length === pieces.length &&
+			kinds.every(({ provider }) => provider === kinds[0]?.provider)
+				? kinds[0]?.provider
 				: undefined,
 		label: `Recurring in ${count(pieces.length, noun.one, noun.many)}`,
 		pieces,

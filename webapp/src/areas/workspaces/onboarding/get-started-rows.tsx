@@ -78,7 +78,7 @@ export function getStartedRows(
 						id: "feedback-example",
 						title: "Follow an example of feedback",
 						summary:
-							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+							"Follow a feedback card to the lines the review cites, then see the revised work.",
 						render: links.example,
 					},
 				];

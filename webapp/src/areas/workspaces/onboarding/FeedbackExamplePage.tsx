@@ -11,11 +11,15 @@ import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
 import { refText } from "@/integrations/items/sentence";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 
 import type { FeedbackExample } from "./feedback-example";
+
+const grammar = providerGrammar({ kinds: [] });
 
 /** The example's three views, in the order a reader follows them. */
 export const FEEDBACK_EXAMPLE_VIEWS = ["card", "evidence", "revision"] as const;
@@ -56,7 +60,8 @@ export function FeedbackExamplePage({
 	const titleId = useId();
 	const heading = useRef<HTMLHeadingElement>(null);
 	const focusStep = useFocusOnLeave(heading);
-	const work = refText(example.work.reference, "number");
+	const { reference } = example.work;
+	const work = refText(reference, "number");
 
 	return (
 		<PageLayout width="reading">
@@ -70,8 +75,14 @@ export function FeedbackExamplePage({
 				<AlertTitle id={titleId}>This is an example, not your work</AlertTitle>
 				<AlertDescription>
 					A made-up{" "}
-					{isVisibleReference(example.work.reference) ? example.work.reference.noun.one : "change"}{" "}
-					in a made-up web shop. Nothing you do here is sent.
+					{isVisibleReference(reference) ? (
+						<>
+							{reference.noun.one} on <SourceLabel source={grammar.source(reference.origin)} />
+						</>
+					) : (
+						"change"
+					)}{" "}
+					shows a fix for a web shop. Nothing you do here is sent.
 				</AlertDescription>
 			</Alert>
 			<nav aria-label="Steps of the example">
