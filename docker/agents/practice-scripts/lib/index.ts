@@ -115,12 +115,15 @@ export async function pipeline<I>(
 }
 
 export function judge(practice: Practice, person?: Person | null): string {
-	return `Decide whether the work meets this practice.${person ? ` Judge the work of person ${person.id}.` : ""}
+	return `Decide whether the work meets this practice.
 First, does the practice apply? Look for what it is about.
 DOES_NOT_APPLY: The work holds nothing of what the practice is about. Say what is not there. Something good or bad beside it does not make the practice apply.
 ${
 	person
-		? "Use the rest of the work as context. Judge only what this person did or said. If the practice requires an explanation, use only this person's own words or a permitted source they cite. Do not supply the explanation yourself."
+		? `If it applies, judge what the practice asks of person ${person.id}. Use the rest of the work as context.
+The practice decides which sources count, even if someone else wrote them.
+If the practice asks for this person's own words or actions, only theirs count.
+Do not supply an explanation that the sources do not contain.`
 		: "If it applies, judge what the practice asks for in the work as a whole."
 }
 MET: The work does what the practice asks for. It does not have to be perfect.

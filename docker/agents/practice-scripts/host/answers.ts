@@ -107,7 +107,6 @@ Give a separate quote for each board element you cite.
 If a line continues, cite its original line number and leave out the continuation marks.
 For a change, cite the source file and its line from the hunk.
 
-When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
