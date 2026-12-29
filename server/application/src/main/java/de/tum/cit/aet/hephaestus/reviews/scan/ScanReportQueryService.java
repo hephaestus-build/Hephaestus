@@ -6,10 +6,16 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewHistoryDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewHistoryDTO.LastRepositoryReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanAvailabilityDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -27,6 +33,20 @@ public class ScanReportQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final WorkReadAccess access;
+
+    private final ScanReportRepository rows;
+    private final ReviewRuntimeQuery runtime;
+
+    public RepositoryReviewHistoryDTO history(long workspaceId, long repositoryItemId) {
+        var last = rows.lastScan(workspaceId, repositoryItemId).orElse(null);
+        if (last == null) return new RepositoryReviewHistoryDTO(null);
+        var usage = runtime.usage(workspaceId, last.getId());
+        return new RepositoryReviewHistoryDTO(new LastRepositoryReviewDTO(
+                last.getCreatedAt(),
+                ReviewStatus.valueOf(last.getStatus()),
+                last.getFiles(),
+                usage.attempts().isEmpty() ? null : ReviewCostDTO.from(usage)));
+    }
 
     public ScanReportDTO report(long workspaceId, UUID id) {
         var review = reports.requireShown(workspaceId, id);

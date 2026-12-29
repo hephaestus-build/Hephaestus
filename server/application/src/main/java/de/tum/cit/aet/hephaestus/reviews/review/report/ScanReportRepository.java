@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -10,6 +12,32 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ScanReportRepository extends Repository<Review, UUID> {
+    /** A closed report keeps its file count after the individual rows expire. */
+    @Query(value = """
+        SELECT v.id, v.created_at AS createdAt, v.status,
+          COALESCE(CAST(v.report->'recordedCounts'->>'files' AS integer),
+            CASE WHEN NOT COALESCE(CAST(v.report->>'expired' AS boolean), false) THEN
+              (SELECT COUNT(DISTINCT m.item_id) FROM review_item m
+               WHERE m.workspace_id=:ws AND m.review_id=v.id AND m.item_id<>v.item_id)
+            END) AS files
+        FROM review v
+        WHERE v.workspace_id=:ws AND v.item_id=:repository AND v.kind='SCAN' AND v.audience='OPERATIONAL'
+          AND v.completed_at IS NOT NULL
+        ORDER BY v.created_at DESC, v.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<LastScan> lastScan(long ws, long repository);
+
+    interface LastScan {
+        UUID getId();
+
+        Instant getCreatedAt();
+
+        String getStatus();
+
+        @Nullable
+        Long getFiles();
+    }
+
     @Query(value = """
         SELECT mark.kind,COUNT(DISTINCT mark.result_id) AS count FROM result_mark mark JOIN
         result r ON r.id=mark.result_id AND r.workspace_id=mark.workspace_id JOIN review_item member ON member.workspace_id=r.workspace_id AND r.review_id=member.review_id AND r.practice_id=member.practice_id AND r.item_id=member.item_id

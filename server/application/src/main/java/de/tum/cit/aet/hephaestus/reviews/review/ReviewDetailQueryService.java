@@ -86,7 +86,7 @@ public class ReviewDetailQueryService {
                 s.activeJobCount(),
                 s.model(),
                 runtimeDTO,
-                usage == null ? new ReviewCostDTO(null, false, false) : cost(usage),
+                usage == null ? new ReviewCostDTO(null, false, false) : ReviewCostDTO.from(usage),
                 usage == null ? null : ReviewRunDetails.of(review, () -> details(usage)),
                 null,
                 s.progress(),
@@ -96,13 +96,6 @@ public class ReviewDetailQueryService {
                 s.change(),
                 shown ? state : state.statusOnly(),
                 shown ? notes : List.of());
-    }
-
-    private static ReviewCostDTO cost(ReviewUsageSnapshot usage) {
-        return new ReviewCostDTO(
-                usage.costUsd() == null ? null : usage.costUsd().toPlainString(),
-                usage.priced(),
-                usage.includesUpperBound());
     }
 
     private static ReviewUsageDTO details(ReviewUsageSnapshot usage) {

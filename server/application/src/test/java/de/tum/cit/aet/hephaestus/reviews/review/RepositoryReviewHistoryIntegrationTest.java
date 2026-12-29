@@ -25,13 +25,16 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleInputDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportQueryService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewHistoryDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -364,6 +367,48 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                                 ReviewStatus.COMPLETE,
                                 upstream.commit(),
                                 ReviewAudience.OPERATIONAL));
+    }
+
+    @Test
+    void shouldShowOnlyAdminsTheLastScanAndCountEachListedFileOnce(
+            @Autowired ScanReportQueryService reports, @Autowired SqlStatementCounter statements) throws Exception {
+        var upstream = repository();
+        var other = repository();
+        long item = upstream.repository().itemId();
+        String path = "/practices/reviews/repository-history?repositoryItemId=" + item;
+        assertThat(read(upstream.admin(), upstream, path, RepositoryReviewHistoryDTO.class)
+                        .lastReview())
+                .isNull();
+
+        sandbox.judgeFiles((slug, file) -> Judgement.met());
+        awaitClosed(scan(upstream, oneFileBudget()));
+        var partial = Objects.requireNonNull(read(upstream.admin(), upstream, path, RepositoryReviewHistoryDTO.class)
+                .lastReview());
+        assertThat(partial.status()).isEqualTo(ReviewStatus.PARTIAL);
+        assertThat(partial.files()).isEqualTo(2L);
+        practice(upstream.workspace(), "second", List.of("src/**"), List.of());
+        var latest = scan(upstream, BUDGET);
+        awaitClosed(latest);
+
+        get(member(upstream, "reader"), upstream, path)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        assertThat(read(other.admin(), other, path, RepositoryReviewHistoryDTO.class)
+                        .lastReview())
+                .isNull();
+        var detail = read(upstream.admin(), upstream, review(latest), ReviewDetailDTO.class);
+        var last = Objects.requireNonNull(read(upstream.admin(), upstream, path, RepositoryReviewHistoryDTO.class)
+                .lastReview());
+        assertThat(last.createdAt()).isEqualTo(detail.createdAt());
+        assertThat(last.files()).isEqualTo(2L);
+        assertThat(last.status()).isEqualTo(ReviewStatus.COMPLETE);
+        assertThat(last.cost()).isEqualTo(detail.cost());
+
+        var measured =
+                statements.measure(() -> reports.history(upstream.workspace().getId(), item));
+        assertThat(measured.value().lastReview()).isEqualTo(last);
+        assertThat(measured.statements()).isBetween(1L, 5L);
     }
 
     @Test

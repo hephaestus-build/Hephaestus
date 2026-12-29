@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewHistoryDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
@@ -23,6 +24,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.Pattern;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -37,6 +40,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** A review of a repository: its request, and the report that only this kind of review has. */
 @WorkspaceScopedController
@@ -73,6 +77,14 @@ public class RepositoryReviewController {
                 .location(publicApiUrls.uri(
                         "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}", context.slug(), reviewId))
                 .body(new ReviewRequestedDTO(reviewId));
+    }
+
+    @GetMapping("/repository-history")
+    @Operation(operationId = "getRepositoryReviewHistory", summary = "Read the last repository review that ended")
+    public RepositoryReviewHistoryDTO getRepositoryReviewHistory(
+            WorkspaceContext context,
+            @RequestParam @Pattern(regexp = "[1-9][0-9]*") @DecimalMax("9223372036854775807") String repositoryItemId) {
+        return report.history(context.id(), Long.parseLong(repositoryItemId));
     }
 
     @GetMapping("/{reviewId}/report")
