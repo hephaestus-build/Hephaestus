@@ -257,13 +257,11 @@ describe("the settings on their own", () => {
 	it.each([
 		["/settings", "Account", "/settings"],
 		["/settings/notifications", "Notifications", "/settings/notifications"],
-		// Earlier links in comments, emails, the docs and the sign-in of the server.
+		// Sign-in and posted comments link directly to settings by fragment.
 		["/settings#passkeys", "Security", "/settings/security#passkeys"],
 		["/settings#practice-feedback", "AI", "/settings/ai#practice-feedback"],
-		["/settings#preferences", "AI", "/settings/ai#practice-feedback"],
-		["/settings#appearance", "General", "/settings/general#theme"],
-		["/settings#danger-zone", "Account", "/settings/account#delete-account"],
-		["/settings/nothing-like-this", "Account", "/settings"],
+		["/settings#preferences", "Account", "/settings#preferences"],
+		["/settings/passkeys", "Account", "/settings"],
 	])("%s opens %s", async (path, name, address) => {
 		openPage(path);
 		await section(name);

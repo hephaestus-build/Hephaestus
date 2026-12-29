@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
@@ -368,6 +369,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var deleted = new ArrayList<String>();
         replyDeletions = new PersonDataReplyDeletions(
                 jdbc,
+                mock(RunningActions.class),
                 (workspace, replies, limit) -> {
                     var reply = replies.getFirst();
                     deleted.add(reply.locator());

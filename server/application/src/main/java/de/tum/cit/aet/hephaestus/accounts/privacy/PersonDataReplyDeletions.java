@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     static final Duration LIMIT = Duration.ofHours(24);
 
     private final JdbcTemplate jdbc;
+    private final RunningActions actions;
     private final ErasureReplyRemovals slack;
     private final PrivacyJournal journal;
 
@@ -213,11 +215,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null
-                && Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND kind='SLACK_POST'
-                          AND wanted='PRESENT' AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
-                        """, Boolean.class, account, LIMIT.toSeconds()));
+        return account != null && actions.sendingSlackMessage(account, LIMIT);
     }
 
     /**
@@ -357,19 +355,17 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         return replies;
     }
 
-    /**
-     * Whether a waiting request still has a delete that may run. The runner reads this before it takes the copy fence,
-     * so a waiting request costs one query per check.
-     */
+    /** The runner checks for running deletes before it takes the copy fence. */
     @Transactional(readOnly = true)
     public boolean stillDeleting(UUID request) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM person_data_request q
-                  JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
-                  JOIN agent_action a ON a.ended_at IS NULL
-                    AND a.idempotency_key='slack_reply:'||substring(r.locator from 'question=([0-9a-f-]{36})')
-                  WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION')
-                """, Boolean.class, request));
+        return actions.anyRunningByKey(jdbc.queryForList("""
+                SELECT 'slack_reply:'||substring(r.locator from 'question=([0-9a-f-]{36})')
+                FROM person_data_request q
+                JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
+                WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION'
+                """, String.class, request).stream()
+                .filter(Objects::nonNull)
+                .toList());
     }
 
     /** Sets the waiting request's next check. */
