@@ -199,6 +199,17 @@ public class ReviewRunKind implements RunOwner {
         // reaches here for a job that no longer holds the run.
         if (!run.id().equals(job.getRunId())
                 || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
+        var now = Instant.now();
+        boolean erased = job.inputsErased()
+                || cause == ServingAnswer.EndReason.PERSON_GONE
+                || cause == ServingAnswer.EndReason.WORKSPACE_GONE;
+        if (erased && (ResultAdmissionService.isAdmitted(job) || assignments.hasSavedResults(job))) {
+            job.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
+            job.cancel(ReviewJobCancellationReason.PERSON_DATA_ERASED, AUTHORITY_CHANGED, now);
+            jobs.saveAndFlush(job);
+            jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
+            return;
+        }
         var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
                 ? RefusalOutcome.PRACTICES_DISABLED
                 : cause == ServingAnswer.EndReason.BOARD_REVIEWS_OFF
@@ -209,7 +220,7 @@ public class ReviewRunKind implements RunOwner {
                 job.getId(),
                 run.workspaceId(),
                 run.id(),
-                Instant.now(),
+                now,
                 switch (outcome) {
                     case PRACTICES_DISABLED -> PRACTICES_DISABLED;
                     case BOARD_REVIEWS_OFF -> BOARD_REVIEWS_OFF;

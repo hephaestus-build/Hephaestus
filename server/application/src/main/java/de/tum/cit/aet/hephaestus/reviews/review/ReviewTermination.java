@@ -84,8 +84,11 @@ public class ReviewTermination {
                 && review.getOrigin() != ReviewOrigin.BACKFILL
                 && !new ItemKind(review.getItemKind()).isCapturedWork()
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
-            feedback.record(review, FeedbackWriting.FAILED, false);
+                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED))) {
+            if (completion.reason() == ReviewStopReason.AUTHORITY_CHANGED
+                    || completion.reason() == ReviewStopReason.PRACTICES_DISABLED) feedback.modelUnavailable(review);
+            else feedback.record(review, FeedbackWriting.FAILED, false);
+        }
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 

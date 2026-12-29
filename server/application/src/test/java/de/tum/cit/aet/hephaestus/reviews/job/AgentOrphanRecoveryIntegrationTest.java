@@ -509,6 +509,37 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("PARTIAL/PRACTICES_DISABLED");
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = EndsAReview.class,
+            names = {"PRACTICES_OFF", "CHOSE_NO_AI", "BEING_REMOVED"})
+    void shouldCompleteSavedObservationsWhenFeedbackCanNoLongerRun(EndsAReview cause) {
+        UUID jobId = runningJobOwnedBy("saved-before-feedback-" + cause, Instant.now(), 0);
+        var observed = saveResult(jobId, false);
+        long person = reviewedPerson(jobId);
+        var fence = RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        settle();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, observed.getReviewId()))
+                .isEqualTo(cause == EndsAReview.BEING_REMOVED ? "CANCELLED" : "COMPLETE");
+        if (cause == EndsAReview.BEING_REMOVED) {
+            assertThat(jobRepository.findById(jobId).orElseThrow().getCancellationReason())
+                    .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        } else {
+            assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
+            assertThat(jdbc.queryForObject("""
+                    SELECT checks->>'feedbackModelUnavailable' FROM review WHERE id=?
+                    """, String.class, observed.getReviewId()))
+                    .isEqualTo("true");
+        }
+    }
+
     /**
      * Every cause that ends the running review of a person's work, with what the review records. {@code change} takes the
      * workspace and the person. Only an admin's switch has a reason of its own: the review of a person has
@@ -1408,6 +1439,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Result admitWithResult(UUID jobId) {
+        return saveResult(jobId, true);
+    }
+
+    private Result saveResult(UUID jobId, boolean admitted) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             UUID id = UUID.randomUUID();
@@ -1443,8 +1478,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     job.getReviewId(),
                     practice.getId(),
                     job.getInput().itemId());
-            job.setAdmissionDigest("admitted-digest");
-            job.setAdmissionAttempt(job.getAttempt());
+            if (admitted) {
+                job.setAdmissionDigest("admitted-digest");
+                job.setAdmissionAttempt(job.getAttempt());
+            }
             job.setCapture(objectMapper
                     .createObjectNode()
                     .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.3.0")));
