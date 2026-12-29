@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -72,6 +73,17 @@ class ReviewPermissionTest extends BaseUnitTest {
                     : new ServingAnswer.Go(EVERY);
         });
         reviews(false, false, ReviewAudience.PERSONAL, SHOWN);
+    }
+
+    @Test
+    void shouldLeaveARefusalToTheClaimButPreventAModelCall() {
+        when(assignments.caseState(job.getWorkspaceId(), job.getReviewId())).thenReturn(SavedTrialInputs.State.REFUSED);
+        assertThat(permission.askBeforeClaim(job.run())).isEqualTo(new May(EVERY));
+
+        job.start(Instant.now());
+        when(jobs.findCallByRun(job.run().id(), job.run().workspaceId()))
+                .thenReturn(Optional.of(RuntimeJobTestData.call(job)));
+        assertThat(permission.ask(job.run())).isEqualTo(new Later(WaitReason.PAUSED));
     }
 
     /** Nothing says any more whose words the review reads. */

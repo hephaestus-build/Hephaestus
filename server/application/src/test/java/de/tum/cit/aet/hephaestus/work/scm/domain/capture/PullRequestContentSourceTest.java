@@ -1286,7 +1286,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         @Test
         void shouldCaptureTheExactCommitMessageParentsAndFileChangesAsCitableText() throws Exception {
             stubGit();
-            String message = "feat: preserve words\n\n\nQuoted β\twords\n";
+            String message = "feat: preserve words\n\n\nQuoted β\twords #42\n";
             emitCommit(message);
             var captured = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
             var commits = objectMapper
@@ -1296,6 +1296,12 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             var commit = Objects.requireNonNull(commits.get(0));
             assertThat(commit.path("sha").asString()).isEqualTo(HEAD);
             assertThat(commit.path("message").asString()).isEqualTo(message);
+            var ref = commit.at("/references/0");
+            assertThat(ref.path("local").asBoolean()).isTrue();
+            assertThat(ref.path("field").asString()).isEqualTo("message");
+            assertThat(message.substring(
+                            ref.path("start").asInt(), ref.path("end").asInt()))
+                    .isEqualTo("#42");
             assertThat(commit.path("parents").path(0).asString()).isEqualTo(BASE);
             assertThat(commit.path("files").path(0).path("status").asString()).isEqualTo("R");
             assertThat(commit.path("files").path(0).path("path").asString()).isEqualTo("after.ts");

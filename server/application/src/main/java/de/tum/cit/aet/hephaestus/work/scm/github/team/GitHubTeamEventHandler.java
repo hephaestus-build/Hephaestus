@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -56,7 +55,6 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
     private static final Logger log = LoggerFactory.getLogger(GitHubTeamEventHandler.class);
 
     private final GitHubTeamProcessor teamProcessor;
-    private final ScopeIdResolver scopeIdResolver;
     private final IdentityProviderLookup providers;
     private final TeamRepository teamRepository;
     private final RepositoryRepository repositoryRepository;
@@ -67,7 +65,6 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
 
     GitHubTeamEventHandler(
             GitHubTeamProcessor teamProcessor,
-            ScopeIdResolver scopeIdResolver,
             IdentityProviderLookup providers,
             TeamRepository teamRepository,
             RepositoryRepository repositoryRepository,
@@ -76,7 +73,6 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
             GitHubReaderRemovals readerRemovals,
             SourceWrites sourceWrites) {
         this.teamProcessor = teamProcessor;
-        this.scopeIdResolver = scopeIdResolver;
         this.providers = providers;
         this.teamRepository = teamRepository;
         this.repositoryRepository = repositoryRepository;
@@ -103,7 +99,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
 
     @Override
     protected void handlePayload(Event delivery, GitHubTeamEventDTO event, EventSteps attempt) {
-        dispatchTeamEvent(event, writes -> writeOnce(attempt, writes));
+        dispatchTeamEvent(delivery, event, writes -> writeOnce(attempt, writes));
     }
 
     /**
@@ -114,16 +110,16 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
      * next sync's reconciliation, which reads the whole team, removes what is gone. A confirmed removal still ends the
      * repository's reader proof at once: the team may have given some members their only access.
      */
-    void dispatchTeamEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
+    void dispatchTeamEvent(Event delivery, GitHubTeamEventDTO event, Consumer<Runnable> once) {
         if (isRepositoryAccessEvent(event)) {
-            dispatchRepositoryAccessEvent(event, once);
+            dispatchRepositoryAccessEvent(delivery, event, once);
         } else {
-            dispatchOrganizationEvent(event, once);
+            dispatchOrganizationEvent(delivery, event, once);
         }
     }
 
-    private void dispatchRepositoryAccessEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
-        Optional<ConfirmedRole> confirmed = confirmedRepositoryRole(event);
+    private void dispatchRepositoryAccessEvent(Event delivery, GitHubTeamEventDTO event, Consumer<Runnable> once) {
+        Optional<ConfirmedRole> confirmed = confirmedRepositoryRole(delivery, event);
         if (confirmed.isEmpty()) {
             if (event.actionType() == GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) {
                 // The mirror may hold no permission row to delete, so the proof itself ends; that only narrows.
@@ -153,7 +149,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
      * organization), when GitHub reports no access, and when a removal cannot be read. An addition that cannot be read
      * fails, and the delivery is retried.
      */
-    private Optional<ConfirmedRole> confirmedRepositoryRole(GitHubTeamEventDTO event) {
+    private Optional<ConfirmedRole> confirmedRepositoryRole(Event delivery, GitHubTeamEventDTO event) {
         var teamDto = event.team();
         var repoRef = event.repository();
         String orgLogin = event.organization() != null ? event.organization().login() : null;
@@ -168,7 +164,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
         }
         long teamId = teamDto.id();
         String[] ownerAndName = repoRef.fullName().split("/", 2);
-        Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin);
+        Optional<Long> scopeId = Optional.ofNullable(delivery.workspaceId());
         SourceGrant grant = scopeId.flatMap(scope -> sourceWrites.find(scope, IntegrationKind.GITHUB))
                 .orElse(null);
         if (ownerAndName.length != 2 || scopeId.isEmpty() || grant == null) {
@@ -196,7 +192,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
     }
 
     /** A delayed creation or edit must not take a slug back from its new holder. */
-    private void dispatchOrganizationEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
+    private void dispatchOrganizationEvent(Event delivery, GitHubTeamEventDTO event, Consumer<Runnable> once) {
         var teamDto = event.team();
 
         if (teamDto == null || teamDto.id() == null) {
@@ -219,7 +215,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
                 teamId,
                 organizationNativeId);
 
-        Long scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin).orElse(null);
+        Long scopeId = delivery.workspaceId();
         if (scopeId == null) {
             log.debug("Skipped team event: reason=noAssociatedScope, organizationNativeId={}", organizationNativeId);
             return;

@@ -88,6 +88,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     private final HttpClient http =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+    private volatile @Nullable String words;
+
     final List<Call> calls = new CopyOnWriteArrayList<>();
     private final Map<String, Claim> claims = new ConcurrentHashMap<>();
     private final Set<String> measured = ConcurrentHashMap.newKeySet();
@@ -168,6 +170,7 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
     void resetScan() {
+        words = null;
         claims.clear();
         measured.clear();
         served.clear();
@@ -175,6 +178,11 @@ final class ReviewSandboxStub implements SandboxClaims {
         judged.clear();
         files = null;
         repository = slug -> Judgement.met();
+    }
+
+    /** The sandbox meets each practice and cites the line {@code quoted}. */
+    void quote(String quoted) {
+        words = quoted;
     }
 
     /**
@@ -386,7 +394,8 @@ final class ReviewSandboxStub implements SandboxClaims {
                 put(callBase + "/" + parent, token, mapper.createObjectNode().putNull("answer"));
             }
             ObjectNode fixture;
-            if (scan == null) fixture = judge(manifest, workspace);
+            if (words != null) fixture = quoting(manifest, workspace, Objects.requireNonNull(words));
+            else if (scan == null) fixture = judge(manifest, workspace);
             else {
                 String path = input.path("item").path("path").asString(null);
                 judged.add(new Judged(slug, path == null ? "" : path));
@@ -443,6 +452,27 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .put("stream", true);
         completion.putArray("messages").addObject().put("role", "user").put("content", "Review " + slug);
         post(proxy + "/chat/completions", headers, completion);
+    }
+
+    /** Met, with a citation of the first captured line that holds the words, whatever kind of work it is. */
+    private ObjectNode quoting(JsonNode manifest, Map<String, byte[]> workspace, String quoted) {
+        for (var text : manifest.path("citableTexts")) {
+            String staged = text.path("stagedPath").asString();
+            var lines = List.of(
+                    new String(Objects.requireNonNull(workspace.get(staged)), StandardCharsets.UTF_8).split("\n"));
+            int line = lines.indexOf(quoted);
+            if (line < 0) continue;
+            var candidate = candidate("The work names its decision", "The cited words name the decision.");
+            cite(
+                    candidate,
+                    text.path("source").asString(),
+                    staged,
+                    text.path("path").asString(),
+                    line + 1,
+                    quoted);
+            return candidate;
+        }
+        throw new IllegalStateException("The capture has no line: " + quoted + " in " + manifest);
     }
 
     private ObjectNode judge(JsonNode manifest, Map<String, byte[]> workspace) {

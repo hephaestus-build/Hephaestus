@@ -241,6 +241,14 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 
 				return paths.map((path) => ({ ...path, by: patchAuthor }));
 			},
+			async fileNames() {
+				const { paths } = pr.change;
+				if (paths !== null) {
+					return paths.map(({ path }) => path);
+				}
+				const parts = await port.parts({ sources: ["scm.pull-request.diff"] });
+				return [...new Set(parts.flatMap((part) => part.paths))];
+			},
 			files(rule?: (path: string) => boolean) {
 				if (port.diff === null) {
 					if (port.listedPaths !== undefined) {
@@ -278,13 +286,19 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 		},
 		file,
 		grep,
-		commits: async () =>
+		commits: async ({ excludeMerges = false } = {}) =>
 			read(async (reader, captured) => {
 				const commits = await readCapturedCommits(reader);
-				return (
-					commits?.map((item) => at(item, captured.get("commits.json"), item.author, item.line)) ??
-					null
-				);
+				if (commits === null) {
+					return null;
+				}
+				const source = captured.get("commits.json");
+				return commits.flatMap((item, index) => {
+					if (excludeMerges && item.parents.length > 1) {
+						return [];
+					}
+					return [at(item, source, item.author, undefined, ["commits", index, "message"])];
+				});
 			}),
 		linkedIssues: async () =>
 			read(async (reader, captured) => {
@@ -357,6 +371,10 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 						) ?? null,
 				};
 			}),
+		async discussion() {
+			const [discussion, reviews] = await Promise.all([pr.comments(), pr.reviews()]);
+			return { discussion, reviews };
+		},
 		checks: async () =>
 			read(async (reader, captured) => {
 				const value = await readPullRequestChecks(reader);

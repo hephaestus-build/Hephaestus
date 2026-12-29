@@ -53,11 +53,11 @@ public class SlackChannelConsentService {
     private final SlackConsentActions announcements;
 
     /**
-     * A channel just reached {@code ACTIVE}. Signals that its history sync may now run — every other
-     * integration kicks a sync when a resource is added, and without this Slack's would wait for the nightly
-     * cron. Delivered {@code AFTER_COMMIT} so the consumer reads the ACTIVE row rather than the old one.
+     * A resume releases paused reviews in this transaction. Both a first activation and a resume start a history
+     * sync after commit, when the sync can read the active channel.
      */
-    public record SlackChannelActivatedEvent(long workspaceId, String slackChannelId, long channelRowId) {}
+    public record SlackChannelActivatedEvent(
+            long workspaceId, String slackChannelId, long channelRowId, boolean resumed) {}
 
     public SlackChannelConsentService(
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -248,7 +248,8 @@ public class SlackChannelConsentService {
                 channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);
                 monitoredChannelRepository.save(channel);
-                eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId()));
+                eventPublisher.publishEvent(
+                        new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), true));
             }
             case PAUSED -> {
                 channel.setConsentState(ConsentState.PAUSED);

@@ -761,11 +761,21 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         payload.set("repository", json(Partial.REVIEW.fixture).get("repository"));
         payload.set("pull_request", pullRequest);
         switch (event) {
-            case REVIEW -> handle(reviews, objectMapper.treeToValue(payload, GitHubPullRequestReviewEventDTO.class));
+            case REVIEW ->
+                handleIn(
+                        workspace.getId(),
+                        reviews,
+                        objectMapper.treeToValue(payload, GitHubPullRequestReviewEventDTO.class));
             case REVIEW_COMMENT ->
-                handle(reviewComments, objectMapper.treeToValue(payload, GitHubPullRequestReviewCommentEventDTO.class));
+                handleIn(
+                        workspace.getId(),
+                        reviewComments,
+                        objectMapper.treeToValue(payload, GitHubPullRequestReviewCommentEventDTO.class));
             case REVIEW_THREAD ->
-                handle(reviewThreads, objectMapper.treeToValue(payload, GitHubPullRequestReviewThreadEventDTO.class));
+                handleIn(
+                        workspace.getId(),
+                        reviewThreads,
+                        objectMapper.treeToValue(payload, GitHubPullRequestReviewThreadEventDTO.class));
         }
     }
 
