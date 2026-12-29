@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
             EvidencePieceDTO.Quote.class,
             EvidencePieceDTO.Diff.class,
             EvidencePieceDTO.Message.class,
-            EvidencePieceDTO.Thread.class,
+            EvidencePieceDTO.ReviewThread.class,
             EvidencePieceDTO.Passage.class,
             EvidencePieceDTO.Section.class,
             EvidencePieceDTO.Header.class,
@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
             @DiscriminatorMapping(value = "QUOTE", schema = EvidencePieceDTO.Quote.class),
             @DiscriminatorMapping(value = "DIFF", schema = EvidencePieceDTO.Diff.class),
             @DiscriminatorMapping(value = "MESSAGE", schema = EvidencePieceDTO.Message.class),
-            @DiscriminatorMapping(value = "THREAD", schema = EvidencePieceDTO.Thread.class),
+            @DiscriminatorMapping(value = "THREAD", schema = EvidencePieceDTO.ReviewThread.class),
             @DiscriminatorMapping(value = "PASSAGE", schema = EvidencePieceDTO.Passage.class),
             @DiscriminatorMapping(value = "SECTION", schema = EvidencePieceDTO.Section.class),
             @DiscriminatorMapping(value = "HEADER", schema = EvidencePieceDTO.Header.class),
@@ -102,7 +102,7 @@ public sealed interface EvidencePieceDTO {
 
     @Schema(name = "EvidenceThreadDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Thread(
+    record ReviewThread(
             @NonNull @Schema(allowableValues = "THREAD") String kind,
             @NonNull ProviderReference source,
             @Nullable String version,

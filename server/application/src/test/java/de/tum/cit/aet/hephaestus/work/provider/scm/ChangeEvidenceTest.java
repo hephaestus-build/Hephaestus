@@ -215,7 +215,7 @@ class ChangeEvidenceTest {
         });
         assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         when(consent.mayRead(writer, provider)).thenReturn(true);
-        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.Thread.class, t -> {
+        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.ReviewThread.class, t -> {
             assertThat(t.turns()).extracting(EvidencePieceDTO.Turn::text).containsExactly("Reply");
             assertThat(t.resolved()).isTrue();
         });

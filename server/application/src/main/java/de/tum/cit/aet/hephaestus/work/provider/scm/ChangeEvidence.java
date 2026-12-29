@@ -295,7 +295,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         if (selected < 0) return UNAVAILABLE;
         int first = Math.max(0, selected - 2);
         var observed = thread.changedAt() != null ? thread.changedAt() : work.discussionAt();
-        return new EvidencePieceDTO.Thread(
+        return new EvidencePieceDTO.ReviewThread(
                 "THREAD",
                 source,
                 request.version(),
