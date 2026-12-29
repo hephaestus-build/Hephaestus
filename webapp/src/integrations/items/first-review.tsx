@@ -5,13 +5,13 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import type { MemberReviewReadiness, ProfileReviewRef, WorkOption } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
+import { reviewEventPhrases } from "@/components/practice-vocabulary/review-event-defs";
 import {
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
-import { reviewEventPhrases } from "@/components/practice-vocabulary/review-event-defs";
 
 type Blocker = NonNullable<MemberReviewReadiness["blocker"]>;
 

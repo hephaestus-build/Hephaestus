@@ -10,8 +10,8 @@ import {
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
-import type { FirstReviewContent } from "@/integrations/items/first-review";
 import { InlineLink } from "@/components/ui/inline-link";
+import type { FirstReviewContent } from "@/integrations/items/first-review";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 

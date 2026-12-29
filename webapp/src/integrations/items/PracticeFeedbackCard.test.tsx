@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { expectOnlyThePersonPresses } from "@/test/page-tools";
 
-import { type FeedbackRatingProps, PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
+import {
+	type FeedbackRatingProps,
+	PracticeFeedbackCard,
+} from "@/integrations/items/PracticeFeedbackCard";
 
 function renderCard(standing: Pick<FeedbackRatingProps, "usefulness" | "resolution"> = {}) {
 	const onRate = vi.fn<NonNullable<FeedbackRatingProps["onRate"]>>();

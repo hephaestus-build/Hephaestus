@@ -14,6 +14,12 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
+import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
+import { Button } from "@/components/ui/button";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { DrawerBody } from "@/components/ui/drawer";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
 	type FeedbackRatingProps,
 	PracticeFeedbackCard,
@@ -21,12 +27,6 @@ import {
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
 } from "@/integrations/items/PracticeFeedbackCard";
-import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
-import { Button } from "@/components/ui/button";
-import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
-import { DrawerBody } from "@/components/ui/drawer";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import type { LoadState } from "@/lib/panel-state";
 
 import { MessageSquareTextIcon } from "lucide-react";

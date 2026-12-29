@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
 import { formatShortDay } from "@/lib/dates";
 import type { ProviderReference } from "@/lib/item-reference";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 
 export interface PracticeWorkMark {
 	id: string;

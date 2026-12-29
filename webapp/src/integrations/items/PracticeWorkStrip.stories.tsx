@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
 import { PracticeWorkStrip } from "@/integrations/items/PracticeWorkStrip";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 const work = exampleReference({
 	provider: "GITHUB",

@@ -11,10 +11,10 @@ import {
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStartedList";
-import { firstReviewContent } from "@/integrations/items/first-review";
-import { firstReviewLinks } from "@/integrations/items/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { firstReviewContent } from "@/integrations/items/first-review";
+import { firstReviewLinks } from "@/integrations/items/first-review-links";
 import { queryLoadState } from "@/lib/panel-state";
 import { useWorkOptions } from "@/lib/work-options";
 

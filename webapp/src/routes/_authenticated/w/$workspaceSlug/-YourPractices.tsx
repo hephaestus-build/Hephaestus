@@ -86,12 +86,12 @@ import {
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
-import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
+import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
 import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

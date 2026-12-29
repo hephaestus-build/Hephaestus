@@ -1,8 +1,4 @@
 import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
-import {
-	firstReviewContent,
-	type FirstReviewInput,
-} from "@/integrations/items/first-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	Empty,
@@ -12,6 +8,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
+import { firstReviewContent, type FirstReviewInput } from "@/integrations/items/first-review";
 import { useWorkOptions } from "@/lib/work-options";
 
 /**

@@ -157,10 +157,14 @@ void test("shared components must have a layer and patterns must have a task", (
 	}
 });
 
-void test("tools cannot import each other and the base cannot import a tool",()=>{
- const view="integrations/gitlab/items/issue/Issue.tsx";
- const mark="integrations/github/components/Mark.tsx";
- const base="components/patterns/status/Status.tsx";
- const files={[mark]:"",[view]:'import "@/integrations/github/components/Mark";',[base]:'const view=import("@/integrations/gitlab/items/issue/Issue");'};
- assert.deepEqual(violations(files),[`${base} imports ${view}`,`${view} imports ${mark}`]);
+void test("tools cannot import each other and the base cannot import a tool", () => {
+	const view = "integrations/gitlab/items/issue/Issue.tsx";
+	const mark = "integrations/github/components/Mark.tsx";
+	const base = "components/patterns/status/Status.tsx";
+	const files = {
+		[mark]: "",
+		[view]: 'import "@/integrations/github/components/Mark";',
+		[base]: 'const view=import("@/integrations/gitlab/items/issue/Issue");',
+	};
+	assert.deepEqual(violations(files), [`${base} imports ${view}`, `${view} imports ${mark}`]);
 });

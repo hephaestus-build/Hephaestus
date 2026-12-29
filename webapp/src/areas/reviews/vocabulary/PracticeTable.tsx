@@ -23,8 +23,8 @@ import {
 } from "@/components/ui/table";
 
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
-import { FeedbackText } from "@/integrations/items/FeedbackText";
 import type { GroupMark } from "@/components/practice-vocabulary/group-visuals";
+import { FeedbackText } from "@/integrations/items/FeedbackText";
 import type { SortDirection } from "./practice-group-list-order";
 import type { StandingScope } from "./practice-group-standing-defs";
 import type { TrendDirection } from "./practice-trend-defs";

@@ -43,27 +43,38 @@ import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
-import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/components/practice-vocabulary/comment-removal";
-import { COPY_TITLE, type CopySummary, copySummaryText } from "@/components/practice-vocabulary/copy-on-the-work";
+import {
+	REMOVE_COMMENTS_CONFIRMATION,
+	removalChoice,
+} from "@/components/practice-vocabulary/comment-removal";
+import {
+	COPY_TITLE,
+	type CopySummary,
+	copySummaryText,
+} from "@/components/practice-vocabulary/copy-on-the-work";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
 	RESPONSE_TONE,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
-import { FEEDBACK_STATE_DEFS, type FeedbackState, isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
+import {
+	FEEDBACK_STATE_DEFS,
+	type FeedbackState,
+	isOpenFeedback,
+} from "@/components/practice-vocabulary/feedback-state-defs";
 import { count, type FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 	type FeedbackUsefulness,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { PracticeInGroup } from "@/components/practice-vocabulary/PracticeInGroup";
 import { type WorkSeenIn, workKey, workSeenIn } from "@/integrations/items/feedback-work-kind";
 import { FeedbackText } from "@/integrations/items/FeedbackText";
 import { FeedbackWorkTimeline } from "@/integrations/items/FeedbackWorkTimeline";
-import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { cleanProgress, timelinePieces } from "@/integrations/items/practice-feedback-timeline";
-import { PracticeInGroup } from "@/components/practice-vocabulary/PracticeInGroup";
 
 export type ResponseFormKind = "comment" | "disagreement";
 

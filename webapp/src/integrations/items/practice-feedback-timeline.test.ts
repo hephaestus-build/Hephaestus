@@ -4,7 +4,11 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ItemRef } from "@/api/types.gen";
 
-import { cleanProgress, TIMELINE_WORK_LIMIT, timelinePieces } from "@/integrations/items/practice-feedback-timeline";
+import {
+	cleanProgress,
+	TIMELINE_WORK_LIMIT,
+	timelinePieces,
+} from "@/integrations/items/practice-feedback-timeline";
 
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),

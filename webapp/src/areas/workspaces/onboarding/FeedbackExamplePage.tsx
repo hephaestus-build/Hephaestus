@@ -6,13 +6,13 @@ import type { ResultDetail } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
 import { refText } from "@/integrations/items/sentence";
 
 import type { FeedbackExample } from "./feedback-example";

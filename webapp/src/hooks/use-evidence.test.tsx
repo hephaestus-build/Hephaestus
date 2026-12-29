@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it } from "vitest";
 
+import type { EvidenceThread } from "@/api/types.gen";
 import {
 	BoardEvidenceReader,
 	BoardEvidenceReaderContext,
@@ -13,7 +14,6 @@ import {
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceExcerpt";
 import { board, conversation, diff, feedback, messages } from "@/integrations/citations/fixtures";
 import { BoardResultEvidence, ResultEvidence } from "@/integrations/citations/ResultEvidence";
-import type {EvidenceThread} from "@/api/types.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { toWire } from "@/test/to-wire";
@@ -318,9 +318,6 @@ function otherBoardNodes() {
 	return nodes;
 }
 
-function replaceTurn(
-	index: number,
-	turn: EvidenceThread["turns"][number],
-) {
+function replaceTurn(index: number, turn: EvidenceThread["turns"][number]) {
 	return messages.turns.map((original, position) => (position === index ? turn : original));
 }

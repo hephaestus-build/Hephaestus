@@ -7,7 +7,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { FOCUS_RING } from "@/components/ui/focus";
 import type { PanelState } from "@/lib/panel-state";
 
-import { FEEDBACK_STATE_DEFS, type FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
+import {
+	FEEDBACK_STATE_DEFS,
+	type FeedbackState,
+} from "@/components/practice-vocabulary/feedback-state-defs";
 import {
 	CARD_EDGE,
 	type CopyOnlyFeedbackCardEntry,

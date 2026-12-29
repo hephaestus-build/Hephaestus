@@ -204,7 +204,10 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 			"/w/acme/admin/practices",
 		);
 		expect(rowOf("owner/retired · Removed").textContent).toContain("Removed");
-		expect(screen.getByRole("textbox", { name: "owner/retired · Removed" })).toHaveProperty("readOnly", true);
+		expect(screen.getByRole("textbox", { name: "owner/retired · Removed" })).toHaveProperty(
+			"readOnly",
+			true,
+		);
 		expect(
 			screen.queryByRole("button", { name: /Save generated paths for owner\/retired/u }),
 		).toBeNull();
