@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +32,6 @@ public class ReviewFreshnessService implements ReviewFreshness {
     private final ReviewPracticeRepository practices;
     private final JsonMapper json;
     private final ResultFreshness freshness;
-    private final ResultRepository results;
     private final ProductItemQuery work;
 
     @Override
@@ -98,12 +95,6 @@ public class ReviewFreshnessService implements ReviewFreshness {
                 .findFirst()
                 .ifPresent(assignment ->
                         freshness.sync(workspaceId, id.itemId(), occasion(review), assignment.getCaptureDecision()));
-    }
-
-    @Override
-    public void syncResults(long workspaceId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return;
-        freshness.sync(workspaceId, results.findByWorkspaceIdAndIdIn(workspaceId, resultIds));
     }
 
     private static @Nullable UUID occasion(Review review) {

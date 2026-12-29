@@ -33,17 +33,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
-    /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
-    @Query(value = """
-        SELECT r.* FROM review r
-        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId
-          AND (CAST(:laterReview AS uuid) IS NULL OR EXISTS (
-            SELECT 1 FROM review later WHERE later.workspace_id = :workspaceId
-              AND later.id = :laterReview AND later.audience = 'PERSONAL'
-              AND (r.ordered_at, r.created_at, r.id) < (later.ordered_at, later.created_at, later.id)))
-        """, nativeQuery = true)
-    Optional<Review> findBefore(long workspaceId, UUID reviewId, @Nullable UUID laterReview);
-
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(
             value = "SELECT feedback_producer FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",

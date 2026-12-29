@@ -178,11 +178,6 @@ public class AttemptCopyReceipts {
         return receipts.holdVouchingReceipt(copyId, identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
-    /** See {@link EvidenceCaptures#inheritReceipt}. */
-    public void inheritPersonCapture(ReviewJob job, UUID originalCopyId, int originalAttempt) {
-        captures.inheritReceipt(job, originalCopyId, originalAttempt);
-    }
-
     /** The exact rows a read during runtime returned, by the tables that own them. */
     @NamedInterface(name = "evidence", propagate = false)
     public record LateCopies(List<HistoryCopy> records) {

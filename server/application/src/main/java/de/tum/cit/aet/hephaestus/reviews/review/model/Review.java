@@ -256,7 +256,7 @@ public class Review {
         return true;
     }
 
-    /** Stops the resumed composition of a review that has ended. The review keeps its status. */
+    /** Stops an invocation that remains open after the review ended. The review keeps its status. */
     public boolean stopResumed() {
         if (!status.isTerminal() || cancelRequested) return false;
         cancelRequested = true;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -19,28 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID> {
-
-    /** Keep a call's other inputs apart from the citations that decide a piece's order, digest and marks. */
-    @Modifying
-    @Query(value = """
-        INSERT INTO text_source (workspace_id, composed_id, source_kind, read_id, source_revision)
-        SELECT :workspaceId, :piece, 'WORK_ITEM', CAST(:item AS varchar), CAST(:version AS text)
-        UNION ALL
-        SELECT :workspaceId, :piece, 'FEEDBACK', CAST(t.id AS varchar), NULL
-          FROM unnest(CAST(:texts AS uuid[])) AS t(id)
-        UNION ALL
-        SELECT :workspaceId, :piece, 'RESULT', CAST(r.id AS varchar), NULL
-          FROM unnest(CAST(:results AS uuid[])) AS r(id)
-          WHERE NOT EXISTS (SELECT 1 FROM text_source b WHERE b.workspace_id = :workspaceId
-                            AND b.feedback_id = :piece AND b.result_id = r.id)
-        """, nativeQuery = true)
-    void bindComposition(
-            @Param("workspaceId") long workspaceId,
-            @Param("piece") UUID piece,
-            @Param("item") long item,
-            @Param("version") @Nullable String version,
-            @Param("results") UUID[] results,
-            @Param("texts") UUID[] texts);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$ReadRow(
@@ -100,34 +77,6 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
           AND m.result_id IN (:resultIds) AND m.kind='INCORRECT' AND m.removed_at IS NULL)
         """, nativeQuery = true)
     boolean hasIncorrectResults(@Param("workspaceId") long workspaceId, @Param("resultIds") Collection<UUID> resultIds);
-
-    // The immutable trace keeps delivery intent after a later withholding. Missing traces conservatively use an
-    // allowance.
-    @Query(value = """
-        SELECT f.id AS feedbackId, f.destination AS destination, b.result_id AS resultId,
-          COALESCE(jsonb_array_length(v.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') > 0, true)
-            AS delivering
-        FROM feedback f JOIN text_source b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
-          JOIN review v ON v.id=f.review_id AND v.workspace_id=f.workspace_id
-          JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
-        WHERE f.workspace_id=:workspaceId AND f.review_id=:reviewId AND f.person_account_id=:developerId
-          AND f.destination IN ('PRACTICE_PAGE','CONVERSATION') AND b.result_id IN (:resultIds)
-        """, nativeQuery = true)
-    List<PrivateDecisionRow> findPrivateDecisions(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("developerId") long developerId,
-            @Param("resultIds") Collection<UUID> resultIds);
-
-    interface PrivateDecisionRow {
-        UUID getFeedbackId();
-
-        FeedbackDestination getDestination();
-
-        UUID getResultId();
-
-        boolean getDelivering();
-    }
 
     List<TextSource> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(long workspaceId, Collection<UUID> feedbackIds);
 

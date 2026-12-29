@@ -122,15 +122,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             nativeQuery = true)
     Optional<String> contentDigest(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
-    @WorkspaceAgnostic("Computes a digest only from supplied piece hashes; reads no workspace table")
-    @Query(value = """
-        SELECT feedback_package_digest(ARRAY(
-          SELECT value FROM jsonb_array_elements_text(CAST(:digests AS jsonb))
-            WITH ORDINALITY AS pieces(value, position)
-          ORDER BY position))
-        """, nativeQuery = true)
-    String orderedPackageDigest(@Param("digests") String pieceDigestsJson);
-
     @Query(value = FILTERED + """
         SELECT f.* FROM filtered f CROSS JOIN requested
         ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,

@@ -229,7 +229,7 @@ public class WorkflowFeedbackStore {
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
     }
 
-    /** Counted from the review's seal; a review prepares only after it sealed, so its preparation time bounds it. */
+    /** The copy deadline starts at preparation or at an earlier seal. */
     private static Instant copyDeadline(Review review, Instant preparedAt) {
         Instant sealedAt = review.getSealedAt();
         return OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(preparedAt) ? sealedAt : preparedAt);
