@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -34,7 +34,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     private static final ActionResult PAUSED = new ActionResult.ToolPaused(ActionExecutor.UNTIL_RESUME);
 
     private final ActionStore store = mock(ActionStore.class);
-    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
+    private final Workspaces workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
     private final AtomicBoolean executed = new AtomicBoolean();
     private final AtomicBoolean toolPaused = new AtomicBoolean();
 
@@ -131,7 +131,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
 
     @Test
     void shouldTreatAMissingWorkspaceAsInactive() {
-        when(workspaces.findState(WORKSPACE)).thenReturn(Optional.empty());
+        when(workspaces.find(WORKSPACE)).thenReturn(Optional.empty());
 
         assertThat(run(InactiveWorkspace.WITHHELD, false, this::write)).isEqualTo(WITHHELD);
         assertThat(executed).isFalse();

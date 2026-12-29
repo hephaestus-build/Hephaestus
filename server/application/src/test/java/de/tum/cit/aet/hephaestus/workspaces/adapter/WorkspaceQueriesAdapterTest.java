@@ -55,14 +55,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
 
         assertThat(adapter.isActive(WS)).isTrue();
-        assertThat(adapter.isActiveTeam(WS)).isTrue();
-    }
-
-    @Test
-    void personalSpacesCannotRunProviderMaintenance() {
-        when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
-        ReflectionTestUtils.setField(workspace, "kind", WorkspaceKind.PERSONAL);
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 
     @Test
@@ -83,7 +75,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         ReflectionTestUtils.setField(workspace, "status", status);
 
         assertThat(adapter.isActive(WS)).isFalse();
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 
     @Test
@@ -91,6 +82,5 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspaces.findById(WS)).thenReturn(Optional.empty());
 
         assertThat(adapter.isActive(WS)).isFalse();
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 }

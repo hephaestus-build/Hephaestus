@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,7 +51,7 @@ public final class ActionTestSupport {
         return new ActionExecutor(
                 context.getBean(ActionStore.class),
                 context.getBean(ObjectMapper.class),
-                context.getBean(WorkspaceSummaryQuery.class),
+                context.getBean(Workspaces.class),
                 adapters(context, replacement),
                 new SimpleMeterRegistry());
     }

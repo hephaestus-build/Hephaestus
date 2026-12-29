@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -247,6 +248,7 @@ class MonthlyBudgetUpgradeTest {
                         budgets,
                         mock(InstanceLlmSettingsService.class),
                         mock(WorkspaceSummaryQuery.class),
+                        mock(Workspaces.class),
                         mock(OwnerScope.class)),
                 mock(ModelCharges.class));
     }

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Comparator;
@@ -35,7 +35,7 @@ public class RestoreBarrierReport {
     public static final int PAGE = 200;
 
     private final RestoreBarrierRepository barrier;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ObjectMapper mapper;
 
     @Schema(name = "RestoreBarrierState")
@@ -164,11 +164,10 @@ public class RestoreBarrierReport {
                 after == null ? null : after.id(),
                 size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
-        var teams = workspaces.findTeamIds(page.stream()
+        var slugs = workspaces.findAll(page.stream()
                 .map(RestoreBarrierRepository.MarkedRow::getWorkspaceId)
                 .filter(Objects::nonNull)
                 .toList());
-        var slugs = workspaces.findAllByIds(teams);
         var content = page.stream()
                 .map(send -> {
                     Long workspace = send.getWorkspaceId();
@@ -181,7 +180,7 @@ public class RestoreBarrierReport {
                             Outcome.valueOf(send.getOutcome()),
                             send.getReason(),
                             send.getCreatedAt(),
-                            summary == null ? null : summary.slug());
+                            summary == null || summary.personal() ? null : summary.slug());
                 })
                 .toList();
         var last = page.isEmpty() ? null : page.getLast();

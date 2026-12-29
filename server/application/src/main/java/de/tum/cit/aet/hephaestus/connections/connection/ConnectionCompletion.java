@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,7 +44,7 @@ public class ConnectionCompletion {
     private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRegistrations registrations;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final WorkspaceRoots workspaceRoots;
     private final WorkspaceAdmins workspaceAdmins;
     private final StoreCredential storedCredentials;
@@ -55,7 +55,7 @@ public class ConnectionCompletion {
 
     public String workspaceSlug(long workspaceId) {
         return workspaces
-                .findState(workspaceId)
+                .find(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId))
                 .slug();
     }
@@ -63,7 +63,7 @@ public class ConnectionCompletion {
     public ConnectionCompletion(
             ConnectionRepository connectionRepository,
             ConnectionLifecycle connectionLifecycle,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             WorkspaceRoots workspaceRoots,
             WorkspaceAdmins workspaceAdmins,
             StoreCredential storedCredentials,
