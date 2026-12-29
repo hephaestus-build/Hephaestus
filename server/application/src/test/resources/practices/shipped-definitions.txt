@@ -29,7 +29,7 @@ records-significant-decisions-with-rationale 8 decisions-and-documentation 0 scm
 documents-public-api-and-behaviour-changes 8 decisions-and-documentation 1 scm.pull_request 929e2b2d98df64592bec56cb59bfa536c4e728aa796b7305da233b78806c65bf
 change-keeps-linked-docs-consistent 8 decisions-and-documentation 2 scm.pull_request 019704786ebfb4cec1c06b83b7eee5edd93c5d8d3e89fe7681f6b075db0bdcc6
 published-decisions-name-the-alternatives 8 decisions-and-documentation 3 docs.document cb01d8f1564783c5cbedfbf490998c02b10a3600c4f753d38356dbbb885ea64e
-commits-are-atomic-and-cohesive 9 delivery-and-version-control-discipline 0 scm.pull_request e9b4e835eb4067b2bdb7ef39cdd0041ba0ed2731045fdb44699c07903426d61d
+commits-are-atomic-and-cohesive 9 delivery-and-version-control-discipline 0 scm.pull_request 3ceb5db92f1f03b57b2a211a5205604ccdb9146235b29ae7eb67e06110ef77f5
 excludes-generated-and-build-artifacts 9 delivery-and-version-control-discipline 1 scm.pull_request 37a38b987f83147f535e68af2f3b41d63cb7f2abfaeaa5503330d4e73d856dc4
 breaks-large-work-into-trackable-subtasks 10 issue-traceability-and-lifecycle 0 scm.issue 7c678e9de89640e0b86b229952ab05e9cfcf7d31f94e328facdbad5cc31a6e66
 triages-the-issue-with-labels-and-ownership 10 issue-traceability-and-lifecycle 1 scm.issue 3f3a74a653bd2d5411fbd5b9297a31b4dc7f24cf2905daaad85e6446faeec3be
