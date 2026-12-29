@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -145,6 +146,23 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         choose(AiChoice.NO_AI);
         assertThat(permission.ask(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
         assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+    }
+
+    @Test
+    void shouldStopWhenTheAuthorOfARunningReviewIsGone() {
+        var pending = review(author);
+        var run = run(pending);
+        assertThat(permission.ask(run)).isInstanceOf(May.class);
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "DELETE FROM review_person WHERE workspace_id=? AND review_id=?",
+                                workspace,
+                                pending.review().getId()))
+                .isOne();
+
+        assertThat(permission.ask(run)).isEqualTo(new Never(Why.GONE, null));
+        assertThat(held(run)).isEqualTo(new Never(Why.GONE, null));
     }
 
     @Test
