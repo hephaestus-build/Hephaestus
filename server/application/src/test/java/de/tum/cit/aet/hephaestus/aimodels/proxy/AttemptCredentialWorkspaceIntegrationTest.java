@@ -44,7 +44,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewFeedbackHandoff;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -175,10 +177,12 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                         authority,
                         mock(AttemptCaptureFailures.class),
                         mock(AttemptServerErrors.class),
-                        reviewPermission),
+                        reviewPermission,
+                        mock(ReviewSandboxBinding.class)),
                 beans.getBean(ReviewAnswers.class),
                 beans.getBean(ReviewEnd.class),
-                new ReviewAttemptCustody(runs));
+                new ReviewAttemptCustody(runs),
+                mock(ReviewFeedbackHandoff.class));
         var application = new SpringApplication(GatewayApplication.class, LlmProxySecurityConfig.class);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();

@@ -126,7 +126,7 @@ public class ReviewAttemptPreparation {
         }
         var current = owned(jobId, fence);
         boolean ended = handler.endedEveryPractice(current);
-        boolean feedbackOnly = ended && admission.hasSavedResults(current);
+        boolean feedbackOnly = ReviewSandboxBinding.feedback(current.getConfigSnapshot());
         if (ended && !feedbackOnly) {
             completeWithoutExecution(current);
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));

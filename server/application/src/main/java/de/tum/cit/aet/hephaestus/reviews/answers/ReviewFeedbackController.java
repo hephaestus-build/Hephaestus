@@ -47,8 +47,8 @@ public class ReviewFeedbackController {
     @GetMapping("/readers")
     @ReadsContext
     public List<AfterReview.Reader> readers(SandboxRun run) {
-        return Objects.requireNonNull(
-                gate.checked(run, null, identity -> feedback.readers(identity, () -> gate.requireAuthority(run))));
+        return Objects.requireNonNull(gate.checked(
+                run, null, identity -> feedback.readers(identity, () -> gate.requirePhase(run, true))));
     }
 
     @PostMapping("/check")
@@ -69,7 +69,7 @@ public class ReviewFeedbackController {
                     JsonNode request) {
         gate.checked(run, null, identity -> {
             var piece = piece(request);
-            feedback.check(identity, piece.reader(), piece.answer(), () -> gate.requireAuthority(run));
+            feedback.check(identity, piece.reader(), piece.answer(), () -> gate.requirePhase(run, true));
             return null;
         });
     }
@@ -100,7 +100,7 @@ public class ReviewFeedbackController {
                     identity,
                     () -> submission(request),
                     (reader, answer) -> journal.acceptedFeedbackAnswer(identity, reader, answer),
-                    () -> gate.requireAuthority(run));
+                    () -> gate.requirePhase(run, true));
             return null;
         });
     }

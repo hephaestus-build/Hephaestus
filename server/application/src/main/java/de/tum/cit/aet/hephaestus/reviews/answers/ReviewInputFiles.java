@@ -159,7 +159,7 @@ public class ReviewInputFiles {
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());
         root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
-        root.set("feedback", feedback(earlier, model != null && feedbackEligible(review)));
+        root.set("feedback", feedback(earlier, model != null && feedbackEligible(review), true));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
     }
@@ -172,18 +172,19 @@ public class ReviewInputFiles {
         input.putNull("item").putArray("practices");
         input.putArray("people");
         input.putObject("workflows");
-        input.set("feedback", feedback(earlier, sessions > 0 && feedbackEligible(assignments.review(job))));
+        input.set("review", mapper.valueToTree(shipped.review()));
+        input.set("feedback", feedback(earlier, sessions > 0 && feedbackEligible(assignments.review(job)), false));
         input.put("deadline", deadline.toEpochMilli());
         input.withObject("limits")
                 .put("agentsAtOnce", Math.max(1, Math.min(sessions, ReviewCallLimits.STANDARD.agentsAtOnce())));
         return Map.of(FILE, mapper.writeValueAsBytes(input));
     }
 
-    private ObjectNode feedback(@Nullable JsonNode earlier, boolean enabled) {
+    private ObjectNode feedback(@Nullable JsonNode earlier, boolean enabled, boolean measuring) {
         ObjectNode source = earlier != null && earlier.path("feedback") instanceof ObjectNode frozen
                 ? frozen.deepCopy()
                 : mapper.valueToTree(shipped.feedback());
-        return source.put("enabled", enabled);
+        return source.put("enabled", enabled).put("measuring", measuring);
     }
 
     private static boolean feedbackEligible(ReviewSnapshot review) {

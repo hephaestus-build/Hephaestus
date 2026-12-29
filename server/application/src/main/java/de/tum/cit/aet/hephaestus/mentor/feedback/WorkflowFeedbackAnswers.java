@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -129,6 +132,15 @@ final class WorkflowFeedbackAnswers {
             var next = card.has("nextStep") ? text(card.path("nextStep"), field + ".nextStep", 2000) : "";
             if (PracticePageFeedbackBody.render(title, body, next).length() > PracticePageFeedbackBody.MAX_LENGTH)
                 throw refused("Use a shorter " + field + ".text.");
+            var quotes = entry.rows().stream()
+                    .filter(row -> results.contains(row.id()))
+                    .flatMap(row -> Stream.concat(
+                            row.candidate().citations().stream(),
+                            row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
+                    .map(EvidenceCitation::quote)
+                    .toList();
+            if (PracticePageCards.copiesCurrentQuote(body, quotes))
+                throw refused("Describe the pattern in " + field + ".text without copying a quote from this work.");
             var texts = new LinkedHashMap<String, String>();
             texts.put(field + ".title", title);
             texts.put(field + ".text", body);

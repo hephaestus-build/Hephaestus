@@ -38,7 +38,7 @@ void test("the same review sources give the same build across checkouts, indepen
 		`${agent}feedback-style.md`,
 		`${agent}review-feedback-work.md`,
 		`${agent}review-feedback-page.md`,
-		`${agent}workflows/feedback.ts`,
+		"server/application/src/main/resources/workflows/feedback.ts",
 		`${agent}turn.ts`,
 		`${agent}pi-workflow.test.ts`,
 		"docker/agents/pi/runtime.test.ts",

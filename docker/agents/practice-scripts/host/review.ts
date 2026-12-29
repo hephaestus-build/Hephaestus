@@ -721,7 +721,9 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 		const flush = Math.min(30_000, Math.floor(reserve / 5));
 		const feedbackTime = Math.max(0, Math.min(remaining, input.deadline - Date.now() - flush));
-		await writeFeedback(AbortSignal.any([signal, AbortSignal.timeout(feedbackTime)]));
+		if (!input.feedback.measuring) {
+			await writeFeedback(AbortSignal.any([signal, AbortSignal.timeout(feedbackTime)]));
+		}
 		await server.finish();
 	} catch (error) {
 		if (signal.aborted) {

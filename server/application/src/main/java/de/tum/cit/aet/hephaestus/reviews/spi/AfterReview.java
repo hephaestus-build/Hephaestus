@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -15,6 +16,9 @@ import tools.jackson.databind.JsonNode;
 /** Writes feedback from the results a review has already saved. */
 public interface AfterReview {
     int MAX_READERS = 100;
+
+    /** Decides whether the completed measurements need a sandbox for feedback. */
+    boolean wantsHandoff(ReviewJob job);
 
     List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
 

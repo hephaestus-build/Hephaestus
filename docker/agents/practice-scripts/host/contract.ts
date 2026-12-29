@@ -32,7 +32,14 @@ export interface ReviewInput {
 	workflows: Readonly<Record<string, WorkflowPackage>>;
 	/** The `review.ts` of this review as `workflow.ts`: the shipped one or the one of the workspace. Frozen with the review. */
 	review: WorkflowPackage;
-	feedback: { enabled: boolean; code: string; style: string; work: string; page: string };
+	feedback: {
+		enabled: boolean;
+		measuring: boolean;
+		code: string;
+		style: string;
+		work: string;
+		page: string;
+	};
 	/** Epoch milliseconds. */
 	deadline: number;
 	/** Without a quick model, the strong one serves both. */

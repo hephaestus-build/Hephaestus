@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
@@ -58,6 +59,18 @@ public class WorkflowFeedback implements AfterReview {
     private final WorkflowFeedbackStore feedback;
     private final JsonMapper json;
     private final ReviewFeedbackWriting writing;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean wantsHandoff(ReviewJob job) {
+        var review = review(job);
+        if (!open(review)) return false;
+        if (review.getOrigin() != ReviewOrigin.BACKFILL
+                && !ReviewJob.withoutModel(job.getConfigSnapshot())
+                && !readers.read(job, false).isEmpty()) return true;
+        writing.record(review, FeedbackWriting.NOTHING_TO_SAY, false);
+        return false;
+    }
 
     @Override
     @Transactional

@@ -7,31 +7,36 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const guide = "docs/contributor/practice-feedback-language.mdx";
 const runtime = "server/application/src/main/resources/agent/";
+const feedback = "server/application/src/main/resources/workflows/feedback.ts";
 
 /** Sources packaged with the review runner or loaded by its driver. Conversation and report code share the image. */
 function engineInput(file: string): boolean {
 	if (file.endsWith(".test.ts") || file.endsWith(".spec.ts")) {
 		return false;
 	}
-	if (file === guide || file.startsWith("docker/agents/")) {
+	if (file === guide || file === feedback || file.startsWith("docker/agents/")) {
 		return true;
 	}
 	if (!file.startsWith(runtime)) {
 		return false;
 	}
 	const name = file.slice(runtime.length);
-	if (name === "feedback-style.md" || name === "workflows/feedback.ts") {
+	if (name === "feedback-style.md") {
 		return true;
 	}
 	return /^(?:pi-|review-|gateway-|driver|sandbox-paths)[^/]*\.(?:ts|json|md)$/u.test(name);
 }
 
 export function reviewEngineInputs(root: string): string[] {
-	const paths = execFileSync("git", ["ls-files", "-z", "--", "docker/agents", runtime, guide], {
-		cwd: root,
-		encoding: "utf8",
-		maxBuffer: CAPTURE_LIMIT_BYTES,
-	});
+	const paths = execFileSync(
+		"git",
+		["ls-files", "-z", "--", "docker/agents", runtime, guide, feedback],
+		{
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: CAPTURE_LIMIT_BYTES,
+		},
+	);
 	return paths.split("\0").filter(engineInput).toSorted();
 }
 

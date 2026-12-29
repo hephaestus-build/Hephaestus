@@ -149,7 +149,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(AttemptCopyReceipts.class),
                 measurements,
                 authority,
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
 
         assertThatThrownBy(() -> runtime.session(run)).isSameAs(refused);
         verify(authority).endRefused(fence, refused);
@@ -234,7 +235,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         runs,
                         preparationLocks()),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -325,7 +327,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         runs,
                         preparationLocks()),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -418,7 +421,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         runs,
                         preparationLocks()),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -462,7 +466,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
@@ -517,7 +522,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 receipts,
                 mock(ReviewAttemptMeasurements.class),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var run = new SandboxRun(
                 new AgentSandboxes.LiveSandbox(
                         UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW),
@@ -576,7 +582,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewAttemptMeasurements.class),
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(new JsonMapper()));
+                RunModelPortFixtures.frozenModels(new JsonMapper()),
+                mock(ReviewSandboxBinding.class));
         var run = new SandboxRun(
                 new AgentSandboxes.LiveSandbox(
                         UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW),

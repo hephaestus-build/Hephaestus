@@ -460,7 +460,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         runs,
                         context.getBean(ClusterLock.class)),
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class));
+                context.getBean(RunModelAdmission.class),
+                mock(ReviewSandboxBinding.class));
     }
 
     private static ConfigSnapshot snapshot() {
