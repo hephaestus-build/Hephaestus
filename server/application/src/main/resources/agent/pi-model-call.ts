@@ -73,7 +73,7 @@ export function providerCalls(clock: ModelClock = liveClock) {
 		const signal = options.signal ?? new AbortController().signal;
 		const fetch = options.fetch ?? globalThis.fetch;
 		const sinceRefusal = new Map<string, number>();
-		let nextBusyWait = gatewayBusyBackoff();
+		const nextBusyWait = gatewayBusyBackoff();
 		for (;;) {
 			signal.throwIfAborted();
 			let transient = false;
@@ -129,7 +129,9 @@ export function providerCalls(clock: ModelClock = liveClock) {
 				if (remaining > 0) {
 					await clock.wait(Math.min(nextBusyWait(), remaining), signal);
 					signal.throwIfAborted();
-					if (clock.now() - since < poolWait.limit) continue;
+					if (clock.now() - since < poolWait.limit) {
+						continue;
+					}
 				}
 				throw new AgentRunError(
 					poolWait.reason === "CONTEXT_BUSY"
@@ -138,8 +140,6 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					"WORKFLOW_FAILED",
 				);
 			}
-			sinceRefusal.clear();
-			nextBusyWait = gatewayBusyBackoff();
 			if (transient) {
 				failed();
 			}
