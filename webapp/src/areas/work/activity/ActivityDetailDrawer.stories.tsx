@@ -105,7 +105,7 @@ export const Loading = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const panel = await openPerson(canvas, userEvent);
 		panel.getByText("Loading the summary…");
-		panel.getByText("Loading activity…");
+		await panel.findByText("Loading activity…");
 		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });

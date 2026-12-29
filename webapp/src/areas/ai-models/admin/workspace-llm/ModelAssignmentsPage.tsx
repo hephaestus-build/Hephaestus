@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type {
@@ -228,28 +229,30 @@ function TierHeader() {
 
 function PurposeGroupsSkeleton() {
 	return (
-		<div aria-busy="true">
+		<div>
 			<Section title={REVIEWS_GROUP.title} description={REVIEWS_GROUP.rule}>
 				<Card flush>
 					<TierHeader />
-					<div className="divide-y">
-						{REVIEWS_GROUP.purposes.map((purpose) => (
-							<div key={purpose} className="flex items-center gap-3 px-4 py-3">
-								<div
-									className={cn("grid flex-1 grid-cols-1 items-center gap-x-4 gap-y-2", ROW_GRID)}
-								>
-									<div className="flex items-center gap-3">
-										<Skeleton className="size-8 shrink-0 rounded-md" />
-										<Skeleton className="h-4 w-32" />
+					<LoadingRegion label="Loading model assignments…">
+						<div className="divide-y">
+							{REVIEWS_GROUP.purposes.map((purpose) => (
+								<div key={purpose} className="flex items-center gap-3 px-4 py-3">
+									<div
+										className={cn("grid flex-1 grid-cols-1 items-center gap-x-4 gap-y-2", ROW_GRID)}
+									>
+										<div className="flex items-center gap-3">
+											<Skeleton className="size-8 shrink-0 rounded-md" />
+											<Skeleton className="h-4 w-32" />
+										</div>
+										{TIER_COLUMNS.map((column) => (
+											<Skeleton key={column.label} className="h-4 w-full max-w-28" />
+										))}
 									</div>
-									{TIER_COLUMNS.map((column) => (
-										<Skeleton key={column.label} className="h-4 w-full max-w-28" />
-									))}
+									<Skeleton className="size-4 shrink-0" />
 								</div>
-								<Skeleton className="size-4 shrink-0" />
-							</div>
-						))}
-					</div>
+							))}
+						</div>
+					</LoadingRegion>
 				</Card>
 			</Section>
 		</div>

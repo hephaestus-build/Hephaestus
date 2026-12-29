@@ -1,4 +1,5 @@
 import { Section } from "@/components/patterns/page/Section";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -70,17 +71,19 @@ export function WorkspaceMcpClientGrantsSection({
 			description="An admin connected these clients to the workspace. Disconnect a client to end its access immediately. To change its permissions, disconnect it and connect it again."
 		>
 			{state.status === "loading" && (
-				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
-					<Item render={<li />} variant="row">
-						<ItemContent>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-3 w-56" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-24" />
-						</ItemActions>
-					</Item>
-				</ItemGroup>
+				<LoadingRegion label="Loading connected apps…">
+					<ItemGroup variant="outline" render={<ul />}>
+						<Item render={<li />} variant="row">
+							<ItemContent>
+								<Skeleton className="h-4 w-32" />
+								<Skeleton className="h-3 w-56" />
+							</ItemContent>
+							<ItemActions>
+								<Skeleton className="h-8 w-24" />
+							</ItemActions>
+						</Item>
+					</ItemGroup>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

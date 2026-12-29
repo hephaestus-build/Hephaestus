@@ -11,6 +11,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCalendarDate, timeZoneLabel } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
@@ -43,15 +44,12 @@ export function PlanVersionDialog({ version, state, onClose }: PlanVersionDialog
 				</DialogHeader>
 				<DialogBody>
 					{state.status === "loading" && (
-						<div
-							role="region"
-							aria-label="Loading the version"
-							aria-busy="true"
-							className="space-y-3"
-						>
-							<Skeleton className="h-6 w-1/2" />
-							<Skeleton className="h-24 w-full" />
-						</div>
+						<LoadingRegion role="region" label="Loading the version">
+							<div className="space-y-3">
+								<Skeleton className="h-6 w-1/2" />
+								<Skeleton className="h-24 w-full" />
+							</div>
+						</LoadingRegion>
 					)}
 					{state.status === "error" && (
 						<QueryErrorAlert

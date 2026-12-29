@@ -1,4 +1,5 @@
 import { type SubmitEvent, useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { MentoringPlan } from "@/api/types.gen";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
@@ -154,7 +155,9 @@ function AudienceContent({
 					{named && (
 						<>
 							{members.status === "loading" && (
-								<Skeleton role="status" aria-label="Loading members" className="h-8 w-full" />
+								<LoadingRegion label="Loading members">
+									<Skeleton className="h-8 w-full" />
+								</LoadingRegion>
 							)}
 							{members.status === "error" && (
 								<QueryErrorAlert

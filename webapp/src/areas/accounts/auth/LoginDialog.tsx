@@ -31,7 +31,7 @@ export function LoginDialog({ open, host, onClose, ...signIn }: LoginDialogProps
 		>
 			<DialogContent
 				// The placeholder is no tab stop, so the default would pass it over. It gives its focus to the first provider.
-				initialFocus={signIn.options.status === "loading" ? "[aria-busy=true]" : undefined}
+				initialFocus={signIn.options.status === "loading" ? "[data-sign-in-loading]" : undefined}
 			>
 				<DialogHeader className="items-center px-12 pt-4 text-center">
 					<HephaestusMark size={72} />

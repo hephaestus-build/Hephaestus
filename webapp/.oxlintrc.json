@@ -221,6 +221,7 @@
 		"hephaestus/no-manual-query-key": "error",
 		"hephaestus/destructive-is-a-button": "error",
 		"hephaestus/no-unsafe-definition-lookup": "error",
+		"hephaestus/no-busy-announcement": "error",
 		"hephaestus/no-spinner-in-button": "error",
 		"hephaestus/confirm-keeps-focus": "error"
 		// The rules that read a Storybook story object are scoped to story files in `overrides`.

@@ -1,5 +1,6 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -321,10 +322,9 @@ export function InstancePersonDataPage({
 				/>
 			)}
 			{state.status === "loading" && (
-				<div aria-busy="true">
+				<LoadingRegion label="Loading preview">
 					<Skeleton className="h-64 w-full" />
-					<span className="sr-only">Loading preview</span>
-				</div>
+				</LoadingRegion>
 			)}
 			<AlertRegion>{loadConflict && loadError}</AlertRegion>
 			{!loadConflict && loadError}

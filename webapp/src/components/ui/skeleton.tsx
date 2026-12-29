@@ -4,7 +4,7 @@ import { cn } from "cn";
  * **Use it** on the first load of a region whose final layout is known.
  * **Not for** a refresh of visible data. Keep the existing rows in place and mark the region busy.
  *
- * Match the height of each row. Hide the shapes from screen readers and set `aria-busy` on the region.
+ * Match the height of each row. Group decorative shapes in `LoadingRegion` and name what loads.
  * With reduced motion the placeholders stay still.
  */
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {

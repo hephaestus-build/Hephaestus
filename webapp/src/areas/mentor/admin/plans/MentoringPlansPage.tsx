@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type SubmitEvent, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { MentoringPlanSummary } from "@/api/types.gen";
@@ -43,15 +44,12 @@ export function MentoringPlansPage({
 				description="Set goals and milestones for selected members or the whole workspace."
 			/>
 			{state.status === "loading" && (
-				<div
-					role="region"
-					aria-label="Loading mentoring plans"
-					aria-busy="true"
-					className="space-y-3"
-				>
-					<Skeleton className="h-16 w-full" />
-					<Skeleton className="h-16 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading mentoring plans">
+					<div className="space-y-3">
+						<Skeleton className="h-16 w-full" />
+						<Skeleton className="h-16 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

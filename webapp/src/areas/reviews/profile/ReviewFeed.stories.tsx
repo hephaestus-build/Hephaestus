@@ -78,11 +78,7 @@ export const LoadMoreFailed = meta.story({
 export const Loading = meta.story({
 	args: { feed: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading reviews…").closest("[aria-busy]")).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
-		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(await canvas.findByText("Loading reviews…")).toBe(canvas.getByRole("status"));
 	},
 });
 

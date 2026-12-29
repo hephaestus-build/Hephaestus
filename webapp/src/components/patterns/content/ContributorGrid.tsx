@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { Contributor } from "@/api/types.gen";
@@ -53,17 +54,19 @@ export function ContributorGrid({
 
 	if (loading) {
 		return (
-			<div className={grid} aria-busy>
-				{Array.from({ length: layout === "card" ? 4 : 8 }, (_, index) => (
-					<div key={index} className={tile} aria-hidden>
-						<Skeleton className={cn(look.avatar, "shrink-0 rounded-full")} />
-						<div className="space-y-1.5">
-							<Skeleton className="h-3 w-16" />
-							<Skeleton className="h-2 w-12" />
+			<LoadingRegion label="Loading contributors…">
+				<div className={grid}>
+					{Array.from({ length: layout === "card" ? 4 : 8 }, (_, index) => (
+						<div key={index} className={tile} aria-hidden>
+							<Skeleton className={cn(look.avatar, "shrink-0 rounded-full")} />
+							<div className="space-y-1.5">
+								<Skeleton className="h-3 w-16" />
+								<Skeleton className="h-2 w-12" />
+							</div>
 						</div>
-					</div>
-				))}
-			</div>
+					))}
+				</div>
+			</LoadingRegion>
 		);
 	}
 

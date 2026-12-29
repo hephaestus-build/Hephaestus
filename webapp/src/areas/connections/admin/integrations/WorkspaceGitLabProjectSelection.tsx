@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { type ReactNode, useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { GitLabRepositorySelection } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -71,18 +72,19 @@ export function WorkspaceGitLabProjectSelection({
 	let body: ReactNode;
 	if (state.status === "loading") {
 		body = (
-			<div className="grid gap-3" aria-busy="true">
-				<span className="sr-only">Loading the project choice…</span>
-				{["w-44", "w-52"].map((width) => (
-					<div key={width} className="flex items-start gap-3" aria-hidden>
-						<Skeleton className="size-4 shrink-0 rounded-full" />
-						<div className="flex min-w-0 flex-col gap-1.5">
-							<Skeleton className={cn("h-4", width)} />
-							<Skeleton className="h-3 w-full max-w-72" />
+			<LoadingRegion label="Loading the project choice…">
+				<div className="grid gap-3">
+					{["w-44", "w-52"].map((width) => (
+						<div key={width} className="flex items-start gap-3">
+							<Skeleton className="size-4 shrink-0 rounded-full" />
+							<div className="flex min-w-0 flex-col gap-1.5">
+								<Skeleton className={cn("h-4", width)} />
+								<Skeleton className="h-3 w-full max-w-72" />
+							</div>
 						</div>
-					</div>
-				))}
-			</div>
+					))}
+				</div>
+			</LoadingRegion>
 		);
 	} else if (state.status === "error") {
 		body = (

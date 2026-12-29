@@ -1,4 +1,5 @@
 import { type ReactNode, useId } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PracticeStanding, ProfileReview, ResultList } from "@/api/types.gen";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
@@ -204,10 +205,11 @@ function ObservationHistory({
 					: ""}
 			</p>
 			{pending?.status === "loading" && (
-				<div aria-busy="true" className="flex flex-col gap-2">
-					<span className="sr-only">Loading the observation you opened…</span>
-					<Skeleton className="h-16 w-full" />
-				</div>
+				<LoadingRegion label="Loading the observation you opened…">
+					<div className="flex flex-col gap-2">
+						<Skeleton className="h-16 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{pending?.status === "error" && (
 				<QueryErrorAlert
