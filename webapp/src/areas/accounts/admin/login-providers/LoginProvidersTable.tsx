@@ -174,7 +174,7 @@ export function LoginProvidersTable({
 										)}
 									</TableCell>
 									<TableCell label="Redirect URI">
-										<InputGroup className="max-w-96 min-w-52">
+										<InputGroup className="max-w-96 @2xl/table:min-w-52">
 											<InputGroupInput
 												readOnly
 												value={provider.redirectUri}

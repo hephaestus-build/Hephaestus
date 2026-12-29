@@ -13,6 +13,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const edit = canvas.getByRole("button", { name: "Edit Local Llama" });
+		const { right, top, height } = edit.getBoundingClientRect();
+		const edge = document.elementFromPoint(right - 1, top + height / 2);
+		await expect(edge?.closest("button")).toBe(edit);
 		await userEvent.tab();
 		await expect(edit).toHaveFocus();
 		await expect(await screen.findByRole("tooltip")).toHaveTextContent("Edit Local Llama");

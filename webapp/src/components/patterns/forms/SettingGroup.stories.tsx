@@ -45,14 +45,14 @@ const meta = preview.meta({
 						/>
 					)}
 				</Stateful>
-				<Select items={DAYS} defaultValue="monday">
-					<SettingField label="Day">
+				<SettingField label="Day">
+					<Select items={DAYS} defaultValue="monday">
 						<SelectTrigger>
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent aria-label="Day" />
-					</SettingField>
-				</Select>
+					</Select>
+				</SettingField>
 				<SettingField label="Reply address" description="People see it when they answer an email.">
 					<Input type="email" defaultValue="team@example.org" />
 					<Button variant="outline">Save</Button>

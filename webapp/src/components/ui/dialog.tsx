@@ -14,6 +14,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DIALOG_ACTIONS, DIALOG_FRAME, DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -28,9 +29,8 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
  * 4. Docked panels float at the bottom end of the viewport. Inline panels share the page layout.
- *    Both omit the backdrop. Pair either placement with
- *    `modal={false}` on `Dialog`, so the page behind stays usable, Tab can leave and a press on the page
- *    does not close it. A non-modal dialog hears Escape only while focus is inside it.
+ *    Both omit the backdrop. A docked panel covers the page below the sm breakpoint, so it
+ *    must also keep keyboard focus inside at that width.
  * 5. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
  *    it is the first tab stop, and the default would land focus on an unnamed box instead of the
  *    field the reader came to fill in (WCAG 2.2 SC 2.4.3). UI SDK's default focus prefers an element
@@ -75,13 +75,18 @@ function markFirstField(content: HTMLDivElement | null) {
 	}
 }
 
+/** Matches the full-screen layout of a docked panel below the sm breakpoint. */
+function useDockedDialogModal() {
+	return useMediaQuery("(width < 40rem)");
+}
+
 /** The docked panel slides up 8 px as it fades; reduced motion keeps the fade alone. */
 const DOCKED_MOTION =
 	"transition-[opacity,translate] duration-280 ease-enter data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0";
 
 /**
  * Displays the dialog over a backdrop by default.
- * Pair `modal={false}` with `docked` for a floating panel or `inline` for a panel in the page layout.
+ * Use `useDockedDialogModal()` for a docked panel and `modal={false}` for an inline panel.
  */
 function DialogContent({
 	className,
@@ -283,4 +288,5 @@ export {
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
+	useDockedDialogModal,
 };
