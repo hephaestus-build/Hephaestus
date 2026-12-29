@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.math.BigDecimal;
@@ -65,7 +66,11 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var choices = new WorkspaceBudgets(
-                budgetRepository, mock(InstanceLlmSettingsService.class), workspaces, mock(OwnerScope.class));
+                budgetRepository,
+                mock(InstanceLlmSettingsService.class),
+                workspaces,
+                mock(Workspaces.class),
+                mock(OwnerScope.class));
         adminService =
                 new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, runs, fxRateLookup);
         workspaceService = new LlmUsageService(

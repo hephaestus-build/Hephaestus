@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.math.BigDecimal;
@@ -25,7 +26,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class WorkspaceBudgets {
     private final LlmBudgetRepository budgets;
     private final InstanceLlmSettingsService settings;
-    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceSummaryQuery workspaceLocks;
+    private final Workspaces workspaces;
     private final OwnerScope owners;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -45,7 +47,10 @@ public class WorkspaceBudgets {
     /** A personal space is deleted under its account binding. The foreign key removes its budgets. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void purge(long workspaceId) {
-        if (workspaces.findTeamIds(List.of(workspaceId)).isEmpty()) return;
+        if (workspaces
+                .find(workspaceId)
+                .filter(workspace -> !workspace.personal())
+                .isEmpty()) return;
         owners.ofWorkspaceJob(workspaceId);
         budgets.deleteWorkspaceBudgets(workspaceId);
     }
@@ -57,7 +62,7 @@ public class WorkspaceBudgets {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Change chooseShared(String slug, Supplier<@Nullable BigDecimal> choice) {
-        var workspace = workspaces
+        var workspace = workspaceLocks
                 .findTeamStateForUpdate(slug)
                 .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
@@ -66,7 +71,7 @@ public class WorkspaceBudgets {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Change chooseOwn(long workspaceId, @Nullable BigDecimal amount) {
-        var workspace = workspaces
+        var workspace = workspaceLocks
                 .findStateForUpdate(workspaceId)
                 .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));

@@ -60,7 +60,7 @@ public record ConnectionSummaryDTO(
                 c.getDisplayName(),
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
-                ConnectionProblemDTO.from(c.problem(), List.of()),
+                ConnectionProblemDTO.from(c.getKind(), c.problem(), List.of(), false),
                 c.getEraseAfter(),
                 EntityTagPrecondition.format(EndingTokens.disconnectTag(c.getLifecycleGeneration(), false)));
     }

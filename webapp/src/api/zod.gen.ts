@@ -718,6 +718,7 @@ export const zConnectionProblemType = z.string();
 export const zConnectionProblem = z.object({
 	action: zConnectionProblemAction,
 	projects: z.array(z.string()).optional(),
+	repair: z.string().optional(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	type: zConnectionProblemType,
 });
@@ -9020,6 +9021,7 @@ export const zWorkspaceNotice = z.object({
 	cause: zConnectionProblemType,
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	repair: z.string().optional(),
 	tool: zIntegrationKind,
 });
 

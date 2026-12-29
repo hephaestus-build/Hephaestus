@@ -35,6 +35,7 @@
             "reviews::contract",
             "work::contract",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::event",
             "work::spi",
             "workspaces::spi",
