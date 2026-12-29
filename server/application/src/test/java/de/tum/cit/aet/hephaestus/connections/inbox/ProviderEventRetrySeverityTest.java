@@ -77,13 +77,15 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
         when(store.dead(anyLong(), anyInt(), anyString(), any(Duration.class))).thenReturn(true);
         when(store.retry(anyLong(), anyInt(), any(), any(ProviderEventStore.RetryKind.class)))
                 .thenReturn(true);
+        when(handler.tool()).thenReturn("github");
+        when(handler.eventName()).thenReturn("push");
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(SUBJECT)).thenReturn(Optional.of(handler));
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
-                PassThroughDispatch.create(),
+                StoredEventHandling.dispatchFor(store),
                 new ProviderEventErrorHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),

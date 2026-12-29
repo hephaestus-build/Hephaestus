@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
@@ -67,7 +67,7 @@ final class BoardPacketFixtures {
                 "Explanation of " + summary,
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
         var identities = seeded.stream().collect(Collectors.toMap(Problem::id, Problem::identity));
         return new SealedBoardResult(
@@ -106,7 +106,7 @@ final class BoardPacketFixtures {
                 explanation,
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of(problem));
         return new SealedBoardResult(
                 new AdmittedResultSnapshot(UUID.randomUUID(), candidate, problems),
@@ -165,7 +165,7 @@ final class BoardPacketFixtures {
                 was.explanation(),
                 new ResultEvidence(citations, null, null, List.of()),
                 was.example(),
-                was.coverage(),
+                was.facts(),
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
         return new SealedBoardResult(
                 new AdmittedResultSnapshot(row.result().id(), candidate, problems),

@@ -3,11 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Tags;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,17 +20,14 @@ import org.springframework.stereotype.Component;
 public final class ConnectionProblemGauge {
 
     private final ConnectionRepository connections;
-    private final ActiveWorkspaceIds workspaces;
+    private final Workspaces workspaces;
     private final IntegrationCatalog tools;
 
     /** One problem of one connection. A connection with two problems counts once for each. */
     private record WaitingConnection(long workspaceId, IntegrationKind kind, ConnectionProblemType problem) {}
 
     public ConnectionProblemGauge(
-            ConnectionRepository connections,
-            ActiveWorkspaceIds workspaces,
-            IntegrationCatalog tools,
-            StoredGauges gauges) {
+            ConnectionRepository connections, Workspaces workspaces, IntegrationCatalog tools, StoredGauges gauges) {
         this.connections = connections;
         this.workspaces = workspaces;
         this.tools = tools;
@@ -57,7 +55,7 @@ public final class ConnectionProblemGauge {
                                 new WaitingConnection(connection.workspaceId(), connection.kind(), problem.type())))
                 .toList();
         if (found.isEmpty()) return found;
-        var active = Set.copyOf(workspaces.activeWorkspaceIds());
+        var active = workspaces.active().stream().map(WorkspaceFacts::id).collect(Collectors.toSet());
         return found.stream()
                 .filter(connection -> active.contains(connection.workspaceId()))
                 .toList();

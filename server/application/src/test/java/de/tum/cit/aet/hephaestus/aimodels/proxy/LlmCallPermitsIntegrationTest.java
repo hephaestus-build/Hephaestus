@@ -219,9 +219,8 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     void shouldGrantACompositionBeforeOlderCallsOfAWideReviewWhenBothWaitInOneWorkspace() {
         long pool = pool(3);
         UUID wide = UUID.randomUUID();
-        var measuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, wide, 0, null, null));
-        var alsoMeasuring =
-                admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, wide, 0, null, null));
+        var measuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, wide, 0, null));
+        var alsoMeasuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, wide, 0, null));
         UUID measurement = waitingCall(pool, AgentRunBand.BATCH, 1, wide, Duration.ofMinutes(1));
         UUID composition = waitingCall(pool, AgentRunBand.BATCH, 1, UUID.randomUUID(), Duration.ZERO);
 
@@ -232,76 +231,18 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         alsoMeasuring.close();
     }
 
+    /** Both rules at once: an aged draft goes before a review's calls, which keep their order. */
     @Test
-    void shouldGrantTheOldestSessionOfAJobFirstAlthoughALaterSessionsCallWaitedLonger() {
-        long pool = pool(2);
-        UUID job = UUID.randomUUID();
-        var measuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, job, 0, null, 0));
-        UUID laterSession = waitingCall(pool, AgentRunBand.BATCH, 1, job, 5, Duration.ofMinutes(2));
-        UUID olderSession = waitingCall(pool, AgentRunBand.BATCH, 1, job, 1, Duration.ZERO);
-
-        measuring.close();
-
-        assertThat(state(olderSession)).isEqualTo("ACTIVE");
-        assertThat(state(laterSession)).isEqualTo("WAITING");
-    }
-
-    @Test
-    void shouldLetAnAgedLaterSessionPassAnEarlierSessionForAtMostOneAgingPeriodInABackgroundReview() {
-        long pool = pool(3);
-        var first = admit(workerA, pool, AgentRunBand.BATCH, 3);
-        var second = admit(workerA, pool, AgentRunBand.BATCH, 3);
-        UUID job = UUID.randomUUID();
-        Duration aged = LlmCallPermitsTestFixtures.PERMIT_AGING.plusSeconds(1);
-        UUID agedLater = waitingCall(pool, AgentRunBand.BACKGROUND, 1, job, 7, aged);
-        UUID earlier = waitingCall(pool, AgentRunBand.BACKGROUND, 1, job, 1, Duration.ZERO);
-
-        first.close();
-
-        assertThat(state(agedLater))
-                .as("the aged call is a band higher than the earlier session's fresh call")
-                .isEqualTo("ACTIVE");
-        assertThat(state(earlier)).isEqualTo("WAITING");
-
-        // One aging period later, the earlier session's call shares the band of every aged call, so the session order
-        // decides again.
-        UUID nextAgedLater = waitingCall(pool, AgentRunBand.BACKGROUND, 1, job, 8, aged.plusSeconds(1));
-        jdbc.update(
-                "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
-                aged.toSeconds(),
-                earlier);
-        second.close();
-
-        assertThat(state(earlier)).isEqualTo("ACTIVE");
-        assertThat(state(nextAgedLater)).isEqualTo("WAITING");
-    }
-
-    @Test
-    void shouldGrantACallOfAPracticeSessionBeforeAnOlderCallOfNoSessionInTheSameJob() {
-        long pool = pool(2);
-        UUID job = UUID.randomUUID();
-        var measuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, job, 0, null, 0));
-        UUID unranked = waitingCall(pool, AgentRunBand.BATCH, 1, job, null, Duration.ofMinutes(2));
-        UUID ranked = waitingCall(pool, AgentRunBand.BATCH, 1, job, 3, Duration.ZERO);
-
-        measuring.close();
-
-        assertThat(state(ranked)).isEqualTo("ACTIVE");
-        assertThat(state(unranked)).isEqualTo("WAITING");
-    }
-
-    /** Both rules at once: an aged draft goes before a review's calls, which keep their session order. */
-    @Test
-    void shouldGrantAnAgedDraftFirstAndThenAReviewsOldestSessionWhenBothWait() {
+    void shouldGrantAnAgedDraftFirstAndThenAReviewsOldestCallWhenBothWait() {
         long pool = pool(3);
         var first = admit(workerA, pool, AgentRunBand.BATCH, 1);
         var second = admit(workerA, pool, AgentRunBand.BATCH, 1);
         UUID job = UUID.randomUUID();
-        UUID laterSession = waitingCall(pool, AgentRunBand.BATCH, 2, job, 5, Duration.ofSeconds(2));
-        UUID olderSession = waitingCall(pool, AgentRunBand.BATCH, 2, job, 1, Duration.ZERO);
+        UUID laterCall = waitingCall(pool, AgentRunBand.BATCH, 2, job, Duration.ZERO);
+        UUID olderCall = waitingCall(pool, AgentRunBand.BATCH, 2, job, Duration.ofSeconds(2));
         UUID draft = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0, null)));
+                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
                 LlmCallPermitsTestFixtures.PERMIT_AGING.toSeconds() + 1,
@@ -310,25 +251,11 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         first.close();
 
         assertThat(state(draft)).isEqualTo("ACTIVE");
-        assertThat(state(olderSession)).isEqualTo("WAITING");
-        assertThat(state(laterSession)).isEqualTo("WAITING");
+        assertThat(state(olderCall)).isEqualTo("WAITING");
+        assertThat(state(laterCall)).isEqualTo("WAITING");
         second.close();
-        assertThat(state(olderSession)).isEqualTo("ACTIVE");
-        assertThat(state(laterSession)).isEqualTo("WAITING");
-    }
-
-    @Test
-    void shouldKeepTheTurnsOfJobsWhateverTheRankOfTheirSessions() {
-        long pool = pool(2);
-        UUID job = UUID.randomUUID();
-        var measuring = admit(workerA, pool, AgentRunBand.BATCH, new LlmCallPermits.Caller(1L, job, 0, null, 0));
-        UUID sameJob = waitingCall(pool, AgentRunBand.BATCH, 1, job, 0, Duration.ofMinutes(2));
-        UUID otherJob = waitingCall(pool, AgentRunBand.BATCH, 1, UUID.randomUUID(), 9, Duration.ZERO);
-
-        measuring.close();
-
-        assertThat(state(otherJob)).isEqualTo("ACTIVE");
-        assertThat(state(sameJob)).isEqualTo("WAITING");
+        assertThat(state(olderCall)).isEqualTo("ACTIVE");
+        assertThat(state(laterCall)).isEqualTo("WAITING");
     }
 
     @Test
@@ -723,7 +650,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveNoWaitingRequestWhenADraftStopsWaitingForABusyPool() {
         long pool = pool(1);
-        var draft = new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null);
+        var draft = new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null);
         try (var active = Objects.requireNonNull(
                 workerA.acquire(pool, AgentRunBand.INTERACTIVE, caller(1), () -> false, laterThanAnyTest()))) {
             assertThat(active.isRevoked()).isFalse();
@@ -777,7 +704,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         var active = admit(workerA, pool, AgentRunBand.BATCH, 1);
         UUID remote = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                remote, pool, "remote-" + UUID.randomUUID(), AgentRunBand.BATCH, 2L, UUID.randomUUID(), 0, null)));
+                remote, pool, "remote-" + UUID.randomUUID(), AgentRunBand.BATCH, 2L, UUID.randomUUID(), 0)));
 
         active.close();
 
@@ -792,7 +719,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         try (var inFlight = Objects.requireNonNull(workerB.acquire(
                 pool,
                 AgentRunBand.BACKGROUND,
-                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                 () -> false,
                 laterThanAnyTest()))) {
             assertThat(inFlight.isRevoked()).isFalse();
@@ -800,7 +727,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
             assertThat(workerA.acquire(
                             pool,
                             AgentRunBand.BACKGROUND,
-                            new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                            new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                             () -> false,
                             laterThanAnyTest()))
                     .isNull();
@@ -830,19 +757,19 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         try (var personal = Objects.requireNonNull(workerA.acquire(
                         pool,
                         AgentRunBand.INTERACTIVE,
-                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                         () -> false,
                         laterThanAnyTest()));
                 var draft = Objects.requireNonNull(workerB.acquire(
                         pool,
                         AgentRunBand.BACKGROUND,
-                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                         () -> false,
                         laterThanAnyTest()));
                 var another = Objects.requireNonNull(workerB.acquire(
                         pool,
                         AgentRunBand.INTERACTIVE,
-                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                         () -> false,
                         laterThanAnyTest()))) {
             assertThat(personal.isRevoked()).isFalse();
@@ -858,15 +785,12 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAPersonalCallWaitingInAFullPoolWhileADraftRuns() throws Exception {
         long pool = pool(1);
         var draft = admit(
-                workerA,
-                pool,
-                AgentRunBand.BACKGROUND,
-                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null));
+                workerA, pool, AgentRunBand.BACKGROUND, new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null));
         try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
             var personal = calls.submit(() -> workerB.acquire(
                     pool,
                     AgentRunBand.INTERACTIVE,
-                    new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                    new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                     () -> false,
                     laterThanAnyTest()));
             await().atMost(Duration.ofSeconds(5))
@@ -892,14 +816,11 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     void shouldGrantAnOlderDraftBeforeAnotherWorkspaceWhileAPersonalCallRuns() {
         long pool = pool(2);
         var personal = admit(
-                workerA,
-                pool,
-                AgentRunBand.INTERACTIVE,
-                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null));
+                workerA, pool, AgentRunBand.INTERACTIVE, new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null));
         var occupied = admit(workerA, pool, AgentRunBand.BATCH, 1);
         UUID draft = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0, null)));
+                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => 5) WHERE id=?", draft);
         UUID review = waitingCall(pool, AgentRunBand.BACKGROUND, 2, UUID.randomUUID(), Duration.ZERO);
@@ -916,14 +837,11 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     void shouldGrantTheCallsBehindADraftThatWaitsForTheOneDraftInFlight() {
         long pool = pool(3);
         var draft = admit(
-                workerA,
-                pool,
-                AgentRunBand.BACKGROUND,
-                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null));
+                workerA, pool, AgentRunBand.BACKGROUND, new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null));
         var occupied = admit(workerA, pool, AgentRunBand.BATCH, 1);
         UUID nextDraft = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                nextDraft, pool, "remote-" + nextDraft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0, null)));
+                nextDraft, pool, "remote-" + nextDraft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
                 LlmCallPermitsTestFixtures.PERMIT_AGING.toSeconds() + 1,
@@ -945,7 +863,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         var occupied = admit(workerA, pool, AgentRunBand.BATCH, 1);
         UUID draft = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0, null)));
+                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0)));
         UUID review = waitingCall(pool, AgentRunBand.BATCH, 2, UUID.randomUUID(), Duration.ZERO);
 
         occupied.close();
@@ -1202,7 +1120,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private static LlmCallPermits.Caller caller(long workspace) {
-        return new LlmCallPermits.Caller(workspace, UUID.randomUUID(), 0, null, null);
+        return new LlmCallPermits.Caller(workspace, UUID.randomUUID(), 0, null);
     }
 
     private static LlmCallPermits.Permit admit(LlmCallPermits worker, long pool, AgentRunBand kind, long workspace) {
@@ -1216,15 +1134,9 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
 
     /** Another server's call that has waited this long; its own server is not in the test. */
     private UUID waitingCall(long pool, AgentRunBand band, long workspace, UUID source, Duration waited) {
-        return waitingCall(pool, band, workspace, source, null, waited);
-    }
-
-    /** As above, for a call of the practice session at {@code rank} in its job's start order. */
-    private UUID waitingCall(
-            long pool, AgentRunBand band, long workspace, UUID source, @Nullable Integer rank, Duration waited) {
         UUID id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(
-                new LlmCallPermitRepository.Request(id, pool, "remote-" + id, band, workspace, source, 0, rank)));
+                new LlmCallPermitRepository.Request(id, pool, "remote-" + id, band, workspace, source, 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
                 waited.toSeconds(),

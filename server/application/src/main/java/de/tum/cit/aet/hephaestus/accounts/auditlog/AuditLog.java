@@ -19,11 +19,17 @@ public interface AuditLog {
     void record(ConfigAuditEntry entry);
 
     /**
-     * Refuse the change on false if it must not commit without an entry.
+     * Returns {@code false} if the write fails. Refuse the change on false if it requires an entry.
      * A staged entry still depends on the caller's commit. Model connections, models, price changes
      * other than repairs, sharing, the workspace connection switch and silent mode write independently.
      * A failed entry for these actions does not stop the change. Stopping restore checks also writes
      * independently, but requires that the entry succeeds first.
      */
     boolean adminAction(AdminAction action);
+
+    /**
+     * Records an access window for an instance admin who reaches a workspace without membership.
+     * A failed write never fails the request. The next elevated request for this account and workspace tries again.
+     */
+    void elevatedAccess(long accountId, long workspaceId);
 }

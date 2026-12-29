@@ -76,11 +76,8 @@ ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 | `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
 | `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
 | `agent_job_feedback_producer_total` | Counter | `producer`, `reason` | Seals by the producer that they chose and why |
-| `agent_review_practice_coverage_eligible` and `agent_review_practice_coverage_evaluated` | Summary | none | Eligible and evaluated practices per attempt with valid reported coverage. Divide the change in `_sum` by the change in `_count` for the mean in a window |
-| `agent_review_zero_evaluated_total` | Counter | none | Attempts with valid coverage that reports one or more eligible practices and zero evaluated practices |
-| `agent_review_last_zero_evaluated_timestamp_seconds` | Gauge | none | Unix time of the last such attempt on this process, or zero before one occurs |
 
-The `execution` phase measures from the recorded execution start until the gateway validates the uploaded result.
+The `execution` phase measures from the recorded execution start until the sandbox ends the review or hands it on.
 Attempts that lose their holder before they return a result have their own `agent_run_reaped_total` signal.
 
 `outcome` is one of `completed`, `failed`, `timed_out`, or `cancelled`. `phase` is one of `queue`,
@@ -119,16 +116,12 @@ The stages do not add up to the attempt.
 An attempt that resumes a composition has a `composition` sample, but no `capture` sample.
 The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.
 
-The runner checks and admits results through three server routes.
-Their durations are in `http_server_requests_seconds`:
+The host checks evidence at `/review/evidence`, saves each practice at `/review/results/{practice}` and ends the review at `/review/end`.
+Use this query to see the duration of these requests.
 
 ```promql
-histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/llm/(check-result|stage-result|admit-results)"}[1h])))
+histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/agent/runs/[^/]+/review/(evidence|results/[^/]+|end)"}[1h])))
 ```
-
-`stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
-`check-result` runs when a review session submits its first result.
-The runner repeats the check once if it gets no answer.
 
 ## Discussion reads before capture
 
@@ -157,7 +150,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
-| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Steps of review programs that ended, once for each attempt that ran them |
+| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
@@ -169,7 +162,7 @@ The `reason` of a review is its stop reason in lowercase, or `none` for a comple
 The review ends `cancelled`, or `partial` if it keeps a result.
 It is the expected end of every board review in such a workspace, and it is not a fault.
 
-The `state` of an item is `judged`, `reused`, `withheld`, `listed` or `staged`.
+The `state` of an item is `judged`, `withheld` or `listed`.
 An item that is still `listed` when its review ends is an item that no attempt reached.
 The `reason` of a withheld item is its recorded reason in lowercase, for example `execution_failed` or `quote_unverified`.
 A reason that is not a constant name counts as `other`.
@@ -180,16 +173,19 @@ The server registers each status and stop reason of `practice_review_ended_total
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
 
-### Steps of a review
+### Calls of a review [#steps-of-a-review]
 
-`practice_review_steps_ended_total` counts a [review step](../contributor/practice-review-glossary.mdx) when its end commits. If a later attempt runs the step again, that run counts again.
+`practice_review_steps_ended_total` counts a [review call](../contributor/practice-review-glossary.mdx#runtime-terms) when its end commits or a later attempt opens it again.
+The `kind` is `workflow` or `agent`.
 
-- `kind` is `workflow`, `read`, `agent` or `code`.
-- `status` is `succeeded`, `failed` or `interrupted`. An interrupted step lost its attempt while it ran, and counts when a later attempt starts it again.
-- `reason` is the reason of a failed step, for example `timed_out` or `model_failed`. A step fails with `call_unknown` when it lost two attempts, and each of them had a model call without a measurement. After the first one, it counts as interrupted. Other steps have `none`.
+| Status | When the counter increases | Reason |
+| --- | --- | --- |
+| `succeeded` | A call saves its answer. | `none` |
+| `failed` | A call saves a failure. | `not_captured`, `not_read`, `no_access`, `model_failed`, `time`, `budget`, `limit`, or `workflow_failed` |
+| `interrupted` | A later attempt opens a call that the previous attempt left open. | `none` |
+| `stopped` | An ended job closes a call that an attempt left open. Each closed row counts once. | `provider_away`, `time`, or `interrupted` |
 
-The server registers all series at zero when it starts.
-A step that still runs when its review ends is not counted.
+A running call starts no counter. A read of a saved answer also leaves the counter unchanged.
 
 ## Feedback readback metric
 
@@ -295,8 +291,8 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because it may no longer go on (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` is `account_authority_narrowed` for the person's account, or else `workspace_authority_narrowed`. An AI choice counts as `workspace_authority_narrowed`. The run ends `AUTHORITY_CHANGED` |
 | `agent_run_reaper_failure_total` | Counter | none | Failed attempts to take back a run or to run a reaper pass |
 | `agent_run_reaper_first_failure_timestamp_seconds` | Gauge | none | Unix time in seconds of the oldest first failure among open runs that wait for another try. Zero when none wait. A failed sample keeps the previous value |
-| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool`, `source` or `source_paused`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `source_paused`: the provider suspends the tool, for example GitHub suspends the app. Such a run is released when the suspension ends, and the server also asks again each hour. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
-| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` or `source_paused` hold counts after its hour. A deferral without a hold counts while it waits |
+| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool`, `source` or `source_paused`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `source_paused`: access to a tool, Slack channel or saved case is paused. When a channel resumes or a code provider restores access, the server checks the sources again. It also checks each hour, or every 30 seconds for a saved case. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
+| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` or `source_paused` hold counts when the hold ends. A deferral without a hold counts while it waits |
 | `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due. It also shows work that no claim takes, which `agent_run_claim_wait_seconds` cannot count. A run that waits behind an earlier run of its own subject is not due. Once it is first, its wait counts from its own `available_at` |
 | `agent_run_sampler_failure_total`          | Counter   | none      | Samples of these gauges that failed. The gauges keep their last values |
 | `agent_run_claim_wait_seconds`             | Histogram | `kind`, `band` | From a run's `available_at` to its claim, recorded after the claim committed. A requeued run waits from its new `available_at`. A deferred run keeps its own |
@@ -563,11 +559,10 @@ For `captured_work_expiry`, `incomplete` means that the run spent its time budge
 A version that another transaction holds waits for the next run and does not count as `incomplete`.
 
 For `board_result_cleanup`, `incomplete` means that the run could not remove some content of an ended board version.
-That content is results, staged candidates or job output.
+That content is results or job output.
 A review job is unfinished, or a feedback copy waits for its cleanup receipt.
 A review can also name no known version, or the run spent its time budget.
-A capture can also reuse a result while the run deletes it.
-`privacy_job_affected_total` counts the deleted results and feedback, the cleared job outputs and the reduced staged rows.
+`privacy_job_affected_total` counts the deleted results and feedback and the cleared job outputs.
 
 For `conversation_retention` and `conversation_copy_retention`, `incomplete` means instead that the erasure of one person's entries failed.
 For `conversation_copy_retention`, it can also mean that the tool results of one workspace could not be read.
@@ -1082,7 +1077,7 @@ Each server replica counts its own failed reads.
 ## Sync jobs that wait
 
 `integration_sync_oldest_waiting_seconds` is a gauge. It shows for how long the oldest sync job that a server can take has waited. It is 0 if none waits.
-Each server measures it every minute, so read the maximum. Today it covers the Outline syncs.
+Each server measures it every minute, so read the maximum. It covers GitHub and Outline syncs.
 
 A sync of a paused workspace, or of a connection that its provider suspends, does not count.
 `HephaestusSyncWaiting` reads this gauge.

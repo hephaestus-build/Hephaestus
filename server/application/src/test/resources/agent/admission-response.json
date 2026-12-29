@@ -16,13 +16,13 @@
 				"citations": []
 			},
 			"example": null,
-			"coverage": {
-				"source": "host",
-				"complete": true,
-				"reads": 1,
-				"truncatedReads": 0,
-				"failedReads": 0,
-				"receipts": []
+			"facts": {
+				"read": [],
+				"agents": {
+					"asked": 0,
+					"failed": 0
+				},
+				"notCaptured": []
 			},
 			"problems": [
 				{

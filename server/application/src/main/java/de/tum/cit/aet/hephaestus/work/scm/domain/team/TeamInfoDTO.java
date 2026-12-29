@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
-import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
@@ -50,7 +49,6 @@ public record TeamInfoDTO(
         @NonNull @Schema(description = "Members of the team (excluding bots)")
         List<UserInfoDTO> members,
 
-        @PeopleCount(exactBecause = "Counts only the members listed beside it")
         @NonNull
         @Schema(
                 description = "Members listed in `members`. Hidden members and bots are neither listed nor counted, so"

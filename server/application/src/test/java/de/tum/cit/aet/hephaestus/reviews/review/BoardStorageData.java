@@ -161,10 +161,10 @@ public class BoardStorageData {
                 .param("review", review)
                 .update();
         jdbc.sql("""
-                UPDATE review_item SET result_id = :result, state = 'JUDGED', detail = jsonb_set(detail, '{custody}',
+                UPDATE review_item SET state = 'JUDGED', detail = jsonb_build_object('custody',
                   jsonb_build_object('complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb,
                     'sourceJobIds', '[]'::jsonb)) WHERE review_id = :review
-                """).param("result", result).param("review", review).update();
+                """).param("review", review).update();
         jdbc.sql("UPDATE result SET summary = :marker, explanation = :marker, ended_at = NULL, end_reason = NULL"
                         + " WHERE id = :result")
                 .param("marker", marker)
@@ -416,8 +416,7 @@ public class BoardStorageData {
         jdbc.sql("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
-                    'state', 'LISTED', 'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL,
-                    'staged_attempt', NULL))).*
+                    'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
                 """)
                 .param("review", review.toString())

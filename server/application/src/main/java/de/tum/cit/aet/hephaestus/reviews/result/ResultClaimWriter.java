@@ -78,7 +78,7 @@ public class ResultClaimWriter {
                 .evidence(json.valueToTree(c.evidence()))
                 .evidenceCopyId(copyId)
                 .example(c.example() == null ? null : json.valueToTree(c.example()))
-                .coverage(json.valueToTree(c.coverage()))
+                .facts(c.facts() == null ? null : json.valueToTree(c.facts()))
                 .recordedAt(at)
                 .build();
         var stale = currentness.prepareClaim(ws, result, at);

@@ -27,8 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
@@ -479,10 +479,12 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         when(slackOAuthClient.check(any(), any()))
                 .thenReturn(new SlackOAuthClient.TokenCheck(SlackTokenAnswer.ENDED, "account_inactive"));
 
-        new IntegrationDispatchScope(workspace.getId()).call(() -> {
-            botTokenRevocation.onUninstall(team, "app_uninstalled", "EvGrant" + connection, EventSteps.untracked());
-            return null;
-        });
+        botTokenRevocation.onUninstall(
+                new Event("slack", "removal", workspace.getId(), Instant.EPOCH, "", null),
+                team,
+                "app_uninstalled",
+                "EvGrant" + connection,
+                EventSteps.untracked());
         reset(slackOAuthClient);
 
         assertThat(rows()).isZero();

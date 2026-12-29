@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,10 +18,21 @@ public class SyncRunFence {
 
     private final SyncRunRepository runs;
 
-    private record Hold(long jobId, UUID value) {}
+    /** The workspace and connection that the job reads. */
+    public record RunConnection(long workspaceId, long connectionId) {}
 
-    static void run(long jobId, UUID hold, Runnable body) {
-        ScopedValue.where(HOLD, new Hold(jobId, hold)).run(body);
+    private record Hold(RunConnection connection, long jobId, UUID value) {}
+
+    static void run(SyncJob job, UUID hold, Runnable body) {
+        ScopedValue.where(
+                        HOLD,
+                        new Hold(new RunConnection(job.getWorkspaceId(), job.getConnectionId()), job.getId(), hold))
+                .run(body);
+    }
+
+    /** The connection of the job that this thread runs, if any. */
+    public Optional<RunConnection> heldConnection() {
+        return HOLD.isBound() ? Optional.of(HOLD.get().connection()) : Optional.empty();
     }
 
     /**
@@ -31,8 +43,10 @@ public class SyncRunFence {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void check() {
-        if (!HOLD.isBound()) return;
-        Hold hold = HOLD.get();
+        if (HOLD.isBound()) checkHold(HOLD.get());
+    }
+
+    private void checkHold(Hold hold) {
         if (runs.shareHold(hold.jobId(), hold.value()).isEmpty()) throw new SyncRunLostException(hold.jobId());
     }
 }

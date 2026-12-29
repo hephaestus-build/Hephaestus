@@ -15,7 +15,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRe
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -67,7 +68,7 @@ public class SlackUserPreferencesService {
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackParticipantConsentService participantConsentService;
-    private final WorkspaceSummaryQuery workspaceSummaryQuery;
+    private final Workspaces workspaceSummaryQuery;
     private final SlackPersonalContextGrantRepository grants;
     private final MessageHistory history;
     private final BindingGenerations bindings;
@@ -80,7 +81,7 @@ public class SlackUserPreferencesService {
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackParticipantConsentService participantConsentService,
-            WorkspaceSummaryQuery workspaceSummaryQuery,
+            Workspaces workspaceSummaryQuery,
             SlackPersonalContextGrantRepository grants,
             MessageHistory history,
             BindingGenerations bindings,
@@ -284,7 +285,7 @@ public class SlackUserPreferencesService {
             @Nullable Boolean channelMessagesAllowed,
             @Nullable String revision) {
         return workspaceSummaryQuery
-                .findById(binding.workspaceId())
+                .find(binding.workspaceId())
                 .map(workspace -> toDto(accountId, binding, slackLink, channelMessagesAllowed, revision, workspace));
     }
 
@@ -294,7 +295,7 @@ public class SlackUserPreferencesService {
             SlackLink slackLink,
             @Nullable Boolean channelMessagesAllowed,
             @Nullable String revision,
-            WorkspaceSummaryQuery.WorkspaceSummary workspace) {
+            WorkspaceFacts workspace) {
         long workspaceId = workspace.id();
         String slackUserId = slackLink.slackUserId();
         // The switch shows off only when no Slack user of the account in the team is in use: off is the claim that

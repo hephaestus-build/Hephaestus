@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -42,7 +44,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
@@ -54,15 +55,17 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -111,7 +114,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     @Autowired
-    private GitHubDataSyncTrigger githubTrigger;
+    private SyncRuns runs;
 
     @Autowired
     private SyncJobRepository syncJobs;
@@ -368,7 +371,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         repositoryEnumerator.returns(List.of());
-        githubTrigger.syncOnStartup(workspace.getId(), true);
+        requestInitialRead(workspace);
         var job = syncJobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                         workspace.getId(), connection.getId(), Set.of(SyncJobStatus.SUCCEEDED_WITH_WARNINGS))
                 .orElseThrow();
@@ -387,7 +390,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var requests = answerInstallationRepositoryPages(firstPage, secondPage);
 
-        githubTrigger.syncOnStartup(workspace.getId(), false);
+        requestInitialRead(workspace);
 
         assertThat(requests)
                 .containsExactlyElementsOf(
@@ -433,10 +436,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var requests = answerInstallationRepositoryPages(listing(2, REPOSITORY_A), listing(2, REPOSITORY_B));
 
-        githubTrigger.syncOnStartup(workspace.getId(), false);
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        INSTALLATION_ID, null, true))
+                .isTrue();
 
         assertThat(requests).containsExactly(INSTALLATION_REPOSITORIES, NEXT_REPOSITORY_PAGE);
-        assertThat(repositoryDiscoveryJob(workspace).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertMonitorAndMirrorKept(monitor, mirror);
     }
 
@@ -447,10 +451,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var requests = answerInstallationRepositoryPages(listing(1, REPOSITORY_A), null);
 
-        githubTrigger.syncOnStartup(workspace.getId(), false);
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        INSTALLATION_ID, null, true))
+                .isTrue();
 
         assertThat(requests).containsExactly(INSTALLATION_REPOSITORIES);
-        assertThat(repositoryDiscoveryJob(workspace).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isEmpty();
     }
 
@@ -487,6 +492,21 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 new GitHubExceptionClassifier(new SimpleMeterRegistry()));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
+    }
+
+    private void requestInitialRead(Workspace workspace) {
+        var connection = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        runs.request(
+                new SyncJobRequest(
+                        workspace.getId(),
+                        connection.getId(),
+                        IntegrationKind.GITHUB,
+                        SyncJobType.INITIAL,
+                        SyncJobTrigger.LIFECYCLE,
+                        null),
+                null);
     }
 
     private SyncJob repositoryDiscoveryJob(Workspace workspace) {
@@ -651,6 +671,43 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/explAIner");
+    }
+
+    @Test
+    void shouldRollBackBothMonitorAndBranchSelectionWhenMergeRollsBack() {
+        var workspace = persistWorkspace(RepositorySelection.SELECTED);
+        var kept = monitorWithScope(workspace, "HephaestusTest/current", 78L);
+        var duplicate = monitorWithScope(workspace, "HephaestusTest/old", 79L);
+        var keptKey = new ReviewScopeRepository.Key(workspace.getId(), kept.getId());
+        var duplicateKey = new ReviewScopeRepository.Key(workspace.getId(), duplicate.getId());
+        reviewScopeRepositoryRepository.saveAndFlush(
+                new ReviewScopeRepository(workspace.getId(), duplicate.getId(), List.of("release")));
+
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(workspaceSyncTargetProvider.mergeSyncTarget(kept.getId(), duplicate.getId()))
+                    .isTrue();
+            assertThat(repositoryToMonitorRepository.findById(duplicate.getId()))
+                    .isEmpty();
+            assertThat(reviewScopeRepositoryRepository.findById(duplicateKey)).isEmpty();
+            assertThat(reviewScopeRepositoryRepository
+                            .findById(keptKey)
+                            .orElseThrow()
+                            .getBaseBranches())
+                    .containsExactly("main", "release");
+            status.setRollbackOnly();
+        });
+
+        assertThat(repositoryToMonitorRepository.findById(duplicate.getId())).isPresent();
+        assertThat(reviewScopeRepositoryRepository
+                        .findById(duplicateKey)
+                        .orElseThrow()
+                        .getBaseBranches())
+                .containsExactly("release");
+        assertThat(reviewScopeRepositoryRepository
+                        .findById(keptKey)
+                        .orElseThrow()
+                        .getBaseBranches())
+                .containsExactly("main");
     }
 
     @Test

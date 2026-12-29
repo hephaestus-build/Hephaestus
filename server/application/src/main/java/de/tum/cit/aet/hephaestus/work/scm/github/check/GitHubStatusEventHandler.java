@@ -66,7 +66,8 @@ public class GitHubStatusEventHandler extends WorkEventHandling<GitHubStatusEven
      */
     @Override
     protected void handlePayload(Event delivery, GitHubStatusEventDTO event, EventSteps attempt) {
-        ProcessingContext context = transactionTemplate.execute(status -> handleEventAndReturnContext(event, attempt));
+        ProcessingContext context =
+                transactionTemplate.execute(status -> handleEventAndReturnContext(delivery, event, attempt));
         String sha = event.sha();
         if (context == null || sha == null || headCheckState(event) == CheckState.PENDING) {
             return;
@@ -86,13 +87,15 @@ public class GitHubStatusEventHandler extends WorkEventHandling<GitHubStatusEven
                 runs -> checkRunsRecorder.observe(repository.getId(), runs, context, attempt));
     }
 
-    private @Nullable ProcessingContext handleEventAndReturnContext(GitHubStatusEventDTO event, EventSteps attempt) {
+    private @Nullable ProcessingContext handleEventAndReturnContext(
+            Event delivery, GitHubStatusEventDTO event, EventSteps attempt) {
         CheckState state = headCheckState(event);
         if (event.sha() == null || state == null) {
             log.warn("Received status event with missing data: state={}", event.state());
             return null;
         }
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null || context.repository() == null) {
             return null;
         }

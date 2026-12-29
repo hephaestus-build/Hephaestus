@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -37,7 +37,6 @@ class CaseCaptures {
     private final ReviewSourceReads reads;
     private final ProductItemQuery items;
     private final ItemDescriptorRegistry descriptors;
-    private final DiscussionEntries discussion;
     private final ItemEvidenceCapture evidence;
     private final EvidenceReceipts receipts;
     private final CaseFiles files;
@@ -55,17 +54,13 @@ class CaseCaptures {
         long ws = request.workspaceId();
         UUID id = UUID.randomUUID();
         var item = items.require(ws, request.itemId());
-        var descriptor = descriptors.require(item.kind());
-        if (!descriptor.reviewCapabilities().triable() || item.kind().isCapturedWork())
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         var pinned = items.pin(item, request.version());
         var kinds = transactions.read(() -> sources(request, pinned));
         items.hold(pinned, null).ifPresent(reason -> {
             throw ReviewRequestRejected.held(reason);
         });
         var captured = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var references = discussion.record();
+        var references = new CapturedReferences();
         try (var prepared = references.during(() -> evidence.prepare(
                 pinned,
                 new CaptureRequest(

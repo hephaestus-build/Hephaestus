@@ -10,12 +10,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,8 +22,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Holds a review attempt's calls to its work: a scan's to the scan's own budget, one call at a time, and any other
- * review's to a margin over what its loop may spend.
+ * Holds a scan's calls to the scan's own budget, one call at a time. Any other review has no limit of its own here: the
+ * journal bounds its agents and the model calls of each, and the workspace's budget admits each call.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -40,7 +37,6 @@ class ReviewCallLimits implements AttemptCallLimits {
     private final ReviewSnapshotQuery reviews;
     private final ScanBudget budget;
     private final GatewayLimits gatewayLimits;
-    private final PracticeReviewProperties practiceReview;
     private final RunModelUsage usage;
     private final ScanCallLeases leases;
 
@@ -54,11 +50,7 @@ class ReviewCallLimits implements AttemptCallLimits {
         long workspace = attempt.workspaceId();
         var job = jobs.findCall(attempt.id(), workspace).orElseThrow(ReviewCallLimits::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ReviewCallLimits::refused);
-        if (call.practiceId() != null && namesNoModel(review, call.practiceId())) throw new Refused(Reason.NO_MODEL);
-        if (review.kind() != ReviewKind.SCAN) {
-            requireWithinAttemptWork(job, attempt);
-            return Hold.NONE;
-        }
+        if (review.kind() != ReviewKind.SCAN) return Hold.NONE;
         // The attempt's previous call holds the lease, on this replica or another; waiting for it counts against the
         // same work deadline.
         UUID lease;
@@ -112,32 +104,6 @@ class ReviewCallLimits implements AttemptCallLimits {
             leases.release(attempt.id(), workspace, lease);
             throw failure;
         }
-    }
-
-    /** False for a practice that the review does not have: the caller names it, so it says nothing about the call. */
-    private static boolean namesNoModel(ReviewSnapshot review, long practiceId) {
-        return review.practices().stream()
-                .anyMatch(practice -> practice.practiceId() == practiceId
-                        && practice.method().models().isEmpty());
-    }
-
-    /**
-     * An ordinary review's own calls take at most {@link PracticeReviewProperties#WORK_MARGIN} times the work that its loop may spend: the model
-     * calls, output tokens and input tokens of each assigned practice. The loop holds itself to its budget; this bound
-     * holds a caller that does not, so an attempt's cost never rests on its runner alone. Each call already in flight
-     * may pass it once.
-     */
-    private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt) {
-        // This attempt no longer holds the job: the lease refuses its call.
-        UUID runId = attempt.runId();
-        if (runId == null || !job.isHeldBy(runId, attempt.number())) return;
-        long budgets = (long) PracticeReviewProperties.WORK_MARGIN
-                * job.input().assignments().size();
-        var used = usage.reviewAttemptWork(job.workspaceId(), job.id(), attempt.number());
-        if (used.calls() >= budgets * practiceReview.practiceModelCalls()
-                || used.outputTokens() >= budgets * practiceReview.practiceOutputTokens()
-                || used.inputTokens() >= budgets * practiceReview.practiceInputTokens())
-            throw new Refused(Reason.WORK_SPENT);
     }
 
     private static Refused refused() {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -14,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class WorkspaceElevationAuditIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private WorkspaceElevationAuditAdapter elevationAudit;
+    private AuditLog auditLog;
 
     @Autowired
     private AccountRepository accounts;
@@ -33,7 +34,7 @@ class WorkspaceElevationAuditIntegrationTest extends BaseIntegrationTest {
         long firstWorkspace = Objects.requireNonNull(workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("first-window"))
                 .getId());
-        elevationAudit.recordElevatedAccess(firstAccount, firstWorkspace);
+        auditLog.elevatedAccess(firstAccount, firstWorkspace);
         assertThat(events.findByAccountSince(firstAccount, Instant.EPOCH)).hasSize(1);
 
         databaseTestUtils.cleanDatabase();
@@ -44,8 +45,8 @@ class WorkspaceElevationAuditIntegrationTest extends BaseIntegrationTest {
                 .getId());
         assertThat(secondAccount).isNotEqualTo(firstAccount);
         assertThat(secondWorkspace).isNotEqualTo(firstWorkspace);
-        elevationAudit.recordElevatedAccess(secondAccount, secondWorkspace);
-        elevationAudit.recordElevatedAccess(secondAccount, secondWorkspace);
+        auditLog.elevatedAccess(secondAccount, secondWorkspace);
+        auditLog.elevatedAccess(secondAccount, secondWorkspace);
 
         assertThat(events.findByAccountSince(secondAccount, Instant.EPOCH))
                 .singleElement()

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -117,6 +119,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("integration")
 @DisplayName("GitLab Note Message Handler")
 class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -765,7 +770,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     note,
                     issueRepository.findById(savedIssue.getId()).orElseThrow(),
                     Objects.requireNonNull(savedProvider.getId()),
-                    workspaceId));
+                    workspaceId,
+                    null,
+                    CommentRead.UNCONFIRMED));
         }
 
         /**
@@ -2162,7 +2169,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                         projectAdmission,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

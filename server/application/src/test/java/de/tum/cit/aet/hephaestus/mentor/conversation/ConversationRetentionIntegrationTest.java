@@ -107,9 +107,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private FeedbackRetentionProperties retention;
 
-    @Autowired
-    private PrivacyJobMetrics metrics;
-
     /** How often a committed redaction reported each entry as erased. */
     private final Map<UUID, Integer> reported = new ConcurrentHashMap<>();
 
@@ -296,6 +293,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     /** A sweeper with its own page size and page budget, whose redaction reports each committed erasure. */
     private ConversationRetentionSweeper sweeper(ConversationRedaction redaction, int batch, int pages) {
+        var meters = new SimpleMeterRegistry();
         return new ConversationRetentionSweeper(
                 entryRepository,
                 redaction,
@@ -304,8 +302,8 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                 transactions,
                 retention,
                 () -> List.of(slackRetention),
-                metrics,
-                new SimpleMeterRegistry(),
+                new PrivacyJobMetrics(meters),
+                meters,
                 Clock.systemUTC(),
                 batch,
                 pages);
@@ -757,7 +755,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                 transactions,
                 retention,
                 () -> List.of(slackRetention),
-                metrics,
+                new PrivacyJobMetrics(meters),
                 meters,
                 Clock.systemUTC(),
                 ConversationRetentionSweeper.BATCH,

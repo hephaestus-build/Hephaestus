@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record PublicUsageFiguresDTO(
         @Nullable Long workspaces,
-        @Nullable ShownCount reviewedPeople,
+        @Nullable Long reviewedPeople,
         @Nullable Long reviewedWork,
         @Nullable Long practiceReviews,
         @Nullable Long feedbackDelivered) {}
