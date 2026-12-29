@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798503000000-1" author="hephaestus">
+        <comment>Keep the feedback writer outcome and the reader of a private call.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.review ADD COLUMN feedback_writing varchar(16),
+    ADD CONSTRAINT ck_review_feedback_writing CHECK (feedback_writing IN ('WRITTEN', 'NOTHING_TO_SAY', 'FAILED'));
+
+ALTER TABLE public.review_step ADD COLUMN reader_id bigint,
+    ADD CONSTRAINT sfk_review_step_reader FOREIGN KEY (reader_id) REFERENCES public.account(id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_review_step_reader CHECK (reader_id IS NULL OR kind = 'AGENT');
+
+CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id, job_id)
+    WHERE reader_id IS NOT NULL;
+        ]]></sql>
+        <rollback><stop>Restore the verified backup from before the feedback writer switch.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

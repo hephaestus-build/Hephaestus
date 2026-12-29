@@ -90,6 +90,9 @@ public class ReviewStepController {
             default -> throw refused("Set reasoning effort to low, medium, or high.");
         };
         if (model == null && effort != null) throw refused("Only an agent has reasoning effort.");
+        if (request.hasNonNull("reader")) {
+            throw refused("Choose a reader of this review.");
+        }
         var begun = steps.begin(
                 run.fence(),
                 new ReviewSteps.Begin(

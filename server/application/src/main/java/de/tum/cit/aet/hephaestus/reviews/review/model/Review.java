@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -130,6 +131,10 @@ public class Review {
     @Setter(AccessLevel.NONE)
     @RawObservationAccess
     private @Nullable ReviewStopReason stopReason;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_writing", length = 16)
+    private @Nullable FeedbackWriting feedbackWriting;
 
     @Column(name = "budget_usd", precision = 18, scale = 6)
     private @Nullable BigDecimal budgetUsd;
