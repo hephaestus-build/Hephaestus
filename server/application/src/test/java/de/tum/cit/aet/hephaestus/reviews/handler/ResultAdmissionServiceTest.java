@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -22,6 +24,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -58,10 +61,12 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
@@ -69,11 +74,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -100,6 +107,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -300,6 +309,305 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         .isIntegralNumber())
                 .isTrue();
         verify(bases, never()).save(any());
+    }
+
+    @Test
+    void readsOnlyAnOpenAnswerWithALiveCopyAndConsentingWriters() {
+        var attempt = identity();
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, false, true);
+        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true, false);
+
+        UUID id = service.readAnswer(attempt, ReviewJob::getId);
+        assertThat(id).isEqualTo(job.getId());
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("the copy expired")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("a writer withdrew consent")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("sealed");
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("the answer is final")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+    }
+
+    @Test
+    void refusesToSaveOrFinishAfterAWriterWithdrewConsent() {
+        var attempt = identity();
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
+        when(receipts.writerRefusesAiHeld(job.getId(), 1, 0)).thenReturn(true);
+
+        assertThatThrownBy(() -> submit("clear-names"))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThatThrownBy(() -> service.finishAnswers(attempt, () -> {}, completed -> {
+                    throw new AssertionError("The host must not receive the review");
+                }))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getAdmissionDigest()).isNull();
+    }
+
+    @Test
+    void aLateAnswerForAnEndedVersionIsDiscardedUntilTheSealWithholdsIt() {
+        submittedVersionEnded();
+        job.setCapture(null);
+        var practice = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.load(job)).thenReturn(List.of(practice));
+        when(assignments.withholdEndedVersion(job)).thenReturn(List.of(new WithheldItem(31, 2, "VERSION_UNAVAILABLE")));
+
+        submit(practice.practiceSlug());
+        assertThat(job.getCapture()).isNull();
+        service.finishAnswers(identity(), () -> {}, completed -> {
+            var capture = Objects.requireNonNull(completed.getCapture());
+            assertThat(capture.has("answerAttempt")).isFalse();
+            assertThat(capture.path("admission").path("resultIds")).isEmpty();
+            assertThat(capture.path("withheld").get(0).path("reason").asString())
+                    .isEqualTo("VERSION_UNAVAILABLE");
+        });
+        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
+    }
+
+    @Test
+    void refusesAnswersOutsideTheAssignmentOrAfterTheSeal() {
+        var assignment = sealable();
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        assertThatThrownBy(() -> submit("other")).isInstanceOf(JobDeliveryException.class);
+        var member = ReviewItem.builder()
+                .jobId(job.getId())
+                .state(ReviewItemState.JUDGED)
+                .build();
+        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("sealed");
+        assertThatThrownBy(() -> submit(assignment.practiceSlug()))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getAdmissionDigest()).isEqualTo("sealed");
+    }
+
+    @Test
+    void refusesAnAnswerWhenAnotherJobTookTheAssignment() {
+        var assignment = sealable();
+        var member = ReviewItem.builder()
+                .jobId(UUID.randomUUID())
+                .state(ReviewItemState.JUDGED)
+                .build();
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> submit(assignment.practiceSlug()))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(member.getDetail()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"expired", "missing", "erased", "no inputs"})
+    void refusesToRecordAnAnswerThatLostItsEvidence(String loss) {
+        var assignment = sealable();
+        var copy = UUID.randomUUID();
+        var member = ReviewItem.builder().jobId(job.getId()).build();
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(!loss.equals("expired"));
+        when(receipts.completeReceipt(identity()))
+                .thenReturn(loss.equals("missing") ? Optional.empty() : Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(!loss.equals("erased"));
+        if (loss.equals("no inputs")) {
+            when(output.save(eq(job), any())).thenReturn(new AdmissionReceipt(List.of(UUID.randomUUID()), List.of()));
+        } else {
+            when(output.save(eq(job), any())).thenThrow(new AssertionError("A lost receipt cannot authorize results"));
+        }
+
+        assertThatThrownBy(() -> submit(assignment.practiceSlug()))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(member.getDetail()).isNull();
+        assertThat(Objects.requireNonNull(job.getCapture()).has("answerAttempt"))
+                .isFalse();
+    }
+
+    @Test
+    void aTrialKeepsItsAnswerWithoutRetainingWorkForComposition() {
+        var practice = RuntimeReviewTestData.assignment(5L, null);
+        var member = ReviewItem.builder().jobId(job.getId()).build();
+        var copy = UUID.randomUUID();
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.TRIAL, practice));
+        when(assignments.admissible(job)).thenReturn(List.of(practice));
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
+        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
+        when(output.save(eq(job), any())).thenAnswer(call -> {
+            member.tried();
+            return new AdmissionReceipt(List.of(), List.of());
+        });
+        submit(practice.practiceSlug());
+        assertThat(Objects.requireNonNull(member.getDetail()).has("answerDigest"))
+                .isTrue();
+        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+        assertThat(job.getFeedbackProducer()).isNull();
+        assertThat(Objects.requireNonNull(job.getCapture()).path("admission").path("resultIds"))
+                .isEmpty();
+    }
+
+    private void submit(String slug) {
+        var candidate = new ResultCandidate(
+                31,
+                32,
+                2,
+                "docs:one",
+                5L,
+                ResultOutcome.MET,
+                "Names",
+                "The names are clear.",
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                WorkflowFacts.empty(),
+                List.of());
+        service.saveAnswer(
+                identity(),
+                slug,
+                mapper.valueToTree(candidate),
+                () -> {},
+                (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(candidate), null, null));
+    }
+
+    @Test
+    void copyLossClearsOnlyAnOpenAttemptsCapture() {
+        var attempt = identity();
+        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true, false);
+        var capture = mapper.createObjectNode().put("answerAttempt", 0);
+        job.setCapture(capture);
+        assertThat(service.restartAfterCopyLoss(attempt)).as("version ended").isFalse();
+        assertThat(job.getCapture()).isEqualTo(capture);
+
+        assertThat(service.restartAfterCopyLoss(attempt)).isTrue();
+        assertThat(job.getCapture()).isNull();
+        assertThat(service.sealUnmeasured(attempt, admissionWithRetainedInputs(null)))
+                .isFalse();
+        var sealed = Objects.requireNonNull(job.getCapture()).deepCopy();
+        assertThat(service.restartAfterCopyLoss(attempt)).as("already admitted").isFalse();
+        assertThat(job.getCapture()).isEqualTo(sealed);
+    }
+
+    @Test
+    void refusesASealForAnotherReviewJobOrAttempt() {
+        var attempt = identity();
+        var foreignReview = SealResultsRequestDTO.ofServer(UUID.randomUUID(), job.getId(), 0);
+        var foreignJob = SealResultsRequestDTO.ofServer(job.getReviewId(), UUID.randomUUID(), 0);
+        var stale = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), 1);
+        for (var request : List.of(foreignReview, foreignJob, stale))
+            assertThatThrownBy(() -> service.seal(attempt, request))
+                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getAdmissionDigest()).isNull();
+    }
+
+    @Test
+    void aLostAttemptFolderCanBeRebuiltOnceBeforeSealing() {
+        sealable();
+        doThrow(new AttemptFolderBusyException("Missing"))
+                .doNothing()
+                .when(receipts)
+                .holdCopyAdmission();
+        assertThat(service.sealIfComplete(identity())).isTrue();
+        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
+    }
+
+    @Test
+    void aSecondFolderLossLeavesTheAttemptRetryable() {
+        var attempt = identity();
+        doThrow(new AttemptFolderBusyException("Missing")).when(receipts).holdCopyAdmission();
+        assertThatThrownBy(() -> service.sealIfComplete(attempt)).isInstanceOf(AttemptFolderBusyException.class);
+        assertThat(job.getAdmissionDigest()).isNull();
+    }
+
+    @Test
+    void anInterruptedAttemptWithoutACaptureSealsWithoutInventingAResult() {
+        var assignment = sealable();
+        job.setCapture(null);
+        when(assignments.open(job)).thenReturn(List.of(assignment)).thenReturn(List.of());
+
+        service.finishInterrupted(identity(), ReviewStopReason.EXECUTION_FAILED);
+        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
+        assertThat(service.admittedResults(job)).isFalse();
+        var capture = Objects.requireNonNull(job.getCapture());
+        assertThat(capture.path("admission").path("resultIds")).isEmpty();
+        assertThat(capture.path("nonResults").get(0).path("reason").asString()).isEqualTo("EXECUTION_FAILED");
+    }
+
+    @Test
+    void onlyResultsOfTheAdmittedAttemptCanResumeComposition() {
+        var result = notMet(List.of());
+        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(List.of(result));
+        assertThat(service.admittedResults(job)).isFalse();
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("admitted");
+        RuntimeJobTestData.attempt(job, 1);
+        assertThat(service.admittedResults(job)).isTrue();
+    }
+
+    @Test
+    void interruptionKeepsTheFinishedResultAndRecordsOnlyTheUnfinishedPracticeAsOwed() {
+        var finished = sealable();
+        var pinned = finished.practice();
+        var open = new ReviewAssignmentSnapshot(
+                new ReviewAssignmentId(job.getReviewId(), 41, 2),
+                finished.item(),
+                finished.version(),
+                finished.people(),
+                "links",
+                new PinnedPractice(
+                        41, 42, pinned.definition(), pinned.reviewDigest(), pinned.method(), pinned.level()));
+        when(assignments.load(job)).thenReturn(List.of(finished, open));
+        when(assignments.open(job)).thenReturn(List.of(open)).thenReturn(List.of());
+        var judged = ReviewItem.builder()
+                .practiceId(31)
+                .itemId(2)
+                .jobId(job.getId())
+                .detail(mapper.createObjectNode().put("admissionAttempt", 0).put("answerDigest", "answer"))
+                .build();
+        judged.judge();
+        var owed =
+                ReviewItem.builder().practiceId(41).itemId(2).jobId(job.getId()).build();
+        doAnswer(call -> {
+                    ReviewStopReason reason = call.getArgument(3);
+                    owed.withhold(reason.name());
+                    return null;
+                })
+                .when(members)
+                .fail(eq(1L), eq(open.id()), eq(job.getId()), any(), any());
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(judged, owed));
+        var resultId = UUID.randomUUID();
+        when(results.ofJob(1, job.getReviewId(), job.getId(), 0))
+                .thenReturn(List.of(Result.builder().id(resultId).build()));
+        job.setCapture(mapper.createObjectNode().put("program", "transient"));
+
+        service.finishInterrupted(identity(), ReviewStopReason.TIMED_OUT);
+        var capture = Objects.requireNonNull(job.getCapture()).deepCopy();
+        assertThat(capture.has("program")).isFalse();
+        assertThat(mapper.treeToValue(capture.path("admission"), AdmissionReceipt.class))
+                .isEqualTo(new AdmissionReceipt(List.of(resultId), List.of(new WithheldItem(41, 2, "NOT_RUN"))));
+        assertThat(capture.path("nonResults")).hasSize(1);
+        assertThat(capture.path("nonResults").get(0).path("practiceSlug").asString())
+                .isEqualTo("links");
+        assertThat(capture.path("nonResults").get(0).path("reason").asString()).isEqualTo("TIMED_OUT");
+        assertThat(service.sealUnmeasured(identity(), sealRequest())).isTrue();
+        service.finishInterrupted(identity(), ReviewStopReason.CANCELLED);
+        assertThat(job.getCapture()).isEqualTo(capture);
+    }
+
+    @Test
+    void anApplicabilityDecisionAloneCannotStartCompositionEvenWhenReplayed() {
+        sealable();
+        var skipped = ReviewItem.builder()
+                .state(ReviewItemState.JUDGED)
+                .detail(mapper.createObjectNode().put("admissionAttempt", 0))
+                .build();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(skipped));
+        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
     }
 
     @Test
@@ -630,6 +938,79 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("another-payload");
         assertThatThrownBy(() -> answers.admit(identity(), request, () -> {}))
                 .isInstanceOf(AdmissionConflictException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsThePinnedPracticeUntilTheSealOnlyWhileItsCopyStillVouches(boolean valid) {
+        var deadline = Instant.now().plusSeconds(3600);
+        var request = admissionWithRetainedInputs(deadline);
+        var practice = RuntimeReviewTestData.assignment(5L, null);
+        var member = ReviewItem.builder().jobId(job.getId()).build();
+        var copy = UUID.randomUUID();
+        when(assignments.admissible(job)).thenReturn(List.of(practice));
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
+        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
+        when(output.save(eq(job), any())).thenAnswer(call -> {
+            member.judge();
+            member.setDetail(mapper.createObjectNode().put("admissionAttempt", 0));
+            return new AdmissionReceipt(List.of(UUID.randomUUID()), List.of());
+        });
+        var snapshot = EvidenceSnapshotFixtures.snapshot(mapper, "docs.document");
+        EvidenceSnapshotFixtures.availableSource(snapshot, "docs.document.core", null)
+                .withObject("state")
+                .put("content", "EMPTY");
+        var history = SandboxLayout.HISTORY_PREFIX + "previous.json";
+        when(reads.originalCompositionInputs(identity()))
+                .thenReturn(Optional.of(Map.of(
+                        SandboxLayout.MANIFEST_PATH,
+                        mapper.writeValueAsBytes(snapshot.path("manifest")),
+                        history,
+                        "private".getBytes(StandardCharsets.UTF_8))));
+        var stored = new HashMap<UUID, ReviewCompositionBasis>();
+        when(bases.findByWorkspaceIdAndJobId(1, job.getId()))
+                .thenAnswer(call -> Optional.ofNullable(stored.get(job.getId())));
+        when(bases.save(any())).thenAnswer(call -> {
+            ReviewCompositionBasis basis = call.getArgument(0);
+            stored.put(basis.getJobId(), basis);
+            return basis;
+        });
+        when(bases.deleteForJob(1, job.getId())).thenAnswer(call -> stored.remove(job.getId()) == null ? 0 : 1);
+        when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1, 0)).thenReturn(valid);
+        doReturn(new FeedbackProducerSelection.Choice(
+                        FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE))
+                .when(producers)
+                .choose(eq(job), any(), any(), any());
+
+        submit(practice.practiceSlug());
+        var basis = Objects.requireNonNull(stored.get(job.getId()));
+        assertThat(basis.getExpiresAt()).isEqualTo(deadline);
+        assertThat(basis.getAdmissionDigest()).isNull();
+        assertThat(basis.getPayload().path("files").has(SandboxLayout.PRACTICES_PREFIX + "clear-names.md"))
+                .isTrue();
+        assertThat(basis.getPayload().path("files").has(history)).isTrue();
+        var detail = Objects.requireNonNull(member.getDetail());
+        assertThat(detail.has("answerDigest")).isTrue();
+        assertThat(detail.path("admissionAttempt").asInt(-1)).isZero();
+
+        service.seal(identity(), request);
+        if (!valid) {
+            assertThat(stored).isEmpty();
+            return;
+        }
+        var sealed = Objects.requireNonNull(stored.get(job.getId()));
+        assertThat(sealed.getAdmissionDigest()).isEqualTo(job.getAdmissionDigest());
+        assertThat(sealed.getPayload().path("files").has(history)).isFalse();
+        var retained = new HashMap<String, byte[]>();
+        sealed.getPayload()
+                .path("files")
+                .properties()
+                .forEach(entry -> retained.put(
+                        entry.getKey(),
+                        Base64.getDecoder().decode(entry.getValue().asString())));
+        assertThat(sealed.getBasisDigest()).isEqualTo(ReviewCompositionBasis.digest(retained));
     }
 
     @Test

@@ -124,7 +124,8 @@ public class DefaultReviewExecutionHandler {
         var occasion = review.occasion();
         boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
         Instant expiresAt = saved ? assignments.checkSavedTrial(job) : review.evidenceExpiresAt();
-        boolean hasAnswer = copies.holdsAnswer(job);
+        // A saved result outlives its copy. Once dropLost clears the capture, pin the work again.
+        boolean hasAnswer = job.getCapture() != null && copies.holdsAnswer(job);
         // A kept result belongs to this copy even when the provider has moved on. The claim has already verified
         // access, and reuse verifies the writers of the copy before it restores their words.
         if (hasAnswer) {
