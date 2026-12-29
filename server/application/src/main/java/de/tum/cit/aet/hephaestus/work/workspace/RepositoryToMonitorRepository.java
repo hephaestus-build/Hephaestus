@@ -249,16 +249,6 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("storedCount") long storedCount,
             @Param("repairIncompleteCoverage") boolean repairIncompleteCoverage);
 
-    /** Whether this monitor confirmed its repository public recently ({@link PublicRepositoryVisibility}). */
-    @Query(
-            value = "SELECT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspaceId"
-                    + " AND m.id = :monitorId AND " + PublicRepositoryVisibility.MONITOR + ")",
-            nativeQuery = true)
-    boolean confirmedPublic(
-            @Param("workspaceId") long workspaceId,
-            @Param("monitorId") long monitorId,
-            @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
-
     interface AvailableMonitorRow {
         long getId();
 

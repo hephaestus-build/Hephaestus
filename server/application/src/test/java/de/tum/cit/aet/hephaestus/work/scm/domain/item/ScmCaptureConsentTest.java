@@ -335,7 +335,6 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(general.capture(any(), any())).thenReturn(CaptureContribution.empty());
         when(threads.capture(any(), any())).thenReturn(CaptureContribution.empty());
         when(linked.capture(any(), any())).thenReturn(CaptureContribution.empty());
-        when(tree.capture(any(), any())).thenReturn(CaptureContribution.empty());
         var capture = new ScmWorkCapture(
                 content,
                 mock(IssueContentSource.class),

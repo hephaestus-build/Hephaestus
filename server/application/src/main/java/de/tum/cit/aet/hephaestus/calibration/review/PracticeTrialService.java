@@ -146,7 +146,7 @@ public class PracticeTrialService {
     private TrialReviews.Trial requireTrial(long workspaceId, UUID trialId, long accountId) {
         return trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .filter(found -> Objects.equals(found.requestedById(), accountId))
+                .filter(found -> trials.mayRead(workspaceId, found, accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
     }
 
@@ -198,7 +198,7 @@ public class PracticeTrialService {
     }
 
     /**
-     * Whether the admin who started the trial may still read what it found through an MCP client. On a person's work,
+     * Whether an admin who may read the trial may still read what it found through an MCP client. On a person's work,
      * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
      * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
      * words the trial copied.

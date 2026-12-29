@@ -46,7 +46,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
@@ -219,7 +218,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         // The product captures an item in one transaction, which loads what the record needs.
         var captured =
                 Objects.requireNonNull(transactions.execute(status -> content.capture(capture, content.sourceKinds())));
-        var repository = tree.capture(capture, Set.of(RepositoryTreeContentSource.KIND));
+        var repository = tree.prepare(capture);
         try {
             assertThat(new String(
                             Objects.requireNonNull(captured.files().get(PullRequestContentSource.DESCRIPTION_FILE)),

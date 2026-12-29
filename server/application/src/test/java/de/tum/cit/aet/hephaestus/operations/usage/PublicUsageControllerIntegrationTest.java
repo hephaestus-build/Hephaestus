@@ -228,8 +228,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(summer.status()).isEqualTo(PublicUsageStatus.PUBLISHED);
         assertThat(summer.lastDay()).hasToString("2025-09-30");
         assertThat(summer.figures().workspaces()).isEqualTo(40L);
-        assertThat(Objects.requireNonNull(summer.figures().reviewedPeople()).people())
-                .isEqualTo(1200);
+        assertThat(summer.figures().reviewedPeople()).isEqualTo(1200L);
         assertThat(summer.figures().feedbackDelivered()).isNull();
 
         String etag = Objects.requireNonNull(response.getResponseHeaders().getETag());

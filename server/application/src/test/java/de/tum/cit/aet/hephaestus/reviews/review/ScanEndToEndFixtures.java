@@ -549,7 +549,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The scan's SARIF as the export writes it. */
     protected byte[] rawSarif(Scan scan) {
-        return exports.sarif(scan.workspaceId(), scan.id());
+        return exports.sarif(scan.workspaceId(), scan.id(), 0);
     }
 
     /**

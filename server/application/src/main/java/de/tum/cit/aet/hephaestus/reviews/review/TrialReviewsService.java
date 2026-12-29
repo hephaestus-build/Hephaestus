@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +25,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -48,6 +50,12 @@ class TrialReviewsService implements TrialReviews {
                         review.getCreatedAt(),
                         review.getCompletedAt(),
                         review.getReport()));
+    }
+
+    @Override
+    public boolean mayRead(long workspaceId, Trial trial, long accountId) {
+        return Objects.equals(trial.requestedById(), accountId)
+                || access.permits(workspaceId, trial.itemId(), accountId);
     }
 
     @Override

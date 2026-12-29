@@ -74,8 +74,10 @@ vp run dev:e2e:setup \
 
 If nobody has chosen the workspace's provider cap, the script selects **No limit**.
 
-The script is idempotent. It creates or validates the workspace and connection, configures the model,
-and leaves three focused practices active. It requires an explicit cost
+The script creates or validates a GitLab workspace and its connection. For GitHub it uses an existing workspace.
+It configures the model and leaves three focused practices active. You can run it again.
+
+The script requires an explicit cost
 declaration: use `PRICED` with contract rates, or `NO_CHARGE` with `E2E_LLM_PRICE_NOTE`. Set
 `E2E_PR_ID` to select a specific internal artifact ID. Otherwise, the script selects the newest MR or PR in the monitored repository. For GitLab, use the narrowest suitable group or subgroup because initial sync
 covers every project below that path.
@@ -84,6 +86,11 @@ Other useful options are `--provider`, `--server-url`, and `--app-url`. The mode
 the Responses API. Use `E2E_LLM_PROTOCOL=openai-completions` for an endpoint that serves Chat
 Completions alone, or `E2E_LLM_AUTH_MODE=API_KEY` when required by the provider.
 The script reuses existing resources only when their immutable SCM and model-routing fields match.
+
+For GitHub, create the workspace through the GitHub App before running the script.
+With the default creation policy, an instance admin adopts the installation.
+Pass that workspace's slug in `--workspace-slug`.
+Allow the test repository in the installation and wait for sync before setup.
 
 ## Running the review
 
@@ -183,8 +190,9 @@ All other tests start no server, no Spring context and no database.
 Keep their run below 60 seconds.
 
 `Private stays private` is the first promise.
-A developer asks a question, writes a goal and gets private feedback.
-A colleague, an owner, a workspace admin and an instance admin then ask these routes, and no answer holds one of the markers.
+A developer asks a question, writes a goal and gets feedback on a practice page and for a conversation.
+A colleague, an owner, a workspace admin and an instance admin then ask these routes.
+The owner and the workspace admin get the feedback on the practice page, on exactly the two routes for feedback. No other answer holds one of the markers.
 An owner sends the public feedback again, and the comment that arrives at the stand-in holds none of them.
 
 `Workspaces cannot see each other` sends each operation of a workspace two times for each input that names a record.

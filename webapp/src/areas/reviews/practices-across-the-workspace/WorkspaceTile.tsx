@@ -27,8 +27,7 @@ const TITLE_BOX = "flex min-h-5 items-center @max-[16rem]:min-h-10";
  * One figure, the reader's own first and the workspace's middle half after, as Apple Health's
  * highlights set a value against "your typical range": the range in words, then as a band on a
  * track from nought with the reader's value pinned on it. The track shows no minimum and no
- * maximum, so no end of it points at one developer. The server sends no range where it would give
- * values away (ADR 0112); the tile then draws no band and does not say why.
+ * maximum. A figure without a range draws no band.
  */
 export function WorkspaceTile({ title, icon, figure, qualifier }: WorkspaceTileProps) {
 	const { yours } = figure;

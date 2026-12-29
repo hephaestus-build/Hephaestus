@@ -83,21 +83,20 @@ export const SwitchToSource = meta.story({
 	},
 });
 
-// Source denial withholds private prose even when the caller supplies it.
+/** The words of a conversation are never drawn, also when the caller supplies them. */
 export const ForConversation = meta.story({
-	args: { feedback: { body, destination: "CONVERSATION", textHidden: true } },
+	args: { feedback: { body, destination: "CONVERSATION", textHidden: false } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/withheld from admins/u);
+		canvas.getByText("Hephaestus raises this in a conversation with the developer.");
 		await expect(canvas.queryByText("What worked")).toBeNull();
-		await expect(canvas.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
 });
 
+/** Feedback on a practice page shows its text, as feedback on the work does. */
 export const ForPracticePage = meta.story({
-	args: { feedback: { body, destination: "PRACTICE_PAGE", textHidden: true } },
+	args: { feedback: { body, destination: "PRACTICE_PAGE", textHidden: false } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/written for the developer’s own practice pages/u);
-		await expect(canvas.queryByText("What worked")).toBeNull();
+		await canvas.findByRole("heading", { level: 4, name: "What worked" });
 	},
 });
 

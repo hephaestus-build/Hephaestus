@@ -52,11 +52,6 @@
       "description": "Set the webapp's base URL for generated links."
     },
     {
-      "name": "hephaestus.workspace.init-default",
-      "type": "java.lang.Boolean",
-      "description": "Whether to bootstrap a PAT-based workspace on startup (for local development)"
-    },
-    {
       "name": "hephaestus.integration.slack.enabled",
       "type": "java.lang.Boolean",
       "description": "Master toggle for the Slack integration (OAuth install, event intake, outbound messaging)"
@@ -146,18 +141,6 @@
       "description": "Lets workspaces ingest Slack channel messages for conversation reviews. Nothing is read until a workspace admin activates a channel. Set it to false to turn off channel ingestion for the whole instance."
     },
     {
-      "name": "hephaestus.workspace.default.login",
-      "type": "java.lang.String",
-      "description": "GitHub organization or user login that the startup PAT workspace syncs. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
-    },
-    {
-      "name": "hephaestus.workspace.default.token",
-      "type": "java.lang.String",
-      "description": "GitHub personal access token for the startup PAT workspace. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
-    },
-    {
       "name": "hephaestus.database.allow-insecure-remote",
       "type": "java.lang.Boolean",
       "description": "Lets the prod profile connect to a remote PostgreSQL host without TLS. Without it, startup fails unless the JDBC URL sets sslmode to require, verify-ca or verify-full. Hosts other than localhost, 127.0.0.1, ::1 and postgres count as remote.",
@@ -190,7 +173,7 @@
     {
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
-      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages and for a scan of it to export as SARIF. Must be positive. Accepts 48h, 2d, PT48H.",
+      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages. Must be positive. Accepts 48h, 2d, PT48H.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
     },
     {

@@ -34,7 +34,6 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
         erasure.deleteWorkspaceFeedback(ws);
-        rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);
         rows.deleteWorkspaceResults(ws);
         rows.deleteWorkspaceReviews(ws);
