@@ -26,7 +26,6 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
     private final ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup;
-    private final ConnectionStrategies strategies;
     private final IntegrationCatalog tools;
 
     public ConnectionPurgeContributor(
@@ -35,19 +34,20 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
             ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup,
-            ConnectionStrategies strategies,
             IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
         this.connectionProviderResourceCleanup = connectionProviderResourceCleanup;
-        this.strategies = strategies;
         this.tools = tools;
     }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
+        if (!tools.readableKinds().containsAll(connectionRepository.findKindsWithData(workspaceId)))
+            throw new WorkspacePurgeBlockedException(
+                    "Hephaestus cannot erase data from a missing integration. Ask your instance operator to install it and try again.");
         List<Connection> connections =
                 connectionRepository.findByWorkspaceIdAndKindIn(workspaceId, tools.readableKinds());
         // A pending removal is removed first: a failure then blocks the purge before anything else changes.
@@ -65,20 +65,15 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                     "workspace-purge",
                     "workspace-" + workspaceId + "-purge-" + c.getId(),
                     "Cascade from workspace PURGE");
-            if (strategies.kinds().contains(c.getKind())) {
-                var ref = new WorkspaceConnectionRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
-                connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
-            } else {
-                // The provider's purge contributor erases the data under this purge's fact.
-                connectionLifecycle.disconnectForErasure(c, cause, () -> {});
-            }
+            var ref = new WorkspaceConnectionRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
+            connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
         }
-        int unknown = connectionRepository.endOtherTools(
+        int unknown = connectionRepository.releaseOtherTools(
                 workspaceId,
                 tools.readableKinds().stream().map(IntegrationKind::name).toList());
         if (unknown > 0) {
             log.warn(
-                    "Workspace purge ended connections of a tool that this server does not have."
+                    "Workspace purge released credentials of an unavailable integration."
                             + " What they installed at the provider stays there: workspaceId={}, connections={}",
                     workspaceId,
                     unknown);

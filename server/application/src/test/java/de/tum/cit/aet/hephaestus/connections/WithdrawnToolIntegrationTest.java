@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,17 +86,15 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAConnectionOfAWithdrawnToolThatARestoreBroughtBack() {
+    void shouldRollBackRecoveryWhenTheWithdrawnToolHasNoErasureOwner() {
         var stored = store();
         long workspaceId = stored.getWorkspaceId();
         long id = Objects.requireNonNull(stored.getId());
 
-        assertThat(restored.disconnectAgain(workspaceId, id)).isTrue();
-        assertThat(restored.disconnectAgain(workspaceId, id))
-                .as("a second recovery finds nothing to end")
-                .isFalse();
-
-        assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("owner of its DERIVED rows");
+        assertThat(state(stored)).isEqualTo(ConnectionState.ACTIVE);
     }
 
     private Connection store() {

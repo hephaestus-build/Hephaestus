@@ -98,7 +98,8 @@ class QuillroomTest extends BaseUnitTest {
     @Test
     void shouldReadHistoryWithoutAdmittingAnotherSyncAfterRemoval() {
         var rows = mock(ConnectionRepository.class);
-        var source = new SyncConnections.Source(7L, 3L, QuillroomConnection.KIND, ConnectionState.ACTIVE, null, 2L);
+        var source =
+                new SyncConnections.Source(7L, 3L, QuillroomConnection.KIND, ConnectionState.ACTIVE, null, 2L, null);
         when(rows.findAndLockLifecycleConnection(3L, 7L)).thenReturn(Optional.of(3L));
         when(rows.findSyncSource(7L, 3L)).thenReturn(Optional.of(source));
         var settings = List.of(QuillroomConnection.quillroomSettings());

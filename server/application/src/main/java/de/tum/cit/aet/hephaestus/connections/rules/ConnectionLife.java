@@ -56,7 +56,7 @@ public final class ConnectionLife {
         record Disconnected(Instant now) implements Ending {}
 
         /** An admin's disconnect of a tool that keeps no credential and creates nothing at the provider. */
-        record ReaderDisconnected() implements Ending {}
+        record ReaderDisconnected(Instant now) implements Ending {}
 
         /** The restored connection had ended before, and its removal at the provider is still to do. */
         record DisconnectedBeforeRestore(Instant eraseAfter) implements Ending {}
@@ -150,7 +150,8 @@ public final class ConnectionLife {
             case Ending.CredentialRefused(Instant eraseAfter) -> new End.Finish(false, false, eraseAfter, false);
             case Ending.RemovedAtProvider _ -> new End.Finish(true, false, null, true);
             case Ending.Erased _ -> new End.Finish(true, false, null, false);
-            case Ending.ReaderDisconnected _, Ending.Replaced _ -> new End.Finish(false, false, null, false);
+            case Ending.ReaderDisconnected(Instant now) -> new End.Finish(false, false, now, false);
+            case Ending.Replaced _ -> new End.Finish(false, false, null, false);
         };
     }
 
@@ -160,7 +161,10 @@ public final class ConnectionLife {
 
     /** An admin does not wait for the date of a connection that its provider removed. */
     private static @Nullable Instant eraseSooner(Facts ended, Ending ending) {
-        if (!(ending instanceof Ending.Disconnected(Instant now))) return null;
+        Instant now;
+        if (ending instanceof Ending.Disconnected disconnect) now = disconnect.now();
+        else if (ending instanceof Ending.ReaderDisconnected reader) now = reader.now();
+        else return null;
         return ended.dataWaits() && !isDue(ended.eraseAfter(), now) ? now : null;
     }
 
@@ -173,7 +177,7 @@ public final class ConnectionLife {
      */
     public static Optional<Ending> disconnect(boolean runsHere, boolean connectable, Instant now) {
         if (runsHere) return Optional.of(new Ending.Disconnected(now));
-        return connectable ? Optional.empty() : Optional.of(new Ending.ReaderDisconnected());
+        return connectable ? Optional.empty() : Optional.of(new Ending.ReaderDisconnected(now));
     }
 
     /** How a connection ends again that a database restore brought back. */

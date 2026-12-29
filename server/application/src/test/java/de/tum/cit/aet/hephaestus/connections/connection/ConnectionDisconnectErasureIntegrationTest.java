@@ -45,12 +45,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -567,37 +567,34 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(catalog.listForWorkspace(workspace.getId())).hasSize(1);
     }
 
-    /** What it installed at the provider is not known here, so a server that has the tool removes it later. */
     @Test
-    void shouldPurgeAWorkspaceWhoseActiveConnectionCannotBeRead() {
+    void shouldBlockPurgeWhileAnUnreadableConnectionHoldsData() {
         long unreadable = storeActiveUnreadableConnection();
-        jdbcTemplate.update(
-                "UPDATE connection SET credentials_encrypted = '\\x01', credentials_key_version = 1,"
-                        + " credentials_renewal_sent_at = now(), webhook_check_tries = 1,"
-                        + " webhook_check_next_at = now(), webhook_check_generation = 0,"
-                        + " webhook_check_projects = '{7}'"
-                        + " WHERE workspace_id = ? AND id = ?",
-                workspace.getId(), unreadable);
-
         beforePurge.removeBeforePurge(workspace.getId(), () -> true);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
-
-        assertThat(jdbcTemplate.queryForMap(
-                        "SELECT state, credentials_encrypted IS NULL AS released,"
-                                + " provider_resource_cleanup_requested_at IS NOT NULL AS removal_requested,"
-                                + " num_nonnulls(credentials_renewal_sent_at, webhook_check_tries,"
-                                + " webhook_check_next_at, webhook_check_generation, webhook_check_projects) AS open"
-                                + " FROM connection WHERE workspace_id = ? AND id = ?",
-                        workspace.getId(),
-                        unreadable))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of("state", "DISCONNECTED", "released", true, "removal_requested", true, "open", 0));
+        assertPurgeBlocked();
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(ConnectionState.DISCONNECTED);
+                .isEqualTo(ConnectionState.ACTIVE);
+        jdbcTemplate.update(
+                "UPDATE connection SET state = 'DISCONNECTED', erase_after = now() WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                unreadable);
+        assertPurgeBlocked();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT erase_after IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
+                        Boolean.class,
+                        workspace.getId(),
+                        unreadable))
+                .isTrue();
+    }
+
+    private void assertPurgeBlocked() {
+        var transaction = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(
+                        () -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
+                .isInstanceOf(WorkspacePurgeBlockedException.class);
     }
 
     @Test

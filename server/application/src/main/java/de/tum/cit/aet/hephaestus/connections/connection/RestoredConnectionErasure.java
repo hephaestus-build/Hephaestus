@@ -7,7 +7,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,7 +16,6 @@ import org.springframework.stereotype.Component;
  * The removal is tried after commit and retried until provider egress is open again; the erasure never waits for it.
  */
 @Component
-@Slf4j
 class RestoredConnectionErasure implements RestoredDisconnects {
     /** How long an admin has to connect again a connection that the restore brought back as ended. */
     private static final Duration KEEP_DATA = Duration.ofDays(7);
@@ -25,19 +23,16 @@ class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
-    private final IntegrationCatalog tools;
     private final Clock clock;
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
-            IntegrationCatalog tools,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
-        this.tools = tools;
         this.clock = clock;
     }
 
@@ -69,16 +64,6 @@ class RestoredConnectionErasure implements RestoredDisconnects {
                 || (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null))
             return false;
         var cause = recovery(connectionId, "Disconnected again after a database restore");
-        if (!tools.connectableKinds().contains(connection.getKind())) {
-            log.warn(
-                    "Restored connection of a tool that this version cannot connect ends without an erasure: kind={}, connectionId={}",
-                    connection.getKind(),
-                    connectionId);
-            connectionLifecycle.disconnectForErasure(connection, cause, () -> {});
-            return true;
-        }
-        // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip
-        // it.
         var ref = new WorkspaceConnectionRef(
                 connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
         connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));

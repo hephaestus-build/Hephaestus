@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -57,9 +56,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Mock
     private PlatformTransactionManager transactionManager;
 
-    @Mock
-    private ConnectionStrategy connectionStrategy;
-
     private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
@@ -86,7 +82,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 tools);
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        lenient().when(connectionStrategy.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(tools.readableKinds()).thenReturn(KINDS);
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
@@ -108,7 +103,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 .when(resourceRegistrations)
                 .requestRemoval(connection);
 
-        contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
+        contributor().deleteWorkspaceData(WORKSPACE_ID);
 
         assertThat(tornDownWithCredentials).isTrue();
         verify(erasures).erase(erasureRef(connection));
@@ -124,26 +119,12 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         doThrow(new IllegalStateException("cannot record removal intent"))
                 .when(resourceRegistrations)
                 .requestRemoval(connection);
-        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+        assertThatThrownBy(() -> contributor().deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("cannot record removal intent");
 
         assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        verify(erasures, never()).erase(any());
-    }
-
-    @Test
-    void purge_scrubsCredentialsWhenDisabledProviderHasNoStrategy() throws Exception {
-        Connection connection = activeConnectionWithCredentials();
-        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
-                .thenReturn(List.of(connection));
-
-        contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
-
-        assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(connection.getCredentialsEncrypted()).isNull();
-        // Recovery could not disconnect it again without the strategy; the workspace purge fact covers its data.
         verify(erasures, never()).erase(any());
     }
 
@@ -154,7 +135,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
                 .thenReturn(List.of(connection));
 
-        contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
+        contributor().deleteWorkspaceData(WORKSPACE_ID);
 
         verify(auditRepository, never()).save(any());
         verify(erasures, never()).erase(any());
@@ -164,7 +145,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     void shouldAskToTryAgainWhenTheDatabaseFailsDuringAPendingRemoval() throws Exception {
         pendingRemoval(new CannotAcquireLockException("lock timeout"));
 
-        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+        assertThatThrownBy(() -> contributor().deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(WorkspacePurgeBlockedException.class)
                 .hasMessage(
                         "Hephaestus could not record the pending GitHub removal, so it did not remove the workspace."
@@ -176,7 +157,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         var fault = new IllegalStateException("a fault in the code");
         pendingRemoval(fault);
 
-        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+        assertThatThrownBy(() -> contributor().deleteWorkspaceData(WORKSPACE_ID))
                 .isSameAs(fault);
     }
 
@@ -184,7 +165,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     void shouldStopThePurgeInARoleThatCannotRemoveAtTheProvider() throws Exception {
         pendingRemoval(null);
 
-        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+        assertThatThrownBy(() -> contributor().deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(NoSuchBeanDefinitionException.class);
         verify(auditRepository, never()).deleteAllByWorkspaceId(anyLong());
     }
@@ -206,20 +187,24 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     void purge_erasesTheDataOfARemovedConnectionAndLeavesNoDate() throws Exception {
         Connection connection = removedConnection();
 
-        contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
+        contributor().deleteWorkspaceData(WORKSPACE_ID);
 
         verify(erasures).erase(erasureRef(connection));
         assertThat(connection.getEraseAfter()).isNull();
     }
 
     @Test
-    void purge_leavesNoDateWhenTheProviderOfARemovedConnectionIsTurnedOff() throws Exception {
+    void shouldKeepTheErasureDateWhenAnOwnerIsMissing() throws Exception {
         Connection connection = removedConnection();
-
-        contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
-
-        assertThat(connection.getEraseAfter()).isNull();
-        verify(erasures, never()).erase(any());
+        var due = connection.getEraseAfter();
+        doThrow(new IllegalStateException("Missing source owner"))
+                .when(erasures)
+                .erase(erasureRef(connection));
+        assertThatThrownBy(() -> contributor().deleteWorkspaceData(WORKSPACE_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Missing source owner");
+        assertThat(connection.getEraseAfter()).isEqualTo(due);
+        verify(auditRepository, never()).deleteAllByWorkspaceId(WORKSPACE_ID);
     }
 
     private Connection removedConnection() throws Exception {
@@ -231,14 +216,13 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         return connection;
     }
 
-    private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {
+    private ConnectionPurgeContributor contributor() {
         return new ConnectionPurgeContributor(
                 connectionRepository,
                 auditRepository,
                 connectionLifecycle,
                 erasures,
                 teardowns.getBeanProvider(ConnectionProviderResourceCleanup.class),
-                new ConnectionStrategies(strategies),
                 tools);
     }
 

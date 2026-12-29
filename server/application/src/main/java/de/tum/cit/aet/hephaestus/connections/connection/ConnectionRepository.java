@@ -170,31 +170,24 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                     """, nativeQuery = true)
     int storeReencrypted(long id, long workspaceId, byte[] ciphertext, String algorithm, int keyVersion);
 
-    /**
-     * Ends the connections of the workspace whose tool this server does not have, and removes their credentials. What an
-     * active one holds at its provider stays unknown here, so its removal is requested for a server that has the tool.
-     */
+    /** A purge can release leftover credentials only after the erasure of the local data. */
     @Modifying
     @Query(value = """
                     UPDATE connection
-                    SET state = 'DISCONNECTED',
-                        lifecycle_generation = lifecycle_generation + CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END,
-                        problems = CASE WHEN state = 'ACTIVE' THEN CAST('{}' AS jsonb) ELSE problems END,
-                        provider_resource_cleanup_requested_at = CASE
-                            WHEN state = 'ACTIVE' THEN now()
+                    SET provider_resource_cleanup_requested_at = CASE
                             WHEN provider_resource_cleanup_recorded_for_generation = lifecycle_generation THEN NULL
                             ELSE provider_resource_cleanup_requested_at END,
-                        erase_after = NULL, token_digest = NULL, credentials_encrypted = NULL, credentials_alg = NULL,
+                        token_digest = NULL, credentials_encrypted = NULL, credentials_alg = NULL,
                         credentials_key_version = NULL, credentials_reencryption_failed_at = NULL,
                         credentials_renewal_sent_at = NULL,
                         webhook_check_tries = NULL, webhook_check_next_at = NULL,
                         webhook_check_generation = NULL, webhook_check_projects = NULL,
                         credentials_generation = credentials_generation + 1, updated_at = now(), version = version + 1
                     WHERE workspace_id = :workspaceId AND kind NOT IN (:kinds)
-                      AND (state = 'ACTIVE' OR credentials_encrypted IS NOT NULL OR erase_after IS NOT NULL
-                           OR provider_resource_cleanup_requested_at IS NOT NULL)
+                      AND state = 'DISCONNECTED' AND erase_after IS NULL
+                      AND (credentials_encrypted IS NOT NULL OR provider_resource_cleanup_requested_at IS NOT NULL)
                     """, nativeQuery = true)
-    int endOtherTools(long workspaceId, Collection<String> kinds);
+    int releaseOtherTools(long workspaceId, Collection<String> kinds);
 
     /** The version stays, so a writer that read the connection before does not fail because of a wait. */
     @Modifying
@@ -518,6 +511,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
               OR (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
                 AND c.eraseAfter IS NOT NULL))
             """;
+
+    /** Do not deserialize settings that an older server cannot read. */
+    @Query("SELECT DISTINCT c.kind FROM Connection c WHERE c.workspaceId = :workspaceId AND " + HOLDS_DATA)
+    List<IntegrationKind> findKindsWithData(long workspaceId);
 
     /** The active connection first, then the ended ones, the latest erasure date first. */
     @Query("""
