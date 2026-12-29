@@ -100,9 +100,13 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     Read readableItem(Connection connection) {
         var repository = monitoredRepository(connection);
         when(repositories.findById(SOURCE)).thenReturn(Optional.of(repository));
+        var index = mock(ItemIndexService.class);
+        var root = new ItemRef(WORKSPACE, 17L, ScmItemEvents.REPOSITORY, SOURCE, null, null);
+        when(index.find(WORKSPACE, root.itemId()))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(root, false, connection.getId())));
         var reader = new ScmItemSourceAccess(
                 items,
-                mock(ItemIndexService.class),
+                index,
                 repositories,
                 mock(PullRequestReviewRepository.class),
                 access,
@@ -125,8 +129,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                                     .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                                             1L, connection.getKind().scmProviderType(), "https://other.example")));
                         case OTHER_WORKSPACE ->
-                            when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
-                                    .thenReturn(false);
+                            when(index.find(WORKSPACE + 1, root.itemId())).thenReturn(Optional.empty());
                     }
                 },
                 () -> verify(repositories, never()).save(any()));
