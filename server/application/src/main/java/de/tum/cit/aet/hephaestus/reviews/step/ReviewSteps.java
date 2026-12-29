@@ -164,10 +164,11 @@ class ReviewSteps {
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
                 if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
-            } else if (steps.countCalls(workspace, job.getReviewId(), reader != null)
-                    >= (reader == null ? STANDARD.calls() : AfterReview.MAX_READERS)) {
-                throw refused(FailureReason.LIMIT.name());
             }
+            if (reader == null
+                    ? found == null && steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()
+                    : steps.countFeedbackCalls(workspace, claim) >= AfterReview.MAX_READERS)
+                throw refused(FailureReason.LIMIT.name());
             var parent = call.parent();
             if (parent != null
                     && steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)

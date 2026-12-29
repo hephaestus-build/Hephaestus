@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -91,6 +92,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ExportRunner export;
+
+    @Autowired
+    private PersonDataService personData;
 
     private Scenario scenario;
     private String admin;
@@ -298,6 +302,43 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         assertThat(ok(step(review, affected)).path("contentState").asString()).isEqualTo("DELETED");
         assertThat(ok(step(review, unaffected)).path("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(ok(step(review, third)).path("contentState").asString()).isEqualTo("HIDDEN");
+    }
+
+    @Test
+    void shouldEraseOnePersonsFeedbackAndCallsFromASharedReview() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long workspace = workspace(scenario);
+        long owner = Objects.requireNonNull(scenario.account().getId());
+        long removed = Objects.requireNonNull(data.member(workspace).getId());
+        long other = Objects.requireNonNull(data.member(workspace).getId());
+        var root = succeeded(review, "read");
+        var participants = List.of(owner, removed, other);
+        var database = PostgreSQLTestContainer.ownerJdbc();
+        var calls = participants.stream()
+                .map(person -> feedbackCall(review, person, AfterReview.Place.PAGE, root))
+                .toList();
+        participants.forEach(
+                person -> database.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Feedback for this person')
+                """, workspace, review.review().getId(), person));
+
+        personData.eraseForAccount(removed);
+
+        assertThat(database.queryForList(
+                        """
+                SELECT person_account_id FROM feedback WHERE workspace_id=? AND review_id=?
+                """, Long.class, workspace, review.review().getId()))
+                .containsExactlyInAnyOrder(owner, other);
+        assertThat(database.queryForList("""
+                SELECT id FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key IS NOT NULL
+                """, UUID.class, workspace, review.jobId()))
+                .containsExactlyInAnyOrder(calls.getFirst(), calls.getLast());
+        assertThat(database.queryForObject("""
+                SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=?
+                 AND reader_key IS NOT NULL AND content IS NOT NULL
+                """, Long.class, workspace, review.jobId()))
+                .isEqualTo(2L);
     }
 
     @Test

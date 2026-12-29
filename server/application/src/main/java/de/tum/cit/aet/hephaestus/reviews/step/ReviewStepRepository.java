@@ -135,12 +135,12 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         SELECT count(*) FROM review_step s
         JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
         WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
-          AND (s.reader_key IS NOT NULL)=:feedback
+          AND s.reader_key IS NULL
         """)
-    long countCalls(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("feedback") boolean feedback);
+    long countCalls(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    @NativeQuery("SELECT count(*) FROM review_step WHERE " + CURRENT + " AND reader_key IS NOT NULL")
+    long countFeedbackCalls(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim);
 
     @NativeQuery("""
         SELECT EXISTS (
