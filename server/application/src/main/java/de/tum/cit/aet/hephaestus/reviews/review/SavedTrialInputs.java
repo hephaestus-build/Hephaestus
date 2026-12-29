@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.time.Clock;
@@ -36,6 +37,7 @@ public class SavedTrialInputs {
     private final CaseRows cases;
     private final CaseAccess access;
     private final CaseSource source;
+    private final CasePeople people;
     private final CaseFiles files;
     private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
@@ -55,6 +57,12 @@ public class SavedTrialInputs {
         return currentState(review) == State.READY;
     }
 
+    /** Reports and steps can quote the same copy. An unavailable saved case hides the whole trial. */
+    @Transactional(readOnly = true)
+    public boolean withholdsLiveCopy(Review review) {
+        return review.getKind() == ReviewKind.TRIAL && !review.isSavedTrial() && currentState(review) != State.READY;
+    }
+
     public enum State {
         READY,
         /** A saved case waits for access, with its own deadline. */
@@ -72,7 +80,10 @@ public class SavedTrialInputs {
     }
 
     private State currentState(Review row) {
-        if (!row.isSavedTrial()) return source.live(row);
+        if (!row.isSavedTrial()) {
+            if (row.getKind() == ReviewKind.TRIAL && people.withholdsCopy(row)) return State.GONE;
+            return source.live(row);
+        }
         var state = capture(row).map(this::stateOf).orElse(State.GONE);
         if (state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED

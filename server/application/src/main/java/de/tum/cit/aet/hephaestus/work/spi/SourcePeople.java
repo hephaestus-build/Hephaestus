@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -18,8 +19,12 @@ import java.util.function.Supplier;
  * withheld for a removed person and be missing from the removal.
  */
 public interface SourcePeople extends PersonSourceIdentityContributor {
-    /** A source with a separate consent for copied words can still refuse them after the originals are gone. */
-    default boolean withholdsCopy(long workspaceId, Instant requestedAt, Supplier<List<PersonCopyIdentity>> people) {
+    /**
+     * A source can refuse copied words after the originals are gone. Only a source with separate consent reads the
+     * copy. Before capture the supplier returns an empty optional. A copy can itself name nobody.
+     */
+    default boolean withholdsCopy(
+            long workspaceId, Instant requestedAt, Supplier<Optional<List<PersonCopyIdentity>>> people) {
         return false;
     }
 

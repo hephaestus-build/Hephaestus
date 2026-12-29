@@ -351,6 +351,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
+        var running = start(tried);
+        var next = new AtomicReference<ReviewPermission.Decision>();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var holder = CompletableFuture.runAsync(() -> transactions.run(() -> {
@@ -366,8 +368,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         try {
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
             var now = Instant.now();
-            assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now))
-                    .containsExactly("U2");
+            runtime.settleWith(running, () -> {
+                assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now))
+                        .containsExactly("U2");
+                next.set(transactions.write(() -> permission.askHeld(run(tried, running))));
+            });
+            assertThat(next.get()).isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
+            assertThat(hasReport(running)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT state FROM review_item WHERE review_id=?", String.class, running))
+                    .isEqualTo("WITHHELD");
             assertThat(hasReport(trial)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
                     .isOne();
