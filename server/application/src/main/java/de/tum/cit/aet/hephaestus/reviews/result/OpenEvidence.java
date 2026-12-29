@@ -138,8 +138,10 @@ public class OpenEvidence {
                     || c.sourceKind() == null
                     || c.path() == null
                     || c.path().length() > 1024
+                    || c.quote() == null
                     || c.quote().isBlank()
                     || c.quote().length() > 4096
+                    || EvidenceReader.plain(c.quote()).length() > 4096
                     || c.verification() == null) return null;
             return new EvidenceReader.Citation(
                     c.sourceKind(),

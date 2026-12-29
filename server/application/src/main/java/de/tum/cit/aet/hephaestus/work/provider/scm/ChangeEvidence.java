@@ -101,7 +101,8 @@ class ChangeEvidence implements EvidenceReader {
                 instanceof Visible source)) return UNAVAILABLE;
         if (PullRequestContentSource.DIFF.equals(citation.source())) {
             var side = citation.side();
-            if (side == null || citation.commit() == null) return citation.quoteOnly();
+            if (side == null || citation.commit() == null)
+                return changeReadable(request) ? citation.quoteOnly() : UNAVAILABLE;
             return diff(
                     request,
                     work,
@@ -186,15 +187,19 @@ class ChangeEvidence implements EvidenceReader {
                 source.asPlace());
     }
 
+    private boolean changeReadable(Request request) {
+        var items = List.of(request.item());
+        return authors.partlyWithheld(items, SourceReadAudience.PROCESSING).isEmpty()
+                && authors.partlyErased(items).isEmpty();
+    }
+
     private EvidencePieceDTO diff(
             Request request,
             ScmEvidenceStore.Work work,
             Visible source,
             Citation citation,
             ReviewedDiff.Location location) {
-        var items = List.of(request.item());
-        if (!authors.partlyWithheld(items, SourceReadAudience.PROCESSING).isEmpty()
-                || !authors.partlyErased(items).isEmpty()) return UNAVAILABLE;
+        if (!changeReadable(request)) return UNAVAILABLE;
         return diffs.open(
                 new RepositoryKey(request.item().workspaceId(), work.repositoryId()),
                 source,
@@ -237,7 +242,8 @@ class ChangeEvidence implements EvidenceReader {
         if (!path.matches()) return citation.quoteOnly();
         var row = record.path(Integer.parseInt(path.group(1)));
         var comment = turn(source, row, writers);
-        if (comment == null || !citation.matches(row.path("body").asString(""))) return UNAVAILABLE;
+        if (comment == null) return UNAVAILABLE;
+        if (!citation.matches(row.path("body").asString(""))) return citation.quoteOnly();
         long threadId = row.path("thread").asLong(0);
         var thread = store.thread(
                         ws,
@@ -298,6 +304,7 @@ class ChangeEvidence implements EvidenceReader {
         String login = row.path("author").asString("");
         if (body.isBlank()
                 || body.length() > 4096
+                || plain(body).length() > 4096
                 || login.isBlank()
                 || login.length() > 128
                 || !row.hasNonNull("id")

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +42,7 @@ class OpenEvidenceTest {
         when(developer.currentDeveloperIdElseThrow()).thenReturn(7L);
         when(results.findShown(id, 1)).thenReturn(Optional.of(result));
         when(result.getWorkspaceId()).thenReturn(1L);
+        when(result.getReviewId()).thenReturn(UUID.randomUUID());
         when(result.getDeveloperId()).thenReturn(7L);
         when(result.getItemId()).thenReturn(3L);
         when(result.getItemKind()).thenReturn("test.work");
@@ -70,5 +74,45 @@ class OpenEvidenceTest {
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
                 .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
         verifyNoInteractions(adapter, feedback);
+    }
+
+    @Test
+    void shouldRejectMissingOversizeAndTamperedCitationsBeforeOpeningAnyContext() {
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null, null);
+        when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(true);
+        when(items.find(1, 3)).thenReturn(Optional.of(item));
+        when(adapter.supports(item.kind())).thenReturn(true);
+        var stored = json.createObjectNode();
+        var entry = stored.putArray("citations")
+                .addObject()
+                .put("sourceKind", "test.source")
+                .put("sourcePath", "file")
+                .put("path", "file")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Text");
+        when(result.getEvidence()).thenReturn(stored);
+        when(adapter.read(any())).thenAnswer(call -> {
+            EvidenceReader.Request request = call.getArgument(0);
+            return Objects.requireNonNull(request.citation()).quoteOnly();
+        });
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        entry.putObject("verification")
+                .put("status", "VERIFIED")
+                .put("quoteSha256", CanonicalDigest.sha256Hex("Text"))
+                .put("itemSha256", "a".repeat(64));
+        entry.put("quote", "Wrong text");
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        entry.put("quote", "Text").put("path", "p".repeat(1025));
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        entry.put("path", "file");
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isInstanceOf(EvidencePieceDTO.Quote.class);
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 1, null, false))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 }

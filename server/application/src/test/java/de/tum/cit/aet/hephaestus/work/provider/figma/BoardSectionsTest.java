@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -37,9 +38,10 @@ class BoardSectionsTest {
         for (int i = 1; i <= 50; i++)
             nodes.add(new SnapshotBoard.Note(Integer.toString(i), "sticky", "a", "Note", null, List.of()));
         var board = new SnapshotBoard(nodes, List.of());
-        assertThat(BoardSections.excerpt(board, source, version, "50"))
+        assertThat(BoardSections.excerpt(board, source, version, "50", Instant.EPOCH))
                 .isInstanceOfSatisfying(EvidencePieceDTO.Section.class, s -> {
                     assertThat(s.nodes()).hasSize(40);
+                    assertThat(s.observedAt()).isEqualTo(Instant.EPOCH);
                     assertThat(s.selectedId()).isEqualTo(version + "/50");
                     assertThat(s.nodes().get(1).fromId()).isEqualTo(s.selectedId());
                     assertThat(s.nodes().get(1).toId()).isNull();
@@ -47,7 +49,8 @@ class BoardSectionsTest {
                             .extracting(EvidencePieceDTO.Node::text)
                             .doesNotContain("Other");
                 });
-        assertThat(BoardSections.excerpt(board, source, version, "missing")).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        assertThat(BoardSections.excerpt(board, source, version, "missing", Instant.EPOCH))
+                .isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }
 
     @Test

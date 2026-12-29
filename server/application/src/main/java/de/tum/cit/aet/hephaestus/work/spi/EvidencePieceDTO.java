@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
             @DiscriminatorMapping(value = "COMMENT", schema = EvidencePieceDTO.Comment.class)
         })
 public sealed interface EvidencePieceDTO {
+    String kind();
+
     Unavailable UNAVAILABLE = new Unavailable("UNAVAILABLE");
 
     @Schema(name = "EvidenceTurnDTO")

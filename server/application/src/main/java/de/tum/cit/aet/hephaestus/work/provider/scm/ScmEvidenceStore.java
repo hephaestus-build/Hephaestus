@@ -47,14 +47,21 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
 
     /** No partial index can establish an occurrence in the ordered comment record. */
     @NativeQuery("""
-        SELECT count(*) BETWEEN 1 AND 48 AND sum(octet_length(c.body)+coalesce(octet_length(c.diff_hunk),0))<=131072
-          AND bool_and(c.provider_id=w.provider_id AND c.author_id IS NOT NULL AND c.body IS NOT NULL
-            AND NOT c.authored_text_erased AND length(c.path)<=1024 AND t.provider_id=w.provider_id
-            AND t.pull_request_id=w.id AND t.id IS NOT NULL)
-        FROM item i JOIN issue w ON i.source_id=w.id
-        JOIN pull_request_review_comment c ON c.pull_request_id=w.id
-        LEFT JOIN pull_request_review_thread t ON t.id=c.thread_id
-        WHERE i.workspace_id=:workspaceId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id
+        SELECT count(*) BETWEEN 1 AND 48 AND sum(bytes)<=131072 AND bool_and(allowed IS TRUE)
+        FROM (
+          SELECT octet_length(c.body)+coalesce(octet_length(c.diff_hunk),0) AS bytes,
+                 c.provider_id=w.provider_id AND c.author_id IS NOT NULL AND c.body IS NOT NULL
+                 AND NOT c.authored_text_erased AND length(c.path)<=1024 AND t.provider_id=w.provider_id
+                 AND t.pull_request_id=w.id AND t.id IS NOT NULL
+                 AND (c.in_reply_to_id IS NULL OR (parent.pull_request_id=w.id
+                     AND parent.thread_id=t.id AND parent.provider_id=w.provider_id)) AS allowed
+          FROM item i JOIN issue w ON i.source_id=w.id
+          JOIN pull_request_review_comment c ON c.pull_request_id=w.id
+          LEFT JOIN pull_request_review_thread t ON t.id=c.thread_id
+          LEFT JOIN pull_request_review_comment parent ON parent.id=c.in_reply_to_id
+          WHERE i.workspace_id=:workspaceId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id
+          LIMIT 49
+        ) windowed
         """)
     boolean boundedComments(long workspaceId, long id, String pull);
 

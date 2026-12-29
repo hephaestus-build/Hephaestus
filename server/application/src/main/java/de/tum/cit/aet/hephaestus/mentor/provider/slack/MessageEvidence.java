@@ -62,8 +62,9 @@ public class MessageEvidence implements EvidenceReader {
                 || !projection.permitsReader(ws, request.reader(), team.teamId())) return UNAVAILABLE;
         String channel = thread.getSlackChannelId();
         String ts = thread.getSlackThreadTs();
-        if (projection.threadReadability(ws, channel, ts) != ThreadProjection.ThreadReadability.READABLE
-                || !messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)) return UNAVAILABLE;
+        if (!messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)
+                || projection.threadReadability(ws, channel, ts) != ThreadProjection.ThreadReadability.READABLE)
+            return UNAVAILABLE;
         var payload = projection.threadPayload(ws, channel, ts);
         if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
                 .value()

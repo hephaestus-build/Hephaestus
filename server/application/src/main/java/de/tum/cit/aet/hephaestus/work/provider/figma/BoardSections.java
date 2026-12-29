@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,24 +33,30 @@ class BoardSections implements BoardSectionReader {
 
     @Override
     public EvidencePieceDTO section(long workspaceId, long boardId, UUID versionId, String elementId) {
-        var board = versions.ofVersions(workspaceId, List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
+        var capture = versions.ofVersions(workspaceId, List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
                 .filter(v -> v.available()
                         && v.versionId().equals(versionId)
                         && v.workId() == boardId
                         && ItemKind.CAPTURED_BOARD.equals(v.kind()))
-                .flatMap(v -> contents.read(workspaceId, v).flatMap(CapturedContents.Content::board).stream())
+                .flatMap(v -> contents.read(workspaceId, v).stream())
                 .findFirst()
                 .orElse(null);
-        if (board == null
+        if (capture == null
+                || capture.board().isEmpty()
                 || !(references.submission(new ItemKind(ItemKind.CAPTURED_BOARD), boardId)
                         instanceof ProviderReference.Visible source)) return UNAVAILABLE;
-        return excerpt(board, source, versionId, elementId);
+        return excerpt(capture.board().orElseThrow(), source, versionId, elementId, capture.capturedAt());
     }
 
     static EvidencePieceDTO excerpt(
-            SnapshotBoard board, ProviderReference.Visible source, UUID versionId, String elementId) {
+            SnapshotBoard board,
+            ProviderReference.Visible source,
+            UUID versionId,
+            String elementId,
+            Instant capturedAt) {
         var byId = new HashMap<String, SnapshotBoard.Node>();
-        for (var node : board.elements()) byId.put(node.id(), node);
+        for (var node : board.elements())
+            if (node.id().length() > 256 || byId.put(node.id(), node) != null) return UNAVAILABLE;
         var selected = byId.get(elementId);
         if (selected == null) return UNAVAILABLE;
         var section = selected;
@@ -117,7 +124,7 @@ class BoardSections implements BoardSectionReader {
                 "SECTION",
                 source,
                 versionId.toString(),
-                null,
+                capturedAt,
                 List.of(
                         "This excerpt shows up to 40 elements from the submitted section. Colors and votes aren’t available."),
                 result,
