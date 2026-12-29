@@ -403,6 +403,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> contributors,
             List<WorkspaceProviderResourceCleanup> removals) {
+        var transitions = new WorkspaceTransitions(events, workspaces, mock());
+        transitions.entityManager = mock();
         return new WorkspaceLifecycleService(
                 workspaces,
                 memberships,
@@ -410,7 +412,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
                 List.of(),
-                new WorkspaceResumption(events),
+                transitions,
                 removals,
                 mock(PlatformTransactionManager.class),
                 mock(AuditLog.class),
