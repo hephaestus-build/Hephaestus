@@ -5,13 +5,13 @@ export const MCP_PERMISSIONS: Record<string, { label: string; summary: string; d
 			label: "Read practices and reviews",
 			summary: "View practices, member details and review results, including code excerpts.",
 			details:
-				"View practices, review settings, member names, roles and provider usernames. Check review status, queue, timing and costs. See the work reviewed, who requested each review, results and step output. Model requests and responses can include code. This permission also covers feedback shared with people and answers visible to workspace admins.",
+				"View practices, review settings, member names, roles and provider usernames. Check review status, queue, timing and costs. See the work reviewed, who requested each review, results and step output. Model requests and responses can include code. You also give permission to read feedback shared with people and answers visible to workspace admins.",
 		},
 		"practices:write": {
 			label: "Change practices",
 			summary: "Edit and test practices, change review scope and control feedback.",
 			details:
-				"Includes Read practices and reviews. Create and edit drafts. Changes to review triggers, line notes and guidance other than “Why it matters” take effect immediately for practices in use. Stop, resume or delete practices. Choose which repositories and people to review, set feedback modes and pause feedback. Test practices on work, read trial results, save test cases and compare versions. Tests can incur model costs.",
+				"Includes Read practices and reviews. Create, edit and delete drafts. Change review triggers, line notes and most guidance directly. If an edit changes the criteria, name, “Why it matters” or who reviews the practice, the whole edit becomes a proposal. Stop, resume or delete practices. Move practices between groups. Choose which repositories and people to review, set feedback modes and pause or resume feedback. Test practices on work, read trial results, save or delete test cases and compare versions. Tests can incur model costs.",
 		},
 		"practices:publish": {
 			label: "Publish and use practice versions",

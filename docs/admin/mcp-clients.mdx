@@ -9,7 +9,7 @@ It uses the workspace MCP endpoint, which speaks the [Model Context Protocol](ht
 The client signs in with OAuth through Hephaestus, and the admin approves it once for one workspace.
 
 The client reads practice settings, feedback settings, review settings, the members' provider logins, and review status and timing.
-With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause feedback.
+With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause or resume feedback.
 It can also choose which repositories and people Hephaestus reviews.
 It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
@@ -142,7 +142,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, a change to its line notes, to when a review starts or to guidance other than **Why it matters** applies directly. Also save a draft practice, try a practice on a pull request, merge request or issue, and read what the trial found. |
+| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If you change the criteria, name, **Why it matters** or who reviews the practice, the whole edit becomes a proposal. Also save a draft practice, try a practice on a pull request, merge request or issue, and read what the trial found. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
@@ -235,8 +235,8 @@ You cannot undo the deletion.
 
 | The page says | Why |
 |---|---|
-| You are not an admin of this workspace | Only an admin or owner can approve a client. |
-| Your passkey recovery is not finished | Your account is in passkey recovery. Finish recovery in your passkey settings, then connect the client again. |
+| Only workspace admins and owners can connect a client. | You do not have either role in this workspace. |
+| Finish recovery in your passkey settings, then try connecting the client again. | Your account is in passkey recovery. |
 | Your passkey did not confirm | The browser prompt closed, timed out, or the passkey was refused. Select **Allow with passkey** again. |
 | This request has expired | A consent request waits 10 minutes. Start the client's sign-in again. |
 | This client cannot connect | The client's metadata document could not be read, or it lists a redirect that is not HTTPS or a loopback address. |

@@ -896,3 +896,15 @@ More text of other people now goes out. Thus each of these tools says that text 
 ## Update — 2026-12-28: the tools list the calls of a review
 
 A review program now makes calls to workflows and agents ([ADR 0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)). `list_review_steps` is now `list_review_calls`, and `get_review_step` is now `get_review_call`. The list has 12 calls per page. To read the contents of a trial call, a client needs `practices:write` and the admin must still have access to the trial.
+
+## Update — 2026-12-29: compare requested permissions with active connections
+
+An admin needs to see which workspace the client wants to access and what a new connection would add.
+The question now names the client and workspace. The host from the client ID stays visible directly below the question.
+This replaces the order in decision 7. The client supplies its own name. The page isolates both names so their text cannot change the direction of the question.
+**Details** identifies the source of the name and shows the redirect host. A local redirect also has a warning outside **Details**.
+
+For each requested permission, the page checks what the same account has already allowed for this client ID and resource in the workspace.
+Only active connections with a valid session and any required passkey proof count.
+Installations can share a client ID and have different permissions.
+The comparison grants no access. Each approval creates a separate grant for the selected permissions. Refusal leaves other connections active.

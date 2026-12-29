@@ -93,7 +93,7 @@ export const Error = meta.story({
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t load the connected clients")).toBeVisible();
+		await expect(canvas.getByText("We could not load the connected clients")).toBeVisible();
 	},
 });
 
@@ -106,7 +106,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t refresh the connected clients")).toBeVisible();
+		await expect(canvas.getByText("We could not refresh the connected clients")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });
@@ -115,7 +115,7 @@ export const RefreshFailed = meta.story({
 export const DisconnectFailed = meta.story({
 	args: { revokeError: { status: 503 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t disconnect the client")).toBeVisible();
+		await expect(canvas.getByText("We could not disconnect the client")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });

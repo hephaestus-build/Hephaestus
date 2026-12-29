@@ -81,16 +81,19 @@ export function WorkspaceMcpClientGrantsSection({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="Couldn’t load the connected clients"
+					title="We could not load the connected clients"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
 			{revokeError !== undefined && (
-				<QueryErrorAlert error={revokeError} title="Couldn’t disconnect the client" />
+				<QueryErrorAlert error={revokeError} title="We could not disconnect the client" />
 			)}
 			{state.status === "ready" && state.refreshFailure && (
-				<QueryErrorAlert title="Couldn’t refresh the connected clients" {...state.refreshFailure} />
+				<QueryErrorAlert
+					title="We could not refresh the connected clients"
+					{...state.refreshFailure}
+				/>
 			)}
 			{state.status === "ready" && grants.length === 0 && (
 				<p className="text-sm text-muted-foreground">No connected clients</p>
