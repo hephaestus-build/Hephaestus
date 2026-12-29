@@ -1822,7 +1822,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         List<UUID> stored() {
-            return jdbc.queryForList("SELECT id FROM event_publication WHERE listener_id = ?", UUID.class, listener);
+            return jdbc.query(
+                    "SELECT id FROM event_publication WHERE listener_id = ?",
+                    (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                    listener);
         }
 
         void remove() {
