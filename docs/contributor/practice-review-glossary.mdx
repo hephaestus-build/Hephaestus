@@ -16,7 +16,7 @@ Each box is a table, and the entity names are the table names in PascalCase. It 
 The diagram shows the result citations in `TextSource`. Each citation links a piece of feedback to one result and can name one problem of that result.
 The table also stores the sources of conversation answers.
 
-A result concerns a practice and an item of its own. In a scan, the review covers the repository, and each result concerns one item that the repository holds, such as a file.
+A result concerns one practice and the item that the review checked.
 A result of migrated history can have no pinned practice version, so that link is zero or one.
 
 ```mermaid
@@ -58,27 +58,23 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Version**             | One fixed state of an item. Its domain defines what identifies that state.                                                                                    | item_version                                        |
 | **Event**               | A recorded change to an item, such as a pull request merged. A planned [inbox event](#mentoring-terms-planned) is a different term.                           | item_event                                          |
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
-| **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch. The product calls it a repository review.                                          | review.kind = SCAN                                  |
-| **Scan exclusion**      | A listed file that cannot supply scan text. It stays in the inventory and has no eligible practice/file pairs.                                                | inventory_receipt.exclusions                        |
 | **Test** | The name for a trial in Practice setup. | TRIAL |
 | **Saved work** | Work that a workspace admin saves for a test. | calibration_capture |
 | **Expected answer** | See [Product vocabulary](./practice-feedback-language.mdx). | calibration_capture.expected_outcome |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
-| **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs or a scan prepares its inventory. Terminal states do not reopen. | ReviewStatus                                        |
+| **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs. Terminal states do not reopen. | ReviewStatus                                        |
 | **Continuing** | A queued review whose earlier attempts ended some practices. A reader with access can see results as each practice finishes. | ReviewProgressDTO |
 | **Review stage** | The one state a status display shows for an item review: Queued, Continuing, Checking, Observations ready, Ready, Partly checked, Withheld, Failed or Stopped. It follows from the review status and how its practices stand. It estimates no share of the work and no time, and it carries no observation. | ReviewStage |
 | **Practice stage** | The status of one practice in a review. | ReviewPracticeStage |
-| **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. A scan's practice is Running from the first file that a server captures for it. The review's closure ends each practice of an item review: Done when its run produced a candidate observation, also one that Hephaestus refused. A Done practice whose candidates were all refused shows the reason of a refusal, except in a personal review. That reason comes from the membership, so an erasure removes it with the membership. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. When a scan closes, a practice that is still Queued ends Withheld. | review_practice.status                              |
+| **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. The review's closure ends each practice of an item review: Done when its run produced a candidate observation, also one that Hephaestus refused. A Done practice whose candidates were all refused shows the reason of a refusal, except in a personal review. That reason comes from the membership, so an erasure removes it with the membership. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. | review_practice.status                              |
 | **Board** | One FigJam page that a member sent for a review, with the item kind `design.board`. [Practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces) defines the term. | captured_work, captured_version |
 | **Board key** | The random key that the plugin stores on a board. It finds the board in one workspace. | captured_work.source_key |
 | **Captured work** | The technical name of the stored board. One row for each workspace and board key has no account. Each sent copy is a version that belongs to its sender. A version is immutable and goes at its expiry, or when its sender deletes it. | captured_work, captured_version |
 | **Board review** | A review of one version of a board (ADR 0165). | review.audience = BOARD |
 | **Board feedback** | The one feedback that the Mentor writes from a board review, for everybody who opens the board. It goes when a result or a version that it rests on goes. | board_feedback, board_feedback_source |
 | **Review audience** | Who can read the content of a review. The audience is operational (workspace admins and owners), board (members who open the board), or personal (readers of one person's work). The server sets the audience when it creates the review. | ReviewSummaryDTO.audience, ReviewAudience |
-| **Review content state** | What a shared page shows of a review's content. A board review is Hidden there from everyone, also from admins. The read shows only its status, cost and coverage, and only the UTC day of each of its times. The details also name the person who asked for the review. Lists sort and filter it by that day. Every other review is Shown. | ReviewContentState, ReviewSummaryDTO.contentState |
-| **Version kind** | What a review pinned: a repository at a commit, a submitted version, or an item at a revision. Examples of such an item are a pull request, an issue, a conversation thread and a document. Planned storage: the server will set it when it creates the review. Until then, the server derives it from the review's kind at each read. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
-| **Practice level** | Whether a practice of a review reviews the reviewed version as a whole or each listed member of it. The version can be a repository at a commit, a submitted version or a pull request at a revision. A member can be a file. The observations of one level never add up to an observation of the other. | ReviewPracticeDTO.level, PracticeLevel |
-| **Review coverage** | The planned pairs of a review's practices at one practice level, by what became of them. In a closed review that is not a trial, each pair is reviewed, withheld or not reviewed. It is not the coverage of one observation. | ReviewSummaryDTO.coverage, ReviewItemCountsDTO |
+| **Review content state** | What a shared page shows of a review's content. A board review is Hidden there from everyone, also from admins. The list shows the status and the UTC day of each time. The details give the cost and name the person who asked for the review. Lists sort and filter it by that day. Every other review is Shown. | ReviewContentState, ReviewSummaryDTO.contentState |
+| **Version kind** | The server pins a submitted board version or an item at a revision when it creates the review. Examples of such an item are a pull request, an issue, a conversation thread and a document. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
 | **Feedback record** | What Hephaestus did after a review, one record for each audience: the work, one person or a board. Feedback is still to come, feedback was stored, or a reason code says why there is none. It holds no text. A record of a person or of the work can change from a reason to feedback. A board's record never changes after it ended. | review_feedback, SilenceReason, ReviewSilences, BoardFeedbackPort |
 | **Review scope**        | The repositories and people that a workspace permits Hephaestus to review.                                                                                    | review_scope_repository, membership.review_selected |
 | **Health problem**      | A current problem with review operation or workspace configuration. It has a code, a severity, evidence, and a tool for more detail. | ReviewHealthProblemDTO |
@@ -97,7 +93,6 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
 | **Review person** | A person and role that the review includes. The server freezes this list when it plans the review. | review_person |
 | **Result facts** | What a workflow read, what capture lacked and how many agents ran or failed. These facts do not determine the outcome. | result.facts |
-| **Report**              | A scan's summary and supported observations for workspace admins and exports.                                                                                 | review.report                                       |
 | **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | review_occasion.reason QUIET_WINDOW, review_occasion.retry_at |
 | **Problem lineage**     | How a problem compares with the previous comparable result of the same practice on the same item.              | problem_lineage                                     |
 | **Problem identity**    | What a comparison matches a problem by: `key:` and its key, or a hash of the source and quote of its witness citation. Admission writes it on the problem. A key is not unique across practices or items, so a match stays within one practice and item. | problem.identity                                    |
@@ -150,14 +145,13 @@ It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for
 | Value    | Started by      | Meaning                                                               |
 | -------- | --------------- | --------------------------------------------------------------------- |
 | EVENT    | The named event | The adapter recorded a change that selects a review.                  |
-| REQUEST  | A request       | An authorized person requested a review or scan.                      |
+| REQUEST  | A request       | An authorized person requested a review.                      |
 | SCHEDULE | A schedule      | A workspace schedule selected a review.                               |
 | BACKFILL | A backfill      | An authorized batch reviews earlier work without delivering feedback. |
 | TRIAL    | A trial         | A workspace admin tries one practice on one item. No observation records what it found. |
 
 A trial has both kind and origin `TRIAL`.
-The other kinds are `ITEM` and `SCAN`.
-A requested repository review is a scan with REQUEST origin.
+Other reviews have the kind `ITEM`.
 A backfill is not another observation outcome or another current-observation namespace.
 
 A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note and expected answer. Both stay outside the files that the practice reads.
@@ -253,9 +247,8 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. Or each matching practice names a model purpose that the server does not know. |
 | `OUT_OF_REVIEW_SCOPE` | The work is outside the workspace's review scope. |
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
-| `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
 | `REQUEST_CONFLICT` | A conflict stops the review request. |
-| `SOURCE_UNAVAILABLE` | The request could not read the scan source, or the commits of the pull request. |
+| `SOURCE_UNAVAILABLE` | The request could not read the commits of the pull request. |
 
 ## Readiness reasons
 
@@ -450,7 +443,7 @@ The catalog grants no access to the underlying decision.
 | **Authority changed** | The stop reason of a review that a boundary refused because its work may no longer go on. For example, the reviewed person left, or the workspace is paused ([ADR 0134](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)). Admitted results stay, and its unmeasured practices are carried as Not run. It describes neither the work nor the cause, because the cause can be private. | AUTHORITY_CHANGED |
 | **Practices disabled** | The stop reason of a review that was running when an admin turned practices off in the workspace. Admitted results stay, and its unmeasured practices are carried as Not run. The request that started it does not count for the cooldown of the item. So once practices are on again, the next occasion or a request measures the work. | PRACTICES_DISABLED |
 | **Board reviews off** | The stop reason of a board review in a workspace that has board reviews off (`boardReviewsEnabled`). Nothing runs the review again by itself. It names no person and no member's choice. "Board reviews are off in this workspace." | BOARD_REVIEWS_OFF |
-| **Person attribution unknown** | The stop reason of a review whose claim or scan found a source of a kind that no owner attributes to people. Nobody can prove that the source holds no restricted person's data, so no model reads it. The job is cancelled, or the scan closes. A restricted person in the same job wins: the job then records the erasure. Nothing was erased, and it says nothing about the work. The server logs `person_data.source_owner_missing`. A release that ships an owner for the kind ends it. "Hephaestus could not confirm whose data this work holds, so it did not review it." | PERSON_ATTRIBUTION_UNKNOWN |
+| **Person attribution unknown** | The stop reason of a review whose claim found a source of a kind that no owner attributes to people. Nobody can prove that the source holds no restricted person's data, so no model reads it. The job is cancelled. A restricted person in the same job wins: the job then records the erasure. Nothing was erased, and it says nothing about the work. The server logs `person_data.source_owner_missing`. A release that ships an owner for the kind ends it. "Hephaestus could not confirm whose data this work holds, so it did not review it." | PERSON_ATTRIBUTION_UNKNOWN |
 | **Evidence too large** | A capture exceeded the size limit of a source or sandbox. Other practices can keep their results. | EVIDENCE_TOO_LARGE |
 | **Copy state** | What happened to the copy on the work of one practice feedback, as its person's card reads it from rows. Examples are Staged, Posted, Withdrawn and Deadline passed. | FeedbackCardDTO.copyState |
 | **Not composed**               | A withholding for a destination that no composed decision reached, when no more specific reason applies.  | NOT_COMPOSED                   |
@@ -503,8 +496,6 @@ The [workspace ABI](./agent/agent-workspace-abi.mdx) owns file paths and capture
 The [source contract](./item-source-contract.mdx) owns capture states.
 The [data model](./practice-feedback-schema.mdx) owns durable keys and guards.
 
-`USAGE_UNVERIFIABLE` stops a scan because the cost of earlier model calls cannot be verified.
-It does not mean that the scan used up its budget.
 An execution that made no model call adds no usage row.
 
 ## Mentoring terms (planned)
@@ -590,39 +581,27 @@ This section records conceptual correspondence, not claims of standard conforman
 External terms retain the meaning of their standard.
 Product labels remain the labels defined above and in the product vocabulary.
 
-| Hephaestus concept  | EARL / ACT                     | SARIF 2.1.0                       | OSCAL assessment results          |
-| ------------------- | ------------------------------ | --------------------------------- | --------------------------------- |
-| Practice            | Test criterion                 | reportingDescriptor               | Control objective                 |
-| Practice version    | Criterion definition used      | Rule metadata and properties      | Objective definition used         |
-| Review              | Evaluation with assertions     | run                               | Assessment activity               |
-| Scan                | Evaluation of a collection     | run                               | System assessment                 |
-| Item                | Test subject or test target    | artifact or logical location      | Assessment subject                |
-| Version             | State under evaluation         | revisionId                        | State under assessment            |
-| Observation         | Assertion and TestResult       | result or run properties          | Objective-status finding          |
-| Met                 | passed                         | pass                              | Satisfied objective               |
-| Not met             | failed                         | fail                              | Unsatisfied objective             |
-| Does not apply      | inapplicable                   | notApplicable                     | Applicability explanation         |
-| Could not determine | cantTell                       | open                              | Unresolved assessment explanation |
-| Not reviewed        | untested                       | Coverage properties               | Scope and activity record         |
-| Problem             | Failed expectation and pointer | fail result                       | Evidence of non-compliance        |
-| Example             | Supporting evidence            | Properties or supporting location | Evidence of compliance            |
-| Open question       | Reason for cantTell            | open details or properties        | Assessment explanation            |
-| Citation            | pointer                        | location and snippet              | Relevant evidence                 |
-| Report              | Evaluation report              | log                               | Assessment results document       |
+| Hephaestus concept  | EARL / ACT                     | OSCAL assessment results          |
+| ------------------- | ------------------------------ | --------------------------------- |
+| Practice            | Test criterion                 | Control objective                 |
+| Practice version    | Criterion definition used      | Objective definition used         |
+| Review              | Evaluation with assertions     | Assessment activity               |
+| Item                | Test subject or test target    | Assessment subject                |
+| Version             | State under evaluation         | State under assessment            |
+| Observation         | Assertion and TestResult       | Objective-status finding          |
+| Met                 | passed                         | Satisfied objective               |
+| Not met             | failed                         | Unsatisfied objective             |
+| Does not apply      | inapplicable                   | Applicability explanation         |
+| Could not determine | cantTell                       | Unresolved assessment explanation |
+| Not reviewed        | untested                       | Scope and activity record         |
+| Problem             | Failed expectation and pointer | Evidence of non-compliance        |
+| Example             | Supporting evidence            | Evidence of compliance            |
+| Open question       | Reason for cantTell            | Assessment explanation            |
+| Citation            | pointer                        | Relevant evidence                 |
 
 The EARL and ACT outcome terms correspond to the four observation outcomes and the separate Not reviewed state.
 This does not make a withheld candidate an untested claim.
 See [EARL 1.0](https://www.w3.org/TR/EARL10-Schema/) and [ACT Rules Format](https://www.w3.org/TR/act-rules-format/).
-
-The [SARIF specification](https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html) defines export fields and allowed values.
-The SCM export creates one fail record per visible problem and puts coverage totals in run properties.
-It does not invent pass records for files it did not review.
-Critical and Major map to error, Minor to warning, and Trivial to note.
-
-The original severity stays in properties.
-Trivial remains a fail. It is not the standard’s informational result kind.
-Baseline values new, unchanged, updated and absent describe problem comparison.
-Absent needs comparable complete proof at a changed version. Removal and admin marks do not prove absence.
 
 The [OSCAL assessment model](https://pages.nist.gov/OSCAL/learn/concepts/layer/assessment/assessment-results/) separates evidence from objective-status conclusions.
 An OSCAL observation can support compliance or non-compliance.

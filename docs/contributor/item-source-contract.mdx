@@ -316,7 +316,6 @@ A REQUIRED or COMPLETE source failure does.
 If no practice is eligible, no model request is made.
 
 The host limits each practice to the sources in its frozen definition.
-An assigned scan file and its declared context bound the reads of that scan.
 The [workspace ABI](./agent/agent-workspace-abi.mdx#evidence-and-read-receipts) gives the tool boundary.
 
 The server checks quotes against captured text and binds them to places in that capture.
@@ -479,7 +478,6 @@ It changes `design.work.elements`, so a practice that reads this source pins 3.3
   Thus, a pin that moves without a changed source makes earlier results stale.
 - A new version keeps the accepted pin of the current version if the sources and needs are unchanged.
   Edits, proposals, resets and accepted catalog releases follow this rule, whatever pin they send.
-  `reads` and `scan.reads` each keep their own pin.
 - Changed sources pin the current version, unless the definition equals a bundled one.
   A reset or an accepted release takes the pin of the catalog instead.
 - A copy that an earlier release moved to the current version keeps that pin, also after a reset.

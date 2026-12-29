@@ -182,7 +182,7 @@
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				},
 				"snapshotLimit": {
-					"description": "The most disk that one snapshot may use, in whole Mi or Gi: a checkout with its history for a review, a conversation's context load, or a scan. A larger repository is refused whole, not captured in part.",
+					"description": "The most disk that one snapshot may use, in whole Mi or Gi: a checkout with its history for a review or a conversation's context load. A larger repository is refused whole, not captured in part.",
 					"type": "string",
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				}

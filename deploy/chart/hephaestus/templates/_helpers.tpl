@@ -826,8 +826,8 @@ the source's backups.
 {{- end -}}
 
 {{/*
-The most disk that one snapshot may use, in bytes: a checkout with its history for a review, a conversation's
-context load, or a scan. server.gitCache.snapshotLimit.
+The most disk that one snapshot may use, in bytes: a checkout with its history for a review or a conversation's
+context load. server.gitCache.snapshotLimit.
 */}}
 {{- define "hephaestus.gitSnapshotBytes" -}}
 {{- mul (include "hephaestus.memoryMi" (dict "value" .Values.server.gitCache.snapshotLimit "name" "server.gitCache.snapshotLimit") | int64) 1048576 -}}

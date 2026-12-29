@@ -169,7 +169,7 @@ SELECT d.id, 20, d.id, 1, jsonb_build_object(
     'reads', '{"contract":"2.0.0","sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
     'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
     'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
-    'script', NULL, 'scan', NULL, 'lineNotes', true,
+    'script', NULL, 'lineNotes', true,
     'guidance', '{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}'::jsonb),
   timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),
@@ -208,9 +208,9 @@ JOIN account a ON a.primary_email = 'e2e@dev.invalid'
 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, stop_reason = EXCLUDED.stop_reason,
   admitted_at = EXCLUDED.admitted_at, completed_at = EXCLUDED.completed_at;
 
-INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason, level)
-VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL, 'ITEM'),
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED', 'ITEM')
+INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason)
+VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL),
+  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED')
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
 CREATE TEMP TABLE e2e_review_job (id uuid, review_id uuid, status text, attempt int, processing text,
@@ -314,8 +314,8 @@ BEGIN
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS results(ordinal, outcome) LOOP
       this_result := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
-      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, level)
-      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE', 'ITEM')
+      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)
+      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
       INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id,

@@ -3431,10 +3431,6 @@ tests:
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/admin/audit/export",status="200",le="2.0"}'
         values: "0x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="+Inf"}'
-        values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="2.0"}'
-        values: "0x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="503",le="+Inf"}'
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="503",le="2.0"}'
@@ -3622,11 +3618,11 @@ tests:
   - name: item reviews that end incomplete in more than a quarter of six hours fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",kind="item",status="partial",reason="execution_incomplete"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",status="partial",reason="execution_incomplete"}'
         values: "0 0 0 0 1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-b:9090",kind="item",status="cancelled",reason="no_sandbox_room"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-b:9090",status="cancelled",reason="no_sandbox_room"}'
         values: "0 0 0 0 0 1x60"
     alert_rule_test:
       - eval_time: 4m
@@ -3644,24 +3640,22 @@ tests:
               summary: More than a quarter of the item reviews of the last six hours did not end complete
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: policy stops, cancellations, scans and too few reviews do not fire
+  - name: policy stops, cancellations and too few reviews do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3 4 5 6x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="readiness_refused"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="readiness_refused"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="evidence_too_large"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="evidence_too_large"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="budget"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="budget"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="replaced"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="replaced"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="cancelled"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="cancelled",reason="cancelled"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="scan",status="partial",reason="enumeration_limit"}'
-        values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="failed",reason="execution_failed"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="failed",reason="execution_failed"}'
         values: "0 0 0 0 0 0 0 1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -3671,11 +3665,11 @@ tests:
   - name: reviews that the team AI rule keeps from every model do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="board_reviews_off"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="board_reviews_off"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="board_reviews_off"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="cancelled",reason="board_reviews_off"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -3685,9 +3679,9 @@ tests:
   - name: reviews whose review settings changed while they waited do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="stale_rollout_revision"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="stale_rollout_revision"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -3826,7 +3820,7 @@ tests:
   - name: three reviews that all end partial stay below the floor of four
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="execution_incomplete"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="execution_incomplete"}'
         values: "0 1 2 3x60"
     alert_rule_test:
       - eval_time: 30m

@@ -132,13 +132,12 @@ A server that stops between the commit and the count loses that count.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
-| `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
+| `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
-`kind` is `item` or `scan`.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
 The `reason` of a review is its stop reason in lowercase, or `none` for a complete review.
 

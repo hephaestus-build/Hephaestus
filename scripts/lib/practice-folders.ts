@@ -25,7 +25,6 @@ const header = z.object({
 	reads: z.object({ contract: z.string() }),
 	reviewedBy: z.object({ by: z.string() }),
 	lineNotes: z.boolean().default(false),
-	scan: z.unknown().optional(),
 	guidance: z
 		.object({
 			whyItMatters: z.string().nullable().default(null),

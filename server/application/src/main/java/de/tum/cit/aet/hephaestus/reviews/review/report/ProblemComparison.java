@@ -29,7 +29,7 @@ public class ProblemComparison {
         this.json = json;
     }
 
-    private String identity(long practiceId, long itemId, ProblemCandidate problem, int ordinal) {
+    public String identity(long practiceId, long itemId, ProblemCandidate problem, int ordinal) {
         if (problem.key() != null) return "key:" + problem.key();
         var primary = problem.citations().getFirst();
         return "scheme-1:"

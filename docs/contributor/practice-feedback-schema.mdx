@@ -20,7 +20,6 @@ Membership joins an account to a workspace and retains its role and scope select
 A member who leaves has `left_at`. `last_left_at` keeps the time of the last leave, also after the member joins again. Leaving does not erase historical work.
 
 An item has a domain kind, a workspace and an adapter-owned identity.
-A file item has a repository parent and a path.
 A provider pull request review has the pull request item as its parent.
 The domain owns the item's version and role semantics.
 
@@ -28,13 +27,11 @@ The domain owns the item's version and role semantics.
 
 An item event records a change to an item.
 A review pins the item version and practice versions.
-It records an origin independently of its ITEM or SCAN kind.
+It records the [origin](./practice-review-glossary.mdx#origins) that started the review.
 New requests need no synthetic event.
 Historical origin links can be absent after migration or actor erasure.
 
-A review can own many execution jobs.
-A scan executes bounded file jobs serially.
-Database indexes permit one active job per review and one active scan per workspace.
+A database index permits one active job per review.
 Job cleanup does not remove the product review or its results.
 
 `review_practice` freezes the definition and complete method used for each practice.
@@ -63,9 +60,6 @@ stateDiagram-v2
 
 After closure, a remaining LISTED pair is Not reviewed.
 An outcome and a membership state are different facts.
-
-Report queries join through the membership and match results by review, practice and item.
-The aggregate report contains no second copy of quotes or detailed proof.
 
 ## Results and problems
 
@@ -97,7 +91,7 @@ New has no previous problem, and No longer present (`ABSENT`) has no newer probl
 Admission writes the rows in the transaction that stores the result. Rows never change.
 
 There are no rows when there is no previous comparable result.
-A problem matches by its key, as in a scan's comparison.
+A problem matches by its key.
 A problem with no key matches by the source and the normalized quote of its first citation.
 
 No longer present needs a judged result of a changed version.

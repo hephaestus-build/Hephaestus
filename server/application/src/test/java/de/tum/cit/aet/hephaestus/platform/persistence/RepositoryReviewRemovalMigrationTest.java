@@ -5,17 +5,22 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.hibernate.cfg.Configuration;
+import org.hibernate.type.format.jackson.Jackson3JsonFormatMapper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
@@ -164,6 +169,55 @@ class RepositoryReviewRemovalMigrationTest {
             """)).hasStackTraceContaining("ck_review_kind");
         assertThatThrownBy(() -> execute(owner, "UPDATE review_batch SET from_at=NULL WHERE workspace_id=974450"))
                 .hasStackTraceContaining("null value in column \"from_at\"");
+    }
+
+    @Test
+    void shouldKeepResultsInTheirStandingsAndStartAQueuedItemReview() throws Exception {
+        var database = PracticeMigrationFixture.historyBefore("prod", "-remove-repository-review.xml");
+        var history = """
+            SELECT jsonb_build_array(r.id,r.practice_version_id,v.meaning_key,r.outcome,r.recorded_at,r.ended_at)::text
+            FROM result r JOIN practice_version v ON (v.workspace_id,v.id)=(r.workspace_id,r.practice_version_id)
+            JOIN review w ON (w.workspace_id,w.id)=(r.workspace_id,r.review_id)
+            WHERE r.workspace_id=992101 AND w.kind='ITEM' AND w.item_kind='scm.pull_request'
+            ORDER BY r.id
+            """;
+        var before = column(database, history);
+        assertThat(before).isNotEmpty();
+        execute(database, """
+            INSERT INTO review(id,workspace_id,item_id,item_kind,item_version,kind,origin,ordered_at,version_kind,audience,status)
+            SELECT '00000000-0000-4000-8000-000000974471',workspace_id,item_id,item_kind,item_version,'ITEM','REQUEST',
+                   now(),'ITEM_REVISION','PERSONAL','QUEUED'
+            FROM result WHERE workspace_id=992101 AND id='00000000-0000-0000-0000-000000992521';
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            SELECT '00000000-0000-4000-8000-000000974471',workspace_id,practice_id,practice_version_id,'QUEUED','ITEM'
+            FROM result WHERE workspace_id=992101 AND id='00000000-0000-0000-0000-000000992521';
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state)
+            SELECT v.id,v.workspace_id,p.practice_id,v.item_id,v.item_kind,v.item_version,'LISTED'
+            FROM review v JOIN review_practice p ON (p.workspace_id,p.review_id)=(v.workspace_id,v.id)
+            WHERE v.id='00000000-0000-4000-8000-000000974471';
+            """);
+        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        assertThat(column(database, history)).isEqualTo(before);
+        assertThat(column(database, """
+            SELECT i.review_id FROM review_item i JOIN review_practice p USING(workspace_id,review_id,practice_id)
+            JOIN practice_version v ON (v.workspace_id,v.id)=(p.workspace_id,p.practice_version_id)
+            WHERE i.workspace_id=992101 AND i.review_id='00000000-0000-4000-8000-000000974471'
+              AND p.status='QUEUED' AND i.state='LISTED' AND v.review_digest=practice_review_digest(v.definition)
+            """)).containsExactly("00000000-0000-4000-8000-000000974471");
+        var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
+        var config = new Configuration().addAnnotatedClass(Review.class);
+        config.getProperties().put("hibernate.connection.datasource", source);
+        config.getProperties().put("hibernate.type.json_format_mapper", new Jackson3JsonFormatMapper(new JsonMapper()));
+        try (var factory = config.buildSessionFactory();
+                var session = factory.openSession()) {
+            var transaction = session.beginTransaction();
+            var review = Objects.requireNonNull(
+                    session.find(Review.class, UUID.fromString("00000000-0000-4000-8000-000000974471")));
+            assertThat(review.start(Instant.now())).isTrue();
+            transaction.commit();
+        }
+        assertThat(column(database, "SELECT status FROM review WHERE id='00000000-0000-4000-8000-000000974471'"))
+                .containsExactly("RUNNING");
     }
 
     private static String seed(String part) throws Exception {

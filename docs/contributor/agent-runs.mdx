@@ -331,7 +331,6 @@ A model pool takes another measuring review only when it can serve it:
 - The next review in a busy pool can take its free slots.
   The pool reserves the smaller of the review's open practices and the available slots after the interactive reserve.
   At most this many agents of the attempt run at once (`limits.agentsAtOnce` in `review.json`), and never more than four.
-  Scan reviews still run serially.
   A practice is open until the review stages or keeps a result, or records why the practice ended without one.
   When the number of open practices falls below the reservation, the pool can lend those slots to later reviews.
 - It also takes the next one only while no measuring call of the pool has waited longer than `hephaestus.agent.capacity.permit-aging`, and only once its newest measurement has run that long.
@@ -728,7 +727,7 @@ Thus, a waiting job still has the number of an attempt that no longer holds it.
 `ReviewJob.isHeldBy` says whether an attempt holds the job: the job runs, on the run of the attempt, with its number.
 The runs of one job never repeat a number, so a caller that does not know the run compares the number only.
 A write that reports for an attempt or ends it checks this first. Other writes have their own condition.
-For example, the lease of a scan call has a random ID, `recordPreparationFailure` needs a failed job, and `expireCaptureInventory` needs a job that does not run.
+For example, `recordPreparationFailure` needs a failed job, and `expireCaptureInventory` needs a job that does not run.
 `ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
 Only the run says if the lease of the holder is live, so a write that needs a live lease also asks `AgentRuns`. A write that locks both locks the job first.
 
@@ -754,8 +753,7 @@ Results from different builds can still be compared.
 
 If a server with another digest claims the review, the review ends with `ENGINE_CHANGED`. It does not matter which build is newer.
 `ReviewEngines.check` compares the digest before the claim loads the plan or asks for the source, the budget or a model.
-For a scan, `ScanDriver` gets the same check each time it locks the scan, before it lists or queues anything.
-If an erasure holds the copy lock, the claim defers the run and the scan waits for a later tick.
+If an erasure holds the copy lock, the claim defers the run.
 A held review is checked at its first claim after the hold.
 The [upgrade guide](../admin/upgrade#reviews-that-wait-during-an-upgrade) distinguishes the initial migration from later engine changes.
 The review keeps posted feedback when the engine changes.
