@@ -101,7 +101,7 @@ void test("notes that no agent chose from reach the judge", async () => {
 				return { outcome: "MET", reason: "The text says why." };
 			}
 			if (data === undefined) {
-				assert.ok(label);
+				assert.ok(label !== undefined && label.length > 0);
 				return {
 					notes: Array.from({ length: 14 }, (_, line) => ({
 						evidence: { path: `${label}.md`, line: line + 1, quote: "Because" },
