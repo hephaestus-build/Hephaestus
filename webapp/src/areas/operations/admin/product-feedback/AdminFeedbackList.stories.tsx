@@ -42,6 +42,8 @@ const meta = preview.meta({
 	argTypes: { pendingIds: { control: false } },
 });
 
+const reportButton = { name: /^(?:Bug|Idea|General)\s*from /u };
+
 const ready = (
 	items: FeedbackItem[],
 	filter: "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVED" | "ALL",
@@ -52,7 +54,7 @@ async function openReports(
 	canvas: Pick<typeof screen, "getAllByRole">,
 	user: Pick<typeof storyUserEvent, "click">,
 ) {
-	for (const button of canvas.getAllByRole("button", { name: /^(?:Bug|Idea|General) from /u })) {
+	for (const button of canvas.getAllByRole("button", reportButton)) {
 		await user.click(button);
 	}
 }
@@ -79,7 +81,7 @@ export const ReportDetails = meta.story({
 		const report = within(canvas.getByRole("article", { name: /Bug.*Grace Hopper/u }));
 
 		await expect(report.queryByText(bugReport.pagePath)).toBeNull();
-		await userEvent.click(report.getByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
+		await userEvent.click(report.getByRole("button", reportButton));
 		await expectSettledVisible(await report.findByText(bugReport.pagePath));
 		await expect(report.getByRole("button", { name: "Mark resolved" })).toHaveAccessibleDescription(
 			/Grace Hopper/u,
@@ -385,7 +387,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const report = within(canvas.getByRole("article", { name: /Bug.*Margaret Hamilton/u }));
-		await userEvent.click(report.getByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
+		await userEvent.click(report.getByRole("button", reportButton));
 		await expectSettledVisible(await report.findByText(resolvedBugReport.pagePath));
 		await expectNoPageOverflow();
 	},
@@ -430,7 +432,7 @@ export const OpenMessage = meta.story({
 	...Messages.input,
 	play: async ({ canvas, userEvent }) => {
 		const report = within(canvas.getByRole("article", { name: /Bug.*Grace Hopper/u }));
-		await userEvent.click(report.getByRole("button", { name: /^(?:Bug|Idea|General) from /u }));
+		await userEvent.click(report.getByRole("button", reportButton));
 		await expectSettledVisible(await report.findByText(bugReport.pagePath));
 	},
 });
