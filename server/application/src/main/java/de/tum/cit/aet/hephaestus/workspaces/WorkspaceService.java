@@ -56,8 +56,8 @@ public class WorkspaceService {
     public Workspace createWorkspace(
             String rawSlug,
             String displayName,
-            String accountLogin,
-            AccountType accountType,
+            @Nullable String accountLogin,
+            @Nullable AccountType accountType,
             @Nullable Long ownerUserId) {
         return createWorkspaceInTransaction(
                 rawSlug, displayName, accountLogin, accountType, () -> ownerAccount(ownerUserId));
@@ -70,8 +70,8 @@ public class WorkspaceService {
     public Workspace createForAccount(
             String slug,
             String displayName,
-            String accountLogin,
-            AccountType accountType,
+            @Nullable String accountLogin,
+            @Nullable AccountType accountType,
             @Nullable Long ownerAccount) {
         return createWorkspaceInTransaction(slug, displayName, accountLogin, accountType, () -> ownerAccount);
     }
@@ -83,11 +83,11 @@ public class WorkspaceService {
     private Workspace createWorkspaceInTransaction(
             String slug,
             String displayName,
-            String accountLogin,
-            AccountType accountType,
+            @Nullable String accountLogin,
+            @Nullable AccountType accountType,
             Supplier<@Nullable Long> ownerAccount) {
         workspaceSlugService.validate(slug);
-        if (accountLogin.length() > Workspace.ACCOUNT_LOGIN_MAX_LENGTH) {
+        if (accountLogin != null && accountLogin.length() > Workspace.ACCOUNT_LOGIN_MAX_LENGTH) {
             throw new InvalidInputException("The path of this group or organization is longer than "
                     + Workspace.ACCOUNT_LOGIN_MAX_LENGTH + " characters. Choose one with a shorter path.");
         }
@@ -102,7 +102,8 @@ public class WorkspaceService {
             Workspace saved = workspaceRepository.saveAndFlush(workspace);
             Long owner = ownerAccount.get();
             if (owner != null) {
-                workspaceMembershipService.createMembership(saved, owner, Membership.WorkspaceRole.OWNER);
+                if (accountLogin == null) workspaceMembershipService.createOwnerWithoutSource(saved, owner);
+                else workspaceMembershipService.createMembership(saved, owner, Membership.WorkspaceRole.OWNER);
             }
             events.publishEvent(new WorkspaceCreatedEvent(saved.getId()));
             return saved;

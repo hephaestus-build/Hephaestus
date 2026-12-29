@@ -120,6 +120,33 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         assertThat(service(policy).providers()).isEqualTo(new WorkspaceProvidersDTO(List.of(gitlab), policy));
     }
 
+    @Test
+    void shouldCreateForTheCallerWithoutAnyProviderOperation() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(workspaces.createForAccount("design", "Design", null, null, 3L))
+                .thenReturn(TestEntities.workspace(11L, "design"));
+        assertThat(service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isEqualTo(11L);
+        InOrder order = inOrder(copies, removals, workspaces);
+        order.verify(copies).holdForCapture();
+        order.verify(removals).holdForAccount(3L, Removals.AccountWrite.RECORD);
+        order.verify(workspaces).createForAccount("design", "Design", null, null, 3L);
+        verifyNoInteractions(source, followed);
+    }
+
+    @Test
+    void shouldRecheckAdminOnlyWithoutASource() {
+        service = service(WorkspaceProperties.CreationPolicy.ADMIN_ONLY);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
+        when(roles.hold(3L)).thenReturn(HeldRole.USER);
+        assertThatThrownBy(() ->
+                        service.createWithoutSource(new CreateWorkspaceWithoutSourceRequestDTO("design", "Design")))
+                .isInstanceOf(AccessForbiddenException.class);
+        verifyNoInteractions(source, followed, workspaces);
+    }
+
     @AfterEach
     void signOut() {
         SecurityContextHolder.clearContext();
