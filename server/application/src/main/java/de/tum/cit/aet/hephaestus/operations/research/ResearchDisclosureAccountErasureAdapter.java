@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
@@ -22,15 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
  * as {@link ResearchDisclosurePersonDataCatalog}: the link goes, the removal obligation and the key stay.
  */
 @Component
+@ErasesColumns({"research_disclosure_subject.account_id", "research_disclosure.created_by_account_id"})
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ResearchDisclosureAccountErasureAdapter implements AccountErasureContributor {
+public class ResearchDisclosureAccountErasureAdapter {
 
     private final ResearchDisclosureRepository disclosures;
     private final NamedParameterJdbcTemplate jdbc;
     private final PrivacyJournal journal;
 
-    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseAccount(long accountId) {
         unlinkRows(accountId, null);

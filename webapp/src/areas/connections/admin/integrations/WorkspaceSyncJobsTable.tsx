@@ -80,7 +80,7 @@ function JobProgressPanel({ progress }: { progress: SyncJobProgress }) {
 	const hasUnits = unitsCompleted != null || unitsTotal != null;
 
 	return (
-		<div className="bg-muted/30 p-3">
+		<div className="bg-muted/50 p-3">
 			<DescriptionList>
 				{hasText(phase) && (
 					<DescriptionListRow label="Phase">

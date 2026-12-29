@@ -12,18 +12,19 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
@@ -164,7 +165,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var runtime = new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                List.of(mock(PersonEvidenceErasure.class)),
+                List.of(mock(JobEvidence.class)),
                 cancellation,
                 mock(ReviewJobSettlement.class),
                 runs,
@@ -224,7 +225,8 @@ class AgentPersonDataCatalogDatabaseTest {
         var transactions = new TransactionTemplate(
                 new DataSourceTransactionManager(Objects.requireNonNull(plain.getDataSource())));
         transactions.executeWithoutResult(transaction -> frozen.stream()
-                .sorted(Comparator.comparingInt(entry -> entry.store().getOrder()))
+                .sorted(Comparator.comparingInt(
+                        entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
         assertThat(plain.queryForList("SELECT id FROM review_job WHERE id=?", UUID.class, job))
                 .isEmpty();
@@ -400,7 +402,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var catalog = new AgentPersonDataCatalog(
                 jdbc,
                 JsonMapper.builder().findAndAddModules().build(),
-                List.of(mock(PersonEvidenceErasure.class)),
+                List.of(mock(JobEvidence.class)),
                 cancellation,
                 settlement,
                 mock(AgentRuns.class),

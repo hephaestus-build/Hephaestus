@@ -48,7 +48,7 @@ function WorkspaceIdentity({
 			</Avatar>
 			<span
 				className={cn(
-					"grid min-w-0 flex-1 text-start leading-4.5 wrap-anywhere",
+					"grid min-w-0 flex-1 text-start wrap-anywhere",
 					!inList && "group-data-[collapsible=icon]:sr-only",
 				)}
 			>
@@ -124,12 +124,7 @@ export function WorkspaceSwitcher({
 						<WorkspaceIdentity workspace={activeWorkspace} />
 						<ChevronsUpDown className="ms-auto text-muted-foreground group-data-[collapsible=icon]:hidden" />
 					</DropdownMenuTrigger>
-					<DropdownMenuContent
-						size="lg"
-						className="w-(--anchor-width) min-w-60"
-						align="start"
-						sideOffset={4}
-					>
+					<DropdownMenuContent className="w-(--anchor-width) min-w-60" align="start" sideOffset={4}>
 						<DropdownMenuGroup>
 							<DropdownMenuLabel>Workspaces</DropdownMenuLabel>
 							{/* The active workspace is still a destination from a global page such as instance administration. */}

@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -75,7 +75,7 @@ import tools.jackson.databind.node.ObjectNode;
     "calibration_file"
 })
 @ErasesColumns({"calibration_capture.account_id", "review_step.reader_id"})
-public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, WorkspacePurgeContributor {
+public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
     private static final Logger log = LoggerFactory.getLogger(EvidenceFolderPersonDataCatalog.class);
@@ -134,18 +134,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                         "t.account_id=:account",
                         "id,workspace_id,capture_id",
                         "id,workspace_id",
-                        "",
-                        // Before the captures: their deletion cascades to the files, which no receipt would count.
-                        -303),
+                        ""),
                 new PersonDataCatalog.Store() {
                     @Override
                     public String store() {
                         return "person_evidence_copy";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -300;
                     }
 
                     @Override
@@ -181,11 +174,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     @Override
                     public String store() {
                         return "review_attempt_input";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -299;
                     }
 
                     // The captured work of the open jobs whose copies name the person: the same copies, as rows of a
@@ -238,11 +226,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     @Override
                     public String store() {
                         return "review_step";
-                    }
-
-                    @Override
-                    public int getOrder() {
-                        return -298;
                     }
 
                     @Override
@@ -352,8 +335,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     "t.account_id=:account",
                     "id,workspace_id,item_id,item_version,captured_at,expires_at,digest,note,note_edited_at,expected_outcome,expected_at",
                     "id,workspace_id",
-                    "",
-                    -302);
+                    "");
         }
 
         @Override
@@ -527,7 +509,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         return -60;
     }
 
-    @Override
+    /**
+     * Every job whose inputs contain the exact subject, including developerless proof and copied
+     * inputs. Selection uses retained custody even after the job row expires. Receipts remain until
+     * physical cleanup is acknowledged.
+     */
     public Set<UUID> jobsContaining(PersonScope person) {
         return selectCopies(person, false).rows().stream()
                 .map(key -> UUID.fromString(key.columns().get("job_id")))
@@ -535,16 +521,18 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     @Override
-    public Set<UUID> jobsNaming(PersonScope person) {
-        if (person.accountId() == null) return Set.of();
+    public Set<UUID> jobsNaming(long accountId) {
         return Set.copyOf(jdbc.queryForList("""
                 SELECT DISTINCT j.id FROM review_job j
                 JOIN review_person p ON (p.workspace_id,p.review_id)=(j.workspace_id,j.review_id)
                 WHERE p.account_id=?
-                """, UUID.class, person.accountId()));
+                """, UUID.class, accountId));
     }
 
-    @Override
+    /**
+     * The results of other developers that go with the person because they are about a change that the person wrote and
+     * nothing tells who made the change that they read. A receipt or a copy record names nobody for them.
+     */
     public Set<UUID> resultsWithoutMakers(PersonScope person) {
         return unattributed.getObject().of(person);
     }

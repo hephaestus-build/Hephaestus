@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
@@ -12,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -21,36 +18,31 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class ExportRunnerTest extends BaseUnitTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<Owner> calls = new ArrayList<>();
-    private final List<DataOwner> owners = new ArrayList<>();
-    private final PersonDataRegistry registry = mock(PersonDataRegistry.class);
+    private final List<DataOwner> owners = new ArrayList<>(
+            Arrays.stream(Owner.values()).map(Source::new).toList().reversed());
     private final PersonScope scope = new PersonScope(42L, List.of(), List.of());
 
-    private ExportRunner runner() {
-        var stores = new ArrayList<PersonDataContributor>();
-        for (var id : Owner.values()) {
-            var store = mock(PersonDataContributor.class);
-            when(store.store()).thenReturn(id.name());
-            stores.add(store);
-            owners.add(new Source(id));
-        }
-        Collections.reverse(owners);
-        when(registry.stores()).thenReturn(stores);
-        return new ExportRunner(owners, registry, mapper, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    private JsonNode render(DataOwner.ExportRequest request, @Nullable Instant deliveredAt) {
+        var order = Arrays.stream(Owner.values())
+                .map(owner -> new ErasureOrder.Step(owner, owner.name()))
+                .toList();
+        return new ExportRunner(
+                        new PersonDataRegistry(owners, order), mapper, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+                .render(request, deliveredAt);
     }
 
     @Test
     void shouldKeepAllPortableFieldNamesAndTheirOrderInTheFile() {
-        var runner = runner();
         owners.set(0, new Source(owners.getFirst().owner()) {
             @Override
             public List<Section> export(ExportRequest request) {
@@ -59,7 +51,7 @@ class ExportRunnerTest extends BaseUnitTest {
                         .toList();
             }
         });
-        var file = runner.render(new Current(42), null);
+        var file = render(new Current(42), null);
         assertThat(file.propertyNames())
                 .containsExactly(
                         "schemaVersion",
@@ -87,9 +79,7 @@ class ExportRunnerTest extends BaseUnitTest {
 
     @Test
     void shouldAskEveryOwnerOnceAndGiveItOnlyItsOwnKeys() {
-        var runner = runner();
-        var result =
-                runner.render(new Frozen(scope, Map.of("WORK", new PersonDataSelection(List.of()))), Instant.EPOCH);
+        var result = render(new Frozen(scope, Map.of("WORK", new PersonDataSelection(List.of()))), Instant.EPOCH);
         assertThat(calls).containsExactlyElementsOf(ExportRunner.ORDER).containsExactlyInAnyOrder(Owner.values());
         assertThat(calls.getFirst()).isEqualTo(Owner.MENTOR);
         assertThat(calls.getLast()).isEqualTo(Owner.ACCOUNTS);
@@ -99,38 +89,13 @@ class ExportRunnerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnUnclaimedKeyBeforeReadingRecords() {
-        var runner = runner();
         var unknown = new Frozen(scope, Map.of("unknown", new PersonDataSelection(List.of())));
-        assertThatIllegalStateException().isThrownBy(() -> runner.render(unknown, null));
-        assertThat(calls).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAnAbsentOwnerBeforeReadingRecords() {
-        var runner = runner();
-        owners.removeFirst();
-        assertThatIllegalStateException().isThrownBy(() -> runner.render(new Current(42), null));
-        assertThat(calls).isEmpty();
-    }
-
-    @Test
-    void shouldRejectTwoOwnersOfAStoreBeforeReadingRecords() {
-        var runner = runner();
-        owners.set(0, new Source(owners.getFirst().owner()) {
-            @Override
-            public Set<String> stores() {
-                return Set.of(Owner.MENTOR.name());
-            }
-        });
-        assertThatIllegalStateException()
-                .isThrownBy(() -> runner.render(new Frozen(scope, Map.of()), null))
-                .withMessageContaining("Duplicate owner");
+        assertThatIllegalStateException().isThrownBy(() -> render(unknown, null));
         assertThat(calls).isEmpty();
     }
 
     @Test
     void shouldRejectDuplicateSectionsAndMissingSections() {
-        var runner = runner();
         owners.set(0, new Source(owners.getFirst().owner()) {
             @Override
             public List<Section> export(ExportRequest request) {
@@ -140,16 +105,15 @@ class ExportRunnerTest extends BaseUnitTest {
             }
         });
         assertThatIllegalStateException()
-                .isThrownBy(() -> runner.render(new Frozen(scope, Map.of()), null))
+                .isThrownBy(() -> render(new Frozen(scope, Map.of()), null))
                 .withMessageContaining("Duplicate export section");
         assertThatIllegalStateException()
-                .isThrownBy(() -> runner.render(new Current(42), null))
+                .isThrownBy(() -> render(new Current(42), null))
                 .withMessageContaining("Incomplete export");
     }
 
     @Test
     void shouldAbortBothDocumentsWhenAnOwnerFails() {
-        var runner = runner();
         owners.set(0, new Source(owners.getFirst().owner()) {
             @Override
             public List<Section> export(ExportRequest request) {
@@ -159,7 +123,7 @@ class ExportRunnerTest extends BaseUnitTest {
         for (var request : List.of(new Current(42), new Frozen(scope, Map.of()))) {
             calls.clear();
             assertThatIllegalStateException()
-                    .isThrownBy(() -> runner.render(request, null))
+                    .isThrownBy(() -> render(request, null))
                     .withMessage("read failed");
             assertThat(calls).hasSize(Owner.values().length - 1);
         }
@@ -178,8 +142,18 @@ class ExportRunnerTest extends BaseUnitTest {
         }
 
         @Override
-        public Set<String> stores() {
-            return Set.of(owner.name());
+        public Map<String, Policy> stores() {
+            return Map.of(owner.name(), new Policy(true, false, false, false));
+        }
+
+        @Override
+        public Found find(Search search) {
+            throw new AssertionError("An export selects nothing");
+        }
+
+        @Override
+        public Result erase(Removal removal) {
+            throw new AssertionError("An export erases nothing");
         }
 
         @Override
@@ -187,7 +161,7 @@ class ExportRunnerTest extends BaseUnitTest {
             calls.add(owner);
             if (request instanceof Current) return List.of();
             if (request instanceof Frozen frozen)
-                assertThat(frozen.selections().keySet()).isEqualTo(stores());
+                assertThat(frozen.selections().keySet()).isEqualTo(stores().keySet());
             return List.of(new Section(owner.name(), mapper.createArrayNode()));
         }
     }

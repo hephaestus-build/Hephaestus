@@ -38,7 +38,6 @@ public class HostPairingPersonDataCatalog implements PersonDataCatalog {
                 "t.approved_account_id = :account",
                 "id,client_kind,device_label,status,created_at,expires_at",
                 "id",
-                "",
-                -140));
+                ""));
     }
 }

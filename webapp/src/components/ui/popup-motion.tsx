@@ -63,10 +63,20 @@ const DIALOG_MOTION = {
 	default: {
 		backdrop:
 			"transition-opacity duration-200 ease-enter data-ending-style:duration-150 data-ending-style:ease-exit data-ending-style:opacity-0 data-starting-style:opacity-0",
-		content:
-			"transition-[opacity,scale] duration-200 ease-enter data-ending-style:duration-150 data-ending-style:ease-exit data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-98 motion-safe:data-starting-style:scale-98",
+		panel:
+			"transition-[opacity,scale,translate] duration-200 ease-enter data-ending-style:duration-150 data-ending-style:ease-exit data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:motion-safe:data-ending-style:translate-y-10 max-sm:motion-safe:data-starting-style:translate-y-10 sm:motion-safe:data-ending-style:scale-98 sm:motion-safe:data-starting-style:scale-98",
 	},
-	none: { backdrop: "", content: "" },
+	none: { backdrop: "", panel: "" },
 } as const;
 
-export { DIALOG_MOTION, InstantProvider, POPUP_MOTION, useInstant, useInstantOpenChange };
+/** Full-width buttons on a phone, with the main one on top. */
+const DIALOG_ACTIONS = "flex shrink-0 flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end";
+
+export {
+	DIALOG_ACTIONS,
+	DIALOG_MOTION,
+	InstantProvider,
+	POPUP_MOTION,
+	useInstant,
+	useInstantOpenChange,
+};

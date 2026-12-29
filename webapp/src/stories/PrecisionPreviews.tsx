@@ -1,19 +1,4 @@
-import {
-	DatePicker,
-	DatePickerClear,
-	DatePickerContent,
-	DatePickerField,
-	DatePickerHint,
-	DatePickerInput,
-	DatePickerTrigger,
-} from "@/components/ui/date-picker";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-	OtpInput,
-	OtpInputGroup,
-	OtpInputSeparator,
-	OtpInputSlot,
-} from "@/components/ui/otp-input";
 import {
 	Slider,
 	SliderControl,
@@ -72,39 +57,6 @@ export const precisionPreviews = {
 			<FieldLabel>Weekly summary</FieldLabel>
 			<TimeInput defaultValue="09:30" locale="en-US" />
 			<FieldDescription>Your local time.</FieldDescription>
-		</Field>
-	),
-	"Date Picker": (
-		<Field>
-			<FieldLabel>Due date</FieldLabel>
-			<DatePicker defaultValue="2026-07-16" today="2026-07-15">
-				<DatePickerField>
-					<DatePickerInput />
-					<DatePickerClear />
-					<DatePickerTrigger />
-				</DatePickerField>
-				<DatePickerHint />
-				<DatePickerContent />
-			</DatePicker>
-		</Field>
-	),
-	"OTP Input": (
-		<Field>
-			<FieldLabel>Verification code</FieldLabel>
-			<OtpInput defaultValue="482">
-				<OtpInputGroup>
-					<OtpInputSlot index={0} />
-					<OtpInputSlot index={1} />
-					<OtpInputSlot index={2} />
-				</OtpInputGroup>
-				<OtpInputSeparator />
-				<OtpInputGroup>
-					<OtpInputSlot index={3} />
-					<OtpInputSlot index={4} />
-					<OtpInputSlot index={5} />
-				</OtpInputGroup>
-			</OtpInput>
-			<FieldDescription>Paste the whole code or type it.</FieldDescription>
 		</Field>
 	),
 };

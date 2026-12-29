@@ -151,7 +151,7 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<dt className="text-xs text-muted-foreground">{term}</dt>
-			<dd className="text-lg leading-tight font-semibold text-foreground">
+			<dd className="text-lg font-semibold text-foreground">
 				{value}
 				{note !== undefined && (
 					<span className="ml-1.5 text-xs font-normal text-muted-foreground">
@@ -286,7 +286,7 @@ function BucketTable({
 				<Table bordered aria-label={`${def.label(providerType)} by week`}>
 					<TableHeader>
 						<TableRow variant="static">
-							<TableHead className="sticky left-0 z-20 bg-card">
+							<TableHead pinned>
 								<span className="block min-w-28 wrap-anywhere whitespace-normal">Week</span>
 							</TableHead>
 							{chart.kinds.map(({ kind }) => (
@@ -300,7 +300,7 @@ function BucketTable({
 					<TableBody>
 						{chart.weeks.map((week) => (
 							<TableRow key={week.start.getTime()} variant="static">
-								<TableCell className="sticky left-0 z-20 bg-card">
+								<TableCell pinned>
 									<span className="block min-w-28 wrap-anywhere whitespace-normal">
 										{capitalise(utcBucketLabel(week.start, "WEEK", span))}
 									</span>

@@ -37,18 +37,15 @@ public class MentorPlacePersonDataCatalog implements PersonDataCatalog.MentorSto
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new PlaceStore(
-                        "mentor_message",
-                        "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at",
-                        387),
-                new PlaceStore(
-                        "mentor_place", "id,kind,workspace_id,binding_id,container_id,thread_root,created_at", 388));
+                        "mentor_message", "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at"),
+                new PlaceStore("mentor_place", "id,kind,workspace_id,binding_id,container_id,thread_root,created_at"));
     }
 
     private final class PlaceStore extends LiveJdbcPersonDataStore {
         private final boolean place;
 
-        PlaceStore(String table, String columns, int order) {
-            super(jdbc, mapper, table, table, "t.account_id = :account", columns, "id", "", order);
+        PlaceStore(String table, String columns) {
+            super(jdbc, mapper, table, table, "t.account_id = :account", columns, "id", "");
             this.place = table.equals("mentor_place");
         }
 

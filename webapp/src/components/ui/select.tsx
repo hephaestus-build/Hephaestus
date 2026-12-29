@@ -17,7 +17,7 @@ import type * as React from "react";
 import { cn } from "cn";
 
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
-import { highlightedItem } from "@/components/ui/part-class";
+import { listCheck, listFrame, listLabel, listRow } from "@/components/ui/part-class";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
@@ -188,7 +188,7 @@ function SelectContent({
 	className,
 	side = "bottom",
 	sideOffset = 4,
-	align = "center",
+	align = "start",
 	alignOffset = 0,
 	alignItemWithTrigger = true,
 	...props
@@ -201,7 +201,8 @@ function SelectContent({
 			alignOffset={alignOffset}
 			alignItemWithTrigger={alignItemWithTrigger}
 			className={cn(
-				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none has-data-[slot=select-list]:flex has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
+				listFrame,
+				"relative isolate w-(--anchor-width) min-w-36 origin-(--transform-origin) has-data-[slot=select-list]:flex has-data-[slot=select-list]:min-w-56 has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
 				className,
 			)}
 			{...props}
@@ -218,12 +219,7 @@ function SelectLabel({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof SelectGroupLabel>>) {
-	return (
-		<SelectGroupLabel
-			className={cn("px-1.5 py-1 text-xs text-muted-foreground", className)}
-			{...props}
-		/>
-	);
+	return <SelectGroupLabel className={cn(listLabel, className)} {...props} />;
 }
 
 /**
@@ -237,8 +233,8 @@ function SelectItem({
 	return (
 		<SelectItemPrimitive
 			className={cn(
-				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
-				highlightedItem,
+				listRow,
+				"w-full pe-8 data-highlighted:**:text-accent-foreground *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
 				className,
 			)}
 			{...props}
@@ -247,7 +243,7 @@ function SelectItem({
 				{/* Text directly in a flex row cannot end in "…", so it gets its own span. */}
 				{typeof children === "string" ? <span className="truncate">{children}</span> : children}
 			</span>
-			<SelectItemIndicator className="pointer-events-none absolute end-2 flex size-4 items-center justify-center">
+			<SelectItemIndicator className={listCheck}>
 				<CheckIcon aria-hidden className="pointer-events-none" />
 			</SelectItemIndicator>
 		</SelectItemPrimitive>
@@ -263,7 +259,7 @@ function SelectSeparator({
 }: Styled<React.ComponentProps<typeof SelectSeparatorPrimitive>>) {
 	return (
 		<SelectSeparatorPrimitive
-			className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
+			className={cn("pointer-events-none mx-2 my-1.5 h-px bg-border", className)}
 			{...props}
 		/>
 	);

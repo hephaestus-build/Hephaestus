@@ -12,7 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSuppor
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -853,7 +854,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    private PersonDataRegistry personData;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     @Test
     void shouldKeepAProtectedRecoveryReceiptWhenAClosedReleaseDisappearsFromAnExistingPreview() {
@@ -864,7 +865,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
-        var journalStore = personData.stores().stream()
+        var journalStore = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(store -> store.store().equals("privacy_journal"))
                 .findFirst()
                 .orElseThrow();

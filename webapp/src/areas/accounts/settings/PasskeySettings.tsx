@@ -6,17 +6,17 @@ import { PasskeySection, type PasskeySectionProps } from "./PasskeySection";
 
 export function PasskeySettings({
 	section,
-	look,
+	level,
 	confirmation,
 }: {
 	section: PasskeySectionProps;
 	/** `page` for a section of an admin page. */
-	look?: PasskeySectionProps["look"];
+	level?: PasskeySectionProps["level"];
 	confirmation: ConfirmAccessDialogProps;
 }) {
 	return (
 		<>
-			<PasskeySection {...section} look={look} />
+			<PasskeySection {...section} level={level} />
 			<ConfirmAccessDialog {...confirmation} />
 		</>
 	);
