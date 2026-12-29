@@ -11,8 +11,9 @@ import { DescriptionList, DescriptionListRow } from "@/components/ui/description
 import { daysAfter, daysBefore, minutesBefore } from "@/stories/story-clock";
 import type { Comparison, VersionTest } from "./calibration";
 import { SavedWork } from "./CalibrationWork";
-import { Back, Jump, practices, reviewQuote, useJourney, type Visit } from "./journey";
+import { Jump, practices, reviewQuote, useJourney, type Visit } from "./journey";
 import { PracticeTestMatrix } from "./PracticeTestMatrix";
+import { examples } from "./review-examples";
 import { WorkspacePracticeFiles } from "./WorkspacePracticeFiles";
 import { WorkspaceSavedCases } from "./WorkspaceSavedCases";
 
@@ -142,11 +143,37 @@ export function Workflows({
 	first: boolean;
 }) {
 	const { page, selection } = visit;
-	const { admin, go, workflowName } = useJourney();
+	const { backLink, admin, go, workflowName } = useJourney();
 	const { active, tested, draft, setDraft } = workflow;
 
+	const example = examples.find(({ item }) => item.id === selection);
+	if (page === "Workflow version" && example) {
+		return (
+			<PageLayout width="reading">
+				<PageHeader
+					title={example.workflow}
+					description={`${example.item.label} · v1`}
+					back={backLink}
+				/>
+				<Section title="Active practices">
+					<ul className="divide-y">
+						{example.practices.map((practice) => (
+							<li className="py-2" key={practice}>
+								{practice}
+							</li>
+						))}
+					</ul>
+				</Section>
+				<Section title="Recent run">
+					<Jump to="Review run" selection={example.item.id}>
+						{example.item.title}
+					</Jump>
+				</Section>
+			</PageLayout>
+		);
+	}
 	const versionTabs = (
-		<nav aria-label="Change review" className="flex flex-wrap gap-4 border-b pb-3 text-sm">
+		<nav aria-label="Pull request review" className="flex flex-wrap gap-4 border-b pb-3 text-sm">
 			<Jump to="Workflow version">Definition</Jump>
 			<Jump to="Versions">Versions</Jump>
 			<Jump to="Tests">Tests</Jump>
@@ -158,7 +185,7 @@ export function Workflows({
 			{practices.map((practice) => (
 				<DescriptionListRow key={practice} label={practice}>
 					<span className="me-3">Active · v{active.includes(practice) ? 4 : 3}</span>
-					<Jump to="Workflow version">Change review v4</Jump>
+					<Jump to="Workflow version">Pull request review v4</Jump>
 				</DescriptionListRow>
 			))}
 		</DescriptionList>
@@ -168,7 +195,7 @@ export function Workflows({
 			<PageLayout width="reading">
 				<PageHeader
 					title={page}
-					back={<Back />}
+					back={backLink}
 					actions={
 						admin ? (
 							<Button variant="outline" onClick={() => go("Practice setup")}>
@@ -218,11 +245,11 @@ export function Workflows({
 			<PageLayout width="focused">
 				<PageHeader
 					title={page}
-					back={<Back />}
+					back={backLink}
 					description="One workflow serves three practices. Each practice keeps its own instructions."
 					tabs={page === "Used by" ? versionTabs : undefined}
 				/>
-				<Section title="Change review" description="v4 also reads the diff.">
+				<Section title="Pull request review" description="v4 also reads the diff.">
 					{assignments}
 				</Section>
 				<div className="flex flex-wrap items-center gap-4">
@@ -239,7 +266,7 @@ export function Workflows({
 			<PageLayout width="focused">
 				<PageHeader
 					title={workflowName}
-					back={<Back />}
+					back={backLink}
 					tabs={
 						<nav className="flex gap-4 border-b pb-3 text-sm">
 							<strong>{workflowName}</strong>
@@ -247,22 +274,32 @@ export function Workflows({
 						</nav>
 					}
 				/>
-				<Section title="Change review" description="Pull requests · 3 practices">
+				<Section title="Pull request review" description={practices.join(" · ")}>
 					<div className="flex flex-wrap gap-4 text-sm">
-						<Jump to="Workflow version">Change review v4</Jump>
+						<Jump to="Workflow version">Pull request review v4</Jump>
 						<Jump to="Versions">Versions</Jump>
 						<Jump to="Tests">Tests</Jump>
 						<Jump to="Used by">Used by</Jump>
 					</div>
 				</Section>
+				{examples.map(({ item, workflow: title, practices: checks }) => (
+					<Section key={item.id} title={title} description={checks.join(" · ")}>
+						<div className="text-sm">
+							<Jump to="Workflow version" selection={item.id}>
+								{title} v1
+							</Jump>{" "}
+							· {item.label}
+						</div>
+					</Section>
+				))}
 			</PageLayout>
 		);
 	}
 	if (page === "Versions") {
 		return (
 			<PageLayout width="focused">
-				<PageHeader title="Versions" back={<Back />} tabs={versionTabs} />
-				<Section title="Change review">
+				<PageHeader title="Versions" back={backLink} tabs={versionTabs} />
+				<Section title="Pull request review">
 					<div className="flex flex-wrap gap-4">
 						<Jump to="Workflow version">v4 · Description and diff</Jump>
 						<Jump to="Source" selection="3">
@@ -277,13 +314,13 @@ export function Workflows({
 		return (
 			<PageLayout width="focused">
 				<PageHeader
-					title={`Change review · v${selection ?? "4"}`}
+					title={`Pull request review · v${selection ?? "4"}`}
 					description={
 						page === "Source"
 							? "Source at execution"
 							: "Shared by three practices · Practice instructions stay separate."
 					}
-					back={<Back />}
+					back={backLink}
 					tabs={page === "Source" ? undefined : versionTabs}
 					actions={
 						page === "Source" ? undefined : <Button onClick={() => go("Tests")}>Open tests</Button>
@@ -320,8 +357,8 @@ export function Workflows({
 			<PageLayout width="reading">
 				<PageHeader
 					title={page === "Production runs" ? "Runs" : "Review · PR 48"}
-					back={<Back />}
-					description="History · Production · Change review v4"
+					back={backLink}
+					description="History · Production · Pull request review v4"
 				/>
 				{page === "Production runs" ? (
 					<Jump to="Production review" selection={workflow.production}>
@@ -351,7 +388,7 @@ function Tests({
 	tabs: ReactNode;
 }) {
 	const { page, selection } = visit;
-	const { go, workflowName, testCancelled: cancelled, cancelTest } = useJourney();
+	const { backLink, go, workflowName, testCancelled: cancelled, cancelTest } = useJourney();
 	const { cases, setCases, tested, setTested } = workflow;
 
 	if (page === "Attempt") {
@@ -361,8 +398,8 @@ function Tests({
 			<PageLayout width="focused">
 				<PageHeader
 					title={`Case ${selection ?? ""} · ${failed ? "Failed" : state}`}
-					description="Change review · v4 · Spruce"
-					back={<Back />}
+					description="Pull request review · v4 · Spruce"
+					back={backLink}
 					tabs={tabs}
 				/>
 				<Section title="Name the risk">
@@ -412,7 +449,7 @@ function Tests({
 			<PageLayout width="focused">
 				<PageHeader
 					title={page}
-					back={<Back />}
+					back={backLink}
 					tabs={
 						<nav className="flex gap-4 border-b pb-3 text-sm">
 							<Jump to="Workflows">{workflowName}</Jump>
@@ -420,7 +457,7 @@ function Tests({
 						</nav>
 					}
 				/>
-				<Section title="Change review" actions={action}>
+				<Section title="Pull request review" actions={action}>
 					<WorkspaceSavedCases
 						versions={[
 							{ title: "Version 3", practiceSlug: "risk", versionId: "3", name: "Name the risk" },
@@ -476,9 +513,9 @@ function Tests({
 		<PageLayout width="focused">
 			<PageHeader
 				title={plan ? "Test plan" : heading}
-				back={<Back />}
+				back={backLink}
 				tabs={tabs}
-				description="Change review · Tests use saved copies. They don’t post feedback or change standing."
+				description="Pull request review · Tests use saved copies. They don’t post feedback or change standing."
 			/>
 			<Section
 				title="Name the risk"
@@ -570,7 +607,7 @@ function Tests({
 
 function Activation({ workflow }: { workflow: WorkflowState }) {
 	const { active, setActive, selected, setSelected } = workflow;
-	const { go } = useJourney();
+	const { backLink, go } = useJourney();
 	const [mode, setMode] = useState<"apply" | "restore">("apply");
 	const [saved, setSaved] = useState(false);
 	const targets =
@@ -579,8 +616,8 @@ function Activation({ workflow }: { workflow: WorkflowState }) {
 		<PageLayout width="reading">
 			<PageHeader
 				title="Practice setup"
-				back={<Back />}
-				description="Change review · Practice instructions stay the same."
+				back={backLink}
+				description="Pull request review · Practice instructions stay the same."
 			/>
 			<Section
 				title="Activate for selected practices"

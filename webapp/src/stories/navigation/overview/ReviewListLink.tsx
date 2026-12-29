@@ -91,6 +91,14 @@ export function ReviewListLink({ workspaceSlug, destination, ...props }: ReviewL
 					go("Waiting");
 					return;
 				}
+				if (
+					destination.list === "reviews" &&
+					(destination.search.queueState === "RUNNING" ||
+						destination.search.status?.[0] === "RUNNING")
+				) {
+					go("Running");
+					return;
+				}
 				if (period) {
 					go(
 						"Records",

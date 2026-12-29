@@ -19,11 +19,22 @@ export const Member = meta.story({
 	},
 });
 
-/** Main has the web shell and practice setup. PR #8255 adds Overview and PR #8260 has workflow tests. The proposed admin group puts Runs and Workflows beside Overview. Open Workflows to find Tests inside a version. */
+/** Main has the web shell and practice setup. PR #8255 adds Overview and PR #8260 has workflow tests. The proposed admin group puts Runs and Workflows beside Overview. Open Workflows for pull requests, Outline documents and Slack threads. Tests are inside the pull request workflow. */
 export const Admin = meta.story({
 	args: { start: "Overview" },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+		if (import.meta.env.MODE !== "test") {
+			return;
+		}
+		await userEvent.click(canvas.getByRole("link", { name: /2 reviews running/u }));
+		await expect(canvas.getByRole("heading", { name: "Queue · 2" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("link", { name: /Release checklist/u }));
+		await expect(canvas.getByRole("link", { name: "Document review v1" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("link", { name: "Work" }));
+		await expect(canvas.queryByRole("button", { name: /Back to/u })).toBeNull();
+		await userEvent.click(canvas.getByRole("link", { name: /Friday handoff/u }));
+		await expect(canvas.getByRole("button", { name: "Back to Work" })).toBeVisible();
 	},
 });
 

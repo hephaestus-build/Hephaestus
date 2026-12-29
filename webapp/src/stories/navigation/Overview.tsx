@@ -113,15 +113,16 @@ export function Overview({ visit }: { visit: Visit }) {
 					if (!link) {
 						return;
 					}
-					if (link.hash === "#review-run") {
+					if (link.hash.startsWith("#review-run-")) {
 						event.preventDefault();
-						go("Review run");
+						const run = snapshot.head.find((row) => link.hash === `#review-run-${row.reviewId}`);
+						go("Review run", run?.status === "RUNNING" ? run.reviewId : undefined);
 					}
 					if (link.hash.startsWith("#record-")) {
 						event.preventDefault();
 						const record = current.reviews.find((row) => row.id === link.hash.slice(8));
-						if (record?.status === "QUEUED") {
-							go("Review run");
+						if (record?.status === "QUEUED" || record?.status === "RUNNING") {
+							go("Review run", record.status === "RUNNING" ? record.item.id : undefined);
 							return;
 						}
 						if (record) {

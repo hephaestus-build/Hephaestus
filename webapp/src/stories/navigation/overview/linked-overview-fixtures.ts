@@ -48,7 +48,7 @@ const weekend = (age: number) => [0, 6].includes(new Date(today - age * DAY_MS).
 const REVIEWS: Record<Workspace, (age: number) => number> = {
 	normal: (age) => {
 		if (age === 0) {
-			return 5;
+			return 5 + snapshot.running;
 		}
 		return weekend(age)
 			? Math.round(noise(age) * 0.7)
@@ -196,7 +196,7 @@ function dayOf(workspace: Workspace, age: number) {
 	const running =
 		new Map<Workspace, number>([
 			["busy", 60],
-			["normal", 0],
+			["normal", snapshot.running],
 			["stalled", 1],
 			["recovering", 4],
 			["course", 3],
@@ -206,7 +206,7 @@ function dayOf(workspace: Workspace, age: number) {
 	const queued =
 		new Map<Workspace, number>([
 			["busy", 7],
-			["normal", 1],
+			["normal", snapshot.waiting],
 			["stalled", 168],
 			["recovering", 113],
 			["course", 2],
@@ -295,11 +295,16 @@ export function overviewPeriod(
 		const day = new Date(today - age * DAY_MS);
 		const { reviews, results, feedback } = dayOf(workspace, age);
 		const count = sum(reviews);
+		const currentItems = workspace === "normal" && age === 0 ? snapshot.head : [];
 		const perKind = share(
-			count,
+			count - currentItems.length,
 			kinds.map(([, weight]) => weight),
 			noise(age, 6) * 0.5,
 		);
+		const workKinds = Object.fromEntries(kinds.map(([kind], i) => [kind, perKind[i] ?? 0]));
+		for (const { item } of currentItems) {
+			workKinds[item.kind] = (workKinds[item.kind] ?? 0) + 1;
+		}
 		buckets.push({
 			start: day,
 			reviews: count,
@@ -309,7 +314,7 @@ export function overviewPeriod(
 				reviews,
 				results,
 				feedback,
-				workKinds: Object.fromEntries(kinds.map(([kind], i) => [kind, perKind[i] ?? 0])),
+				workKinds,
 			},
 		});
 		for (const [part, [key, field]] of (
@@ -558,7 +563,12 @@ export function workOf(workspace: Workspace, period: OverviewPeriod, selection?:
 			if (!sample || list.length === 5) {
 				break;
 			}
-			const kind = kinds[index] ?? "scm.pull_request";
+			const active =
+				workspace === "normal" && (status === "QUEUED" || status === "RUNNING")
+					? snapshot.head[index]
+					: undefined;
+			const kind = active?.item.kind ?? kinds[0] ?? "scm.pull_request";
+			kinds.splice(kinds.indexOf(kind), 1);
 			const position = list.length;
 			const ended = status === "COMPLETE" || status === "PARTIAL";
 			const createdAt = new Date(
@@ -572,18 +582,15 @@ export function workOf(workspace: Workspace, period: OverviewPeriod, selection?:
 				id: `${sample.id.slice(0, -3)}${100 + from + position}`,
 				status,
 				stopReason: status === "FAILED" ? "EXECUTION_FAILED" : null,
-				createdAt: status === "QUEUED" ? (snapshot.oldestWaitingSince ?? createdAt) : createdAt,
+				createdAt: active?.since ?? createdAt,
 				orderedAt: createdAt,
-				item:
-					status === "QUEUED" && snapshot.head[0]
-						? snapshot.head[0].item
-						: {
-								id: `item-${from}-${position}`,
-								kind,
-								label: kind.startsWith("scm.") ? `#${1436 - from - position}` : "Reviewed work",
-								title: TITLES[source][(from + position) % 5],
-								provider: PROVIDERS.get(kind) ?? "GITHUB",
-							},
+				item: active?.item ?? {
+					id: `item-${from}-${position}`,
+					kind,
+					label: kind.startsWith("scm.") ? `#${1436 - from - position}` : "Reviewed work",
+					title: TITLES[source][(from + position) % 5],
+					provider: PROVIDERS.get(kind) ?? "GITHUB",
+				},
 				results: ended
 					? {
 							met: met[done] ?? 0,

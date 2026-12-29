@@ -15,7 +15,7 @@ export const healthy = {
 		reviewModel: "Spruce",
 		budget: { spentUsd: 41, budgetUsd: 100 },
 	},
-	integrations: { connected: ["GITHUB", "GITLAB"], faults: [] },
+	integrations: { connected: ["GITHUB", "GITLAB", "OUTLINE", "SLACK"], faults: [] },
 	silentMode: false,
 	commentDelivery: { failed: false, unconfirmed: false },
 	practicesChosen: true,

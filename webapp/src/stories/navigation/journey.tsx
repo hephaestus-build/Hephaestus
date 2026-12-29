@@ -70,6 +70,7 @@ export type Page =
 	| "GitLab"
 	| "Filtered work"
 	| "Waiting"
+	| "Running"
 	| "History"
 	| "Delivery actions"
 	| "Review run"
@@ -135,7 +136,15 @@ export function useJourney() {
 	if (!journey) {
 		throw new Error("Open this page in the navigation story.");
 	}
-	return journey;
+	const { previous, back, workflowName } = journey;
+	const name = previous === "Workflows" ? workflowName : previous;
+	const backLink = previous ? (
+		<InlineLink size="sm" tone="action" onClick={back}>
+			<ArrowLeft aria-hidden className="size-4" />
+			Back to {name}
+		</InlineLink>
+	) : undefined;
+	return { ...journey, backLink };
 }
 export function Jump({
 	to,
@@ -161,14 +170,4 @@ export function Jump({
 			{children}
 		</InlineLink>
 	);
-}
-export function Back() {
-	const { previous, back, workflowName } = useJourney();
-	const name = previous === "Workflows" ? workflowName : previous;
-	return previous ? (
-		<InlineLink size="sm" tone="action" onClick={back}>
-			<ArrowLeft aria-hidden className="size-4" />
-			Back to {name}
-		</InlineLink>
-	) : null;
 }

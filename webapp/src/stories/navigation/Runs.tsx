@@ -1,6 +1,7 @@
 import { FlaskConical, Clock, MessageSquare, SearchCheck } from "lucide-react";
 import { useState } from "react";
 import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -10,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { formatNumber } from "@/lib/numbers";
-import { Back, Jump, useJourney, reviewQuote, type Page } from "./journey";
+import { Jump, useJourney, reviewQuote, type Page, type Visit } from "./journey";
+import { stageTime } from "./overview/review-flow";
+import { examples } from "./review-examples";
 import { ReviewCaseFacts } from "./ReviewCaseFacts";
 import { MENTORING_RUN_STATUS } from "./run-status";
 
@@ -19,6 +22,8 @@ const status = {
 	HELD: { label: "Held", icon: Clock, badgeVariant: "warning", description: "Waiting for budget." },
 } as const;
 interface Run {
+	example?: (typeof examples)[number];
+	id?: string;
 	page: Page;
 	kind: "Review" | "Mentoring" | "Test";
 	name: string;
@@ -54,6 +59,15 @@ const mentor: Run = {
 	cost: "$0.006",
 };
 const live: Run[] = [
+	...examples.map((example): Run => ({
+		page: "Review run",
+		id: example.item.id,
+		example,
+		kind: "Review",
+		name: `${example.item.label} · ${example.item.title}`,
+		state: "RUNNING",
+		time: `${stageTime(example.seconds)} running`,
+	})),
 	{
 		page: "Active turn",
 		kind: "Mentoring",
@@ -88,6 +102,16 @@ const cancelledTest: Run = {
 	reason: "You cancelled the test.",
 };
 const past: Run[] = [
+	...examples.map((example): Run => ({
+		page: "Review run",
+		id: `${example.item.id}-previous`,
+		example,
+		kind: "Review",
+		name: `${example.item.label} · ${example.item.title}`,
+		state: "COMPLETED",
+		...example.previous,
+		time: `Earlier revision · ${example.previous.time}`,
+	})),
 	{
 		page: "Private turn",
 		kind: "Mentoring",
@@ -118,9 +142,10 @@ const past: Run[] = [
 ];
 const icons = { Review: SearchCheck, Mentoring: MessageSquare, Test: FlaskConical };
 export function RunList({ page }: { page: Page }) {
-	const { finished, outcome, testCancelled, production } = useJourney();
-	const [filter, setFilter] = useState(page === "Waiting" ? "Review" : "All");
-	const [waitingOnly, setWaitingOnly] = useState(page === "Waiting");
+	const { backLink, finished, outcome, testCancelled, production } = useJourney();
+	const filtered = page === "Waiting" || page === "Running";
+	const [filter, setFilter] = useState(filtered ? "Review" : "All");
+	const [state, setState] = useState(filtered ? page : undefined);
 	const history = page === "History";
 	const delivery = page === "Delivery actions";
 	const [snapshot] = useState(finished && page !== "Waiting");
@@ -139,19 +164,21 @@ export function RunList({ page }: { page: Page }) {
 	};
 	const recorded = production === undefined ? completed : [launched, ...completed];
 	const rows = (history ? recorded : queue).filter(
-		(run) => (filter === "All" || filter === run.kind) && (!waitingOnly || run.state === "QUEUED"),
+		(run) =>
+			(filter === "All" || filter === run.kind) &&
+			(state === undefined || run.state === (state === "Waiting" ? "QUEUED" : "RUNNING")),
 	);
 	return (
 		<PageLayout width="focused">
 			<PageHeader
 				title="Runs"
-				back={<Back />}
+				back={backLink}
 				tabs={
 					<nav aria-label="Run views" className="flex flex-wrap gap-5 border-b text-sm">
 						{(["Runs", "History", "Delivery actions"] as const).map((tab) => (
 							<span
 								className={
-									tab === (page === "Waiting" ? "Runs" : page)
+									tab === (filtered ? "Runs" : page)
 										? "border-b-2 border-primary pb-2 font-semibold"
 										: "pb-2"
 								}
@@ -199,9 +226,9 @@ export function RunList({ page }: { page: Page }) {
 								</SegmentedControlItem>
 							))}
 						</SegmentedControl>
-						{waitingOnly && (
-							<Button variant="outline" size="sm" onClick={() => setWaitingOnly(false)}>
-								Waiting ×
+						{state && (
+							<Button variant="outline" size="sm" onClick={() => setState(undefined)}>
+								{state} ×
 							</Button>
 						)}
 					</div>
@@ -217,10 +244,12 @@ export function RunList({ page }: { page: Page }) {
 						{rows.length === 0 && <p>No runs match this filter.</p>}
 						<ul className="divide-y text-sm">
 							{rows.map((run) => {
-								const Icon = icons[run.kind];
+								const Icon = run.example
+									? reviewedWorkIcon(run.example.item.kind, run.example.item.provider)
+									: icons[run.kind];
 								return (
 									<li
-										key={run.page}
+										key={run.id ?? run.page}
 										className="flex flex-wrap items-start justify-between gap-2 py-4"
 									>
 										<div className="flex min-w-0 items-start gap-3">
@@ -228,7 +257,7 @@ export function RunList({ page }: { page: Page }) {
 											<div className="space-y-1">
 												<Jump
 													to={run.page}
-													selection={run.page === "Production review" ? production : undefined}
+													selection={run.page === "Production review" ? production : run.id}
 												>
 													{run.kind} · {run.name}
 												</Jump>
@@ -249,35 +278,36 @@ export function RunList({ page }: { page: Page }) {
 		</PageLayout>
 	);
 }
-export function RunDetail({ page }: { page: Page }) {
-	const { finished, finish, go, outcome, testCancelled } = useJourney();
+export function RunDetail({ page, selection }: Visit) {
+	const { backLink, finished, finish, go, outcome, testCancelled } = useJourney();
 	const current = finished ? review : waiting;
 	const run =
-		page === "Review run"
+		page === "Review run" && selection === undefined
 			? current
 			: [...(testCancelled ? [cancelledTest] : []), ...live, ...past, mentor].find(
-					(row) => row.page === page,
+					(row) => row.page === page && row.id === selection,
 				);
 	if (!run) {
 		return null;
 	}
+	const source = run.example
+		? `${run.example.workflow} · ${run.example.item.label}`
+		: "GitHub · atlas/imports";
 	const description =
-		run.kind === "Test"
-			? "Test only · No live feedback or standing changes."
-			: "GitHub · atlas/imports";
+		run.kind === "Test" ? "Test only · No live feedback or standing changes." : source;
 	const privateTurn = run.kind === "Mentoring" && page !== "Mentor turn";
 	return (
 		<PageLayout width="reading">
 			<PageHeader
 				title={`${run.kind} · ${run.name}`}
 				status={<StatusBadge def={status[run.state]} />}
-				back={<Back />}
+				back={backLink}
 				description={
 					privateTurn ? "Private conversation · Only usage and timing are visible." : description
 				}
 			/>
 			<DescriptionList>
-				{page === "Review run" && (
+				{run === current && (
 					<DescriptionListRow label="Times">
 						{run === waiting
 							? "Queued at 09:00 · Checked at 09:08 UTC"
@@ -299,9 +329,15 @@ export function RunDetail({ page }: { page: Page }) {
 				)}
 				{run.kind === "Review" && (
 					<DescriptionListRow label="Workflow">
-						<Jump to="Source" selection="3">
-							Change review v3
-						</Jump>
+						{run.example ? (
+							<Jump to="Workflow version" selection={run.example.item.id}>
+								{run.example.workflow} v1
+							</Jump>
+						) : (
+							<Jump to="Source" selection="3">
+								Pull request review v3
+							</Jump>
+						)}
 					</DescriptionListRow>
 				)}
 			</DescriptionList>
@@ -344,15 +380,35 @@ export function RunDetail({ page }: { page: Page }) {
 		</PageLayout>
 	);
 }
-export function Results({ page }: { page: Page }) {
-	const { outcome, go } = useJourney();
+export function Results({ page, selection }: Visit) {
+	const { backLink, admin, outcome, go } = useJourney();
 	const [retried, setRetried] = useState(false);
 	const [disagree, setDisagree] = useState(false);
 	const own = page === "Review result";
+	const example = examples.find(({ item }) => item.id === selection);
+	if (own && example) {
+		return (
+			<PageLayout width="reading">
+				<PageHeader
+					title={example.item.title}
+					description={`${example.item.label} · Earlier revision`}
+					back={backLink}
+				/>
+				<Section title={example.practices[0]}>
+					<p>{example.result}</p>
+					{admin && (
+						<Jump to="Review run" selection={`${example.item.id}-previous`}>
+							Open review run
+						</Jump>
+					)}
+				</Section>
+			</PageLayout>
+		);
+	}
 	if (page === "Failure details") {
 		return (
 			<PageLayout width="reading">
-				<PageHeader title="Explain the change" back={<Back />} />
+				<PageHeader title="Explain the change" back={backLink} />
 				<Section title="Step 2 · Read the diff">
 					The source stopped responding. The review saved no result for this practice.
 				</Section>
@@ -362,7 +418,7 @@ export function Results({ page }: { page: Page }) {
 	if (page === "Delivery") {
 		return (
 			<PageLayout width="reading">
-				<PageHeader title="Delivery" back={<Back />} description="F2 · GitHub comment on PR 42" />
+				<PageHeader title="Delivery" back={backLink} description="F2 · GitHub comment on PR 42" />
 				<Section title={outcome}>
 					{outcome === "Sent" && (
 						<>
@@ -410,9 +466,11 @@ export function Results({ page }: { page: Page }) {
 		<PageLayout width="reading">
 			<PageHeader
 				title={own ? "PR 38 · Document the release decision" : "Saved results"}
-				back={<Back />}
+				back={backLink}
 				description={
-					own ? "Review · Atlas" : "PR 42 · Retry failed imports · Revision b · Change review v3"
+					own
+						? "Review · Atlas"
+						: "PR 42 · Retry failed imports · Revision b · Pull request review v3"
 				}
 			/>
 			<Section

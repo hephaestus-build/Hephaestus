@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import { daysBefore } from "@/stories/story-clock";
-import { Back, Jump, useJourney, type Page } from "./journey";
+import { Jump, useJourney, type Page } from "./journey";
 
 function GoalSummary({
 	words,
@@ -124,7 +124,7 @@ export function Mentoring({
 	profile: ProfileState;
 	first: boolean;
 }) {
-	const { workspace, admin, go, back, previous } = useJourney();
+	const { backLink, workspace, admin, go, back } = useJourney();
 	const { goal, setGoal, note, enabled, setEnabled, messages, setMessages } = profile;
 	const suggestion =
 		note === initialNote
@@ -136,7 +136,7 @@ export function Mentoring({
 	const header = (
 		<PageHeader
 			title={page}
-			back={<Back />}
+			back={backLink}
 			description={page === "Profile" ? "Private to you" : workspace}
 		/>
 	);
@@ -269,7 +269,7 @@ export function Mentoring({
 		<PageLayout width="reading">
 			<PageHeader
 				title="Mentoring"
-				back={previous ? <Back /> : undefined}
+				back={backLink}
 				description={`Private to you in ${workspace}`}
 				actions={
 					admin ? (

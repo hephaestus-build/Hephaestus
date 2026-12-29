@@ -3,7 +3,14 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { Destinations } from "./Destinations";
 import { Frame } from "./Frame";
-import { Destination, type Scenario, type Visit, type Journey } from "./journey";
+import {
+	administration,
+	members,
+	Destination,
+	type Scenario,
+	type Visit,
+	type Journey,
+} from "./journey";
 import { Mentoring, useProfile } from "./Mentoring";
 import { Overview } from "./Overview";
 import { People } from "./People";
@@ -90,7 +97,20 @@ export function Navigation(scenario: Scenario) {
 	const journey: Journey = {
 		go,
 		back: () => window.history.back(),
-		previous: entries[index - 1]?.page,
+		previous:
+			[...members, ...administration].some(([name]) => name === current.page) ||
+			[
+				"History",
+				"Delivery actions",
+				"Search",
+				"Profile",
+				"Account settings",
+				"Help",
+				"Send feedback",
+				"Sign out",
+			].includes(current.page)
+				? undefined
+				: entries[index - 1]?.page,
 		admin: scenario.reader !== "member" && workspace === "Atlas" && scenario.native !== true,
 		native: scenario.native === true,
 		workspace,
@@ -108,7 +128,7 @@ export function Navigation(scenario: Scenario) {
 		if (["Overview", "Activity"].includes(page)) {
 			return <Overview visit={visit} />;
 		}
-		if (["Runs", "Waiting", "History", "Delivery actions"].includes(page)) {
+		if (["Runs", "Waiting", "Running", "History", "Delivery actions"].includes(page)) {
 			return <RunList page={page} />;
 		}
 		if (
@@ -126,7 +146,7 @@ export function Navigation(scenario: Scenario) {
 			return <RunDetail {...visit} />;
 		}
 		if (["Saved results", "Delivery", "Failure details", "Review result"].includes(page)) {
-			return <Results page={page} />;
+			return <Results {...visit} />;
 		}
 		if (
 			["People", "Sam Vale", "GitHub", "GitLab", "Manage access", "Filtered work"].includes(page)

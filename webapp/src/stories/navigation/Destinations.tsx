@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -6,11 +7,12 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { administration, members, Back, Jump, useJourney, type Page, type Visit } from "./journey";
+import { administration, members, Jump, useJourney, type Page, type Visit } from "./journey";
+import { examples } from "./review-examples";
 
 export function Destinations({ visit, first }: { visit: Visit; first: boolean }) {
 	const { page, selection, records } = visit;
-	const { admin, workspace, workflowName, go, back } = useJourney();
+	const { backLink, admin, workspace, workflowName, go, back } = useJourney();
 	const [query, setQuery] = useState("");
 	const [sent, setSent] = useState(false);
 	if (page === "No workspace") {
@@ -36,7 +38,7 @@ export function Destinations({ visit, first }: { visit: Visit; first: boolean })
 		<PageLayout width="reading">
 			<PageHeader
 				title={page === "Records" ? `${selection ?? "Records"} · ${records?.length ?? 0}` : page}
-				back={<Back />}
+				back={backLink}
 			/>
 			{page === "Search" && (
 				<>
@@ -85,6 +87,17 @@ export function Destinations({ visit, first }: { visit: Visit; first: boolean })
 						<div className="flex flex-col items-start gap-3">
 							<Jump to="Review result">PR 38 · Document the release decision</Jump>
 							{admin && <Jump to="Review run">PR 42 · Retry failed imports</Jump>}
+							{examples.map(({ item }) => {
+								const Icon = reviewedWorkIcon(item.kind, item.provider);
+								return (
+									<div key={item.id} className="flex items-center gap-2">
+										<Icon aria-hidden className="size-4 shrink-0" />
+										<Jump to="Review result" selection={item.id}>
+											{item.label} · {item.title}
+										</Jump>
+									</div>
+								);
+							})}
 						</div>
 					)}
 				</Section>
@@ -93,6 +106,8 @@ export function Destinations({ visit, first }: { visit: Visit; first: boolean })
 				<Section title="Connected sources">
 					<p>GitHub · Atlas · Read access</p>
 					<p>GitLab · Studio · Projects only</p>
+					<p>Outline · Release documents</p>
+					<p>Slack · #launch</p>
 					<Jump to="People">View membership sources</Jump>
 				</Section>
 			)}

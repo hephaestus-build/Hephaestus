@@ -6,7 +6,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { Back, Jump, useJourney, type Visit } from "./journey";
+import { Jump, useJourney, type Visit } from "./journey";
 
 const sources = [
 	{
@@ -42,13 +42,13 @@ export function People({
 	excluded: boolean;
 	setExcluded: (value: boolean) => void;
 }) {
-	const { admin, go, workspace } = useJourney();
+	const { backLink, admin, go, workspace } = useJourney();
 	const { page, selection } = visit;
 	const [preview, setPreview] = useState(false);
 	if (workspace !== "Atlas") {
 		return (
 			<PageLayout width="focused">
-				<PageHeader title="People" description={workspace} back={<Back />} />
+				<PageHeader title="People" description={workspace} back={backLink} />
 				<Section title="Directory">
 					<p>Ana Reed · Member</p>
 				</Section>
@@ -84,7 +84,7 @@ export function People({
 	if (page === "Manage access") {
 		return (
 			<PageLayout width="reading">
-				<PageHeader title="Manage access" back={<Back />} />
+				<PageHeader title="Manage access" back={backLink} />
 				<Section title="Sam Vale">{access}</Section>
 				<Section title="Jo Finch">Contributor through GitLab Mobile · No Atlas access</Section>
 			</PageLayout>
@@ -95,7 +95,7 @@ export function People({
 			<PageLayout width="focused">
 				<PageHeader
 					title="Sam Vale"
-					back={<Back />}
+					back={backLink}
 					description="Two verified accounts · Synced at 08:45 UTC"
 					actions={manage}
 				/>
@@ -130,7 +130,7 @@ export function People({
 			<PageLayout width="reading">
 				<PageHeader
 					title={`${source.provider} · API`}
-					back={<Back />}
+					back={backLink}
 					description={`${source.host} → ${source.root} → ${source.group} → API`}
 				/>
 				<Section title={source.scope}>
@@ -198,7 +198,7 @@ export function People({
 	if (page === "Filtered work") {
 		return (
 			<PageLayout width="reading">
-				<PageHeader title="Work" back={<Back />} description={selection ?? "Sam Vale · Atlas"} />
+				<PageHeader title="Work" back={backLink} description={selection ?? "Sam Vale · Atlas"} />
 				{selection !== "GitLab" && (
 					<Section title="GitHub · Platform → API">
 						<p>atlas/imports · PR 44 · Limit retries</p>
@@ -219,7 +219,7 @@ export function People({
 			<PageHeader
 				title="People"
 				description="Atlas · Synced at 08:45 UTC"
-				back={<Back />}
+				back={backLink}
 				actions={manage}
 			/>
 			<Section title="Directory">

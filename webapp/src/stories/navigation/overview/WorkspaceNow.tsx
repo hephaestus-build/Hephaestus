@@ -245,7 +245,7 @@ function reviewRows(queue: ReviewQueue) {
 					item={item}
 					since={since}
 					stage={timing}
-					openReview={() => <a href="#review-run" />}
+					openReview={(id) => <a href={`#review-run-${id}`} />}
 				/>
 			),
 		};
@@ -320,7 +320,7 @@ export function WorkspaceNowDetails({
 			Number(b.running) - Number(a.running) ||
 			a.since.getTime() - b.since.getTime(),
 	);
-	const visible = ranked.slice(0, 5);
+	const visible = ranked.slice(0, 6);
 	const running = ranked.find((entry) => entry.running);
 	if (running && !visible.includes(running)) {
 		visible[visible.length - 1] = running;

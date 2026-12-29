@@ -113,6 +113,7 @@ const parents: Partial<Record<Page, Page>> = {
 	"Saved cases": "Workflows",
 	"Used by": "Workflows",
 	Waiting: "Runs",
+	Running: "Runs",
 	History: "Runs",
 	"Delivery actions": "Runs",
 	"Review run": "Runs",
