@@ -903,7 +903,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
             runtime.useProgram(workspace.getId(), assignedPractice);
         }
         var repository = repositories
-                .findByNameWithOwnerAndProviderId(workspace.getAccountLogin() + "/quiet", provider.getId())
+                .findByNameWithOwnerAndProviderId(
+                        workspace.getAccountLogin() + "/quiet", Objects.requireNonNull(provider.getId()))
                 .orElseThrow();
         var next = pullRequest(repository, earlier.developer(), 41);
         var nextItem = itemWriter.upsert(new ItemRegistration(

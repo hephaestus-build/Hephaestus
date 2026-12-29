@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,17 @@ public class ReviewSavedObservations {
     private final AfterReview feedback;
     private final ResultAdmissionService admission;
     private final AttemptCopyReceipts copies;
+    private final ReviewCompletion completion;
     private final ReviewEnd end;
+
+    /** A later capture might omit a writer whose words a saved observation still holds. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writerRefusesAi(ReviewJob job) {
+        copies.holdCopyAdmission();
+        var attempt = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
+        copies.adoptWriters(attempt, completion.savedCopies(job));
+        return copies.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt());
+    }
 
     void seal(ReviewJob job, AgentRunFence fence) {
         var attempt = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), fence.runId());

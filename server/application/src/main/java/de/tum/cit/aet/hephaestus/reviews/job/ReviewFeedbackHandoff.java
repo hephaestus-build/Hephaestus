@@ -26,6 +26,7 @@ public class ReviewFeedbackHandoff {
     private final ReviewMemberAiPolicy memberAi;
     private final FrozenRunModelCheck models;
     private final ReviewEnd end;
+    private final ReviewSavedObservations observations;
 
     public boolean handOn(SandboxRun run, ReviewJob job) {
         var config = job.getConfigSnapshot();
@@ -40,6 +41,7 @@ public class ReviewFeedbackHandoff {
                         run.fence().runId()))) return false;
         var pinned = ReviewJob.feedbackModelConfig(config);
         if (pinned == null
+                || observations.writerRefusesAi(job)
                 || memberAi.route(job, assigned)
                         .filter(route -> models.stillResolvesTo(route, pinned))
                         .isEmpty()) {

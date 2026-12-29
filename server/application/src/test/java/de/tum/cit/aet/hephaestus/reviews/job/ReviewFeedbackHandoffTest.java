@@ -33,8 +33,9 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
     private final FrozenRunModelCheck models = mock(FrozenRunModelCheck.class);
     private final ReviewEnd end = mock(ReviewEnd.class);
+    private final ReviewSavedObservations observations = mock(ReviewSavedObservations.class);
     private final ReviewFeedbackHandoff handoff = new ReviewFeedbackHandoff(
-            assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class), memberAi, models, end);
+            assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class), memberAi, models, end, observations);
     private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1, 1);
     private final AgentSandboxes.LiveSandbox sandbox = new AgentSandboxes.LiveSandbox(
             UUID.randomUUID(), 1, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
@@ -92,6 +93,18 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
         verify(models).stillResolvesTo(route, job.getConfigSnapshot());
         verify(feedback).modelUnavailable(job.getWorkspaceId(), job.getReviewId());
         verifyNoInteractions(runs, owner);
+    }
+
+    @Test
+    void shouldKeepTheObservationsWhenAWriterNoLongerAllowsFeedback() {
+        when(assignments.readyToSeal(job, List.of())).thenReturn(true);
+        when(feedback.wantsHandoff(attempt())).thenReturn(true);
+        when(observations.writerRefusesAi(job)).thenReturn(true);
+
+        assertThat(handoff.handOn(request, job)).isFalse();
+
+        verify(feedback).modelUnavailable(job.getWorkspaceId(), job.getReviewId());
+        verifyNoInteractions(memberAi, runs, owner);
     }
 
     @Test

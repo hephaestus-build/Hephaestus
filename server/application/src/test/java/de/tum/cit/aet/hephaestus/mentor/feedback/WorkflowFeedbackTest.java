@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -215,7 +216,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         assertThat(seen).containsExactly(kept.reader().id());
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
         assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
-        assertThat(job.getCapture()
+        assertThat(Objects.requireNonNull(job.getCapture())
                         .path("feedbackOutcomes")
                         .path(lost.reader().id().toString())
                         .path("outcome")
@@ -248,7 +249,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         }
 
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.WRITTEN);
-        var outcomes = job.getCapture().path("feedbackOutcomes");
+        var outcomes = Objects.requireNonNull(job.getCapture()).path("feedbackOutcomes");
         assertThat(outcomes.path(lost.reader().id().toString()).path("outcome").asString())
                 .isEqualTo("FAILED");
         assertThat(outcomes.path(kept.reader().id().toString()).path("outcome").asString())
@@ -318,8 +319,14 @@ class WorkflowFeedbackTest extends BaseUnitTest {
 
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.FAILED);
         assertThat(review.getWorkFeedbackAt()).isNull();
-        assertThat(job.getCapture().path("answerAttempt").asInt()).isZero();
-        assertThat(job.getCapture().path("feedbackFailure").path("reason").asString())
+        assertThat(Objects.requireNonNull(job.getCapture())
+                        .path("answerAttempt")
+                        .asInt())
+                .isZero();
+        assertThat(Objects.requireNonNull(job.getCapture())
+                        .path("feedbackFailure")
+                        .path("reason")
+                        .asString())
                 .isEqualTo(bounded);
         verifyNoInteractions(feedback);
     }

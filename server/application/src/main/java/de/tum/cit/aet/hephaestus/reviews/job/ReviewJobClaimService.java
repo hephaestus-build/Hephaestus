@@ -323,7 +323,7 @@ public class ReviewJobClaimService {
         if (programsOnly && !ReviewMethodVerifier.programsOnly(assigned)) return refuseUnavailableModel(job);
         boolean writesFeedback = retained && assignments.nothingOpen(job, assigned);
         var modelConfig = writesFeedback ? ReviewJob.feedbackModelConfig(snapshot) : snapshot;
-        if (writesFeedback && modelConfig == null)
+        if (writesFeedback && (modelConfig == null || observations.writerRefusesAi(job)))
             return claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE);
         boolean needsModel = writesFeedback || !programsOnly;
         ModelRoute budgetRoute =

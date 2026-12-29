@@ -452,13 +452,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT attempt FROM agent_run WHERE id=?", Integer.class, job.getRunId()));
     }
 
-    private String runKind(ReviewJob job) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT kind FROM agent_run WHERE id=?",
-                String.class,
-                jobs.findById(job.getId()).orElseThrow().getRunId()));
-    }
-
     @Test
     void shouldFailAnAttemptWhosePreparationCannotSucceedWithOnlyItsBoundedDiagnosis() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));

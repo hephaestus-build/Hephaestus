@@ -74,7 +74,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -86,7 +85,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -207,12 +205,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ReviewService reviews;
-
-    @Autowired
-    private ReviewMethodVerifier methods;
-
-    @Autowired
     private ItemRepository privateItems;
 
     @Autowired
@@ -221,7 +213,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private Workspace workspace;
     private LlmModel instanceModel;
     private Practice practice;
-    private User developer;
 
     @BeforeEach
     void setUp() {
@@ -268,7 +259,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        developer = userRepository.save(TestUserFactory.createUser(100L, "developer", provider));
+        userRepository.save(TestUserFactory.createUser(100L, "developer", provider));
     }
 
     @Test

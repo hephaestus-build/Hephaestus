@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSavedObservations;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
@@ -511,6 +512,16 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
                 .contains(later)
                 .doesNotContain(original);
+        writer.setAiChoice(AiChoice.NO_AI);
+        writer.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(writer);
+        assertThat(second.receipts.writerRefusesAi(current.getId(), current.getWorkspaceId(), current.getAttempt()))
+                .isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> assertThat(
+                                context.getBean(ReviewSavedObservations.class).writerRefusesAi(current))
+                        .isTrue());
+
         var admission = admission(second.receipts);
         admission.seal(
                 new AdmissionIdentity(
@@ -522,12 +533,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         current.getAttempt()));
         assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
                 .contains(original, later);
-        assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
-                .isFalse();
-
-        writer.setAiChoice(AiChoice.NO_AI);
-        writer.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(writer);
         assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
                 .isTrue();
     }

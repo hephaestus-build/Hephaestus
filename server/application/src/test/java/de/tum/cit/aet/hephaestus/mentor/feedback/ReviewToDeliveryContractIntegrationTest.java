@@ -56,7 +56,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -72,7 +71,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -180,9 +178,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private JobEvidenceFiles files;
 
     @Autowired
-    private EvidenceFileReads reads;
-
-    @Autowired
     private PersonDataCopyRecorder recorder;
 
     @Autowired
@@ -204,13 +199,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ResultRepository results;
 
     @Autowired
-    private ProblemRepository problems;
-
-    @Autowired
     private FeedbackRepository feedback;
-
-    @Autowired
-    private FeedbackBasisRepository basis;
 
     @Autowired
     private FeedbackCopyRepository copies;
@@ -788,8 +777,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
                 var reader = workReader(attempt);
                 assertThat(reader.said()).extracting(AfterReview.Said::text).contains(SUMMARY);
-                assertThat(custody.findEach(later.workspaceId(), List.of(attempt.jobId()))
-                                .get(attempt.jobId())
+                assertThat(Objects.requireNonNull(custody.findEach(later.workspaceId(), List.of(attempt.jobId()))
+                                        .get(attempt.jobId()))
                                 .copiedIdentities())
                         .doesNotContain(thirdPerson);
                 var answer = mapper.valueToTree(new AfterReview.WorkText(
@@ -973,10 +962,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition) {
         return claimedReview(mode, definition, List.of(), false);
-    }
-
-    private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition, boolean withCheckout) {
-        return claimedReview(mode, definition, List.of(), withCheckout);
     }
 
     /** A claimed review whose capture also copied {@code alsoCopied}, besides the author. */
@@ -1363,7 +1348,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var parent = items.findById(Objects.requireNonNull(earlier.item().parentId()))
                     .orElseThrow();
             var author = users.findByNativeIdAndProviderId(
-                            prior.authorNativeId(), prior.provider().getId())
+                            prior.authorNativeId(),
+                            Objects.requireNonNull(prior.provider().getId()))
                     .orElseThrow();
             try (var current = claimPull(
                     prior.reviewed(),
@@ -1407,9 +1393,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         id -> page.id().equals(id) ? "TIME" : null,
                         () -> {});
 
-                var saved = jobs.findById(attempt.jobId())
-                        .orElseThrow()
-                        .getCapture()
+                var saved = Objects.requireNonNull(
+                                jobs.findById(attempt.jobId()).orElseThrow().getCapture())
                         .path("feedbackOutcomes");
                 assertThat(saved.path(work.id().toString()).path("outcome").asString())
                         .isEqualTo("WRITTEN");
@@ -1487,7 +1472,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     current.workspaceId(), current.reviewId(), current.developerId(), currentId);
             if (losesAuthority) {
                 var job = jobs.findById(attempt.jobId()).orElseThrow();
-                assertThat(job.getCapture()
+                assertThat(Objects.requireNonNull(job.getCapture())
                                 .path("feedbackOutcomes")
                                 .path(page.id().toString())
                                 .path("reason")
@@ -1522,7 +1507,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 items.findById(Objects.requireNonNull(earlier.item().parentId()))
                         .orElseThrow(),
                 users.findByNativeIdAndProviderId(
-                                work.authorNativeId(), work.provider().getId())
+                                work.authorNativeId(),
+                                Objects.requireNonNull(work.provider().getId()))
                         .orElseThrow(),
                 work.authorNativeId(),
                 work.provider(),
