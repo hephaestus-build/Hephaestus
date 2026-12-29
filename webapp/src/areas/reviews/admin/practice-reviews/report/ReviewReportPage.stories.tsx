@@ -227,7 +227,7 @@ export const PartialWithheldNoProblems = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"These counts cover only the work it reached. Its candidate observations were withheld.",
+				"These counts cover only the work it reached. Its candidate results were withheld.",
 			),
 		).toBeVisible();
 		await expect(
