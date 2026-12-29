@@ -107,7 +107,10 @@ class ReviewedDiff {
     }
 
     /** On linear paths the first common commit is the review base. Leave merges and longer walks unproved. */
-    private static @Nullable RevCommit commonBase(RevWalk walk, RevCommit target, RevCommit head) throws IOException {
+    private static @Nullable RevCommit commonBase(RevWalk walk, RevCommit targetTip, RevCommit headTip)
+            throws IOException {
+        var target = targetTip;
+        var head = headTip;
         Set<ObjectId> left = new HashSet<>(), right = new HashSet<>();
         for (int i = 0; i < 256; i++) {
             left.add(target);

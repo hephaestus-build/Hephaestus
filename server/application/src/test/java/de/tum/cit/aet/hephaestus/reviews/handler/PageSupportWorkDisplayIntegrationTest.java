@@ -72,7 +72,7 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
                                 .get(earlier.itemId()))
                         .reference())
                 .isEqualTo(ProviderReference.UNAVAILABLE);
-        WorkspaceRequest.run(scenario.account().getId(), workspace, WorkspaceRole.OWNER, () -> {
+        WorkspaceRequest.run(Objects.requireNonNull(scenario.account().getId()), workspace, WorkspaceRole.OWNER, () -> {
             var single = reads.measure(() -> references.items(workspace.getId(), List.of(current.itemId())));
             var batch = reads.measure(() ->
                     references.items(workspace.getId(), List.of(current.itemId(), earlier.itemId(), foreign.itemId())));

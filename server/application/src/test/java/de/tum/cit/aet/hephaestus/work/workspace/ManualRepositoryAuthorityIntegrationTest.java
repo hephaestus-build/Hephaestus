@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +80,10 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -145,7 +150,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private IdentityRepository identities;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate proof;
+    private JdbcTemplate proof;
 
     private long readerId;
 
@@ -500,26 +505,24 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         readerId = accountId(user);
         var permission = provider.getType() == IdentityProviderType.GITLAB ? Permission.TRIAGE : Permission.READ;
         transactions.executeWithoutResult(status -> WorkspaceTestFixtures.completeListing(
-                proof, repository.getId(), java.time.Duration.ZERO, Map.of(user.getId(), permission)));
+                proof, repository.getId(), Duration.ZERO, Map.of(user.getId(), permission)));
     }
 
     private String directoryText(Workspace workspace) {
-        var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
-        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        var previous = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
         if (readerId > 0)
-            context.setAuthentication(
-                    new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
-                            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("member")
-                                    .header("alg", "none")
-                                    .subject(Long.toString(readerId))
-                                    .build()));
-        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+            context.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("member")
+                    .header("alg", "none")
+                    .subject(Long.toString(readerId))
+                    .build()));
+        SecurityContextHolder.setContext(context);
         try {
             return directory.list(workspace.getId(), null, PageRequest.of(0, 100)).getContent().stream()
                     .map(item -> item.reference().toString())
                     .collect(Collectors.joining("\n"));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+            SecurityContextHolder.setContext(previous);
         }
     }
 
