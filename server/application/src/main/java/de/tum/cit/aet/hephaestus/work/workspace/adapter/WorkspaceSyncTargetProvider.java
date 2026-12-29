@@ -126,7 +126,10 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private boolean hasActiveProvider(SyncedWorkspace workspace, IntegrationKind kind) {
-        return source(workspace).map(ActiveConnection::kind).filter(kind::equals).isPresent();
+        return source(workspace)
+                .map(ActiveConnection::kind)
+                .filter(kind::equals)
+                .isPresent();
     }
 
     private Optional<ActiveConnection> source(SyncedWorkspace workspace) {
