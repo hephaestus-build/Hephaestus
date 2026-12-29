@@ -284,11 +284,11 @@ public class ProviderEventConsumer {
             try {
                 events.publishEvent(new Event.Processed(
                         workspaceId, result.handler().tool(), result.handler().eventName()));
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException readerFailure) {
                 log.warn(
                         "Could not report completed event: eventId={}, error.type={}",
                         claimed.id(),
-                        failure.getClass().getName());
+                        readerFailure.getClass().getName());
             }
         }
     }
