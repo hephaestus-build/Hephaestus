@@ -50,8 +50,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND i.\"teamId\"=t.slack_team_id)",
                         "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id",
                         "id",
-                        "",
-                        -60),
+                        ""),
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -61,8 +60,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "t.actor_account_id = :account",
                         "id,workspace_id,slack_channel_id,from_state,to_state,actor_account_id,reason,created_at",
                         "id",
-                        "actor_account_id=NULL,reason=NULL",
-                        -40),
+                        "actor_account_id=NULL,reason=NULL"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -71,8 +69,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "FALSE",
                         "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,history_gap_ts,last_sync_error",
                         "id",
-                        "",
-                        0));
+                        ""));
     }
 
     /** A choice names no team. It is of every team that its workspace ever had a connection to. */
@@ -88,8 +85,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 """,
                 "workspace_id,slack_user_id,ingestion_opted_out,decided_at",
                 "workspace_id,slack_user_id",
-                "",
-                -40) {
+                "") {
             @Override
             public PersonDataSelection select(PersonScope person) {
                 return selectUsing(Map.of("slackUsers", mapper.writeValueAsString(slackUsers(person))));

@@ -150,7 +150,7 @@ function DrawerContent({
 					showSwipeHandle &&
 						"data-[side=bottom]:pt-3 data-[side=left]:pr-3 data-[side=right]:pl-3 data-[side=top]:pb-3",
 					"data-[side=bottom]:mx-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:w-full data-[side=bottom]:max-w-2xl data-[side=bottom]:rounded-t-xl data-[side=bottom]:border-t data-[side=top]:mx-auto data-[side=top]:max-h-[calc(100dvh-2rem)] data-[side=top]:w-full data-[side=top]:max-w-2xl data-[side=top]:rounded-b-xl data-[side=top]:border-b data-[side=bottom]:sm:w-[calc(100%-1rem)] data-[side=top]:sm:w-[calc(100%-1rem)]",
-					"data-[side=left]:h-dvh data-[side=right]:h-dvh sm:my-2 sm:rounded-2xl sm:border data-[side=left]:sm:ml-2 data-[side=left]:sm:h-[calc(100dvh-1rem)] data-[side=right]:sm:mr-2 data-[side=right]:sm:h-[calc(100dvh-1rem)]",
+					"data-[side=bottom]:pb-(--safe-bottom) data-[side=left]:h-dvh data-[side=left]:pt-(--safe-top) data-[side=left]:pb-(--safe-bottom) data-[side=left]:pl-(--safe-left) data-[side=right]:h-dvh data-[side=right]:pt-(--safe-top) data-[side=right]:pr-(--safe-right) data-[side=right]:pb-(--safe-bottom) data-[side=top]:pt-(--safe-top) sm:my-2 sm:rounded-2xl sm:border data-[side=left]:sm:ml-2 data-[side=left]:sm:h-[calc(100dvh-1rem)] data-[side=right]:sm:mr-2 data-[side=right]:sm:h-[calc(100dvh-1rem)]",
 					// The regions read their padding from here, so one class on a region replaces it at every width.
 					"[--drawer-inset:--spacing(4)] [--drawer-top:--spacing(4)] sm:[--drawer-inset:--spacing(6)] sm:[--drawer-top:--spacing(5)]",
 					drawerContentVariants({ size }),
@@ -267,8 +267,8 @@ function DrawerTitle({
 			className={cn(
 				"text-foreground",
 				size === "lg"
-					? "text-lg leading-snug type-display wrap-anywhere @md/drawer-heading:text-xl"
-					: "text-base leading-snug font-semibold wrap-anywhere",
+					? "text-lg type-display wrap-anywhere @md/drawer-heading:text-xl"
+					: "text-base font-semibold wrap-anywhere",
 				className,
 			)}
 		/>
@@ -282,7 +282,7 @@ function DrawerDescription({
 }: Styled<ComponentProps<typeof DrawerDescriptionPrimitive>>) {
 	return (
 		<DrawerDescriptionPrimitive
-			className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+			className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
 			{...props}
 		/>
 	);

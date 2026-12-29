@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,23 +24,20 @@ public class AccountPurger {
     private static final Logger log = LoggerFactory.getLogger(AccountPurger.class);
 
     // The erased tombstone still needs a non-null display name.
-    private static final String TOMBSTONE_DISPLAY_NAME = "deleted-account";
+    public static final String TOMBSTONE_DISPLAY_NAME = "deleted-account";
 
     private final AccountRepository accountRepository;
     private final AccountErasureRepository erasureRepository;
-    private final List<AccountErasureContributor> erasureContributors;
     private final ObjectProvider<AccountErasure> personErasure;
     private final PrivacyJournal journal;
 
     public AccountPurger(
             AccountRepository accountRepository,
             AccountErasureRepository erasureRepository,
-            List<AccountErasureContributor> erasureContributors,
             ObjectProvider<AccountErasure> personErasure,
             PrivacyJournal journal) {
         this.accountRepository = accountRepository;
         this.erasureRepository = erasureRepository;
-        this.erasureContributors = erasureContributors;
         this.personErasure = personErasure;
         this.journal = journal;
     }
@@ -77,8 +72,8 @@ public class AccountPurger {
         erasureRepository.deleteClientSessions(accountId);
         erasureRepository.deleteIssuedTokens(accountId);
         erasureRepository.unlinkConsentDecisions(accountId);
-        // Rows another module owns are erased by that module, inside this transaction.
-        erasureContributors.forEach(contributor -> contributor.eraseAccount(accountId));
+        // Each module erases its own rows, inside this transaction.
+        personErasure.getObject().eraseReferences(accountId);
         erasureRepository.deleteIdentities(accountId);
         // Source writes precede export row locks, including the deferred expiry sweep.
         erasureRepository.deleteExports(accountId);

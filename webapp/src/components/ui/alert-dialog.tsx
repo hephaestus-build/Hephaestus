@@ -11,7 +11,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -52,23 +52,18 @@ function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogTrigge
 /** Displays the dialog over a backdrop and bounds its height to the viewport. */
 function AlertDialogContent({
 	className,
-	size = "default",
 	children,
 	...props
-}: Styled<React.ComponentProps<typeof AlertDialogContentPrimitive>> & {
-	size?: "default" | "sm";
-}) {
+}: Styled<React.ComponentProps<typeof AlertDialogContentPrimitive>>) {
 	return (
 		<>
 			<AlertDialogBackdrop
 				className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION.default.backdrop)}
 			/>
 			<AlertDialogContentPrimitive
-				data-size={size}
 				className={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 rounded-xl bg-background p-4 ring-1 ring-foreground/10 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm",
-					DIALOG_MOTION.default.content,
-					"max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] scroll-py-1 overflow-y-auto overscroll-contain",
+					"group/alert-dialog-content dialog-frame grid scroll-py-1 grid-cols-1",
+					DIALOG_MOTION.default.panel,
 					className,
 				)}
 				{...props}
@@ -85,7 +80,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
 		<div
 			data-slot="alert-dialog-header"
 			className={cn(
-				"grid grid-cols-1 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-start sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
+				"grid grid-cols-1 gap-1.5 has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] has-data-[slot=alert-dialog-media]:gap-x-4",
 				className,
 			)}
 			{...props}
@@ -96,14 +91,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
 /** Groups the actions below the dialog body. */
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
-		<div
-			data-slot="alert-dialog-footer"
-			className={cn(
-				"-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
-				className,
-			)}
-			{...props}
-		/>
+		<div data-slot="alert-dialog-footer" className={cn(DIALOG_ACTIONS, className)} {...props} />
 	);
 }
 
@@ -113,7 +101,7 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) 
 		<div
 			data-slot="alert-dialog-media"
 			className={cn(
-				"mb-2 inline-flex size-10 items-center justify-center rounded-md bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6",
+				"row-span-2 inline-flex size-10 items-center justify-center rounded-md bg-muted *:[svg:not([class*='size-'])]:size-6",
 				className,
 			)}
 			{...props}
@@ -129,7 +117,7 @@ function AlertDialogTitle({
 	return (
 		<AlertDialogTitlePrimitive
 			className={cn(
-				"max-w-full text-base leading-snug font-semibold wrap-anywhere sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+				"max-w-full text-base font-semibold wrap-anywhere group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
 				className,
 			)}
 			{...props}
@@ -145,7 +133,7 @@ function AlertDialogDescription({
 	return (
 		<AlertDialogDescriptionPrimitive
 			className={cn(
-				"max-w-full text-sm leading-relaxed text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"max-w-full text-sm text-pretty wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}

@@ -38,8 +38,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                         "outline_document",
                         DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
-                        "created_by_subject=NULL,created_by_name=NULL,version=version+1",
-                        300),
+                        "created_by_subject=NULL,created_by_name=NULL,version=version+1"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -48,24 +47,20 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                         "FALSE",
                         "id,workspace_id,connection_id,collection_id,name,url_id,color,icon,state,sync_status,documents_synced_at,last_sync_error,created_at,updated_at,documents_upstream,exports_skipped_for_budget,description,version",
                         "id",
-                        "",
-                        0),
+                        ""),
                 documentStore(
                         "outline_document_editor",
                         DOCUMENT_OF_PERSON + "t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
-                        "updated_by_subject=NULL,updated_by_name=NULL,version=version+1",
-                        280),
+                        "updated_by_subject=NULL,updated_by_name=NULL,version=version+1"),
                 new OutlineCollaboratorPersonDataContributor(jdbc, mapper, subjects));
     }
 
     // A document is the team's work: an erasure takes the person off it and leaves its title and body readable.
     // Each redaction bumps the row version: a sync write that read the row before the erasure then fails its version
     // check and reads the erased row again, instead of writing the erased columns back.
-    private JdbcPersonDataStore documentStore(
-            String store, String predicate, String columns, String redact, int order) {
-        return new JdbcPersonDataStore(
-                jdbc, mapper, store, "outline_document", predicate, columns, "id", redact, order) {
+    private JdbcPersonDataStore documentStore(String store, String predicate, String columns, String redact) {
+        return new JdbcPersonDataStore(jdbc, mapper, store, "outline_document", predicate, columns, "id", redact) {
             @Override
             public PersonDataSelection select(PersonScope person) {
                 return selectUsing(Map.of("subjects", mapper.writeValueAsString(subjects.of(person))));

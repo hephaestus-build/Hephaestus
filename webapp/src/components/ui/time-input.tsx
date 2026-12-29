@@ -8,7 +8,7 @@ import { linkedSegments, segmentedEntry } from "@/components/ui/segmented-entry"
  * A time of day that a person types one part at a time, kept as a 24-hour string such as `14:30`.
  *
  * **Use it** for a clock time that people know, such as when a summary goes out.
- * **Not for** a duration such as 90 minutes: use `NumberInput` with its unit. Not for a day: use `DateInput` or `DatePicker`.
+ * **Not for** a duration such as 90 minutes: use `NumberInput` with its unit. Not for a day: use `DateInput`.
  *
  * It shows the clock of the locale. Set `hourCycle` to 12 or 24 only when the setting names a clock, and `granularity` to show seconds or the hour alone.
  * The value has no time zone, so name the zone in the label or the description.

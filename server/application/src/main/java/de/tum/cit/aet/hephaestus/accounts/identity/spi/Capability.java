@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 /**
- * Something Hephaestus can do with a provider. An adapter declares each value as supported or missing in its
- * {@link Capabilities}, and a {@link CapabilityImplementation} carries each supported one out.
+ * Something Hephaestus can do with a provider. An adapter declares each value as supported or missing.
+ * A {@link CapabilityImplementation} carries out each supported capability.
  */
 public enum Capability {
     /** It reports changes through authenticated deliveries. */

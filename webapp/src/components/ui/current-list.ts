@@ -42,7 +42,7 @@ const parts = createParts(currentList, { root: "ul", item: "li" });
  * inside an item keep their native keyboard behavior. The list adds no tab stops.
  * For a table, render the list as TableBody and each item as TableRow.
  *
- * **Not for** choosing a value or switching panels. Use RadioGroup or Stepper.
+ * **Not for** choosing a value or switching panels. Use RadioGroup or Tabs.
  *
  * [WAI-ARIA current item](https://www.w3.org/TR/wai-aria-1.2/#aria-current)
  */

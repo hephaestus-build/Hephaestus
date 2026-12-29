@@ -370,6 +370,17 @@ test.describe("passkey check", () => {
 	});
 });
 
+/** The read checkbox is disabled while change is selected. Its details are still available. */
+function permissionControls(page: Page) {
+	const main = page.getByRole("main");
+	return [
+		main.getByRole("button", { name: "Details about this connection", exact: true }),
+		main.getByRole("button", { name: "Details for Read practices and reviews" }),
+		main.getByRole("checkbox", { name: "Change practices" }),
+		main.getByRole("button", { name: "Details for Change practices" }),
+	];
+}
+
 test.describe("MCP client", () => {
 	const REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 	const REQUEST_URL = `${E2E_API_URL}/mcp/oauth/requests/${REQUEST}`;
@@ -384,6 +395,7 @@ test.describe("MCP client", () => {
 		workspaceSlug: "e2e",
 		workspaceName: "Practice".repeat(10),
 		scopes: ["practices:read", "practices:write"],
+		currentScopes: [],
 		passkeyRequired: false,
 	};
 
@@ -412,8 +424,7 @@ test.describe("MCP client", () => {
 		const main = page.getByRole("main");
 		const allow = main.getByRole("button", { name: "Allow", exact: true });
 		const deny = main.getByRole("button", { name: "Deny" });
-		// The one choice that takes focus: changing practices includes reading them.
-		const change = main.getByRole("checkbox", { name: "Change practices" });
+		const permissions = permissionControls(page);
 		const retry = main.getByRole("button", { name: "Retry" });
 
 		await test.step("a failed read", async () => {
@@ -425,7 +436,7 @@ test.describe("MCP client", () => {
 			await expect(main).toBeFocused();
 		});
 		await atEachWidth(page, async () =>
-			expectTabOrder(page, [change, allow, deny, ...legalLinks(page)]),
+			expectTabOrder(page, [...permissions, allow, deny, ...legalLinks(page)]),
 		);
 
 		await test.step("a sign-in check closes on Escape and gives focus back", async () => {
@@ -460,10 +471,15 @@ test.describe("MCP client", () => {
 		await page.waitForURL(`${CALLBACK}?code=abc`);
 	});
 
-	test("an admin denies a client", async ({ page, context, adminSession }) => {
+	test("an admin denies a request for another permission", async ({
+		page,
+		context,
+		adminSession,
+	}) => {
 		await context.addCookies(adminSession.cookies);
-		await clientWaits(context);
+		await clientWaits(context, { currentScopes: ["practices:read"] });
 		await page.goto(`/mcp/authorize?request=${REQUEST}`);
+		await expect(page.getByRole("checkbox", { name: "Change practices New" })).toBeVisible();
 		const deny = page.getByRole("main").getByRole("button", { name: "Deny" });
 		await expect(deny).toBeVisible();
 		await tabTo(page, deny);
@@ -480,17 +496,16 @@ test.describe("MCP client", () => {
 		await loginAsDevAdmin(page, `access-${randomUUID()}`);
 		await clientWaits(context, { passkeyRequired: true });
 		const main = page.getByRole("main");
-		const allow = main.getByRole("button", { name: "Confirm with passkey and allow" });
+		const allow = main.getByRole("button", { name: "Allow with passkey" });
 		const deny = main.getByRole("button", { name: "Deny" });
-		// The one choice that takes focus: changing practices includes reading them.
-		const change = main.getByRole("checkbox", { name: "Change practices" });
+		const permissions = permissionControls(page);
 
 		await test.step("without a passkey, the page leads to the settings", async () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			const add = main.getByRole("button", { name: "Add a passkey" });
 			await expect(add).toBeVisible();
 			await atEachWidth(page, async () =>
-				expectTabOrder(page, [change, add, deny, ...legalLinks(page)]),
+				expectTabOrder(page, [...permissions, add, deny, ...legalLinks(page)]),
 			);
 			await tabTo(page, add);
 			await page.keyboard.press("Enter");
@@ -506,12 +521,12 @@ test.describe("MCP client", () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			await expect(allow).toBeVisible();
 			await atEachWidth(page, async () =>
-				expectTabOrder(page, [change, allow, deny, ...legalLinks(page)]),
+				expectTabOrder(page, [...permissions, allow, deny, ...legalLinks(page)]),
 			);
 			await device.failVerification(true);
 			await tabTo(page, allow);
 			await page.keyboard.press("Enter");
-			await expect(main.getByText("Your passkey did not confirm")).toBeVisible();
+			await expect(main.getByText("Passkey verification failed")).toBeVisible();
 			await expect(allow).toBeFocused();
 			await page.setViewportSize(PHONE);
 			await expectFits(page);

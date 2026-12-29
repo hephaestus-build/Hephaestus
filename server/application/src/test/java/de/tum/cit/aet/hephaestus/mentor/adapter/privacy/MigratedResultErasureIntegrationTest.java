@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -26,14 +28,17 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -273,6 +278,30 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheAuthorsMigratedResultWhenErasingTheReviewersJob() {
+        var result = migrated(otherDeveloper);
+        long reviewer = Objects.requireNonNull(scenario.account().getId());
+        var review = result.getReviewId();
+        ReviewPeopleFixtures.name(jdbc, review, reviewer, AboutRole.REVIEWER);
+        UUID job = data.job(
+                result.getWorkspaceId(), new ReviewAssignmentId(review, result.getPracticeId(), result.getItemId()));
+        // In migrated history the review has the ID of the job that produced the result.
+        asOwnerOfHistory(() -> assertThat(jdbc.update("UPDATE review_job SET id=? WHERE id=?", review, job))
+                .isOne());
+        long admin = administrator();
+        UUID request = personData.preview(admin, reviewer, List.of()).request().getId();
+        personData.requestErasure(request, admin, false, false);
+
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(count("SELECT count(*) FROM review_job WHERE id=?", review)).isZero();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", result.getId()))
+                .as("the result belongs to the author, not the reviewer")
+                .isOne();
+    }
+
+    @Test
     void shouldDeleteTheErasedPersonsOwnMigratedResult() {
         var own = migrated(scenario);
 
@@ -294,7 +323,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var frozen = select(person);
 
         assertThat(feedbackCopies().externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
-                .containsExactly(new PersonDataContributor.ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
+                .containsExactly(new ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
 
         eraseInOrder(frozen, person);
 
@@ -800,7 +829,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<PersonDataContributor> inOrder() {
         return practices.contributors().stream()
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .toList();
     }
 

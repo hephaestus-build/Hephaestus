@@ -97,7 +97,7 @@ export function SlackPreferencesSection({
 		if (!isSlackLinked) {
 			connection = (
 				<SettingsRow
-					icon={<SlackIcon />}
+					media={<SlackIcon />}
 					label="Slack is not connected"
 					description={
 						rows.length > 0
@@ -117,7 +117,7 @@ export function SlackPreferencesSection({
 		} else if (rows.length === 0) {
 			connection = (
 				<SettingsRow
-					icon={<SlackIcon />}
+					media={<SlackIcon />}
 					label="Slack is connected"
 					description="This Slack workspace is not connected to any of your Hephaestus workspaces."
 				/>
@@ -133,7 +133,7 @@ export function SlackPreferencesSection({
 				rows.length > 0 &&
 				"Hephaestus reviews what you write in monitored channels, and uses it in answers to you and to others in the same thread. A workspace admin can try a practice on a thread and read the lines the trial quotes."
 			}
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			notice={
 				<>
 					{lostItsPlace && (

@@ -21,8 +21,7 @@ final class GitRepositoryHistoryPersonDataStore extends JdbcPersonDataStore {
                 """,
                 "id,provider_id,native_id,name_with_owner,html_url",
                 "id",
-                "",
-                190);
+                "");
     }
 
     /**

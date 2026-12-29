@@ -21,9 +21,8 @@ final class ReviewItemPersonDataStore extends CopyingPersonDataStore {
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
-        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
+            String redaction) {
+        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction);
         this.jdbc = jdbc;
     }
 

@@ -147,11 +147,14 @@ SELECT 'REVOKE INSERT, UPDATE, DELETE ON privacy_journal_backup_horizon FROM hep
 WHERE to_regclass('public.privacy_journal_backup_horizon') IS NOT NULL \gexec
 SELECT 'GRANT SELECT, INSERT, UPDATE (observed_at, oldest_backup_at) ON privacy_journal_backup_horizon TO hephaestus_backup_reporter'
 WHERE to_regclass('public.privacy_journal_backup_horizon') IS NOT NULL \gexec
--- A saved case never changes, except its note. A REVOKE on the table also takes the rights on its columns.
+-- A saved case never changes, except its note and expected answer. A REVOKE on the table also takes the rights on its columns.
 SELECT 'REVOKE UPDATE ON calibration_capture FROM hephaestus_app'
 WHERE to_regclass('public.calibration_capture') IS NOT NULL \gexec
 SELECT 'GRANT UPDATE (note, note_edited_at) ON calibration_capture TO hephaestus_app'
 WHERE to_regclass('public.calibration_capture') IS NOT NULL \gexec
+SELECT 'GRANT UPDATE (expected_outcome, expected_at) ON calibration_capture TO hephaestus_app'
+WHERE EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('public.calibration_capture')
+              AND attname = 'expected_outcome' AND NOT attisdropped) \gexec
 SELECT 'REVOKE UPDATE ON calibration_file FROM hephaestus_app'
 WHERE to_regclass('public.calibration_file') IS NOT NULL \gexec
 

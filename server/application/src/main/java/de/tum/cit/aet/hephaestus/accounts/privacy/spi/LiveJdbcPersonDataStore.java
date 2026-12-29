@@ -15,9 +15,8 @@ public class LiveJdbcPersonDataStore extends JdbcPersonDataStore {
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
-        super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            String redaction) {
+        super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
     }
 
     @Override

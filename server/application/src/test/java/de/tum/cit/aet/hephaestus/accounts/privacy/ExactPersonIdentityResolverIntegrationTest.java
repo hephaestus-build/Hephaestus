@@ -12,9 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -130,9 +127,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             }
         };
         var resolverAtReadCommitted = new ExactPersonIdentityResolver(
-                orderedJdbc,
-                new StaticListableBeanFactory().getBeanProvider(PersonSourceIdentityContributor.class),
-                List.of());
+                orderedJdbc, new StaticListableBeanFactory().getBeanProvider(PersonDataRegistry.class), List.of());
 
         assertThatThrownBy(() -> reader.executeWithoutResult(
                         status -> resolverAtReadCommitted.accountFor(new PersonIdentity(late, "42", "team"))))
@@ -162,49 +157,14 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             }
         };
         var beans = new StaticListableBeanFactory();
+        beans.addBean("registry", TestDataOwner.registry());
         var resolverAtReadCommitted = new ExactPersonIdentityResolver(
-                orderedJdbc, beans.getBeanProvider(PersonSourceIdentityContributor.class), List.of());
+                orderedJdbc, beans.getBeanProvider(PersonDataRegistry.class), List.of());
         var scope = Objects.requireNonNull(reader.execute(
                 status -> resolverAtReadCommitted.resolve(null, List.of(identity(canonical, "42", null)))));
 
         assertThat(scope.identities())
                 .containsExactlyInAnyOrder(identity(canonical, "42", null), identity(alias, "42", null));
-    }
-
-    @Test
-    void shouldResolveDeclaredSourceBucketsWithoutKnowingTheContributorsItemKinds() {
-        var account = accounts.saveAndFlush(new Account("scope-" + UUID.randomUUID()));
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("conversation", contributor(PersonSourceScope.CONVERSATIONS, List.of(5L, 2L, 5L)));
-        beans.addBean("document", contributor(PersonSourceScope.DOCUMENTS, List.of(11L)));
-        beans.addBean("scm", contributor(PersonSourceScope.SCM_SOURCES, List.of(13L)));
-        // The store of captured work finds it by the account: its ids reach no bucket of an erasure.
-        beans.addBean("captured", contributor(PersonSourceScope.CAPTURED_WORK, List.of(17L)));
-        var declared = new ExactPersonIdentityResolver(
-                jdbc, beans.getBeanProvider(PersonSourceIdentityContributor.class), List.of());
-        var scope = declared.resolve(Objects.requireNonNull(account.getId()), List.of());
-        assertThat(scope.conversationIds()).containsExactly(2L, 5L);
-        assertThat(scope.outlineDocumentIds()).containsExactly(11L);
-        assertThat(scope.scmArtifactIds()).containsExactly(13L);
-    }
-
-    private static PersonSourceIdentityContributor contributor(PersonSourceScope scope, List<Long> sourceIds) {
-        return new PersonSourceIdentityContributor() {
-            @Override
-            public PersonSourceScope scope() {
-                return scope;
-            }
-
-            @Override
-            public Set<String> itemKinds() {
-                return Set.of("another.item");
-            }
-
-            @Override
-            public List<Long> sourceIds(PersonScope person) {
-                return sourceIds;
-            }
-        };
     }
 
     @Test

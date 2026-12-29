@@ -226,7 +226,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(kept.getCollaboratorSubjects()).containsExactly(control.subject());
 
         // The query still lists the restriction, which is never deleted. A new preview shows only the rows that an
-        // erasure keeps, as the runbook's check says.
+        // erasure keeps, as the runbook's check says, and the request that erased this person.
         assertThat(detected()).contains(provider + ":" + subject);
         var again =
                 counts(service.preview(admin, null, List.of(identity)).request().getCountsJson());
@@ -239,6 +239,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                         .map(Map.Entry::getKey)
                         .toList())
                 .as("Stores the new preview still lists: %s", again)
+                .filteredOn(store -> !store.equals("person_data_request"))
                 .isSubsetOf(AccountErasureIntegrationTest.RETAINED_AFTER_ERASURE);
     }
 
