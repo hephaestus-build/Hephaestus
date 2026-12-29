@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.identity.spi;
+package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;

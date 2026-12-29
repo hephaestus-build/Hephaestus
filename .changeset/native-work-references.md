@@ -2,5 +2,4 @@
 "hephaestus": patch
 ---
 
-When you choose work for a practice, GitLab repositories now appear as projects.
-Work lists and reviews use the same names and numbers as the connected tool.
+The work options API now calls a GitLab repository a project.

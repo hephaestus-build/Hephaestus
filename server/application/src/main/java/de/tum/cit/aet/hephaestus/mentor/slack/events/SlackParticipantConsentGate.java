@@ -53,6 +53,16 @@ public class SlackParticipantConsentGate {
     }
 
     /**
+     * The gate of an edit. It holds the decision as {@link #admitIngestionWrite} does, but compares no time: the edit can
+     * change a message that is rightly stored from before the person's latest choice.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean admitEdit(long workspaceId, String teamId, String slackUserId) {
+        participantConsentRepository.lockDecision(workspaceId, slackUserId);
+        return allowsIngestion(workspaceId, teamId, slackUserId);
+    }
+
+    /**
      * @return {@code true} iff this Slack user is allowed to be ingested in this workspace — i.e. has NOT opted out.
      *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.
      */

@@ -216,6 +216,8 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                 Timestamp.from(Instant.now().minusSeconds(60)),
                 grant);
 
+        consent(cookie, request()).jsonPath("$.currentScopes").isEmpty();
+
         // The session pruner runs first in the hour and deletes the lapsed session row before the grant cleanup.
         sessionPruner.prune();
         expireStale();
@@ -318,9 +320,12 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         workspaceRepository.save(workspace);
         McpAuthorizationFlow.Tokens tokens = connect(cookie);
         assertThat(grantColumn(grantOf(tokens), "passkey_verified_at")).isNull();
+        UUID pending = request();
+        consent(cookie, pending).jsonPath("$.currentScopes").isNotEmpty();
 
         workspace.setAdminPasskeyRequired(true);
         workspaceRepository.save(workspace);
+        consent(cookie, pending).jsonPath("$.currentScopes").isEmpty();
         Timestamp lastUsed =
                 Timestamp.from(Instant.now().minus(Duration.ofDays(3)).truncatedTo(ChronoUnit.SECONDS));
         jdbc.update("UPDATE mcp_client_grant SET last_used_at = ? WHERE id = ?", lastUsed, grantOf(tokens));
