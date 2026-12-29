@@ -118,6 +118,11 @@ function renderWorkspaceUsage(report: WorkspaceLlmUsageReport) {
 	);
 }
 
+function openByUseTable() {
+	fireEvent.click(screen.getByRole("button", { name: "By use" }));
+	return screen.getByRole("table", { name: "AI spend by use" });
+}
+
 function openDailyTable() {
 	fireEvent.click(screen.getByRole("button", { name: "Daily spend table" }));
 	return screen.getByRole("table", { name: "AI spend by day" });
@@ -306,7 +311,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 		it("shows daily spend by payer and labels each use", () => {
 			renderWorkspaceUsage(detailReport);
 
-			const byJobType = screen.getByRole("table", { name: "AI spend by use" });
+			const byJobType = openByUseTable();
 			within(byJobType).getByText("Conversation answer");
 			within(byJobType).getByText("$1.75");
 			const byDay = openDailyTable();
@@ -327,7 +332,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 				]),
 			});
 
-			const byJobType = screen.getByRole("table", { name: "AI spend by use" });
+			const byJobType = openByUseTable();
 			const reviews = within(byJobType).getByRole("row", { name: /^Practice review/u });
 			const cells = within(reviews)
 				.getAllByRole("cell")

@@ -680,9 +680,11 @@ describe("research datasets route", () => {
 			within(passkeyAlert).getByRole("button", { name: "Retry" }).hasAttribute("disabled"),
 		).toBe(false);
 		expect(
-			within(deliveryAlert).getByRole("button", { name: "Retry" }).hasAttribute("disabled"),
+			within(deliveryAlert)
+				.getByRole("button", { name: "Retry (silent mode)" })
+				.hasAttribute("disabled"),
 		).toBe(false);
-		expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2);
+		expect(screen.getAllByRole("button", { name: /^Retry/u })).toHaveLength(2);
 		expect(reads).toBe(1);
 		expect(deliveryReads).toBe(1);
 		// The server's answer is classified, not read as a lost connection.
@@ -701,7 +703,9 @@ describe("research datasets route", () => {
 		expect(deliveryReads).toBe(1);
 		expect(screen.queryByText("Couldn’t load your passkey status")).toBeNull();
 		expect(
-			within(deliveryAlert).getByRole("button", { name: "Retry" }).hasAttribute("disabled"),
+			within(deliveryAlert)
+				.getByRole("button", { name: "Retry (silent mode)" })
+				.hasAttribute("disabled"),
 		).toBe(false);
 	});
 
