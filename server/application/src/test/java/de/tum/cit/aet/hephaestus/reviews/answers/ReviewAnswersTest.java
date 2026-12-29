@@ -132,7 +132,11 @@ class ReviewAnswersTest extends BaseUnitTest {
         when(verifier.writer(any(), anyInt(), any())).thenReturn("identity-7");
         var answers = captured(assignment.item().kind(), List.of(), verifier);
         var input = json.createObjectNode();
-        input.putArray("people").addObject().put("id", "7").putArray("identities").add("identity-7");
+        input.putArray("people")
+                .addObject()
+                .put("id", "7")
+                .putArray("identities")
+                .add("identity-7");
         var capture = files.capture().deepCopy();
         ((ObjectNode) capture)
                 .putObject("program")
@@ -159,7 +163,8 @@ class ReviewAnswersTest extends BaseUnitTest {
                         List.of(new CitationRefusal(0, CandidateRefusal.values()[0], "Quote the reviewed version."))));
         var captured = captured(assignment.item().kind(), List.of(), verifier).new Capture(files, assignment);
 
-        assertThatThrownBy(() -> captured.locate(new Answer.Evidence("doc.txt", 1, "A line of an older version.", null)))
+        assertThatThrownBy(
+                        () -> captured.locate(new Answer.Evidence("doc.txt", 1, "A line of an older version.", null)))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessage("Quote the reviewed version.");
     }

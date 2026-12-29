@@ -25,8 +25,12 @@ async function defaultReview(
 		budget: { total: null, spent: () => 0, remaining: () => Infinity },
 		dataBytes: 10_000,
 		workBytes: () => 0,
-		log: (line) => lines.push(line),
-		failed: (label) => lines.push(`${label} failed`),
+		log: (line) => {
+			lines.push(line);
+		},
+		failed: (label) => {
+			lines.push(`${label} failed`);
+		},
 		save: async () => {
 			throw new Error("Unexpected result save.");
 		},
@@ -97,6 +101,7 @@ void test("notes that no agent chose from reach the judge", async () => {
 				return { outcome: "MET", reason: "The text says why." };
 			}
 			if (data === undefined) {
+				assert.ok(label);
 				return {
 					notes: Array.from({ length: 14 }, (_, line) => ({
 						evidence: { path: `${label}.md`, line: line + 1, quote: "Because" },

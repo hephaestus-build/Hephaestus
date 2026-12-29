@@ -374,7 +374,8 @@ public class ReviewAnswers {
                                 ? "Quote text from the captured work at " + path + "."
                                 : "Quote the captured line “" + actualLine.get() + "”.");
             var occurrence = onLine.isEmpty() ? matches.getFirst() : onLine.getFirst();
-            // The same words can stand in two messages or on two cards. Without the right line nobody knows which was meant.
+            // The same words can stand in two messages or on two cards. Without the right line nobody knows which was
+            // meant.
             boolean onePlace = onLine.isEmpty() ? matches.size() == 1 : onLine.size() == 1;
             var citation = occurrence.citation();
             String by = null;

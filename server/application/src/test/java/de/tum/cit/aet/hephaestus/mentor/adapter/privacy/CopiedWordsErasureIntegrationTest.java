@@ -633,8 +633,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(exported.get("problem"))
                 .singleElement()
-                .satisfies(row ->
-                        assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
+                .satisfies(
+                        row -> assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
     }
 
     @Test

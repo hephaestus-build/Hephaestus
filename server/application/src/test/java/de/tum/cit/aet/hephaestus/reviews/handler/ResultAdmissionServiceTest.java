@@ -295,7 +295,10 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(), null, null));
 
         assertThat(member.getDetail()).isNotNull();
-        assertThat(Objects.requireNonNull(job.getCapture()).path("answerAttempt").isIntegralNumber()).isTrue();
+        assertThat(Objects.requireNonNull(job.getCapture())
+                        .path("answerAttempt")
+                        .isIntegralNumber())
+                .isTrue();
         verify(bases, never()).save(any());
     }
 

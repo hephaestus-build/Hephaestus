@@ -210,9 +210,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(edit.removed()).containsExactly("lib/check.ts");
         assertThat(Objects.requireNonNull(entries.get(2).packageChanges()).added())
                 .containsExactly("lib/check.ts", "prompts/check.ts", "workflow.ts");
-        assertThat(mapper.writeValueAsString(entries.stream()
-                        .map(entry -> entry.packageChanges())
-                        .toList()))
+        assertThat(mapper.writeValueAsString(
+                        entries.stream().map(entry -> entry.packageChanges()).toList()))
                 .doesNotContain("Keep this text private.", "Keep this change private.");
     }
 
