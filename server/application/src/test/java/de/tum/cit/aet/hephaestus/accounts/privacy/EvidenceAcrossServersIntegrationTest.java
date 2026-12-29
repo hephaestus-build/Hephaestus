@@ -231,7 +231,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void aServerWithoutTheCapturedFolderRebuildsItAndVerifiesTheExactQuote() throws Exception {
+    void aServerWithoutTheCapturedFolderRebuildsItAndVerifiesTheExactSource() throws Exception {
         var job = runningJob("evidence-rebuild");
         var a = new Server(temporary.resolve("a"), job);
         var b = new Server(temporary.resolve("b"), job);
@@ -243,9 +243,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
             assertThat(b.reads.readText(recorded, "repos/reviewed/src/App.java", sourceSha))
                     .contains(SOURCE);
-            assertThat(b.reads.containsUtf8AtLines(
-                            recorded, "repos/reviewed/src/App.java", sourceSha, "class App {}", 1, 1))
-                    .contains(true);
             assertThat(b.reads.readText(
                             recorded,
                             "context/item.json",

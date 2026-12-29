@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharsetDecoder;
@@ -24,8 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +30,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -41,14 +37,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The reads of a review attempt's captured files that admission makes: the folder it verifies, a captured text by its
- * recorded digest, the host reads that a result adds to the manifest, and the original inputs that a composition
- * retains. Each read requires the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
+ * recorded digest, and the original inputs that a composition retains.
+ * Each read requires the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
  */
 @Component
 public class EvidenceFileReads {
     private static final Logger log = LoggerFactory.getLogger(EvidenceFileReads.class);
 
-    /** Invalid UTF-8 cannot match a quote: this lone surrogate is rejected by quoteDigest. */
+    /** Keep invalid UTF-8 distinct from a literal replacement character in the captured text. */
     private static final String UNDECODABLE = "\uDC00";
 
     private final JobEvidenceFiles folders;
@@ -79,50 +75,6 @@ public class EvidenceFileReads {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
-    }
-
-    public Optional<Boolean> containsUtf8AtLines(
-            ReviewJob job, String filePath, String sha, String text, int startLine, int endLine) {
-        try {
-            QuoteMatch match = verifyUtf8AtLines(sourceFile(job, filePath), text, startLine, endLine);
-            requireDigest(sha, Objects.requireNonNull(match.fileSha256()));
-            return Optional.of(match.matches());
-        } catch (NoSuchFileException exception) {
-            return Optional.empty();
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-    }
-
-    /** @param fileSha256 digest of the raw bytes read, or null when the cited file does not exist */
-    public record QuoteMatch(boolean matches, @Nullable String fileSha256) {
-        public static QuoteMatch absent() {
-            return new QuoteMatch(false, null);
-        }
-    }
-
-    public static QuoteMatch verifyUtf8AtLines(Path file, String text, int startLine, int endLine) throws IOException {
-        if (startLine < 1 || endLine < startLine || text.isEmpty())
-            throw new IllegalArgumentException("Invalid citation quote or line range");
-        MessageDigest digest = ProvenanceDigest.sha256();
-        boolean found = false;
-        try (var reader = new InputStreamReader(new DigestInputStream(Files.newInputStream(file), digest), decoder())) {
-            char[] buffer = new char[8192];
-            StringBuilder window = new StringBuilder();
-            long line = 1;
-            int read;
-            while ((read = reader.read(buffer)) != -1) {
-                if (found) continue;
-                for (int i = 0; i < read; i++) {
-                    char character = buffer[i];
-                    if (line >= startLine && line <= endLine) window.append(character);
-                    if (character == '\n') line++;
-                }
-                found = window.indexOf(text) >= 0;
-                window.delete(0, Math.max(0, window.length() - text.length() + 1));
-            }
-        }
-        return new QuoteMatch(found, ProvenanceDigest.hex(digest));
     }
 
     private static CharsetDecoder decoder() {
