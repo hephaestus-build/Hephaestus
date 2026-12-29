@@ -121,6 +121,12 @@
 			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 1051,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The Slack settings and server workspace pages share the page header, status badges and error alerts. Both routes import these controls from shared chunks."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
 			"growthBytes": 1124,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
