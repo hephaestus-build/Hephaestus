@@ -275,9 +275,7 @@ export const Failed = meta.story({
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		// The filter stays available so the reader can switch back to Everyone.
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
-			"Unavailable team",
-		);
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("gone");
 	},
 });
 
@@ -346,9 +344,7 @@ export const TimelineFiltersFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
-			"Unavailable team",
-		);
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 	},
 });

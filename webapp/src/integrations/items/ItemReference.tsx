@@ -3,7 +3,7 @@ import { LockKeyholeIcon } from "lucide-react";
 import { createContext, use, type DragEvent, type ReactNode } from "react";
 
 import { TipPopover } from "@/components/patterns/content/TipPopover";
-import { PersonAvatar } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage, PersonAvatar } from "@/components/ui/avatar";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -17,7 +17,7 @@ import {
 	type ProviderReference,
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import { Citation, ItemPreview } from "./ItemPreview";
 import { presentation } from "./presentation";
@@ -81,18 +81,28 @@ function Face({ to }: { to: VisibleRef }) {
 	);
 }
 
-function SymbolFor({ to }: { to: VisibleRef }) {
+function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: boolean }) {
+	const { icon: Icon, ink } = presentation(to);
 	if (
 		isAvailableReference(to) &&
 		(to.kind === "person" || to.kind === "account" || hasText(to.avatarUrl))
 	) {
 		return (
 			<span className="inline-flex align-middle">
-				<Face to={to} />
+				{standalone ? (
+					<Face to={to} />
+				) : (
+					// Beside a name, initials would add a second visible label to the link.
+					<Avatar size="sm" aria-hidden>
+						<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+						<AvatarFallback>
+							<Icon size={16} aria-hidden />
+						</AvatarFallback>
+					</Avatar>
+				)}
 			</span>
 		);
 	}
-	const { icon: Icon, ink } = presentation(to);
 	return (
 		<Icon
 			size={16}
@@ -143,9 +153,11 @@ function Details({
 function Spelling({
 	description,
 	details,
+	interactive,
 }: {
 	description: Description;
 	details: readonly Detail[];
+	interactive: boolean;
 }) {
 	const {
 		mark,
@@ -162,13 +174,16 @@ function Spelling({
 		expanded,
 	} = description;
 	const Mark = visual.mark;
+	const announceAfterSource = details.length > 0 || (expanded && interactive);
 	const symbol = (
 		<span
 			role="img"
 			aria-label={description.glyphLabel}
-			aria-hidden={mark || details.length > 0 || undefined}
+			aria-hidden={
+				mark || announceAfterSource || to.kind === "person" || to.kind === "account" || undefined
+			}
 		>
-			<SymbolFor to={to} />
+			<SymbolFor to={to} standalone={mark} />
 		</span>
 	);
 	if (mark) {
@@ -263,11 +278,14 @@ function Spelling({
 		<span className="@container/ref inline-flex w-full min-w-0 items-start gap-2 align-top">
 			<span className="shrink-0">{symbol}</span>
 			<span className="min-w-0 grow">
-				<span className="block">
-					{title}
-					{details.length > 0 && <span className="sr-only"> · {to.noun.one}</span>}
-				</span>
+				<span className="block">{title}</span>
 				<span className="block text-xs">{location}</span>
+				{announceAfterSource && (
+					<span className="sr-only">
+						{" "}
+						· {details.length > 0 ? capitalise(to.noun.one) : description.glyphLabel}
+					</span>
+				)}
 				<Details description={description} details={details} />
 			</span>
 		</span>
@@ -424,7 +442,9 @@ export function ItemReference({ to, level, facts, interactive = true, onOpen }: 
 		);
 	}
 	const details = detail === "rich" ? richDetails(description, facts) : [];
-	const spelling = <Spelling description={description} details={details} />;
+	const spelling = (
+		<Spelling description={description} details={details} interactive={interactive} />
+	);
 	const accessible = [
 		description.accessible,
 		...details
@@ -501,12 +521,15 @@ function GroupContents(props: RefGroupProps) {
 			return name;
 		}
 		return (
-			<GroupButton items={items} name={name}>
+			<GroupButton
+				items={items}
+				name={rest.length > 0 ? `${name} +${formatNumber(rest.length)}` : name}
+			>
 				<span className="inline-flex max-w-full flex-wrap -space-x-1.5">
 					{shown.map((to, index) => (
 						<span key={index} className="rounded-full bg-background ring-2 ring-background">
 							{isAvailableReference(to) ? (
-								<Face to={to} />
+								<SymbolFor to={to} />
 							) : (
 								<LockKeyholeIcon aria-hidden className="size-6" />
 							)}

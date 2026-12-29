@@ -3,6 +3,7 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/ladder";
 
 import { activityPersonName, type ActivityPersonIdentity } from "./activity-people-rows";
 
@@ -31,7 +32,11 @@ export function PersonActivityHeader({
 	);
 	return (
 		<DetailDrawerHeader nested={nested} path={path} current={name}>
-			<DrawerTitle aria-label={person ? name : undefined} size="lg" className="min-w-0">
+			<DrawerTitle
+				aria-label={person ? refText(person.reference, "placed") : undefined}
+				size="lg"
+				className="min-w-0"
+			>
 				{person ? <ItemReference to={person.reference} level="placed" /> : fallback}
 			</DrawerTitle>
 			{scope !== undefined && <DrawerDescription>{scope}</DrawerDescription>}

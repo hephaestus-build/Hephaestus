@@ -5,7 +5,7 @@ import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { ItemReference, ItemScope } from "./ItemReference";
-import { articleRef, facts, merge, mirror, pull, unavailable } from "./token-examples";
+import { articleRef, facts, merge, mirror, pull, sam, unavailable } from "./token-examples";
 
 const meta = preview.meta({
 	component: ItemReference,
@@ -32,6 +32,17 @@ export const Default = meta.story({
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(link).not.toHaveAttribute("data-open"));
 		await expect(link).toHaveFocus();
+	},
+});
+
+/** The visible name and login identify the link when the person has no photo. */
+export const PersonWithoutPhoto = meta.story({
+	args: {
+		to: { ...sam, nativeLabel: "sam-west", url: "https://code.example.org/sam-west" },
+		level: "named",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link")).toHaveAccessibleName(/^Sam sam-west .*GitLab/u);
 	},
 });
 

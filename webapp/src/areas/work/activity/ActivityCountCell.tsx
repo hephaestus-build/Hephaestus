@@ -66,7 +66,8 @@ export function ActivityCountCell({ category, counts }: ActivityCountCellProps) 
 export function ActivityCountHeader({ category }: { category: CountedCategory }) {
 	const Icon = HEADER_ICONS[category];
 	return (
-		<span className="inline-flex items-center gap-1.5 whitespace-normal sm:whitespace-nowrap">
+		// The sort button must reveal a four-digit figure past the pinned name on a phone.
+		<span className="inline-flex min-w-12 items-center justify-end gap-1.5 whitespace-normal sm:min-w-0 sm:whitespace-nowrap">
 			<Icon aria-hidden size={16} className="hidden shrink-0 sm:block" />
 			{ACTIVITY_CATEGORY_DEFS[category].label}
 		</span>

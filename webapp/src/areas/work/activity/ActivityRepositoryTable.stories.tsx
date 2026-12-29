@@ -4,7 +4,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import { OVERVIEW } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
-import { settledPopup } from "@/stories/overlay";
+import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ActivityRepositoryTable } from "./ActivityRepositoryTable";
@@ -199,7 +199,9 @@ export const LongRepositoryPath = meta.story({
 			issue.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
 		).toBe(true);
 		await userEvent.hover(issue);
-		await expect(await settledPopup()).toHaveTextContent("9,876 issues opened");
+		const tooltip = await screen.findByRole("tooltip");
+		await expectSettledVisible(tooltip);
+		await expect(tooltip).toHaveTextContent("9,876 issues opened");
 		await userEvent.unhover(issue);
 		await waitFor(() => {
 			void expect(screen.queryByRole("tooltip")).toBeNull();
