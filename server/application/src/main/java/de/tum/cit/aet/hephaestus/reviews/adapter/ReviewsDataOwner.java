@@ -41,9 +41,8 @@ final class ReviewsDataOwner implements DataOwner {
     @Override
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
-        var jobs = union(person.derivedJobIds(), evidence.jobsContaining(person));
         return new Person(person.withEvidence(
-                union(jobs, evidence.jobsNaming(person)),
+                union(person.derivedJobIds(), evidence.jobsContaining(person)),
                 union(person.derivedResultIds(), evidence.resultsWithoutMakers(person))));
     }
 

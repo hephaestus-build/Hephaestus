@@ -22,7 +22,6 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
     void shouldKeepTheKnownEvidenceOfAPersonAndAddWhatIsFoundNow() {
         UUID known = new UUID(0, 1);
         UUID found = new UUID(0, 2);
-        UUID named = new UUID(0, 4);
         UUID result = new UUID(0, 3);
         var person = new PersonScope(7L, List.of(), List.of()).withEvidence(List.of(known), List.of());
         var folders = mock(EvidenceFolderPersonDataCatalog.class);
@@ -39,13 +38,12 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         when(folders.contributors()).thenReturn(stores);
         when(occasions.contributors()).thenReturn(occasion);
         when(folders.jobsContaining(person)).thenReturn(Set.of(found, known));
-        when(folders.jobsNaming(person)).thenReturn(Set.of(named, found));
         when(folders.resultsWithoutMakers(person)).thenReturn(Set.of(result));
         var reviews = new ReviewsDataOwner(
                 new ObjectMapper(), folders, people, occasions, mock(BoardReviewExportAdapter.class));
 
         assertThat(reviews.find(new Sources(person)))
-                .isEqualTo(new Person(person.withEvidence(List.of(known, found, named), List.of(result))));
+                .isEqualTo(new Person(person.withEvidence(List.of(known, found), List.of(result))));
     }
 
     private static List<PersonDataContributor> stores(String... names) {

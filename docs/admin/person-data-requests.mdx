@@ -515,9 +515,9 @@ A request also stops with `STORE_ERASURE_FAILED` if new data of the person keeps
 After its last store, the erasure checks each store for rows that still hold data of the person.
 If it finds any, it starts another round. It selects the data again and checks for new copies before it erases the rows.
 
-If the pass ends early, the next pass starts its own count.
 If rows remain after three rounds in one uninterrupted pass, the erasure stops.
 The server log event `person_data.erasure.failed` then names each store with its number of rows in `person_data.left`.
+If the pass ends early, the next pass starts its own count.
 
 A store that waits too long for a row that another transaction holds, for example during a workspace purge, does not stop the request.
 The request stays in `ERASING`, and a later pass continues from that store.
