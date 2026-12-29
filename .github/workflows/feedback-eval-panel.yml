@@ -3,8 +3,8 @@ name: CI / Feedback eval panel
 # The model panel of the feedback eval gate: docs/contributor/feedback-quality-evals.mdx § Model panel.
 # The checks that need no model gate every pull request in cicd.yml. A person starts every run of this
 # workflow: a manual run, or a maintainer who adds `eval:run` to a pull request from this repository. A run
-# composes the whole panel with the configured provider. Nothing starts it on a path change or a schedule,
-# and its result is never a required check.
+# composes the selected cases with the configured provider. The label selects the panel. Nothing starts the workflow
+# on a path change or a schedule, and its result is never a required check.
 
 on:
   workflow_dispatch:
