@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -1739,10 +1740,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     publication.getKey(),
                     mapper.writeValueAsString(Map.of("subjectIdentity", publication.getValue())));
         }
-        var store = beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
-                .filter(contributor -> contributor.store().equals("event_publication"))
-                .findFirst()
-                .orElseThrow();
+        var store = publications();
         var selection = store.select(person);
         assertThat(selection.rows())
                 .singleElement()
@@ -1752,6 +1750,84 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
                 .containsExactly(unrelated);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "FAILED"})
+    void shouldExportTheReviewCommandsOfThePersonThatStillWait(String status) {
+        var commands = new WaitingCommands(status);
+        try {
+            var store = publications();
+            assertThat(PersonDataBundles.records(store, store.select(commands.person), commands.person))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("id").asString()).isEqualTo(commands.own.toString());
+                        assertThat(row.path("status").asString()).isEqualTo(status);
+                    });
+        } finally {
+            commands.remove();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLISHED", "FAILED"})
+    void shouldEraseTheReviewCommandsOfThePersonThatStillWait(String status) {
+        var commands = new WaitingCommands(status);
+        try {
+            var store = publications();
+            assertThat(store.erase(store.select(commands.person), commands.person))
+                    .isEqualTo(1);
+            assertThat(commands.stored()).containsExactlyInAnyOrderElementsOf(commands.others);
+        } finally {
+            commands.remove();
+        }
+    }
+
+    private PersonDataContributor publications() {
+        return beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
+                .filter(contributor -> contributor.store().equals("event_publication"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** One command that the person wrote, and rows that each differ from it in one part of the match. */
+    private final class WaitingCommands {
+        private final String status;
+        private final String listener = "waiting-command-" + UUID.randomUUID();
+        private final PersonScope person = new PersonScope(
+                null,
+                List.of(new PersonIdentity(9_000_019L, "4711", null), new PersonIdentity(9_000_019L, "4713", "TEAM")),
+                List.of());
+        private final UUID own;
+        private final List<UUID> others;
+
+        WaitingCommands(String status) {
+            this.status = status;
+            own = store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4711L);
+            others = List.of(
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_020L, 4711L),
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4712L),
+                    store(BotCommandReceivedEvent.class.getName(), 9_000_019L, 4713L),
+                    store("test.AnotherEvent", 9_000_019L, 4711L));
+        }
+
+        private UUID store(String type, long provider, long author) {
+            var id = UUID.randomUUID();
+            var command = new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 2L, provider, author, 3L, null);
+            jdbc.update("""
+                    INSERT INTO event_publication(id, listener_id, event_type, publication_date, serialized_event, status)
+                    VALUES (?, ?, ?, clock_timestamp(), ?, ?)
+                    """, id, listener, type, mapper.writeValueAsString(command), status);
+            return id;
+        }
+
+        List<UUID> stored() {
+            return jdbc.queryForList("SELECT id FROM event_publication WHERE listener_id = ?", UUID.class, listener);
+        }
+
+        void remove() {
+            jdbc.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
+        }
     }
 
     @Test
