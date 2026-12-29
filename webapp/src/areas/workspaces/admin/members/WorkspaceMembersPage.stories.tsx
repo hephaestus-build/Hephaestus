@@ -21,6 +21,10 @@ const meta = preview.meta({
 		state: { status: "ready" },
 		teamsState: { status: "ready" },
 		workspaceSlug: "acme",
+		showChoices: true,
+		providerLabel: "GitHub",
+		onFollowProvider: fn(),
+		readerAccountId: "13",
 		members,
 		rowCount: members.length,
 		teams: mockTeams,
@@ -34,13 +38,22 @@ const meta = preview.meta({
 	},
 });
 
-export const Default = meta.story();
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Manage people" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to People" })).toHaveAttribute(
+			"href",
+			"/w/acme/people",
+		);
+	},
+});
 
 /** The Review scope column only mirrors the setting, so the page points to where it changes. */
 export const ReviewScopeChangesInReviewSettings = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Review scope" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Change in review settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("columnheader", { name: "In review scope" })).toBeVisible();
+		await expect(canvas.getByText("Members’ own settings still apply.")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change review scope" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/review?section=automated-review#review-scope-heading",
 		);
@@ -81,7 +94,7 @@ export const TeamsUnavailable = meta.story({
 		teamsState: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load teams")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
 		await expect(canvas.getByText("Diana Prince")).toBeVisible();
@@ -108,7 +121,7 @@ export const Error = meta.story({
 		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load members")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load members")).toBeVisible();
 		await expect(canvas.queryByText("No members found")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
@@ -143,5 +156,35 @@ export const MobileReflow = meta.story({
 	play: async () => {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace();
+	},
+});
+
+export const EditList = meta.story({
+	args: { onBulkChange: fn() },
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Edit list" }));
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Select Alice Johnson" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+		await expect(args.onBulkChange).toHaveBeenCalledWith(
+			[expect.objectContaining({ name: "Alice Johnson" })],
+			{ kind: "visibility", hidden: true },
+		);
+	},
+});
+
+export const OnePerson = meta.story({
+	args: {
+		personName: "Alice Johnson",
+		members: members.slice(0, 1),
+		rowCount: 1,
+		backLink: <a href="/w/acme/people/11" />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Back to Alice Johnson" })).toHaveAttribute(
+			"href",
+			"/w/acme/people/11",
+		);
+		await expect(canvas.queryByRole("searchbox")).toBeNull();
+		await expect(canvas.getByText("No AI")).toBeVisible();
 	},
 });

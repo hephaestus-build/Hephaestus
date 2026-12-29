@@ -2,6 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -30,15 +31,6 @@ const publicActivity = {
 	onContributorsWithoutAccountChange: fn(),
 } satisfies WorkspaceSettingsPageProps["publicActivity"];
 
-const hiddenPeople = {
-	state: {
-		status: "ready",
-		people: [{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" }],
-	},
-	restoring: undefined,
-	onShowAgain: fn(),
-} satisfies WorkspaceSettingsPageProps["hiddenPeople"];
-
 const meta = preview.meta({
 	component: WorkspaceSettingsPage,
 	parameters: {
@@ -58,7 +50,6 @@ const meta = preview.meta({
 		practicesEnabled: true,
 		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
 		publicActivity,
-		hiddenPeople,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
 			deleting: false,
@@ -87,26 +78,30 @@ export const Default = meta.story({
 	},
 });
 
+const showSetup = fn();
+
+export const RestoreGetStarted = meta.story({
+	args: {
+		showSetup: (
+			<Button onClick={showSetup} size="sm" variant="outline">
+				Show Get started again
+			</Button>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const section = canvas.getByRole("region", { name: "Get started" });
+		await expect(
+			within(section).getByRole("heading", { name: "Get started", level: 2 }),
+		).toBeVisible();
+		await userEvent.click(within(section).getByRole("button", { name: "Show Get started again" }));
+		await expect(showSetup).toHaveBeenCalledOnce();
+	},
+});
+
 /**
  * The hide dialog sends an admin to Hidden people here, and the Activity capability links to it, so
  * the way back from hiding someone has one place and one name on this page.
  */
-export const HiddenPeople = meta.story({
-	play: async ({ canvas }) => {
-		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/settings#hidden-people",
-		);
-		const section = canvas.getByRole("region", { name: "Hidden people" });
-		const target = section.closest("#hidden-people");
-		await expect(target).toHaveAttribute("tabindex", "-1");
-		const hidden = within(section);
-		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
-		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
-	},
-});
-
 export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {

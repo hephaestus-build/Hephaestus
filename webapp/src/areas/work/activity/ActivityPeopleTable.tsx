@@ -26,7 +26,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import {
+	getProviderTerms,
+	PROJECT_ACTIVITY_LABEL,
+	type ProviderType,
+} from "@/lib/provider/provider-terms";
 import { nameOrder } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
@@ -105,7 +109,7 @@ interface TableRowData extends PeopleRow {
 
 const columnHelper = createColumnHelper<DataTableFeatures, TableRowData>();
 
-/** The count that each category column shows first and sorts by. */
+/** The first figure in each category column. */
 const CATEGORY_COUNTS = {
 	"pull-requests": (row) => row.counts.pullRequestsOpened,
 	reviews: (row) => row.counts.pullRequestsReviewed,
@@ -113,7 +117,7 @@ const CATEGORY_COUNTS = {
 } as const satisfies Record<CountedCategory, (row: PeopleRow) => number>;
 
 /**
- * Everyone who contributed in the scope, one row per person, sorted in the browser by any column.
+ * Everyone who contributed in the scope, one row per person. Members sort by name or last work.
  * People with equal values stay in name order, and no row has a position number. The rows render a
  * step at a time as the end scrolls into view.
  */
@@ -158,6 +162,7 @@ export function ActivityPeopleTable({
 		const countColumn = (category: CountedCategory) =>
 			columnHelper.accessor(CATEGORY_COUNTS[category], {
 				id: category,
+				enableSorting: audience === "public",
 				header: () => <ActivityCountHeader category={category} providerType={providerType} />,
 				meta: { numeric: true },
 				cell: ({ row }) => (
@@ -215,7 +220,6 @@ export function ActivityPeopleTable({
 						),
 				}),
 				...categories,
-				contributions,
 			]);
 		}
 		return columnHelper.columns([
@@ -309,7 +313,7 @@ export function ActivityPeopleTable({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load people"
+					title="Couldn’t load people"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -318,7 +322,7 @@ export function ActivityPeopleTable({
 			{state.status === "ready" && state.refreshFailure !== undefined && (
 				<QueryErrorAlert
 					error={state.refreshFailure.error}
-					title="We could not refresh people"
+					title="Couldn’t refresh people"
 					pending={state.refreshFailure.pending}
 					onRetry={state.refreshFailure.onRetry}
 				/>
@@ -327,7 +331,7 @@ export function ActivityPeopleTable({
 				<div aria-busy={stale || undefined} data-stale={stale}>
 					<ActivityEmpty
 						providerType={providerType}
-						peopleTitle={emptyTitle(repo.length > 0, unnamedNotCounted)}
+						peopleTitle={emptyTitle(providerType, repo.length > 0, unnamedNotCounted)}
 						syncing={syncing}
 					/>
 				</div>
@@ -448,13 +452,19 @@ function Figure({ count, strong = false }: { count: number; strong?: boolean }) 
  * What the list says when it has no row: where it may leave contributors out uncounted, it does not
  * say there was no activity.
  */
-function emptyTitle(filtered: boolean, unnamedNotCounted: boolean): string {
+function emptyTitle(
+	providerType: ProviderType,
+	filtered: boolean,
+	unnamedNotCounted: boolean,
+): string {
 	if (unnamedNotCounted) {
 		return filtered
-			? "No one named in these repositories in this range"
-			: "No one named in this range";
+			? "No named contributors in these repositories during this period"
+			: "No named contributors during this period";
 	}
-	return filtered ? "No activity in these repositories in this range" : "No activity in this range";
+	return filtered
+		? `No activity in these ${getProviderTerms(providerType).repositories.toLowerCase()} in this range`
+		: `No ${PROJECT_ACTIVITY_LABEL.toLowerCase()} in this range`;
 }
 
 /** "12 people", or what a search leaves of them: "3 of 12 people". */

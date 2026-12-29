@@ -5,13 +5,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TimeBucketSize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description = "Counts for one window. 0 is shown when its group is shown."
-                + " Every count in a withheld group is null, including 0. Queued and running counts are exact."
-                + " Results leave out personal reviews.")
+@Schema(description = "Counts for one window, including all live results.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
@@ -29,9 +27,17 @@ public record ReviewOverviewDTO(
         ReviewOverviewFeedbackCountsDTO feedback,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBucketDTO> buckets,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices,
+
+        @Schema(description = "Review requests by kind of work, as listed in All reviews.")
+        Map<String, Integer> workKinds,
+
+        Map<String, Integer> failedReviews,
+        Map<String, Integer> withheldFeedback,
+        Map<String, Integer> failedFeedback) {
     public ReviewOverviewDTO {
         buckets = List.copyOf(buckets);
         practices = List.copyOf(practices);
+        workKinds = Map.copyOf(workKinds);
     }
 }

@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public interface ReviewRuntimeQuery {
+public interface ReviewRuntimeQuery extends ReviewQueueQuery {
     Optional<ReviewRuntimeSnapshot> runtime(long workspaceId, UUID reviewId);
 
     /** Each review's jobs counted by status, for many reviews in one read; a review without jobs is absent. */
@@ -24,12 +24,6 @@ public interface ReviewRuntimeQuery {
      * remain for that review, not measured zero usage. Totals belong to the whole review.
      */
     Map<UUID, ReviewUsageSnapshot> usageByReview(long workspaceId, Set<UUID> reviewIds);
-
-    /**
-     * The counts cover every job. The head and the oldest wait cover only the jobs of {@code readableReviewIds},
-     * because a job's place in line bounds when it became available (ADR 0125 decision 14).
-     */
-    ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds);
 
     ReviewTimingSnapshot timing(long workspaceId, Instant from, Instant to, Instant longWaitThreshold);
 }

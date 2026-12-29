@@ -33,8 +33,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(long ws, ReviewFilterParams filter, Pageable page) {
-        var selection = selection(ws, filter);
+    public Page<Review> search(long ws, ReviewFilterParams filter, boolean liveOnly, Pageable page) {
+        var selection = selection(ws, filter, liveOnly);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -56,8 +56,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter) {
-        return count(selection(ws, filter));
+    public long countMatching(long ws, ReviewFilterParams filter, boolean liveOnly) {
+        return count(selection(ws, filter, liveOnly));
     }
 
     private long count(Selection selection) {
@@ -70,12 +70,14 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(long ws, ReviewFilterParams filter) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
+    private Selection selection(long ws, ReviewFilterParams filter, boolean liveOnly) {
+        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND ");
+        where.append(liveOnly ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
+        add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());
         add(
                 where,
                 params,

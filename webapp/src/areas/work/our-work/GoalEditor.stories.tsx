@@ -9,7 +9,7 @@ import { GoalEditor } from "./GoalEditor";
 
 const WORDS = "Write review comments that say why a change matters.";
 const FIELD = "What do you want to get better at?";
-const PLACE = "Use it in private answers in";
+const PLACE = "Use this goal in private answers in";
 const GARDEN = { workspaceSlug: "garden", workspaceName: "Garden planner" };
 const LIBRARY = { workspaceSlug: "library", workspaceName: "Library" };
 /** The person is a member of two workspaces and has the first one open. */
@@ -28,8 +28,8 @@ const meta = preview.meta({
 /** No goal yet: the person writes one, and Save sends the words at revision 0 for the workspace that is open. */
 export const Empty = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/What you want to get better at/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Forget goal" })).toBeNull();
+		await expect(canvas.getByText(/Reviews and team answers don’t include it/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Remove goal" })).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save goal" });
 		await expect(save).toBeDisabled();
 		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), `  ${WORDS}  `);
@@ -50,7 +50,7 @@ export const Failed = meta.story({
 		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not show your goal")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t show your goal")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(args.state.status === "error" ? args.state.onRetry : undefined).toHaveBeenCalled();
 	},
@@ -64,7 +64,9 @@ export const Saved = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: PLACE })).toHaveTextContent("Garden planner");
 		await expect(
-			canvas.getByText(/answers that used it stay in the conversation of their workspace/u),
+			canvas.getByText(
+				/Earlier answers can still influence later ones after you change or remove your goal/u,
+			),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "Open the conversation in Garden planner" }),
@@ -91,7 +93,7 @@ export const NotUsedYet = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText("No answer uses your goal now. To use it, choose a workspace and save."),
+			canvas.getByText("Your goal isn’t in use. Choose a workspace and save your changes."),
 		).toBeVisible();
 		const save = canvas.getByRole("button", { name: "Save changes" });
 		await expect(save).toBeDisabled();
@@ -123,10 +125,12 @@ export const WorkspaceLeft = meta.story({
 		state: { status: "ready", goal: { revision: 3, words: WORDS }, workspaces: [] },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/No answer uses your goal now/u)).toBeVisible();
+		await expect(canvas.getByText(/Your goal isn’t in use/u)).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: PLACE })).toBeNull();
 		await expect(
-			canvas.getByText(/answers that used it stay in the conversation of their workspace/u),
+			canvas.getByText(
+				/Earlier answers can still influence later ones after you change or remove your goal/u,
+			),
 		).toBeVisible();
 	},
 });
@@ -138,7 +142,7 @@ export const NoWorkspace = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("combobox", { name: PLACE })).toBeNull();
-		await expect(canvas.getByText(/when you are in an active workspace/u)).toBeVisible();
+		await expect(canvas.getByText(/when you’re in an active workspace/u)).toBeVisible();
 		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), WORDS);
 		await userEvent.click(canvas.getByRole("button", { name: "Save goal" }));
 		await expect(args.onSave).toHaveBeenCalledWith(0, WORDS, undefined);
@@ -157,11 +161,11 @@ export const WorkspacesFailed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(
-			canvas.getByText("We could not load your workspaces, so you cannot save now"),
+			canvas.getByText("Couldn’t load your workspaces, so you can’t save now"),
 		).toBeVisible();
 		await userEvent.type(canvas.getByRole("textbox", { name: FIELD }), " Today.");
 		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
-		await expect(canvas.getByRole("button", { name: "Forget goal" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Remove goal" })).toBeEnabled();
 	},
 });
 
@@ -186,17 +190,19 @@ export const ConfirmForget = meta.story({
 		state: { status: "ready", goal: { revision: 3, words: WORDS, usedIn: GARDEN }, ...PLACES },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		const opener = canvas.getByRole("button", { name: "Forget goal" });
-		const dialog = await openConfirmByKeyboard(opener, "Forget your goal?");
-		await expect(dialog).toHaveTextContent("You cannot undo this.");
+		const opener = canvas.getByRole("button", { name: "Remove goal" });
+		const dialog = await openConfirmByKeyboard(opener, "Remove your goal?");
 		await expect(dialog).toHaveTextContent(
-			"Answers that already used it stay in your conversation.",
+			"This permanently removes the saved goal from your account.",
 		);
-		await expect(dialog).toHaveTextContent("To set a goal again, write a new one.");
+		await expect(dialog).toHaveTextContent(
+			"Earlier answers that used it stay in your conversation and may influence later answers.",
+		);
+		await expect(dialog).toHaveTextContent("You can set a new goal.");
 		await expect(args.onForget).not.toHaveBeenCalled();
 
 		await userEvent.tab();
-		await expect(within(dialog).getByRole("button", { name: "Forget goal" })).toHaveFocus();
+		await expect(within(dialog).getByRole("button", { name: "Remove goal" })).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await expectDismissed("alertdialog");
 		await expect(args.onForget).toHaveBeenCalledWith(3);
@@ -214,7 +220,7 @@ export const Forgetting = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Forgetting…" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Removing…" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });
@@ -223,9 +229,11 @@ export const Forgetting = meta.story({
 export const Forgotten = meta.story({
 	args: { state: { status: "ready", goal: { revision: 4 }, ...PLACES } },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("You forgot your goal")).toBeVisible();
-		await expect(canvas.getByText(/Answers that used it stay in your conversation/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Forget goal" })).toBeNull();
+		await expect(canvas.getByText("Goal removed")).toBeVisible();
+		await expect(
+			canvas.getByText(/Earlier answers that used your goal stay in the conversation/u),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Remove goal" })).toBeNull();
 		const field = canvas.getByRole("textbox", { name: FIELD });
 		await expect(field).toHaveValue("");
 		await userEvent.type(field, WORDS);
@@ -251,7 +259,7 @@ export const Stale = meta.story({
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("Your goal changed elsewhere");
-		await expect(alert).toHaveTextContent("Hephaestus did not apply your change.");
+		await expect(alert).toHaveTextContent("Your changes weren’t saved.");
 		await expect(canvas.getByRole("textbox", { name: FIELD })).toHaveValue(
 			"Ask one question before I suggest a change.",
 		);
@@ -269,7 +277,7 @@ export const SaveFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not save your goal")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t save your goal")).toBeVisible();
 	},
 });
 
@@ -283,7 +291,7 @@ export const ForgetFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not forget your goal")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t forget your goal")).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: FIELD })).toHaveValue(WORDS);
 	},
 });

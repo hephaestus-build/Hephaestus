@@ -78,11 +78,8 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     }
 
     private static OnWork onWork(Feedback row, List<UUID> resultIds, boolean readable, List<FeedbackCopy> copies) {
-        boolean folded = StaffStopReasons.folded(row.getStopReason());
         var shown = copies.stream()
                 .filter(copy -> copy.getKind() != FeedbackCopyKind.CHAT_TURN)
-                .filter(copy ->
-                        !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .toList();
         boolean words = row.getBody() != null || shown.stream().anyMatch(copy -> copy.getBody() != null);
         return new OnWork(
@@ -90,8 +87,8 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 resultIds,
                 state(row.getState()),
                 row.getDeliveredAt(),
-                readable && !folded ? row.getBody() : null,
-                !readable && !folded && words,
+                readable ? row.getBody() : null,
+                !readable && words,
                 shown.stream().map(FeedbackOfResultsAdapter::copy).toList());
     }
 

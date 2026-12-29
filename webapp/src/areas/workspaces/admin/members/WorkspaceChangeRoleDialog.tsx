@@ -17,7 +17,7 @@ function copyFor({ name, from, to, own, rejoins }: WorkspaceRoleChange) {
 	if (to === "OWNER" && rejoins) {
 		return {
 			title: `Add ${name} back as an owner?`,
-			description: `${name} can then delete this workspace and change the role of anyone in it, including you.`,
+			description: `${name} will be able to delete this workspace and change anyone’s role, including yours.`,
 			action: "Add back as owner",
 			lowers: false,
 		};
@@ -25,7 +25,7 @@ function copyFor({ name, from, to, own, rejoins }: WorkspaceRoleChange) {
 	if (to === "OWNER") {
 		return {
 			title: `Make ${name} an owner?`,
-			description: `${name} can then delete this workspace and change the role of anyone in it, including you.`,
+			description: `${name} will be able to delete this workspace and change anyone’s role, including yours.`,
 			action: "Make owner",
 			lowers: false,
 		};
@@ -33,7 +33,7 @@ function copyFor({ name, from, to, own, rejoins }: WorkspaceRoleChange) {
 	if (from === "OWNER" && !own) {
 		return {
 			title: `Remove ${name}’s owner role?`,
-			description: `${name} can then no longer delete this workspace or change who owns it. Only an owner can make them an owner again.`,
+			description: `${name} won’t be able to delete this workspace or change its owners. Only an owner can restore this role.`,
 			action: "Remove owner role",
 			lowers: false,
 		};

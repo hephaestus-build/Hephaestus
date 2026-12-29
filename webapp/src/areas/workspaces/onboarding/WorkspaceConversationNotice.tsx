@@ -11,8 +11,7 @@ import {
 	EmptyHeader,
 	EmptyMedia,
 } from "@/components/ui/empty";
-import { CONVERSATION_NOTICE_COPY, type ConversationNotice } from "@/lib/conversation-availability";
-import { hasText } from "@/lib/text";
+import type { ConversationNotice } from "@/lib/conversation-availability";
 
 export interface WorkspaceConversationNoticeProps {
 	workspaceSlug: string;
@@ -24,7 +23,57 @@ export interface WorkspaceConversationNoticeProps {
 	isAdmin: boolean;
 }
 
-/** The sentences for one notice, with the `unavailable` choice named by its card title. */
+/**
+ * The notice per reason; a reason the member cannot change has no `cta`. `unavailable` is true
+ * only about Hephaestus — practice reviews may still be ready — so its sentence names no reviews. Its description is two halves around the
+ * saved choice's card title, which the view emphasises so that a title with a comma in it still
+ * reads as one noun.
+ */
+const CONVERSATION_NOTICE_COPY = {
+	"no-ai": {
+		title: "Ask Hephaestus is off for you",
+		description:
+			"You chose No AI for all your workspaces. Hephaestus will not start new practice reviews of your work or answer new questions. You can still read past feedback and conversations.",
+		cta: "Change your AI choice",
+	},
+	"not-set-up": {
+		title: "Ask Hephaestus is not set up in this workspace yet",
+		description: "Ask a workspace admin to set up a conversation model under AI models.",
+		admin: "Choose a conversation model for this workspace under AI models.",
+	},
+	erased: {
+		title: "Hephaestus cannot reply to you",
+		description:
+			"Your personal data was erased. If you have questions, contact the person responsible for privacy on this server.",
+	},
+	"choice-required": {
+		title: "Choose which AI may answer your questions",
+		description: "Your choice applies to all your workspaces.",
+		cta: "Make your AI choice",
+	},
+	unavailable: {
+		title: "Ask Hephaestus is not set up for your AI choice yet",
+		description: {
+			before: "No conversation model is set up for ",
+			after:
+				" in this workspace. Hephaestus keeps your choice. You can change it or ask a workspace admin to set up a model.",
+		},
+		admin:
+			" in this workspace. Hephaestus keeps your choice. You can change it, or choose a model for it under AI models.",
+		cta: "Change your AI choice",
+	},
+} satisfies Record<
+	ConversationNotice["reason"],
+	{
+		title: string;
+		description: string | { before: string; after: string };
+		/** For a workspace admin, who sets the model up instead of asking for it. */
+		admin?: string;
+		cta?: string;
+	}
+>;
+
+/** The sentences for one notice, with the saved choice named by its card title. */
 function noticeCopy(
 	notice: ConversationNotice,
 	isAdmin: boolean,
@@ -32,15 +81,12 @@ function noticeCopy(
 	title: string;
 	description: ReactNode;
 	cta?: string;
-	/** The model that is missing is set under AI models. */
-	needsModel?: boolean;
 } {
 	if (notice.reason === "unavailable") {
 		const { title, cta, description, admin } = CONVERSATION_NOTICE_COPY.unavailable;
 		return {
 			title,
 			cta,
-			needsModel: true,
 			description: (
 				<>
 					{description.before}
@@ -52,7 +98,7 @@ function noticeCopy(
 	}
 	if (notice.reason === "not-set-up") {
 		const { title, description, admin } = CONVERSATION_NOTICE_COPY["not-set-up"];
-		return { title, description: isAdmin ? admin : description, needsModel: true };
+		return { title, description: isAdmin ? admin : description };
 	}
 	return CONVERSATION_NOTICE_COPY[notice.reason];
 }
@@ -68,7 +114,8 @@ export function WorkspaceConversationNotice({
 	isAdmin,
 }: WorkspaceConversationNoticeProps) {
 	const copy = noticeCopy(notice, isAdmin);
-	const setUpModel = isAdmin && copy.needsModel === true;
+	const setUpModel = isAdmin && (notice.reason === "unavailable" || notice.reason === "not-set-up");
+	const hasChoiceAction = copy.cta !== undefined;
 	return (
 		<Empty>
 			<EmptyHeader>
@@ -78,7 +125,7 @@ export function WorkspaceConversationNotice({
 				<h1 className="text-sm font-medium tracking-tight">{copy.title}</h1>
 				<EmptyDescription>{copy.description}</EmptyDescription>
 			</EmptyHeader>
-			{(setUpModel || hasText(copy.cta)) && (
+			{(setUpModel || hasChoiceAction) && (
 				<EmptyContent>
 					{setUpModel && (
 						<Link
@@ -89,7 +136,7 @@ export function WorkspaceConversationNotice({
 							Open AI models
 						</Link>
 					)}
-					{hasText(copy.cta) && (
+					{hasChoiceAction && (
 						<Link
 							to="/w/$workspaceSlug/onboarding"
 							params={{ workspaceSlug }}

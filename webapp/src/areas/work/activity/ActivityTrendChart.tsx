@@ -58,7 +58,7 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the chart"
+				title="Couldn’t load the chart"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -281,7 +281,7 @@ function BucketTable({
 }) {
 	return (
 		<Collapsible>
-			<CollapsibleSummary>Show as table</CollapsibleSummary>
+			<CollapsibleSummary>Show as a table</CollapsibleSummary>
 			<CollapsibleContent className="pt-2">
 				<Table bordered aria-label={`${def.label(providerType)} by week`}>
 					<TableHeader>

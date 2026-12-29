@@ -75,14 +75,12 @@ interface StageDef {
 	total: (overview: ReviewOverview) => ShownSum | null;
 	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
 	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
-	/** What the stage's figures leave out. */
-	note?: string;
 }
 
 const isFinished = (slot: OutcomeSlot) =>
 	(ENDED_REVIEW_STATUSES as readonly string[]).includes(slot.key);
 
-const STAGES: readonly StageDef[] = [
+export const REVIEW_STAGES: readonly StageDef[] = [
 	{
 		key: "reviews",
 		title: "Reviews",
@@ -101,11 +99,10 @@ const STAGES: readonly StageDef[] = [
 	},
 	{
 		key: "results",
-		title: "Observations",
+		title: "Results",
 		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "observation" : "observations"),
+		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Observations from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -151,7 +148,8 @@ export function ReviewPipeline({
 	workspaceSlug,
 }: ReviewPipelineProps) {
 	const busy = state.status === "loading" || state.stale;
-	const shown = stages === undefined ? STAGES : STAGES.filter(({ key }) => stages.includes(key));
+	const shown =
+		stages === undefined ? REVIEW_STAGES : REVIEW_STAGES.filter(({ key }) => stages.includes(key));
 	const tiles = shown.length + (lastTile === undefined ? 0 : 1);
 	return (
 		<div className="@container">
@@ -167,7 +165,7 @@ export function ReviewPipeline({
 				{shown.map((stage) => (
 					<li key={stage.key} className="flex">
 						{state.status === "ready" ? (
-							<StageTile
+							<ReviewStageTile
 								stage={stage}
 								overview={state.overview}
 								previous={previous}
@@ -188,7 +186,7 @@ export function ReviewPipeline({
 	);
 }
 
-function StageTile({
+function ReviewStageTile({
 	stage,
 	overview,
 	previous,
@@ -222,6 +220,7 @@ function StageTile({
 				? undefined
 				: deltaPhrase(now, before, previousName);
 	}
+	const slots = stage.slots(overview, scope);
 	return (
 		<Card size="sm" className="w-full">
 			<CardHeader>
@@ -238,9 +237,17 @@ function StageTile({
 			<CardContent>
 				<OutcomeMix
 					total={total}
-					slots={stage.slots(overview, scope)}
+					slots={slots}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
+					totalLink={
+						workspaceSlug === undefined ? undefined : (
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: stage.key, search: scopeSearch(scope) }}
+							/>
+						)
+					}
 					label={OUTCOME_LEGEND_LABELS[stage.key]}
 					delta={delta}
 					workspaceSlug={workspaceSlug}
@@ -263,7 +270,6 @@ function StageTile({
 						fill={VOLUME_FILL}
 					/>
 				</OutcomeMix>
-				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
 		</Card>
 	);

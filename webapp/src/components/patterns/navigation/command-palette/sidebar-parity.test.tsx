@@ -10,6 +10,7 @@ import {
 } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { signedInPageIds } from "@/test/confirm-sweep-routes";
@@ -120,9 +121,10 @@ const ROLES: [string, Role, boolean, SidebarContext[]][] = [
 
 const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
-/** The two setup pages open from Practices, and the first page of the server is its Overview. */
+/** Setup and catalog updates open from Practices. The server opens on its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
 	"Practice setup": "Practices",
+	[PAGE_LABELS["practice-updates"]]: "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",
 };
@@ -150,7 +152,7 @@ describe("the palette, the sidebar and the account menu", () => {
 			const commands = commandList({
 				...role,
 				workspaces: [workspace],
-				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled, providerType: "GITHUB" },
 				returnTo: initialPath,
 			});
 			expect(new Set(await sidebarEntries("main", role, practicesEnabled))).toStrictEqual(
@@ -176,6 +178,9 @@ const OPENED_ELSEWHERE = new Set([
 	"/pair",
 	"/verify-passkey",
 	"/w/$workspaceSlug/feedback/$itemId",
+	// Team cards and links open a team's page from People and Work.
+	"/w/$workspaceSlug/teams/$teamId",
+	"/w/$workspaceSlug/teams/$teamId/manage",
 	// The workspace switcher.
 	"/workspaces/new",
 	"/workspaces/new/github",
@@ -208,7 +213,7 @@ it("reaches every signed-in page from an entry, the account menu, or a named pla
 		isAppAdmin: true,
 		showConversation: true,
 		workspaces: [workspace],
-		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+		activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	});
 	expect(unreachedPages(commands)).toStrictEqual([]);
 });
@@ -240,7 +245,7 @@ describe("the palette's pages from data", () => {
 			commandList({
 				...role,
 				workspaces: [workspace],
-				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled, providerType: "GITHUB" },
 			})
 				.filter(isPage)
 				.map(({ link }) => pathRouter.buildLocation(link).pathname),
@@ -259,8 +264,8 @@ describe("the palette's pages from data", () => {
 		}
 		expect(named.some((page) => page.group === "Practices")).toBe(practicesEnabled);
 		expect(named.some((page) => page.group !== "Practices")).toBe(role.isAdmin);
-		// The container offers the members search to an admin only; the list decides it the same way.
-		expect(offered.has(pathOf(memberSearchPage("acme", "ada")))).toBe(role.isAdmin);
+		// The directory is open to all members. The admin search opens it with the requested text.
+		expect(offered.has(pathOf(memberSearchPage("acme", "ada")))).toBe(true);
 	});
 
 	it("give a member no administration page even with an admin's data", () => {

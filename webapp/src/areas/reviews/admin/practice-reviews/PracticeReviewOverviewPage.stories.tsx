@@ -121,7 +121,7 @@ export const Default = meta.story({
 		const stages = canvas.getByRole("list", { name: "Stages" }).querySelectorAll(":scope > li");
 		await expect([...stages].map((card) => card.textContent)).toEqual([
 			expect.stringMatching(/^Reviews/u),
-			expect.stringMatching(/^Observations/u),
+			expect.stringMatching(/^Results/u),
 		]);
 		const delivery = canvas.getByRole("list", { name: "Delivery" }).querySelectorAll(":scope > li");
 		await expect(delivery).toHaveLength(2);
@@ -147,11 +147,11 @@ export const Default = meta.story({
 		await expect(opens("4 withheld")[1]).toBe("WITHHELD,REJECTED");
 		await expect(opens("1 failed to deliver")[1]).toBe("FAILED");
 		await expect(opens("1 replaced by newer")[1]).toBe("REPLACED");
-		const resultsLegend = canvas.getByRole("list", { name: "Observations by outcome" });
+		const resultsLegend = canvas.getByRole("list", { name: "Results by outcome" });
 		await expect(resultsLegend).toHaveTextContent(
 			"35 met27 not met10 does not apply6 could not determine",
 		);
-		const checked = canvas.getByRole("list", { name: "Observations checked by an admin" });
+		const checked = canvas.getByRole("list", { name: "Results checked by an admin" });
 		await expect(checked.parentElement).toBe(resultsLegend.parentElement);
 		await expect(checked.querySelector("svg")).toHaveClass("text-muted-foreground");
 		const resultLink = (name: string) =>
@@ -172,10 +172,10 @@ export const Default = meta.story({
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 
 		// The range belongs to the whole page: the practices' sentence follows it.
-		canvas.getByText("Practice outcomes in the last 30 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 30 days.");
 		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("90d");
-		canvas.getByText("Practice outcomes in the last 90 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 90 days.");
 	},
 });
 
@@ -196,10 +196,10 @@ export const Today = meta.story({
 			"aria-checked",
 			"true",
 		);
-		canvas.getByText("Practice outcomes today. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes today.");
 		await userEvent.click(canvas.getByRole("radio", { name: "7 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("7d");
-		canvas.getByText("Practice outcomes in the last 7 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 7 days.");
 	},
 });
 
@@ -219,7 +219,7 @@ export const AllTime = meta.story({
 			"true",
 		);
 		await expect(canvas.queryByText(/previous/u)).not.toBeInTheDocument();
-		canvas.getByText("Practice outcomes over all time. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes over all time.");
 		const delivered = new URL(
 			canvas.getByRole<HTMLAnchorElement>("link", { name: "14 delivered" }).href,
 		);

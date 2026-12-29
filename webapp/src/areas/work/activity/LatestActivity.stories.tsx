@@ -28,8 +28,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { state: { ...ready, items: [...WORKSPACE_WORK_LOG, ...WORK_LOG] } },
 	play: async ({ canvas }) => {
-		const list = canvas.getByRole("list", { name: "Latest activity" });
-		await expect(list.children).toHaveLength(5);
+		const list = canvas.getByRole("group", { name: "Latest activity" });
+		await expect(list.querySelectorAll("ol[aria-labelledby] > li")).toHaveLength(5);
 		const [newest] = within(list).getAllByRole("link");
 		await expect(newest).toHaveAttribute("href", WORKSPACE_WORK_LOG[0]?.work?.htmlUrl);
 	},
@@ -57,7 +57,7 @@ const onRetry = fn();
 export const Failed = meta.story({
 	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load recent activity");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load recent activity");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
@@ -72,10 +72,8 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not refresh recent activity",
-		);
-		await expect(canvas.getByRole("list", { name: "Latest activity" })).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t refresh recent activity");
+		await expect(canvas.getByRole("group", { name: "Latest activity" })).toBeVisible();
 	},
 });
 
@@ -89,9 +87,7 @@ export const RefreshFailedEmpty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not refresh recent activity",
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t refresh recent activity");
 		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
 	},
 });
@@ -100,7 +96,7 @@ export const RefreshFailedEmpty = meta.story({
 export const Stale = meta.story({
 	args: { state: { ...ready, stale: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Latest activity" })).toHaveAttribute(
+		await expect(canvas.getByRole("group", { name: "Latest activity" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);

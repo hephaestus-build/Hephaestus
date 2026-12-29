@@ -42,6 +42,7 @@ export function NavEntries({
 		siblings,
 		({ to, params }, fuzzy) => matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
 	);
+	const teamPage = matchRoute({ to: "/w/$workspaceSlug/teams/$teamId" }) !== false;
 	return (
 		<SidebarGroup>
 			{!labelHidden && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
@@ -51,7 +52,7 @@ export function NavEntries({
 					const Icon = pageIcons[id];
 					const marked = mark?.id === id ? mark : undefined;
 					const fullName = marked ? `${name}, ${marked.label}` : name;
-					const active = current?.id === id;
+					const active = current?.id === id || (id === "teams" && teamPage);
 					return (
 						<SidebarMenuItem key={id}>
 							<SidebarMenuButton

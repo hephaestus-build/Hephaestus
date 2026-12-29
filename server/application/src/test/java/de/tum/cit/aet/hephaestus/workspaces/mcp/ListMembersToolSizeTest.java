@@ -30,13 +30,15 @@ class ListMembersToolSizeTest {
         var member = new WorkspaceMembershipDTO(
                 new AccountRefDTO("9000000000", Account.Status.ACTIVE, name, avatar, identities),
                 WorkspaceRole.MEMBER,
+                false,
                 RoleSource.PROVIDER,
                 Instant.parse("2026-11-30T12:00:00.123456Z"),
                 null,
                 false,
                 true,
                 true,
-                true);
+                true,
+                null);
 
         assertThat(McpResultSize.bytes(
                         new ListMembersTool.Result(Collections.nCopies(ListMembersTool.PAGE_SIZE, member), 0, true)))

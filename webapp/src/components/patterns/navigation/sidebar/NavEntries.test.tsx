@@ -28,14 +28,13 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/work?view=workspace", "Work"],
 	["/w/acme/practices?view=yours&detail=observation", "Practices"],
 	["/w/acme/people", "People"],
-	["/w/acme/admin/members", "People"],
-	["/w/acme/admin/teams", "People"],
 	["/w/acme/admin/practices", "Practices"],
 	["/w/acme/admin/practices/releases", "Practices"],
 	// These lie below Practice setup or differ from each other by one character.
 	["/w/acme/admin/practices/review", "Reviews"],
 	["/w/acme/admin/practices/reviews", "Reviews"],
 	["/w/acme/admin/practices/reviews/overview", "Reviews"],
+	["/w/acme/overview", "Overview"],
 	["/w/acme/admin/practices/reviews/results", "Reviews"],
 	["/w/acme/admin/practices/reviews/problems", "Reviews"],
 	[`/w/acme/admin/practices/reviews/${PLAN}/report`, "Reviews"],
@@ -74,6 +73,7 @@ const WORKSPACE_ENTRIES = [
 	...memberEntries({
 		workspaceSlug: "acme",
 		practicesEnabled: true,
+		providerType: "GITHUB",
 		showConversation: true,
 		isAdmin: true,
 	}),

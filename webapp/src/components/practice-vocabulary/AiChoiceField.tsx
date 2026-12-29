@@ -69,6 +69,9 @@ export function AiChoiceField({
 				{marker}
 				Which AI can answer your questions and review your work?
 			</p>
+			<FieldDescription>
+				Workspace admins can see your choice and when you made it. Only you can change it.
+			</FieldDescription>
 			{loading ? (
 				<div className="grid gap-2" aria-busy="true">
 					<span className="sr-only">Loading your AI choice…</span>

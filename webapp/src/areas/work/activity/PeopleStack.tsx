@@ -1,6 +1,8 @@
 import { cn } from "cn";
+import type { ReactElement } from "react";
 import type { UserInfo } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { FOCUS_RING } from "@/components/ui/focus";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
@@ -24,6 +26,7 @@ export interface StackedPerson {
 export interface PeopleStackProps {
 	people: readonly StackedPerson[];
 	providerType: ProviderType;
+	personLink?: (person: UserInfo) => ReactElement;
 	/** What the people are to the row, since no heading names them: "Reviewers", "People". */
 	"aria-label": string;
 }
@@ -39,7 +42,12 @@ function describe(person: StackedPerson): string {
  * face carries a dot in the provider's icon and colour for where their review stands, as GitHub's
  * reviewer list and GitLab's reviewer avatars draw it, so the state is a shape as well as a colour.
  */
-export function PeopleStack({ people, providerType, "aria-label": label }: PeopleStackProps) {
+export function PeopleStack({
+	people,
+	providerType,
+	personLink,
+	"aria-label": label,
+}: PeopleStackProps) {
 	const shown = people.slice(0, SHOWN);
 	const rest = people.slice(SHOWN);
 	return (
@@ -50,26 +58,43 @@ export function PeopleStack({ people, providerType, "aria-label": label }: Peopl
 						? undefined
 						: definitionFor(REVIEWER_STATE_DEFS, person.state, UNKNOWN_REVIEWER_STATE_DEF);
 				const StateIcon = def?.icon(providerType);
-				return (
-					<li key={person.user.id} className="flex">
-						<Tooltip>
-							<TooltipTrigger
-								render={<span role="img" aria-label={describe(person)} />}
-								className="relative flex"
+				const link = personLink?.(person.user);
+				const photo = (
+					<>
+						<PersonAvatar person={person.user} size="sm" />
+						{def && StateIcon && (
+							<span
+								aria-hidden
+								className="absolute -right-1.5 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full bg-card"
 							>
-								<PersonAvatar person={person.user} size="sm" />
-								{def && StateIcon && (
-									<span
-										aria-hidden
-										className="absolute -right-1.5 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full bg-card"
-									>
-										<StateIcon
-											size={12}
-											className={cn("shrink-0", ACTIVITY_TONES[def.tone].text)}
-										/>
+								<StateIcon size={12} className={cn("shrink-0", ACTIVITY_TONES[def.tone].text)} />
+							</span>
+						)}
+					</>
+				);
+				return (
+					<li key={person.user.id} className="relative flex">
+						<Tooltip>
+							{link ? (
+								<>
+									<span aria-hidden className="relative flex">
+										{photo}
 									</span>
-								)}
-							</TooltipTrigger>
+									<TooltipTrigger
+										render={link}
+										aria-label={describe(person)}
+										className={cn("absolute inset-0", FOCUS_RING)}
+									/>
+								</>
+							) : (
+								<TooltipTrigger
+									aria-label={describe(person)}
+									render={<span role="img" />}
+									className="relative flex"
+								>
+									{photo}
+								</TooltipTrigger>
+							)}
 							<TooltipContent>{describe(person)}</TooltipContent>
 						</Tooltip>
 					</li>

@@ -182,7 +182,7 @@ export const DeleteAsTheOnlyOwner = meta.story({
 		await expect(dialog.getByText(/nobody can delete them or change who owns them/u)).toBeVisible();
 		await expect(dialog.getByRole("link", { name: "Members of AET" })).toHaveAttribute(
 			"href",
-			"/w/aet/admin/members",
+			"/w/aet/people",
 		);
 		// A suspended workspace opens no Members page.
 		await expect(dialog.getByText("Spring School (suspended)")).toBeVisible();

@@ -207,6 +207,59 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldListOnlyTheReadersDocumentReview() {
+        var ownDocument = historyItem(scenario.account(), "docs.document", scenario.item());
+        var otherDocument = historyItem(data.member(scenario.workspace().getId()), "docs.document", scenario.item());
+        var at = Instant.now();
+        var ownResult = data.result(ownDocument, ResultOutcome.MET, at);
+        data.result(otherDocument, ResultOutcome.NOT_MET, at.plusSeconds(1));
+
+        get("/practice-profile/reviews?size=5")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].review.id")
+                .isEqualTo(ownResult.getReviewId().toString())
+                .jsonPath("$.content[0].review.item.kind")
+                .isEqualTo("docs.document")
+                .jsonPath("$.content[0].results.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].results[0].outcome")
+                .isEqualTo("MET");
+    }
+
+    @Test
+    void shouldShowAdminsWhichCurrentMembersHadNoReviewsInThePeriod() {
+        var other = data.member(scenario.workspace().getId());
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var window = "/reviewed-work/members?from=2020-01-01T00:00:00Z&to=2099-01-01T00:00:00Z";
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
+                scenario.practice().getId());
+        get(window)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].account.id")
+                .isEqualTo(Objects.requireNonNull(scenario.account().getId()).toString())
+                .jsonPath("$[0].reviews[0].reviewId")
+                .isEqualTo(result.getReviewId().toString())
+                .jsonPath("$[1].account.id")
+                .isEqualTo(Objects.requireNonNull(other.getId()).toString())
+                .jsonPath("$[1].reviews")
+                .isEmpty();
+        http.get()
+                .uri(root() + window)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + other.getId()))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldShowOnlyTheReadersObservationAfterTheReviewEndsAndUntilOff() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());
@@ -216,6 +269,25 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
             FROM result r WHERE id=?
             """, other.getId(), result.getId());
         var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + result.getReviewId();
+        get("/reviewed-work")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].results")
+                .isEmpty();
+        get("/reviewed-work?personId=" + other.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].results")
+                .isEmpty();
+        http.get()
+                .uri(root() + "/reviewed-work?personId=" + scenario.account().getId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + other.getId()))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         get(path)
                 .expectStatus()
                 .isOk()
@@ -230,6 +302,14 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.results.length()")
                 .isEqualTo(1)
                 .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
+        get("/reviewed-work")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].results.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].results[0].id")
                 .isEqualTo(result.getId().toString());
         jdbc.update(
                 "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
@@ -255,6 +335,29 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=?", result.getId(), later.getId());
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", later.getId());
+        get("/reviewed-work?size=1")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].attempts")
+                .isEqualTo(2)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(later.getId().toString())
+                .jsonPath("$.content[0].results[0].id")
+                .isEqualTo(result.getId().toString())
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
+        get("/reviewed-work?itemId=" + scenario.item().getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(2)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(later.getId().toString())
+                .jsonPath("$.content[1].results[0].id")
+                .isEqualTo(result.getId().toString());
+        get("/reviewed-work?itemId=0").expectStatus().isBadRequest();
         get("/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + later.getId())
                 .expectStatus()
                 .isOk()

@@ -70,7 +70,7 @@ export const OPEN_WORK_GROUP_DEFS = {
 		label: "Approved",
 		icon: providerIcon(CheckCircleIcon, GitLabReviewCheckmarkIcon),
 		tone: "success",
-		counted: true,
+		counted: false,
 	},
 	waiting: {
 		label: "Waiting for review",

@@ -57,9 +57,7 @@ export const HistoryIncomplete = meta.story({
 	args: { state: { status: "ready", copy: copyOf(3) } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(
-			panel.getByText(/The history of 1 of 4 repositories is not complete yet/u),
-		).toBeVisible();
+		await expect(panel.getByText(/History is incomplete for 1 of 4 repositories/u)).toBeVisible();
 	},
 });
 
@@ -68,7 +66,7 @@ export const TooLong = meta.story({
 	args: { state: { status: "tooLong" } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText(/Choose a shorter range/u)).toBeVisible();
+		await expect(panel.getByText(/Choose a shorter period/u)).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });
@@ -77,7 +75,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const panel = await dialog();
-		panel.getByText("Loading the text…");
+		panel.getByText("Preparing text…");
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });
@@ -87,7 +85,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", copy: { ...complete, count: 0 } } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText("No activity in this range.")).toBeVisible();
+		await expect(panel.getByText("No work to copy for this period")).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });
@@ -98,7 +96,7 @@ export const Failed = meta.story({
 	},
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText("We could not load the text")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load the text")).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });

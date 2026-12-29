@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import java.time.Instant;
@@ -89,6 +90,9 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
                 e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
+            """ + ActivityQueryRepository.ACTIVITY_SOURCE;
+
+    String ACTIVITY_SOURCE = """
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id
@@ -97,6 +101,40 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 ON e.targetType = 'review_comment' AND codeComment.id = e.targetId
             WHERE
             """;
+
+    String WORK_EVENT = "SELECT e.id AS id, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
+            + ACTIVITY_SOURCE + COUNTED;
+    String EVENT_ORDER = " AND (" + WORK_ID
+            + ") = :workId AND (e.occurredAt > :#{#after.at()} OR (e.occurredAt = :#{#after.at()} AND e.id > :#{#after.id()}))"
+            + " ORDER BY e.occurredAt, e.id";
+
+    @Query(WORK_EVENT + EVENT_ORDER)
+    List<WorkEvent> findWorkEvents(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("workId") long workId,
+            @Param("after") TimeUuidCursor after,
+            Limit limit);
+
+    @Query(WORK_EVENT + IN_TEAMS + EVENT_ORDER)
+    List<WorkEvent> findWorkEventsInTeams(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("workId") long workId,
+            @Param("after") TimeUuidCursor after,
+            Limit limit);
+
+    interface WorkEvent {
+        UUID getId();
+
+        Instant getOccurredAt();
+
+        ActivityEventType getEventType();
+
+        Long getActorId();
+    }
 
     String EVENT = "de.tum.cit.aet.hephaestus.work.activity.ActivityEventType.";
 

@@ -9,23 +9,16 @@ import {
 	getPublicActivityPolicyQueryKey,
 	listWorkspacesQueryKey,
 	getWorkspacePublicActivitySettingsQueryKey,
-	listModelAssignmentsQueryKey,
 	listHiddenContributorsQueryKey,
 	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	ConnectionSyncStatus,
-	SyncJob,
-	UpdateWorkspacePublicActivityRequest,
-	WorkspaceListItem,
-} from "@/api/types.gen";
-import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
-import type { Wire } from "@/lib/dates";
+import type { UpdateWorkspacePublicActivityRequest, WorkspaceListItem } from "@/api/types.gen";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred, nextFrame } from "@/test/async";
 import { expectPendingRetry } from "@/test/read-retry";
@@ -42,6 +35,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/w/acme/admin/settings",
+			"/w/acme/people/manage?hidden=true",
 			"/w/acme/admin/practices/review",
 			"/w/acme/admin/practices",
 			"/admin/workspaces",
@@ -65,6 +59,20 @@ function renderSettingsRoute(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 	);
 	return renderRouteAt("/w/acme/admin/settings", queryClient);
+}
+
+function renderHiddenContributors() {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/me", () =>
+			HttpResponse.json(ownMembership("ADMIN")),
+		),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members", () =>
+			HttpResponse.json({ content: [], totalElements: 0 }),
+		),
+		http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
+	);
+	return renderRouteAt("/w/acme/people/manage?hidden=true");
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
@@ -114,29 +122,6 @@ function recordShowAgain() {
 }
 
 describe("workspace settings route", () => {
-	it("links an open notice to the integrations of this workspace", async () => {
-		server.use(
-			http.get("*/workspaces/acme/notices", () =>
-				HttpResponse.json([
-					{
-						tool: "GITHUB",
-						cause: "PROVIDER_SUSPENDED",
-						action: "RESTORE_AT_PROVIDER",
-						openedAt: "2026-01-02T03:04:05Z",
-					},
-				]),
-			),
-		);
-		renderSettingsRoute(true);
-
-		const link = await screen.findByRole(
-			"link",
-			{ name: "The app is suspended in GitHub" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
-	});
-
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
 		let policyReads = 0;
 		server.use(
@@ -232,93 +217,6 @@ describe("workspace settings route", () => {
 	});
 });
 
-/** The admin reads the setup summary is composed of, for a fresh GitHub workspace. */
-function serveSetupReads(workspaceSlug: string) {
-	const reads: string[] = [];
-	const record = (request: Request) => {
-		reads.push(apiPathOf(request.url));
-	};
-	server.use(
-		http.get(`*/workspaces/${workspaceSlug}/connections/catalog`, ({ request }) => {
-			record(request);
-			return HttpResponse.json([]);
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/practices`, ({ request }) => {
-			record(request);
-			return HttpResponse.json([]);
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/model-assignments`, ({ request }) => {
-			record(request);
-			return HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 });
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/onboarding/settings`, ({ request }) => {
-			record(request);
-			return HttpResponse.json({
-				enabled: false,
-				requiredConnectionIds: [],
-				revision: 1,
-			});
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/practices/feedback-modes`, ({ request }) => {
-			record(request);
-			return HttpResponse.json({
-				off: 0,
-				onRequest: 0,
-				automatic: 0,
-				automaticWorkCopyOff: 0,
-				defaultMode: "AUTOMATIC",
-				defaultModeChosen: false,
-				defaultWorkCopyEnabled: false,
-			});
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/practices/reviews`, ({ request }) => {
-			record(request);
-			const url = new URL(request.url);
-			// Only a finished review of work counts as the first review.
-			expect(url.searchParams.get("kind")).toBe("ITEM");
-			expect(url.searchParams.getAll("status")).toStrictEqual(["COMPLETE", "PARTIAL"]);
-			return HttpResponse.json({ content: [], totalElements: 0, totalPages: 0 });
-		}),
-	);
-	return reads;
-}
-
-/** The row of the setup summary that a title link opens from. */
-function setupRow(title: string) {
-	const summary = screen.getByRole("list", { name: "Setup summary" });
-	const row = within(summary).getByRole("link", { name: title }).closest("li");
-	if (row === null) {
-		throw new Error(`No setup row for ${title}`);
-	}
-	return row;
-}
-
-/** The workspace read the summary takes its review switches and provider from. */
-function serveAcmeWorkspace() {
-	server.use(
-		http.get("*/workspaces/acme", () =>
-			HttpResponse.json({
-				...workspaceListItem("acme"),
-				kind: "GITHUB",
-				practicesEnabled: false,
-				practiceReviewEventEnabled: true,
-				practiceReviewRequestEnabled: true,
-			}),
-		),
-	);
-}
-
-/** The connection's first sync job, as the server reports it. */
-const initialSyncJob = (status: SyncJob["status"]): Wire<SyncJob> => ({
-	id: 1,
-	status,
-	type: "INITIAL",
-	trigger: "LIFECYCLE",
-	cancelRequested: false,
-	createdAt: "2026-10-01T00:00:00Z",
-});
-
-/** Acme, suspended, for its owner. Its resume makes the next list read say it is active. */
 function serveSuspended() {
 	const list = { status: "SUSPENDED" as WorkspaceListItem["status"] };
 	const resumed: unknown[] = [];
@@ -488,151 +386,6 @@ describe("a suspended workspace", () => {
 		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		within(alert).getByText("This workspace is being deleted.");
 		screen.getByText("Acme is suspended", { exact: false });
-	});
-});
-
-describe("the setup summary", () => {
-	it("states each fact from the admin reads, and a fact that could not be read as Unknown", async () => {
-		serveSetupReads("acme");
-		serveAcmeWorkspace();
-		serveRead("*/workspaces/acme/setup", { status: 200, body: { open: true, sources: [] } });
-		renderSettingsRoute(false);
-
-		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
-		expect(setupRow("Work sources").textContent).toContain("Connect a source");
-		expect(setupRow("Practice reviews").textContent).toContain("Off");
-		expect(setupRow("Practices").textContent).toContain("None chosen");
-		expect(setupRow("First review").textContent).toContain("None yet");
-		expect(screen.getByRole("link", { name: "Review recent work" }).getAttribute("href")).toBe(
-			"/w/acme/admin/practices/review?section=past-work",
-		);
-	});
-
-	it("says Unknown for a fact whose refresh failed, and the fact again once it reads", async () => {
-		serveSetupReads("acme");
-		serveAcmeWorkspace();
-		const assignments = serveRead("*/workspaces/acme/model-assignments", {
-			status: 200,
-			body: [
-				{
-					purpose: "PRACTICE_REVIEW",
-					dataHandlingTier: "IN_HOUSE",
-					enabled: true,
-					ready: true,
-					servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
-				},
-			],
-		});
-		const queryClient = renderSettingsRoute(false);
-
-		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Done"));
-
-		// The cache still holds the ready model; the failed read must not keep claiming it.
-		assignments.answer = { status: 503 };
-		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
-		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
-		expect(setupRow("Review model").textContent).not.toContain("Ready for every AI choice");
-
-		assignments.answer = { status: 200, body: [] };
-		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
-		await waitFor(() =>
-			expect(setupRow("Review model").textContent).toContain(
-				"Only practices that need no model can run until a review model is ready.",
-			),
-		);
-	});
-
-	it("follows the first sync from waiting to running to finished without navigation", async () => {
-		vi.useFakeTimers({
-			shouldAdvanceTime: true,
-			toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
-		});
-		try {
-			serveSetupReads("acme");
-			serveAcmeWorkspace();
-			const status: Wire<ConnectionSyncStatus> = {
-				connectionId: 3,
-				kind: "GITHUB",
-				connectionState: "ACTIVE",
-				health: "HEALTHY",
-				freshness: "NEVER",
-				backfillSupported: true,
-				resourceCounts: { total: 4, pending: 4, errored: 0, stale: 0 },
-			};
-			const sync = serveRead<Wire<ConnectionSyncStatus>>("*/workspaces/acme/connections/3/sync", {
-				status: 200,
-				body: { ...status, activeJob: initialSyncJob("PENDING") },
-			});
-			renderSettingsRoute(false, [
-				{
-					kind: "GITHUB",
-					displayName: "GitHub",
-					nextAction: "SYNC",
-					managedAtProvider: false,
-					credentialsStored: true,
-					connectionId: 3,
-					connectionState: "ACTIVE",
-				},
-			]);
-
-			await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
-			await waitFor(() =>
-				expect(setupRow("Repositories").textContent).toContain("Waiting for the first sync"),
-			);
-
-			sync.answer = {
-				status: 200,
-				body: {
-					...status,
-					activeJob: initialSyncJob("RUNNING"),
-					backfill: { state: "RUNNING", percent: 40 },
-				},
-			};
-			await act(async () => {
-				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
-			});
-			await waitFor(() => expect(setupRow("Repositories").textContent).toContain("Syncing · 40%"));
-
-			sync.answer = {
-				status: 200,
-				body: {
-					...status,
-					health: "HEALTHY",
-					lastSuccessfulSyncAt: "2026-10-01T01:00:00Z",
-					freshness: "FRESH",
-					resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
-				},
-			};
-			await act(async () => {
-				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
-			});
-			await waitFor(() =>
-				expect(setupRow("Repositories").textContent).toContain("4 repositories synced."),
-			);
-
-			// Settled: the summary stops asking.
-			const reads = sync.count;
-			await act(async () => {
-				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS * 3);
-			});
-			expect(sync.count).toBe(reads);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("reads the administered workspace's facts for an instance admin who is not a member", async () => {
-		serveTarget();
-		const reads = serveSetupReads("tutors");
-		renderRouteAtWithRouter("/w/tutors/admin/settings");
-
-		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(reads).toContain("/workspaces/tutors/practices/reviews"));
-		expect(
-			within(setupRow("Practices")).getByRole("link", { name: "Practices" }).getAttribute("href"),
-		).toBe("/w/tutors/admin/practices");
 	});
 });
 
@@ -898,24 +651,19 @@ describe("the public activity page setting", () => {
 				return first.promise;
 			}),
 		);
-		renderSettingsRoute(false);
-		const control = await screen.findByRole(
-			"switch",
-			{ name: "Publish the page" },
+		renderHiddenContributors();
+		const page = await screen.findByRole(
+			"region",
+			{ name: "Hidden contributors" },
 			ROUTE_RENDER_WAIT,
 		);
-		const page = screen.getByRole("region", { name: "Hidden people" });
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
-		expect(within(page).queryByText("No hidden nonmembers.")).toBeNull();
+		expect(within(page).queryByText("No hidden nonmembers")).toBeNull();
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
-		await within(page).findByText("We could not load hidden people");
-		expect(control.getAttribute("aria-checked")).toBe("true");
-		await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
-		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-		within(page).getByText("We could not load hidden people");
+		await within(page).findByText("Couldn’t load hidden people");
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
 				reads += 1;
@@ -937,7 +685,7 @@ describe("the public activity page setting", () => {
 			);
 		}
 		await within(page).findByRole("button", { name: "Show again" });
-		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
+		expect(within(page).queryByText("Couldn’t load hidden people")).toBeNull();
 		expect(reads).toBe(2);
 	});
 
@@ -955,7 +703,7 @@ describe("the public activity page setting", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderSettingsRoute(false);
+		renderHiddenContributors();
 
 		await user.click(await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT));
 
@@ -970,9 +718,9 @@ describe("the public activity page setting", () => {
 		});
 		const shown = recordShowAgain();
 		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
+		const queryClient = renderHiddenContributors();
 		const page = within(
-			await screen.findByRole("region", { name: "Hidden people" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("region", { name: "Hidden contributors" }, ROUTE_RENDER_WAIT),
 		);
 		await page.findByText("Ada Lovelace");
 
@@ -983,14 +731,13 @@ describe("the public activity page setting", () => {
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByRole("button", { name: "Show again" })).toBeNull();
 		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
-		screen.getByRole("switch", { name: "Publish the page" });
 
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(3);
-		await page.findByText("We could not load hidden people");
+		await page.findByText("Couldn’t load hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
-		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
+		expect(page.queryByText("Hidden contributors may be out of date")).toBeNull();
 
 		contributors.answer = { status: 200, body: [HIDDEN_GRACE] };
 		await user.click(page.getByRole("button", { name: "Retry" }));
@@ -1007,16 +754,16 @@ describe("the public activity page setting", () => {
 			body: [HIDDEN_ADA],
 		});
 		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
+		const queryClient = renderHiddenContributors();
 		const page = within(
-			await screen.findByRole("region", { name: "Hidden people" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("region", { name: "Hidden contributors" }, ROUTE_RENDER_WAIT),
 		);
 		await page.findByText("Ada Lovelace");
 
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
 		expect(contributors.count).toBe(2);
-		await page.findByText("Hidden people may be out of date");
+		await page.findByText("Hidden contributors may be out of date");
 		page.getByText("Ada Lovelace");
 		page.getByRole("button", { name: "Show again" });
 
@@ -1032,7 +779,7 @@ describe("the public activity page setting", () => {
 		}
 		await page.findByText("Grace Hopper");
 		expect(contributors.count).toBe(3);
-		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
+		expect(page.queryByText("Hidden contributors may be out of date")).toBeNull();
 	});
 
 	it("closes a refused page's publishing confirmation and does not reopen it once the settings read again", async () => {
@@ -1152,7 +899,7 @@ const HIDDEN_ADA = {
  * Two workspaces, acme and beta, that an admin moves between with the switcher. Each case adds the
  * reads and writes it holds.
  */
-function renderTwoWorkspaces() {
+function renderTwoWorkspaces(path = "/w/acme/admin/settings") {
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
@@ -1161,8 +908,12 @@ function renderTwoWorkspaces() {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/members", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
 	);
-	return renderRouteAtWithRouter("/w/acme/admin/settings");
+	return renderRouteAtWithRouter(path);
 }
 
 function publishSwitch(): HTMLElement {
@@ -1347,7 +1098,7 @@ describe("workspace settings lifetime", () => {
 					},
 				),
 			);
-			const { router } = renderTwoWorkspaces();
+			const { router } = renderTwoWorkspaces("/w/acme/people/manage?hidden=true");
 			try {
 				await user.click(
 					await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT),
@@ -1363,7 +1114,8 @@ describe("workspace settings lifetime", () => {
 				);
 
 				await switchWorkspace(user, "acme", "beta");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/people/manage"));
+				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				const betaShowAgain = await screen.findByRole(
 					"button",
 					{ name: "Show again" },
@@ -1383,7 +1135,8 @@ describe("workspace settings lifetime", () => {
 				).not.toBe("true");
 
 				await switchWorkspace(user, "beta", "acme");
-				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
+				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people/manage"));
+				await user.click(await screen.findByRole("button", { name: "Hidden", pressed: false }));
 				await waitFor(() =>
 					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(
 						acmeHiddenAfter.length,
@@ -1567,7 +1320,7 @@ describe("instance administrator workspace settings", () => {
 				return HttpResponse.json(active);
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/tutors/admin/members");
+		const { router } = renderRouteAtWithRouter("/w/tutors/people");
 		await screen.findByText("Tutors is suspended", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
 		await userEvent.click(screen.getByRole("button", { name: "Resume workspace" }));
@@ -1799,7 +1552,10 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 		status: 200,
 		body: ownMembership("ADMIN"),
 	});
-	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const client = renderRouteAt(
+		"/w/acme/admin/settings",
+		testQueryClient({ retryOnMount: false, staleTime: QUERY_STALE_TIME_MS }),
+	);
 	await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
 
 	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
@@ -1807,7 +1563,10 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 	await act(async () => {
 		await client.resetQueries({ queryKey: workspaceMembershipQueryOptions("acme").queryKey });
 	});
-	const retry = await within(screen.getByRole("main")).findByRole("button", { name: "Retry" });
+	// A settings panel can offer its own Retry before the membership error replaces the page.
+	const main = within(screen.getByRole("main"));
+	await main.findByText("We could not load workspace settings", undefined, ROUTE_RENDER_WAIT);
+	const retry = main.getByRole("button", { name: "Retry" });
 
 	const requested: string[] = [];
 	const record = ({ request }: { request: Request }) => {

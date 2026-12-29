@@ -106,7 +106,7 @@ export const Loading = meta.story({
 		const panel = await openPerson(canvas, userEvent);
 		panel.getByText("Loading the summary…");
 		panel.getByText("Loading activity…");
-		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
+		await expect(panel.queryByText("No project activity in this range")).not.toBeInTheDocument();
 	},
 });
 
@@ -123,9 +123,9 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const panel = await openPerson(canvas, userEvent);
-		await expect(panel.getByText("We could not load the summary")).toBeVisible();
-		await expect(panel.getByText("We could not load activity")).toBeVisible();
-		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
+		await expect(panel.getByText("Couldn’t load the summary")).toBeVisible();
+		await expect(panel.getByText("Couldn’t load activity")).toBeVisible();
+		await expect(panel.queryByText("No project activity in this range")).not.toBeInTheDocument();
 	},
 });
 
@@ -142,7 +142,7 @@ export const Absent = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const panel = await openPerson(canvas, userEvent);
-		await expect(panel.getByText("No activity in this range")).toBeVisible();
+		await expect(panel.getByText("No project activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
 	},
 });

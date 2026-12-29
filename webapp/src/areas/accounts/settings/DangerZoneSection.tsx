@@ -246,10 +246,7 @@ function HandoverNotice({ workspaces }: { workspaces: SolelyOwnedWorkspace[] }) 
 					{workspaces.map((workspace) => (
 						<li key={workspace.slug}>
 							{workspace.membersOpen ? (
-								<Link
-									to="/w/$workspaceSlug/admin/members"
-									params={{ workspaceSlug: workspace.slug }}
-								>
+								<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug: workspace.slug }}>
 									Members of {workspace.name}
 								</Link>
 							) : (

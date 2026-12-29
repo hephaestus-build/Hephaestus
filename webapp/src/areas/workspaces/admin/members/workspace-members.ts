@@ -1,7 +1,29 @@
 import type { WorkspaceMembership } from "@/api/types.gen";
+import { memberAiChoiceTitle } from "@/components/practice-vocabulary/data-handling-defs";
 import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
+
+import type { MemberFilter } from "./member-filters";
+
+export function memberFilterLabel(value: MemberFilter) {
+	switch (value) {
+		case "NOT_SIGNED_IN": {
+			return "Not signed in yet";
+		}
+		case "OUTSIDE_REVIEW_SCOPE": {
+			return "Outside review scope";
+		}
+		case "UNANSWERED": {
+			return "No AI choice yet";
+		}
+		case "NO_AI":
+		case "CLOUD":
+		case "IN_HOUSE_ONLY": {
+			return memberAiChoiceTitle(value);
+		}
+	}
+}
 
 export interface WorkspaceMemberRow {
 	membership: WorkspaceMembership;

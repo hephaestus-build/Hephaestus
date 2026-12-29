@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +29,7 @@ class TrialComparisonsService implements TrialComparisons {
     private final CaseHold hold;
     private final AvailableCases cases;
     private final CaseRows rows;
+
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
@@ -68,10 +71,35 @@ class TrialComparisonsService implements TrialComparisons {
             var plan = admitted.checkBudget(selection.plan());
             // A detached trial must still refuse live capture.
             plan.checks().put("savedTrial", true);
+            plan.checks().put("comparisonId", id.toString());
             var read = new ReviewSourceReads.UnlockedRead(Map.of(), selection.sources(), Map.of());
             recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
         }
         return new ComparisonStartedDTO(id, ids(trials(ws, owner, id)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActiveComparisonDTO> active(long workspaceId) {
+        var result = new LinkedHashMap<UUID, List<ActiveComparisonDTO.Test>>();
+        for (var row : reviews.activeComparisons(workspaceId)) {
+            result.computeIfAbsent(row.getComparisonId(), _ -> new ArrayList<>())
+                    .add(new ActiveComparisonDTO.Test(
+                            row.getState(),
+                            row.getStartedAt(),
+                            row.getCompletedAt(),
+                            row.getHold(),
+                            row.getAttempt(),
+                            row.getModels(),
+                            row.getTokens()));
+        }
+        return result.entrySet().stream()
+                .map(entry -> new ActiveComparisonDTO(
+                        entry.getKey(),
+                        entry.getValue().getFirst().startedAt(),
+                        entry.getValue().stream().anyMatch(test -> test.state().equals("RUNNING")),
+                        entry.getValue()))
+                .toList();
     }
 
     @Override

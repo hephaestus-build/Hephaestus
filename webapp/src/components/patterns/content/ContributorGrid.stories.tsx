@@ -36,7 +36,7 @@ export const Default = meta.story({
 	},
 });
 
-/** Team cards use smaller portraits. Long names and logins wrap inside each column. */
+/** Team cards use smaller portraits and keep each name and login on one line. */
 export const Compact = meta.story({
 	args: { layout: "compact" },
 	globals: { viewport: { value: "reflow" } },

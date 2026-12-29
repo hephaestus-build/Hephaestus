@@ -88,7 +88,7 @@ export function PublicPersonSummary({
 			{stale && (
 				<p className="text-sm text-muted-foreground">
 					{spanLabel === undefined
-						? "These figures are updating."
+						? "Updating totals…"
 						: `These figures are for ${spanLabel} while activity updates.`}
 				</p>
 			)}
@@ -130,7 +130,7 @@ export function PublicPersonSummary({
 				<CollapsibleSummary>Show weekly contributions</CollapsibleSummary>
 				<CollapsibleContent className="pt-3">
 					{row.weeks.length === 0 ? (
-						<p className="text-sm text-muted-foreground">No weekly activity in this range.</p>
+						<p className="text-sm text-muted-foreground">No weekly activity in this period</p>
 					) : (
 						<Table aria-label="Contributions by week">
 							<TableHeader>

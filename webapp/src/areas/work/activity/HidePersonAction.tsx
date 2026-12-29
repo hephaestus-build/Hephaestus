@@ -1,5 +1,5 @@
 import { EyeOffIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 
 import {
 	AlertDialog,
@@ -17,6 +17,7 @@ export interface HidePersonActionProps {
 	name: string;
 	pending: boolean;
 	onConfirm: () => void;
+	renderTrigger?: (open: () => void) => ReactElement;
 }
 
 /**
@@ -24,21 +25,28 @@ export interface HidePersonActionProps {
  * asks and has no account to hide themselves with. It asks first, since the person then leaves the
  * very list this button sits in.
  */
-export function HidePersonAction({ name, pending, onConfirm }: HidePersonActionProps) {
+export function HidePersonAction({
+	name,
+	pending,
+	onConfirm,
+	renderTrigger,
+}: HidePersonActionProps) {
 	const [open, setOpen] = useState(false);
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	return (
 		<>
-			<Button
-				pending={pending}
-				variant="outline"
-				size="sm"
-				focusableWhenDisabled
-				onClick={() => setOpen(true)}
-			>
-				<EyeOffIcon aria-hidden />
-				{pending ? "Hiding…" : "Hide from activity"}
-			</Button>
+			{renderTrigger?.(() => setOpen(true)) ?? (
+				<Button
+					pending={pending}
+					variant="outline"
+					size="sm"
+					focusableWhenDisabled
+					onClick={() => setOpen(true)}
+				>
+					<EyeOffIcon aria-hidden />
+					{pending ? "Hiding…" : "Hide from activity"}
+				</Button>
+			)}
 			<AlertDialog open={open} onOpenChange={setOpen}>
 				<AlertDialogContent initialFocus={() => titleRef.current}>
 					<AlertDialogHeader>
@@ -48,7 +56,7 @@ export function HidePersonAction({ name, pending, onConfirm }: HidePersonActionP
 						<AlertDialogDescription>
 							This hides {name} from public and workspace activity and excludes their contributions
 							from both totals. Their work stays in the source repositories. Select Undo right away
-							or restore them later under Hidden people in Settings.
+							or find them under Hidden in People.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

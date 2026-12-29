@@ -1,7 +1,7 @@
 import { HistoryIcon, PeopleIcon } from "@primer/octicons-react";
 import { GitLabClockIcon, GitLabUsersIcon } from "@/components/icons/gitlab-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { PROJECT_ACTIVITY_LABEL, type ProviderType } from "@/lib/provider/provider-terms";
 
 import { providerIcon } from "./activity-tones";
 
@@ -22,8 +22,8 @@ export function ActivityEmpty({
 	return (
 		<EmptyState
 			icon={<Icon />}
-			title={peopleTitle ?? "No activity in this range"}
-			description={syncing && "A sync is still running, so more work may appear here."}
+			title={peopleTitle ?? `No ${PROJECT_ACTIVITY_LABEL.toLowerCase()} in this range`}
+			description={syncing && "Sync in progress. More work may appear."}
 		/>
 	);
 }

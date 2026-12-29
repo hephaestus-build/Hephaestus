@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO.MemberChoiceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,10 @@ public class MembershipViews {
     private final MemberReviewScope memberScope;
 
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {
+        return page(workspaceId, page, Map.of());
+    }
+
+    Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page, Map<Long, MemberChoiceDTO> choices) {
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();
@@ -39,7 +45,8 @@ public class MembershipViews {
                 Objects.requireNonNull(references.get(member.getAccountId())),
                 selectable.contains(member.getAccountId()),
                 inScope.contains(member.getAccountId()),
-                answered.get(Objects.requireNonNull(member.getAccountId()))));
+                answered.get(Objects.requireNonNull(member.getAccountId())),
+                choices.get(member.getAccountId())));
     }
 
     WorkspaceMembershipDTO one(long workspaceId, Membership member, WorkspaceRole role) {
@@ -51,7 +58,8 @@ public class MembershipViews {
                 accounts.reference(workspaceId, accountId),
                 selectable.contains(accountId),
                 memberScope.admittedAccountIds(workspaceId, selectable).contains(accountId),
-                memberships.publicActivityAnswered(workspaceId, List.of(member)).get(accountId));
+                memberships.publicActivityAnswered(workspaceId, List.of(member)).get(accountId),
+                null);
     }
 
     private static WorkspaceMembershipDTO view(
@@ -60,16 +68,19 @@ public class MembershipViews {
             AccountRefDTO account,
             boolean eligible,
             boolean inScope,
-            @Nullable Boolean publicActivityAnswered) {
+            @Nullable Boolean publicActivityAnswered,
+            @Nullable MemberChoiceDTO choice) {
         return new WorkspaceMembershipDTO(
                 account,
                 role,
+                role != member.getRole(),
                 member.getRoleSource(),
                 member.getJoinedAt(),
                 member.getLeftAt(),
                 member.isHidden(),
                 eligible,
                 inScope,
-                publicActivityAnswered);
+                publicActivityAnswered,
+                choice);
     }
 }

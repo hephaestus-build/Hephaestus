@@ -513,6 +513,18 @@ public class AgentRuns {
                 .map(this::leased);
     }
 
+    /** The next eligible runs within one workspace and one reader's selection, without claiming them. */
+    @Transactional(readOnly = true)
+    public List<UUID> nextVisible(long workspaceId, Collection<UUID> ids, int limit) {
+        if (ids.isEmpty() || limit <= 0) return List.of();
+        return runs.nextVisible(
+                workspaceId,
+                ids.toArray(UUID[]::new),
+                limit,
+                capacity.bandAging().toSeconds(),
+                timing.read());
+    }
+
     /** A queued run that its sandbox claims next. */
     @NamedInterface(name = "runs", propagate = false)
     public record DueRun(AgentRunRef run, AgentRunKind kind, String concurrencyKey) {}

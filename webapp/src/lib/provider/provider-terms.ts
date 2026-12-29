@@ -56,10 +56,18 @@ const TERMS = {
 
 export type ProviderTerm = keyof ProviderTerminology;
 
+/** An activity source backed by the repository ledger. */
+export function hasScmActivity(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
+}
+
 /** Returns the terminology map for the given provider. */
 export function getProviderTerms(provider: ProviderType): ProviderTerminology {
 	return TERMS[provider];
 }
+
+/** The current ledger describes activity on the code host's projects or repositories. */
+export const PROJECT_ACTIVITY_LABEL = "Project activity";
 
 /**
  * A pull request or issue as its provider writes it: "Hephaestus #2310", "Hephaestus !42", and the
@@ -83,6 +91,10 @@ const SLUGS = {
 /** Converts a ProviderType to its lowercase slug for `data-provider` attributes. */
 export function getProviderSlug(provider: ProviderType): ProviderSlug {
 	return SLUGS[provider];
+}
+
+export function isScmProvider(provider: string | null | undefined): provider is ProviderType {
+	return provider === "GITHUB" || provider === "GITLAB";
 }
 
 export function toScmProviderType(provider: string | null | undefined): ProviderType {

@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import type {
 	AccountAiChoice,
 	ActivityCounts,
+	ActivitySummary,
 	ActivityWork,
 	ActivityWorkList,
 	ConsentStatus,
@@ -14,12 +15,14 @@ import type {
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ActivityPersonDetail,
+	CursorPageDtoActivityWorkEvent,
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
 	OutlineCollection,
 	SlackMonitoredChannel,
 	TeamInfo,
+	WorkspacePerson,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -532,6 +535,13 @@ const teams: TeamInfo[] = mockTeams.map((team, index) =>
 		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
 		: team,
 );
+const person: WorkspacePerson = {
+	id: "7",
+	name: "Ada Lovelace",
+	login: "ada",
+	formerMember: false,
+	teams: [{ id: 1, name: "Frontend Team" }],
+};
 
 const slackChannels = [
 	{
@@ -661,6 +671,7 @@ const breakdown = {
 export const ownActivity = {
 	from: people.from,
 	to: people.to,
+	comparisonAvailable: true,
 	kind: "PERSON",
 	person: ada,
 	counts: quiet,
@@ -689,6 +700,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		// All projects: choosing only the listed ones saves at once, and widening asks first.
 		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
 			HttpResponse.json({ repositorySelection: "ALL" }),
@@ -755,8 +767,36 @@ export function workspaceHandlers() {
 				},
 			]),
 		),
-		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
+		http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
+			const params = new URL(request.url).searchParams;
+			if (params.get("accountId") === person.id) {
+				return HttpResponse.json(
+					page([
+						ownMembership("MEMBER", {
+							account: {
+								id: person.id,
+								displayName: person.name,
+								status: "ACTIVE",
+								identities: [],
+							},
+						}),
+					]),
+				);
+			}
+			return HttpResponse.json(page(mockMemberships));
+		}),
+		http.get("*/workspaces/:workspaceSlug/people/open-work", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work/members", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/people", () => HttpResponse.json(page([person]))),
+		http.get("*/workspaces/:workspaceSlug/people/7", () => HttpResponse.json(person)),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
+		http.get("*/workspaces/:workspaceSlug/teams/:teamId", ({ params }) =>
+			HttpResponse.json(teams.find(({ id }) => String(id) === params.teamId)),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/items/own-feedback-links", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
 			HttpResponse.json({ total: 0 }),
 		),
@@ -792,7 +832,29 @@ export function workspaceHandlers() {
 			HttpResponse.json(mockAvailableModels),
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/overview/mentoring", () =>
+			HttpResponse.json({
+				asOf: new Date(),
+				turns: 0,
+				knownParticipants: 0,
+				testDays: [],
+				days: [],
+				active: [],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-trials/comparisons/active", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/period", () =>
+			HttpResponse.json({
+				from: practiceReviewOverview.from,
+				to: new Date(),
+				partialHistory: false,
+				totals: [],
+				models: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
@@ -911,9 +973,32 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/:userId/work", () =>
+			HttpResponse.json({ content: WORK_LOG }),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/summary", () =>
+			HttpResponse.json({
+				from: people.from,
+				to: people.to,
+				coverage: people.coverage,
+				comparisonAvailable: false,
+				total: {
+					breakdown,
+					comments: quiet.comments,
+					issuesOpened: quiet.issuesOpened,
+					pullRequestsMerged: quiet.pullRequestsMerged,
+					pullRequestsOpened: quiet.pullRequestsOpened,
+					pullRequestsReviewed: quiet.pullRequestsReviewed,
+				},
+				weeks: [],
+			} satisfies ActivitySummary),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/work/:workId/events", () =>
+			HttpResponse.json({ content: [] } satisfies CursorPageDtoActivityWorkEvent),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
 			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),

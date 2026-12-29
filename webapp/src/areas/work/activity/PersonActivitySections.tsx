@@ -4,11 +4,15 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { PROJECT_ACTIVITY_LABEL, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
-import { ActivityRepositoryTable, type ActivityRepositoryRow } from "./ActivityRepositoryTable";
+import {
+	ActivityRepositoryTable,
+	type ActivityRepositoryRow,
+	type ActivityRepositoryTableProps,
+} from "./ActivityRepositoryTable";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
 
@@ -35,6 +39,7 @@ export function memberRepositoryState(
 }
 
 export interface PersonActivitySectionsProps {
+	collapseEarlier?: boolean;
 	/** The heading level of the sections: 2 on a page, 3 in a drawer level under its title. */
 	level: 2 | 3;
 	period: ActivityPeriod;
@@ -43,7 +48,10 @@ export interface PersonActivitySectionsProps {
 	summary: ReactElement;
 	/** Omitted when the summary already owns an unavailable repository read. */
 	repositories?: ActivityRepositoryState;
+	repositoryLink?: ActivityRepositoryTableProps["repositoryLink"];
 	workLog: ActivityWorkLogState;
+	selectedWeek?: { label: string; workLog: ActivityWorkLogState; clear: ReactElement };
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 }
@@ -53,21 +61,41 @@ export interface PersonActivitySectionsProps {
  * in each repository, and the timeline of the work itself.
  */
 export function PersonActivitySections({
+	collapseEarlier,
 	level,
 	period,
 	periodActions,
 	summary,
 	repositories,
+	repositoryLink,
 	workLog,
+	selectedWeek,
+	feedbackLink,
 	providerType,
 	subject,
 }: PersonActivitySectionsProps) {
 	const stale = repositories?.status === "ready" && repositories.stale;
 	return (
 		<>
-			<Section level={level} size="lg" title={periodLabel(period)} actions={periodActions}>
+			<Section
+				level={level}
+				size="lg"
+				title={periodLabel(period)}
+				description={PROJECT_ACTIVITY_LABEL}
+				actions={periodActions}
+			>
 				{summary}
 			</Section>
+			{selectedWeek && (
+				<Section level={level} size="lg" title={selectedWeek.label} actions={selectedWeek.clear}>
+					<ActivityWorkLog
+						state={selectedWeek.workLog}
+						feedbackLink={feedbackLink}
+						providerType={providerType}
+						subject={subject}
+					/>
+				</Section>
+			)}
 			{repositories !== undefined &&
 				(repositories.status !== "ready" || repositories.rows.length > 0) && (
 					<Section
@@ -82,6 +110,7 @@ export function PersonActivitySections({
 							<ActivityRepositoryTable
 								repositories={repositories.rows}
 								providerType={providerType}
+								repositoryLink={repositoryLink}
 							/>
 						)}
 						{repositories.status === "loading" && (
@@ -95,7 +124,7 @@ export function PersonActivitySections({
 						{repositories.status === "error" && (
 							<QueryErrorAlert
 								error={repositories.error}
-								title="We could not load repository counts"
+								title="Couldn’t load repository counts"
 								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
@@ -112,7 +141,13 @@ export function PersonActivitySections({
 					) : undefined
 				}
 			>
-				<ActivityWorkLog state={workLog} providerType={providerType} subject={subject} />
+				<ActivityWorkLog
+					state={workLog}
+					collapseEarlier={collapseEarlier}
+					feedbackLink={feedbackLink}
+					providerType={providerType}
+					subject={subject}
+				/>
 			</Section>
 		</>
 	);

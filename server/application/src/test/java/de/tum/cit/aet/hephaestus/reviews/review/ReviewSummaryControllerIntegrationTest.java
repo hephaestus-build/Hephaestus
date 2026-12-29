@@ -131,18 +131,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         };
         long ws = scenario.workspace().getId();
         long itemId = Objects.requireNonNull(scenario.item().getId());
-        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null, null);
 
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);
         reviews.accept(2);
-        var fewList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
+        var fewList = reads.measure(() -> summaries.list(ws, everything, false, PageRequest.of(0, 100)));
         var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
         reviews.accept(8);
         var onOtherFile = otherFile(scanned);
         var laterScan = scans.scan(onOtherFile, ReviewStatus.COMPLETE, Instant.now());
         scans.result(onOtherFile, laterScan);
-        var manyList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
+        var manyList = reads.measure(() -> summaries.list(ws, everything, false, PageRequest.of(0, 100)));
         var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
 
         assertThat(fewList.value().getContent()).hasSize(3);
@@ -765,9 +765,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviews.running")
                 .isEqualTo(status == ReviewStatus.RUNNING ? 1 : 0)
                 .jsonPath("$.reviews.complete")
-                .isEmpty()
+                .isEqualTo(status == ReviewStatus.COMPLETE ? 1 : 0)
                 .jsonPath("$.buckets[0].reviews")
-                .isEmpty();
+                .isEqualTo(1);
     }
 
     @Test

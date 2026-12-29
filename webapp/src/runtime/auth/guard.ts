@@ -10,6 +10,7 @@ import {
 import { getCurrentUser } from "@/api/sdk.gen";
 import type { ConsentStatus, CurrentUserView, WorkspaceMembership } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { clearAccountDeletedNoticeUnlessFor } from "@/runtime/auth/account-deleted-notice";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 
@@ -150,14 +151,18 @@ export const memberOnboardingGateOptions = (workspaceSlug: string) => ({
 });
 
 /** Whether the workspace gate sends a member who has not finished setup to it. Owners must be able to repair setup. */
-export function onboardingGateApplies(workspaceSlug: string, pathname: string): boolean {
+export function onboardingGateApplies(
+	workspaceSlug: string,
+	pathname: string,
+	role?: WorkspaceMembership["role"],
+): boolean {
 	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
-	return pathname !== `${base}/onboarding` && !pathname.startsWith(`${base}/admin`);
+	return pathname !== `${base}/onboarding` && !hasMinimumWorkspaceRole(role, "ADMIN");
 }
 
 async function startWorkspaceReads(
 	queryClient: QueryClient,
-	workspace: { slug: string; pathname: string } | undefined,
+	workspace: { slug: string; pathname: string; role?: WorkspaceMembership["role"] } | undefined,
 ) {
 	const listed = await queryClient.query(workspaceListGateOptions());
 	const item =
@@ -170,7 +175,8 @@ async function startWorkspaceReads(
 	await Promise.all([
 		queryClient.query(workspaceMembershipQueryOptions(workspace.slug)),
 		// A suspended workspace has no setup to finish: its gate sends the admin to its settings.
-		item.status === "ACTIVE" && onboardingGateApplies(workspace.slug, workspace.pathname)
+		item.status === "ACTIVE" &&
+		onboardingGateApplies(workspace.slug, workspace.pathname, workspace.role)
 			? queryClient.query(memberOnboardingGateOptions(workspace.slug))
 			: undefined,
 	]);
@@ -186,7 +192,7 @@ async function startWorkspaceReads(
  */
 export function startGateReads(
 	queryClient: QueryClient,
-	workspace: { slug: string; pathname: string } | undefined,
+	workspace: { slug: string; pathname: string; role?: WorkspaceMembership["role"] } | undefined,
 ) {
 	void startWorkspaceReads(queryClient, workspace).catch(noop);
 }

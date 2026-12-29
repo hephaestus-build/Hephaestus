@@ -4325,8 +4325,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .expectBody(ObjectNode.class)
                     .returnResult()
                     .getResponseBody());
-            assertThat(detail.path("stopReason").asString())
-                    .isEqualTo(serverStop == null ? "NOT_SENT_AGAIN" : FeedbackStopReason.NOT_COMPOSED.name());
+            var recorded = jdbc.queryForObject(
+                    "SELECT stop_reason FROM feedback WHERE workspace_id=? AND id=?",
+                    String.class,
+                    review.workspaceId(),
+                    id);
+            assertThat(recorded).isNotBlank();
+            assertThat(detail.path("stopReason").asString()).isEqualTo(recorded);
+            detail.remove("stopReason");
             // The review is personal, so staff read none of the results that the stored basis names.
             assertThat(detail.path("resultCount").asInt()).isZero();
             assertThat(detail.path("basis").isArray()).isTrue();

@@ -19,11 +19,10 @@ If Hephaestus cannot capture a source that a practice needs, it records no obser
 The practice is withheld for that work, with a reason.
 A withheld practice says nothing about the work.
 
-**Reviews** has five tabs: **Overview**, **All reviews**, **Observations**, **Problems**, and **Settings**.
-Feedback from reviews is under **Mentoring**, on the **Feedback** tab.
+**Reviews** has five tabs: **Overview**, **All reviews**, **Results**, **Problems**, and **Settings**.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
-**Observations** and **Problems** show findings from operational reviews, such as repository reviews.
+**Results** and **Problems** show findings from operational reviews, such as repository reviews.
 They leave out personal reviews, even when you own the workspace.
 Open your [Practices page](./practice-profile.mdx) to see your own observations.
 
@@ -33,8 +32,9 @@ If Hephaestus withheld an observation of a personal review because it failed a c
 You also do not see workflow errors there.
 [Overview figures](#overview-figures) says where they count.
 
-The **Feedback** tab of **Mentoring** lists feedback from personal reviews, but its details leave out the observations behind it.
-When you filter that tab by one practice or group, feedback from personal reviews stays off the list.
+Open **Mentoring → Feedback** to see delivered and withheld feedback.
+This page lists feedback from personal reviews, but its details leave out the observations behind it.
+When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list.
 
 ## Read one review
 
@@ -96,32 +96,84 @@ It marks a wait of half an hour or more as long.
 The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
 
-Personal reviews count in the reviews, the feedback totals, and the review times.
-They do not count in the observations or in the rows of the **Practices** table, because their observations stay private.
-If a workspace has only personal reviews, **Overview** shows no observations and no practice rows.
+Review counts match the rows in **All reviews** for the selected filters.
+The result figures count results from live reviews, including results that an admin marked incorrect.
+They exclude board reviews and Calibration tests.
+The correction count shows how many of those results have a current mark.
 
-The overview withholds figures based on 1 to 4 reviews.
-This applies to counts, chart values, practice rows, and review times.
-The overview can also withhold a total when it withholds a part in the same view.
-It shows 0 when the group is shown.
-When the overview withholds a group, it withholds every count in that group, including 0.
-
-A withheld practice row comes after the rows that show figures.
-Where a total includes a withheld count, the page shows **At least** and the sum of the counts that it can show.
-Where it can show no part of a count or total, the page shows **Not shown**.
-A chart leaves a gap for a withheld day, week, or month.
-The **Withheld by reason** count says **Not shown** when the overview withholds the count of withheld feedback.
-
-The **Delivered** and **Withheld by reason** rows split a shown count by location and by reason.
-Most of these rows show exact counts, also counts under 5.
-Two rows can show **Not shown**.
-**Rejected** does when the overview withholds its count of rejected feedback.
-**Partly delivered** does when the overview withholds its count of feedback that failed to deliver, or of feedback whose delivery is not confirmed.
-
+Feedback and timing include a single review.
+A missing measurement means that Hephaestus has no time for that stage.
 Queued and running reviews and long waits show their exact counts.
 
-A count's link opens the list for the same dates in your own time zone.
-The list can therefore hold a few rows more or fewer.
+### Workspace Overview
+
+Open **Overview** in the workspace to see what Hephaestus is doing.
+If setup is incomplete, follow the link for each remaining step.
+
+- **Now** shows which reviews need attention. Select a waiting or held count to open that list.
+  The four stages show how many reviews are waiting, preparing work, reviewing or preparing feedback.
+  A review that is preparing feedback still counts as a running review.
+  **Usually under** shows the time that 90% of successful first attempts took.
+  Hephaestus needs at least ten such attempts in the last 30 days to show that time.
+  A stage shows a delay when its longest time meets both conditions.
+  It must be at least twice the usual time and at least ten minutes longer.
+  An individual review can pass the usual time before the stage shows a delay.
+  If reviews cannot start, use the link beside the reason to check the model, budget or review settings.
+- **Work queue** shows up to five rows. Reviews over their usual time come first, then running work and the oldest waits.
+  If some rows are hidden, select the count above the list to see how Hephaestus chose the rows.
+  Open the work to inspect a review. Select the review count below the list to see all running reviews.
+  Select the mentoring run count to see the participants, status and measured usage for active runs.
+  Select the Calibration count to inspect the tests in each active comparison.
+  Calibration tests send no feedback and leave live results and standing unchanged.
+- **Last 6 hours** compares requested and finished reviews on the same scale. Finished includes reviews with partial results.
+  The failure count opens all failed reviews. The time limit count shows how many of the failures reached that limit.
+  The open review chart shows the number still open at the end of each hour.
+  Point to a chart or focus it to see each hour.
+  The chart groups changes still on hold by their hour of arrival. The oldest change can predate the hold.
+- **Activity** shows reviews and their results, Mentor runs and feedback delivery.
+  Reviews count on the day Hephaestus creates them. Results count on the day Hephaestus records them.
+  A result today can come from an earlier review.
+  The trend beside a total shows the change from the previous period. Point to it or select it to see the earlier total.
+  The outcomes beside a chart appear in the same order as the parts of a bar, from bottom to top.
+  Select a kind of work, review state or result to open the corresponding list.
+  Select **not met** to see those results across all practices.
+  Point to a failed or withheld count to see the reasons. Select the count to open the list.
+  **Mentoring runs** can start after a review or when someone sends a message.
+  The people count includes the participants Hephaestus could identify in those message exchanges.
+  **Review feedback** shows what reached people on their work or in Hephaestus.
+  Select a destination to see what Hephaestus delivered there or withheld.
+  To inspect a date, point to a bar or focus the chart and use the arrow keys.
+  Select a bar in **Reviews**, **Results** or **Review feedback** to open the list for those dates.
+  Select the heading to open the list for the full period.
+- **Calibration tests** count on the day someone requested them, even if they are still waiting.
+  Check how many practices, versions and saved cases the tests covered.
+  If you compare two versions on one saved case, you see two tests, one comparison and one saved case.
+  [Read the answer](./practices.mdx#test-a-workflow) to check whether a completed test found what you expected.
+- **Resources** shows how much each operation cost and how long it ran.
+  **AI spend** counts charges on the day of the model call. An unpriced call has no confirmed cost.
+  **Tokens** counts new input, cache reads, cache writes and output. New input excludes both cache reads and cache writes. Output includes reasoning tokens.
+  **Monthly budget** always shows the current month. Open it to check usage and limits.
+  **Run time** groups runs by the day Hephaestus created them.
+  It measures time from the first start to the end and can include waits between attempts.
+  **Time to first comment** starts at the change or request.
+  It ends when Hephaestus posts the first automatic comment on the work.
+  Half of those reviews took at most the median time. The second figure shows how long 90% took.
+
+### How to read the pace of reviews
+
+Hephaestus uses the last two hours to check whether the queue is growing or shrinking.
+If reviews have waited at least two hours and none finished in that time, open the waiting reviews.
+**Falling behind** means that reviews are waiting and the number open grew in both hours.
+Timeouts alone do not tell you whether the queue is growing.
+
+**Catching up** means that reviews are waiting and more finished than arrived in each hour.
+The estimate assumes that requests and completions continue at the same rates.
+Hephaestus shows it only if at least ten reviews finished, none failed or were cancelled, and the estimate is at most 12 hours.
+Three or more timeouts in those two hours also hide the estimate.
+
+**Keeping up** means at least one review finished and completions matched or exceeded requests.
+None failed or were cancelled.
+A hold, a long wait or a slow stage can take priority over the pace of reviews.
 
 ## Feedback mode
 
@@ -278,7 +330,7 @@ On **Overview**, the **Partly delivered** row counts feedback where one copy arr
 ## Correct an observation
 
 You can mark observations from operational reviews.
-Open the observation from the **Observations** or **Problems** tab.
+Open the observation from the **Results** or **Problems** tab.
 
 - Select **Mark incorrect** when the observation was wrong when it was made, and give a reason.
   The observation stays in history and stops supporting new feedback.

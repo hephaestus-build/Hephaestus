@@ -130,10 +130,12 @@ tags:
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
+- name: Workspace People
 - description: What an admin still has to set up in a workspace
   name: Workspace Setup
 - description: Problems that need a workspace admin
   name: Workspace notices
+- name: Workspace overview
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -8461,6 +8463,14 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
       responses:
         "200":
           content:
@@ -9245,6 +9255,96 @@ paths:
       summary: List all of a contributor's work in the range at once
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/activity/summary:
+    get:
+      operationId: getActivitySummary
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitySummary"
+          description: The counts for the range and each week with activity
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count workspace work by week
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/work:
     get:
       description: "One member's activity when login is given, otherwise everyone's\
@@ -9466,6 +9566,119 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List all activity of the workspace or a team in the range at once
+      tags:
+      - Activity
+  /workspaces/{workspaceSlug}/activity/work/{workId}/events:
+    get:
+      operationId: getActivityWorkEvents
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: workId
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+          minLength: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOActivityWorkEvent"
+          description: One page of visible events
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List recorded events on a piece of work in time order
       tags:
       - Activity
   /workspaces/{workspaceSlug}/admin/mentoring-plans:
@@ -13268,6 +13481,63 @@ paths:
       summary: Get the workspace's LLM usage report for one month
       tags:
       - LLM Usage
+  /workspaces/{workspaceSlug}/llm/usage/period:
+    get:
+      operationId: getPeriodUsage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Inclusive lower bound; defaults to seven days before to. A range
+          spans at most 400 days.
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Exclusive upper bound; defaults to now
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodUsage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read confirmed workspace AI spend by model and payer for whole UTC
+        days
+      tags:
+      - LLM Usage
   /workspaces/{workspaceSlug}/mcp-grants:
     get:
       operationId: listMcpClientGrants
@@ -13374,6 +13644,35 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: hidden
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: former
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: withoutTeam
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: filter
+        required: false
+        schema:
+          $ref: "#/components/schemas/MembershipSearchMemberFilter"
+      - in: query
+        name: accountId
+        required: false
+        schema:
+          type: string
+          exclusiveMinimum: 0
       - description: Zero-based page index (0..N)
         in: query
         name: page
@@ -13421,6 +13720,41 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List workspace memberships
+      tags:
+      - membership
+  /workspaces/{workspaceSlug}/members/ai-choices:
+    get:
+      operationId: getMemberAiChoices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAiChoices"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count the AI choices of current members with active accounts
       tags:
       - membership
   /workspaces/{workspaceSlug}/members/assign:
@@ -14832,6 +15166,133 @@ paths:
         resume)
       tags:
       - Outline collections
+  /workspaces/{workspaceSlug}/overview:
+    get:
+      operationId: getWorkspaceOverview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOverview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the workspace overview
+      tags:
+      - Workspace overview
+  /workspaces/{workspaceSlug}/overview/attention:
+    get:
+      operationId: getWorkspaceOverviewAttention
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check if a workspace needs an admin
+      tags:
+      - Workspace overview
+  /workspaces/{workspaceSlug}/overview/mentoring:
+    get:
+      operationId: getMentoringActivity
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Inclusive lower bound; defaults to seven days before to. A range
+          spans at most 400 days.
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Exclusive upper bound; defaults to now
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringActivity"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read workspace runs, mentoring activity and practice tests for the\
+        \ period"
+      tags:
+      - Workspace overview
   /workspaces/{workspaceSlug}/passkey-policy:
     get:
       operationId: getWorkspacePasskeyPolicy
@@ -14907,6 +15368,163 @@ paths:
       summary: Update workspace admin passkey policy
       tags:
       - workspace-passkey-policy
+  /workspaces/{workspaceSlug}/people:
+    get:
+      operationId: listWorkspacePeople
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+          exclusiveMinimum: 0
+      - in: query
+        name: withoutTeam
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - description: Zero-based page index (0..N)
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - description: The size of the page to be returned
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          default: 30
+          minimum: 1
+      - description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOWorkspacePerson"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List people in the workspace
+      tags:
+      - Workspace People
+  /workspaces/{workspaceSlug}/people/open-work:
+    get:
+      operationId: listMemberWork
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberWork"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the open work of team members in repositories that the reader
+        can access
+      tags:
+      - Workspace People
+  /workspaces/{workspaceSlug}/people/{personId}:
+    get:
+      operationId: getWorkspacePerson
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePerson"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a person in the workspace
+      tags:
+      - Workspace People
   /workspaces/{workspaceSlug}/practice-catalog/adoption:
     get:
       operationId: listAdoptablePractices
@@ -16479,6 +17097,43 @@ paths:
       summary: Test one or two versions on a saved case
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/comparisons/active:
+    get:
+      operationId: getActivePracticeComparisons
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActiveComparison"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the workspace’s running and queued comparison tests
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/comparisons/plan:
     post:
       operationId: planPracticeComparison
@@ -17098,6 +17753,55 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List items in the workspace
+      tags:
+      - item
+  /workspaces/{workspaceSlug}/practices/items/own-feedback-links:
+    get:
+      operationId: getOwnWorkFeedbackLinks
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: workId
+        required: true
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+            exclusiveMinimum: 0
+          maxItems: 250
+          minItems: 0
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OwnWorkFeedbackLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Find your feedback on the listed work
       tags:
       - item
   /workspaces/{workspaceSlug}/practices/items/{itemId}/facts:
@@ -18378,6 +19082,19 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/ReviewQueueState"
+      - in: query
+        name: itemKind
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      - in: query
+        name: liveOnly
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -19112,11 +19829,11 @@ paths:
       description: "In total, over time and by practice. Reviews count by when they\
         \ were created, a board review by the UTC day of it, results by when they\
         \ were recorded and feedback by when it was created. The range is split into\
-        \ UTC days, weeks or months, by its length. A count read from 1 to 4 reviews\
-        \ is null, as is a total that could reveal it. Queued and running counts are\
-        \ exact. Results and the counts by practice leave out personal reviews. The\
-        \ range is widened to whole UTC days: from rounds down and to rounds up to\
-        \ a UTC midnight, and the response's from and to give the range counted."
+        \ UTC days, weeks or months, by its length. Review and result counts are exact.\
+        \ Results exclude board reviews and Calibration. Feedback counts include only\
+        \ readable pieces. The range is widened to whole UTC days: from rounds down\
+        \ and to rounds up to a UTC midnight, and the response's from and to give\
+        \ the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -19148,6 +19865,13 @@ paths:
           \ span more than 400 days. The response's from says where it started."
         in: query
         name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - description: Exclude Calibration tests from the review counts
+        in: query
+        name: liveOnly
         required: false
         schema:
           type: boolean
@@ -19381,8 +20105,9 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/queue:
     get:
       description: "How many practice reviews run, wait and are held for budget now,\
-        \ the oldest wait, the reviews at the head of the queue, and how many reviews\
-        \ finished in the last hour and the last 24 hours."
+        \ the oldest wait, the reviews at the head of the queue, and how many jobs\
+        \ finished in the last hour and the last 24 hours. Set profile to true for\
+        \ live review counts, wait times and eligible jobs in dispatch order."
       operationId: getReviewQueue
       parameters:
       - description: Workspace slug
@@ -19394,6 +20119,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: profile
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -19804,6 +20535,12 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: liveOnly
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -19830,11 +20567,10 @@ paths:
     get:
       description: "The median and 90th percentile of each stage, over the reviews\
         \ created in the range, and the reviews that need a look. A board review is\
-        \ left out, as its stage times are exact. A stage measured on 1 to 4 reviews\
-        \ is null. Queue waits and budget holds are counted as they stand now, whenever\
-        \ the review was requested. The range is widened to whole UTC days: from rounds\
-        \ down and to rounds up to a UTC midnight, and the response's from and to\
-        \ give the range counted."
+        \ left out, as its stage times are exact. Queue waits and budget holds are\
+        \ counted as they stand now, whenever the review was requested. The range\
+        \ is widened to whole UTC days: from rounds down and to rounds up to a UTC\
+        \ midnight, and the response's from and to give the range counted."
       operationId: getReviewTiming
       parameters:
       - description: Workspace slug
@@ -21691,6 +22427,116 @@ paths:
       summary: Remove the synced work a workspace keeps from a stopped GitLab project
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/reviewed-work:
+    get:
+      operationId: listReviewedWork
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: personId
+        required: false
+        schema:
+          type: string
+          exclusiveMinimum: 0
+      - description: Show each review of this item
+        in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOReviewedWork"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List work with the latest review for you or a workspace member
+      tags:
+      - my-reviews
+  /workspaces/{workspaceSlug}/reviewed-work/members:
+    get:
+      operationId: listMemberReviewActivity
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberReviewActivity"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List reviews of current members’ work in a period
+      tags:
+      - my-reviews
   /workspaces/{workspaceSlug}/setup:
     get:
       operationId: getWorkspaceSetup
@@ -22594,6 +23440,47 @@ paths:
       summary: Update team visibility
       tags:
       - Teams
+  /workspaces/{workspaceSlug}/teams/{teamId}:
+    get:
+      operationId: getWorkspaceTeam
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInfo"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a team in the workspace
+      tags:
+      - Teams
   /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}:
     delete:
       operationId: removeLabelFromTeam
@@ -22933,6 +23820,57 @@ components:
       - MENTOR_EFFECT
       - SLACK_JOIN
       - SLACK_CONSENT
+    ActiveComparison:
+      type: object
+      description: A saved comparison stays active until its last test ends.
+      properties:
+        comparisonId:
+          type: string
+          format: uuid
+        running:
+          type: boolean
+        startedAt:
+          type: string
+          format: date-time
+        tests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonRun"
+      required:
+      - comparisonId
+      - running
+      - startedAt
+      - tests
+    ActiveMentoring:
+      type: object
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        cost:
+          type: number
+          format: decimal
+        hold:
+          type: string
+        models:
+          type: string
+        operation:
+          type: string
+        participant:
+          type: string
+        since:
+          type: string
+          format: date-time
+        state:
+          type: string
+        tokens:
+          type: integer
+          format: int64
+      required:
+      - attempt
+      - operation
+      - since
+      - state
     ActivityAction:
       type: object
       description: How often one kind of activity happened on a piece of work
@@ -23160,6 +24098,8 @@ components:
       properties:
         breakdown:
           $ref: "#/components/schemas/ActivityBreakdown"
+        comparisonAvailable:
+          type: boolean
         counts:
           $ref: "#/components/schemas/ActivityCounts"
         firstContributionAt:
@@ -23185,6 +24125,7 @@ components:
             $ref: "#/components/schemas/ActivityWeek"
       required:
       - breakdown
+      - comparisonAvailable
       - counts
       - from
       - kind
@@ -23233,6 +24174,64 @@ components:
       required:
       - contributions
       - start
+    ActivitySummary:
+      type: object
+      description: Work in the same scope as the member timeline. Each change reviewed
+        counts once in each bucket.
+      properties:
+        comparisonAvailable:
+          type: boolean
+        coverage:
+          $ref: "#/components/schemas/ActivityCoverage"
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        total:
+          $ref: "#/components/schemas/ActivitySummaryCount"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivitySummaryCount"
+      required:
+      - comparisonAvailable
+      - coverage
+      - from
+      - to
+      - total
+      - weeks
+    ActivitySummaryCount:
+      type: object
+      properties:
+        breakdown:
+          $ref: "#/components/schemas/ActivityBreakdown"
+        comments:
+          type: integer
+          format: int64
+        issuesOpened:
+          type: integer
+          format: int64
+        pullRequestsMerged:
+          type: integer
+          format: int64
+        pullRequestsOpened:
+          type: integer
+          format: int64
+        pullRequestsReviewed:
+          type: integer
+          format: int64
+        start:
+          type: string
+          format: date-time
+      required:
+      - breakdown
+      - comments
+      - issuesOpened
+      - pullRequestsMerged
+      - pullRequestsOpened
+      - pullRequestsReviewed
     ActivityTeam:
       type: object
       properties:
@@ -23297,6 +24296,26 @@ components:
       - id
       - lastOccurredAt
       - people
+    ActivityWorkEvent:
+      type: object
+      description: "The person the ledger counts this event for, which for a merge\
+        \ or close is the work's author."
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ActivityKind"
+        occurredAt:
+          type: string
+          format: date-time
+        person:
+          $ref: "#/components/schemas/UserInfo"
+      required:
+      - id
+      - kind
+      - occurredAt
+      - person
     ActivityWorkList:
       type: object
       description: "All activity in a time range, or none of it when the range holds\
@@ -23668,6 +24687,23 @@ components:
       required:
       - accountId
       - role
+    Attempt:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        reviewId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+      required:
+      - createdAt
+      - reviewId
+      - status
     AuthAuditAccount:
       type: object
       description: |-
@@ -24715,6 +25751,30 @@ components:
       required:
       - caseRef
       - practiceVersionIds
+    ComparisonRun:
+      type: object
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        completedAt:
+          type: string
+          format: date-time
+        hold:
+          type: string
+        models:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+        tokens:
+          type: integer
+          format: int64
+      required:
+      - startedAt
+      - state
     ComparisonStarted:
       type: object
       description: "The tests of a comparison, in the order of the requested versions."
@@ -26504,6 +27564,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOActivityWorkEvent:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityWorkEvent"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOAuthEventView:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -26616,6 +27689,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RestoreSend"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOReviewedWork:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewedWork"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -26757,6 +27843,21 @@ components:
       - deliveredAt
       - id
       - practices
+    Delivery:
+      type: object
+      properties:
+        deliveredAt:
+          type: string
+          format: date-time
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        id:
+          type: string
+          format: uuid
+      required:
+      - deliveredAt
+      - destination
+      - id
     DeliveryEvidence:
       type: object
       properties:
@@ -26764,6 +27865,22 @@ components:
           $ref: "#/components/schemas/PracticeDeliveryStatus"
       required:
       - deliveryStatus
+    DirectoryWork:
+      type: object
+      description: "Work in the repositories that the reader may read, without the\
+        \ reader's personal assignments or their review results."
+      properties:
+        hasMore:
+          type: boolean
+        lastActivity:
+          $ref: "#/components/schemas/ActivityLastWork"
+        open:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenItem"
+      required:
+      - hasMore
+      - open
     DisconnectEffects:
       type: object
       description: What a disconnect of this connection does to its data. A client
@@ -28045,6 +29162,19 @@ components:
       - NOT_PRIVATE
       - NOT_PUBLIC
       - DIFFERENT_OWNER
+    Finding:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practice:
+          type: string
+      required:
+      - id
+      - outcome
     FirstLoginConsent:
       type: object
       properties:
@@ -30509,6 +31639,60 @@ components:
       required:
       - expires_in
       - scope
+    MeasuredSpend:
+      type: object
+      description: "What a purse's measured calls cost this month, and its cap."
+      properties:
+        budgetUsd:
+          type: number
+          format: decimal
+        spentUsd:
+          type: number
+          format: decimal
+    MemberAiChoices:
+      type: object
+      description: Current members with active accounts. The list uses the same filter
+        as each count.
+      properties:
+        cloud:
+          type: integer
+          format: int32
+        inHouseOnly:
+          type: integer
+          format: int32
+        noAi:
+          type: integer
+          format: int32
+        unanswered:
+          type: integer
+          format: int32
+      required:
+      - cloud
+      - inHouseOnly
+      - noAi
+      - unanswered
+    MemberChoice:
+      type: object
+      properties:
+        choice:
+          $ref: "#/components/schemas/AiChoice"
+        chosenAt:
+          type: string
+          format: date-time
+    MemberReviewActivity:
+      type: object
+      description: One current member and the reviews that took up that member's work
+        in the period.
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attempt"
+      required:
+      - account
+      - reviews
     MemberReviewReadiness:
       type: object
       description: "Whether and how the workspace reviews one member's work, from\
@@ -30538,17 +31722,82 @@ components:
       required:
       - blocker
       - events
+    MemberWork:
+      type: object
+      description: "Open work for a team roster, keyed by the same provider user id\
+        \ as the team."
+      properties:
+        accountId:
+          type: string
+        name:
+          type: string
+        userId:
+          type: integer
+          format: int64
+        work:
+          $ref: "#/components/schemas/DirectoryWork"
+      required:
+      - accountId
+      - name
+      - userId
     MembershipRoleSource:
       type: string
       enum:
       - PROVIDER
       - PERSON
+    MembershipSearchMemberFilter:
+      type: string
+      enum:
+      - NOT_SIGNED_IN
+      - NO_AI
+      - IN_HOUSE_ONLY
+      - CLOUD
+      - UNANSWERED
+      - OUTSIDE_REVIEW_SCOPE
     MembershipWorkspaceRole:
       type: string
       enum:
       - OWNER
       - ADMIN
       - MEMBER
+    MentoringActivity:
+      type: object
+      properties:
+        active:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActiveMentoring"
+        asOf:
+          type: string
+          format: date-time
+        calibration:
+          $ref: "#/components/schemas/WorkspacePracticeTests"
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceRunDay"
+        knownParticipants:
+          type: integer
+          format: int64
+          description: Distinct known participants in the period. Some historical
+            runs have no recorded participant.
+        testDays:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceTestDay"
+        turnLimit:
+          type: integer
+          format: int32
+        turns:
+          type: integer
+          format: int64
+      required:
+      - active
+      - asOf
+      - days
+      - knownParticipants
+      - testDays
+      - turns
     MentoringPlan:
       type: object
       description: A Mentoring Plan as the admins of its workspace see it.
@@ -31476,6 +32725,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOWorkspacePerson:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspacePerson"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OmissionReason:
       type: string
       enum:
@@ -31491,6 +32770,38 @@ components:
       - error
       - unchecked-answer
       - cancelled
+    OpenItem:
+      type: object
+      properties:
+        draft:
+          type: boolean
+        htmlUrl:
+          type: string
+        number:
+          type: integer
+          format: int32
+        openedAt:
+          type: string
+          format: date-time
+        repository:
+          type: string
+        reviewDecision:
+          $ref: "#/components/schemas/ReviewDecision"
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reviewer"
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/WorkItemType"
+      required:
+      - draft
+      - number
+      - repository
+      - reviewers
+      - title
+      - type
     OpenQuestion:
       type: object
       properties:
@@ -31752,6 +33063,94 @@ components:
       enum:
       - PENDING
       - COMPLETE
+    OverviewCommentDelivery:
+      type: object
+      properties:
+        failed:
+          type: boolean
+        unconfirmed:
+          type: boolean
+    OverviewFeedbackPause:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+      required:
+      - at
+    OverviewFeedbackState:
+      type: object
+      properties:
+        automatic:
+          type: boolean
+        onRequest:
+          type: boolean
+        pause:
+          $ref: "#/components/schemas/OverviewFeedbackPause"
+        paused:
+          type: boolean
+        workCopyEnabled:
+          type: boolean
+    OverviewIntegrationState:
+      type: object
+      properties:
+        connected:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationKind"
+        faults:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceNotice"
+      required:
+      - connected
+      - faults
+    OverviewModelState:
+      type: object
+      properties:
+        budget:
+          $ref: "#/components/schemas/MeasuredSpend"
+        budgetReached:
+          type: boolean
+        chatReady:
+          type: boolean
+        chatUnavailable:
+          type: boolean
+        reviewModel:
+          type: string
+        reviewNeedsBudget:
+          type: boolean
+        reviewReady:
+          type: boolean
+        reviewUnavailable:
+          type: boolean
+        unpricedUsage:
+          type: boolean
+    OverviewPracticeUpdates:
+      type: object
+      properties:
+        name:
+          type: string
+        total:
+          type: integer
+          format: int32
+    OverviewReviewState:
+      type: object
+      properties:
+        automatic:
+          type: boolean
+        faults:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewHealthCode"
+        onRequest:
+          type: boolean
+        sourceReady:
+          type: boolean
+      required:
+      - faults
     OverviewWindow:
       type: object
       properties:
@@ -31903,6 +33302,18 @@ components:
       - OPEN
       - DONE
       - LEFT_OUT
+    OwnWorkFeedbackLink:
+      type: object
+      properties:
+        itemId:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+        workId:
+          type: integer
+          format: int64
+      required:
+      - itemId
+      - workId
     Owner:
       type: object
       properties:
@@ -32000,6 +33411,94 @@ components:
       - recoveryRequired
       - verified
       - workspaceAdminRequired
+    PeriodFundingTotal:
+      type: object
+      properties:
+        confirmedUsd:
+          type: number
+          format: decimal
+        funding:
+          type: string
+        unmeasured:
+          type: integer
+          format: int64
+      required:
+      - confirmedUsd
+      - funding
+      - unmeasured
+    PeriodModelUsage:
+      type: object
+      properties:
+        cacheReadTokens:
+          type: integer
+          format: int64
+        cacheWriteTokens:
+          type: integer
+          format: int64
+        confirmedUsd:
+          type: number
+          format: decimal
+        day:
+          type: string
+          format: date-time
+        funding:
+          type: string
+        inputTokens:
+          type: integer
+          format: int64
+        model:
+          type: string
+        operation:
+          type: string
+        outputTokens:
+          type: integer
+          format: int64
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Reasoning tokens already included in output.
+        unmeasured:
+          type: integer
+          format: int64
+      required:
+      - cacheReadTokens
+      - cacheWriteTokens
+      - confirmedUsd
+      - day
+      - funding
+      - inputTokens
+      - operation
+      - outputTokens
+      - reasoningTokens
+      - unmeasured
+    PeriodUsage:
+      type: object
+      description: "Confirmed charges, grouped by payer and model. No turn, account\
+        \ or request identifiers."
+      properties:
+        from:
+          type: string
+          format: date-time
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodModelUsage"
+        partialHistory:
+          type: boolean
+          description: Earlier ledger rows may have expired.
+        to:
+          type: string
+          format: date-time
+        totals:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodFundingTotal"
+      required:
+      - from
+      - models
+      - partialHistory
+      - to
+      - totals
     PersonDataAdminPersonDataStoreState:
       type: string
       enum:
@@ -36926,11 +38425,12 @@ components:
       - unverifiableReason
     ReviewBucket:
       type: object
-      description: "One UTC day, week or month. Its results leave out personal reviews.\
-        \ A count read from 1 to 4 reviews is null. A total can be null when a part\
-        \ is withheld in this response. 0 is shown when its group is shown. When the\
-        \ whole bucket is withheld, every count is null, including 0."
+      description: "One UTC day, week or month of workspace activity."
       properties:
+        breakdown:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewBucketBreakdown"
+          - type: "null"
         feedback:
           type:
           - "null"
@@ -36950,10 +38450,36 @@ components:
           type: string
           format: date-time
       required:
+      - breakdown
       - feedback
       - results
       - reviews
       - start
+    ReviewBucketBreakdown:
+      type: object
+      description: "Nonzero counts for the same workspace, dates and reader as the\
+        \ period totals."
+      properties:
+        feedback:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        results:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        reviews:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        workKinds:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
     ReviewCadence:
       type: string
       enum:
@@ -37603,6 +39129,149 @@ components:
       - reviewId
       - status
       - truncated
+    ReviewFlow:
+      type: object
+      description: A snapshot of work the reader can time. An open review can have
+        several jobs.
+      properties:
+        active:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowRun"
+        drainSeconds:
+          type: integer
+          format: int64
+        growingSince:
+          type: string
+          format: date-time
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowHold"
+        pace:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowHour"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewFlowStage"
+        verdict:
+          $ref: "#/components/schemas/ReviewPaceVerdict"
+      required:
+      - active
+      - holds
+      - pace
+      - stages
+      - verdict
+    ReviewFlowHold:
+      type: object
+      description: "Changes still on hold, grouped by the hour they occurred. The\
+        \ six counts follow the pace timeline."
+      properties:
+        amount:
+          type: integer
+          format: int64
+        hourly:
+          type: array
+          items:
+            type: integer
+            format: int64
+        oldest:
+          type: string
+          format: date-time
+        reason:
+          type: string
+      required:
+      - amount
+      - hourly
+      - oldest
+      - reason
+    ReviewFlowHour:
+      type: object
+      description: One hour. Open counts reviews at the end of the hour. Finished
+        counts complete and partial reviews.
+      properties:
+        arrived:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        failedTimeouts:
+          type: integer
+          format: int64
+          description: Failures in this hour caused by a time limit.
+        finished:
+          type: integer
+          format: int64
+        open:
+          type: integer
+          format: int64
+        other:
+          type: integer
+          format: int64
+        start:
+          type: string
+          format: date-time
+        timeouts:
+          type: integer
+          format: int64
+      required:
+      - arrived
+      - failed
+      - failedTimeouts
+      - finished
+      - open
+      - other
+      - start
+      - timeouts
+    ReviewFlowRun:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ReviewQueueItem"
+        since:
+          type: string
+          format: date-time
+        stage:
+          type: string
+      required:
+      - item
+      - since
+      - stage
+    ReviewFlowStage:
+      type: object
+      description: Duration in seconds at the 50th and 90th percentiles of successful
+        first attempts over 30 days.
+      properties:
+        aboveUsual:
+          type: integer
+          format: int64
+          description: Current count above the stage's usual 90th percentile. Absent
+            without a baseline.
+        amount:
+          type: integer
+          format: int64
+        delayed:
+          type: boolean
+          description: The longest duration is at least twice the 90th percentile
+            and at least ten minutes above it.
+        median:
+          type: number
+          format: double
+        name:
+          type: string
+        oldest:
+          type: string
+          format: date-time
+        p90:
+          type: number
+          format: double
+      required:
+      - amount
+      - delayed
+      - name
     ReviewHealth:
       type: object
       description: Current problems with review operation or workspace configuration
@@ -37953,9 +39622,7 @@ components:
       - TRIAL
     ReviewOverview:
       type: object
-      description: "Counts for one window. 0 is shown when its group is shown. Every\
-        \ count in a withheld group is null, including 0. Queued and running counts\
-        \ are exact. Results leave out personal reviews."
+      description: "Counts for one window, including all live results."
       properties:
         bucket:
           $ref: "#/components/schemas/TimeBucketSize"
@@ -37963,6 +39630,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewBucket"
+        failedFeedback:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        failedReviews:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
         feedback:
           anyOf:
           - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
@@ -37988,9 +39665,22 @@ components:
         to:
           type: string
           format: date-time
+        withheldFeedback:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        workKinds:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          description: "Review requests by kind of work, as listed in All reviews."
       required:
       - bucket
       - buckets
+      - failedFeedback
+      - failedReviews
       - feedback
       - from
       - practices
@@ -37998,10 +39688,11 @@ components:
       - resultsMarkedIncorrect
       - reviews
       - to
+      - withheldFeedback
+      - workKinds
     ReviewOverviewFeedbackCounts:
       type: object
-      description: Feedback by delivery state. A count read from 1 to 4 reviews is
-        null
+      description: Readable feedback by delivery state.
       properties:
         delivered:
           type:
@@ -38048,7 +39739,7 @@ components:
       - withheld
     ReviewOverviewResultCounts:
       type: object
-      description: Observations by outcome. A count read from 1 to 4 reviews is null
+      description: Exact counts of readable results by outcome.
       properties:
         couldNotDetermine:
           type:
@@ -38075,6 +39766,16 @@ components:
       - doesNotApply
       - met
       - notMet
+    ReviewPaceVerdict:
+      type: string
+      enum:
+      - IDLE
+      - ACTIVE
+      - KEEPING_UP
+      - RECOVERING
+      - FALLING_BEHIND
+      - STALLED
+      - BLOCKED
     ReviewPair:
       type: object
       description: "One planned pair of a review: what became of one practice on one\
@@ -38187,9 +39888,7 @@ components:
       - status
     ReviewPracticeCounts:
       type: object
-      description: "One practice's counts, without personal reviews. A row read from\
-        \ 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket\
-        \ is also null. Rows with both breakdowns withheld come after the shown rows."
+      description: One practice’s counts for the selected period.
       properties:
         feedback:
           anyOf:
@@ -38499,9 +40198,8 @@ components:
           format: double
         head:
           type: array
-          description: "The jobs that have waited longest, among the reviews that\
-            \ the reader may read. A job of a board review counts in running, waiting\
-            \ and heldForBudget, but is not here."
+          description: "The jobs that have waited longest, among the reviews with\
+            \ timestamps visible to the reader."
           items:
             $ref: "#/components/schemas/ReviewQueueItem"
         heldForBudget:
@@ -38512,8 +40210,13 @@ components:
           - string
           - "null"
           format: date-time
-          description: "When the job that has waited longest became available. A waiting\
-            \ job of a board review counts in waiting, but not here."
+          description: When the longest wait started. A delayed job in the queue profile
+            waits from its request. Only jobs of reviews with timestamps visible to
+            the reader contribute.
+        profile:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewQueueProfile"
+          - type: "null"
         running:
           type: integer
           format: int64
@@ -38528,11 +40231,49 @@ components:
       - head
       - heldForBudget
       - oldestWaitingSince
+      - profile
       - running
       - waiting
+    ReviewQueueGroup:
+      type: object
+      description: "Reviews of one operation and state. Wait intervals are under one\
+        \ minute, one to under five minutes and at least five minutes."
+      properties:
+        amount:
+          type: integer
+          format: int64
+        fiveOrMore:
+          type: integer
+          format: int64
+        oneToFive:
+          type: integer
+          format: int64
+        operation:
+          $ref: "#/components/schemas/WorkspaceRunOperation"
+        state:
+          $ref: "#/components/schemas/ReviewQueueState"
+        underMinute:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - fiveOrMore
+      - oneToFive
+      - operation
+      - state
+      - underMinute
     ReviewQueueItem:
       type: object
       properties:
+        attempt:
+          type:
+          - "null"
+          - integer
+          format: int32
+        delayReason:
+          type:
+          - string
+          - "null"
         heldForBudget:
           type: boolean
         item:
@@ -38540,6 +40281,24 @@ components:
         jobId:
           type: string
           format: uuid
+        models:
+          type:
+          - string
+          - "null"
+        operation:
+          anyOf:
+          - $ref: "#/components/schemas/WorkspaceRunOperation"
+            description: The operation for this visible work. No private conversation
+              is included.
+          - type: "null"
+          description: The operation for this visible work. No private conversation
+            is included.
+        people:
+          type:
+          - "null"
+          - array
+          items:
+            $ref: "#/components/schemas/ReviewPerson"
         progress:
           anyOf:
           - $ref: "#/components/schemas/ReviewProgress"
@@ -38552,14 +40311,52 @@ components:
           format: date-time
         status:
           $ref: "#/components/schemas/ReviewJobStatus"
+        tokens:
+          type:
+          - "null"
+          - integer
+          format: int64
       required:
+      - attempt
+      - delayReason
       - heldForBudget
       - item
       - jobId
+      - models
+      - operation
+      - people
       - progress
       - reviewId
       - since
       - status
+      - tokens
+    ReviewQueueProfile:
+      type: object
+      description: "Live reviews requested and closed in the last hour, queue groups\
+        \ and the next eligible jobs. Excludes reviews with hidden timestamps."
+      properties:
+        arrived:
+          type: integer
+          format: int64
+        finished:
+          type: integer
+          format: int64
+        flow:
+          $ref: "#/components/schemas/ReviewFlow"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewQueueGroup"
+        next:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewQueueItem"
+      required:
+      - arrived
+      - finished
+      - flow
+      - groups
+      - next
     ReviewQueueState:
       type: string
       enum:
@@ -39129,9 +40926,7 @@ components:
       - CANCELLED
     ReviewStatusCounts:
       type: object
-      description: "Reviews by status. Queued and running counts are exact. A finished\
-        \ status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews,\
-        \ all finished status counts are null, including 0."
+      description: "Reviews by status, from the rows in All reviews."
       properties:
         cancelled:
           type:
@@ -39588,7 +41383,6 @@ components:
           - "null"
           - integer
           format: int64
-          description: Null when the feedback comes from 1 to 4 reviews
         finished:
           $ref: "#/components/schemas/ReviewTimingStage"
         finishedAfterMerge:
@@ -39596,15 +41390,11 @@ components:
           - "null"
           - integer
           format: int64
-          description: "Null when the total or a part counts 1 to 4 reviews, or when\
-            \ a merge count contains a timing cohort with a withheld remainder"
         finishedAfterMergeStartedByMerge:
           type:
           - "null"
           - integer
           format: int64
-          description: "Null when the total or a part counts 1 to 4 reviews, or when\
-            \ a merge count contains a timing cohort with a withheld remainder"
         finishedShares:
           anyOf:
           - $ref: "#/components/schemas/ReviewTimeShares"
@@ -39667,9 +41457,7 @@ components:
       - waitingLong
     ReviewTimingStage:
       type: object
-      description: One stage's measurements. All three are null when the stage was
-        measured on 1 to 4 reviews or a part of the stage is withheld. A zero count
-        is shown only when the stage is shown.
+      description: Measured samples. Median and p90 are absent without a measurement.
       properties:
         count:
           type:
@@ -40111,6 +41899,42 @@ components:
       - slug
       - whatGoodLooksLike
       - whyItMatters
+    ReviewedWork:
+      type: object
+      description: The latest attempt on one item and what it found for the person
+        who owns the work.
+      properties:
+        attempts:
+          type: integer
+          format: int32
+        createdAt:
+          type: string
+          format: date-time
+        feedback:
+          type: array
+          items:
+            $ref: "#/components/schemas/Delivery"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemId:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
+        reviewId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+      required:
+      - attempts
+      - createdAt
+      - feedback
+      - itemId
+      - results
+      - reviewId
+      - status
     Reviewer:
       type: object
       description: "Someone reviewing a pull request, and where their review stands"
@@ -41421,6 +43245,17 @@ components:
       - repoPermissionCount
       - repositories
       - slug
+    TeamName:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+      required:
+      - id
+      - name
     TeamPrivacy:
       type: string
       enum:
@@ -43650,6 +45485,19 @@ components:
       properties:
         account:
           $ref: "#/components/schemas/AccountRef"
+        aiChoice:
+          anyOf:
+          - $ref: "#/components/schemas/MemberChoice"
+            description: "The current member's choice, on the workspace admin list\
+              \ only. A null choice inside the object means the member has not chosen\
+              \ yet."
+          - type: "null"
+          description: "The current member's choice, on the workspace admin list only.\
+            \ A null choice inside the object means the member has not chosen yet."
+        elevatedViaInstanceAdmin:
+          type: boolean
+          description: True when the instance admin role gives the reader admin access
+            beyond their workspace membership.
         eligibleForPracticeReview:
           type: boolean
           description: "Whether the people part of the workspace review scope can\
@@ -43689,6 +45537,7 @@ components:
             \ role is always PERSON."
       required:
       - account
+      - aiChoice
       - eligibleForPracticeReview
       - hidden
       - inReviewScope
@@ -43803,6 +45652,34 @@ components:
       - enabled
       - requiredConnectionIds
       - revision
+    WorkspaceOverview:
+      type: object
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        commentDelivery:
+          $ref: "#/components/schemas/OverviewCommentDelivery"
+        feedback:
+          $ref: "#/components/schemas/OverviewFeedbackState"
+        firstReviewAvailable:
+          type: boolean
+        hasRuns:
+          type: boolean
+        integrations:
+          $ref: "#/components/schemas/OverviewIntegrationState"
+        models:
+          $ref: "#/components/schemas/OverviewModelState"
+        practiceUpdates:
+          $ref: "#/components/schemas/OverviewPracticeUpdates"
+        practicesChosen:
+          type: boolean
+        reviews:
+          $ref: "#/components/schemas/OverviewReviewState"
+        silentMode:
+          type: boolean
+      required:
+      - checkedAt
     WorkspacePasskeyPolicy:
       type: object
       properties:
@@ -43816,6 +45693,37 @@ components:
       - assuranceEnforced
       - instanceRequired
       - required
+    WorkspacePerson:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        formerMember:
+          type: boolean
+        id:
+          type: string
+        login:
+          type: string
+        name:
+          type: string
+        profileUrl:
+          type: string
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamName"
+        work:
+          $ref: "#/components/schemas/DirectoryWork"
+        workAuthorId:
+          type: integer
+          format: int64
+        workKind:
+          $ref: "#/components/schemas/ActivityContributorKind"
+      required:
+      - formerMember
+      - id
+      - name
+      - teams
     WorkspacePracticeSplit:
       type: object
       description: "One practice of a group: how the developers with a standing split,\
@@ -43854,6 +45762,52 @@ components:
       - split
       - yourBasis
       - yourStanding
+    WorkspacePracticeTests:
+      type: object
+      description: "Practice tests requested in the period, including those that have\
+        \ not started. Each saved case counts once. A comparison tests two versions."
+      properties:
+        cancelled:
+          type: integer
+          format: int64
+        comparisons:
+          type: integer
+          format: int64
+        complete:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        partial:
+          type: integer
+          format: int64
+        practices:
+          type: integer
+          format: int64
+        queued:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        savedCases:
+          type: integer
+          format: int64
+        versions:
+          type: integer
+          format: int64
+      required:
+      - cancelled
+      - comparisons
+      - complete
+      - failed
+      - partial
+      - practices
+      - queued
+      - running
+      - savedCases
+      - versions
     WorkspacePropertiesCreationPolicy:
       type: string
       enum:
@@ -43923,6 +45877,47 @@ components:
       - people
       - repositories
       - selectedRepositories
+    WorkspaceRunDay:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+        completionSeconds:
+          type: number
+          format: double
+          description: "Sum of seconds from creation to completion for completed runs,\
+            \ including the initial wait."
+        day:
+          type: string
+          format: date-time
+        elapsed:
+          type: number
+          format: double
+        operation:
+          type: string
+        outcome:
+          type: string
+        retried:
+          type: integer
+          format: int64
+        state:
+          type: string
+        waiting:
+          type: number
+          format: double
+      required:
+      - amount
+      - day
+      - operation
+      - retried
+      - state
+    WorkspaceRunOperation:
+      type: string
+      enum:
+      - REVIEW
+      - MENTORING
+      - CALIBRATION
     WorkspaceSetup:
       type: object
       properties:
@@ -44036,6 +46031,43 @@ components:
           description: "A sync job is pending or running, so more work may still arrive"
       required:
       - syncing
+    WorkspaceTestDay:
+      type: object
+      description: "Practice tests by request date, including tests without a run."
+      properties:
+        amount:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+        complete:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date-time
+        failed:
+          type: integer
+          format: int64
+        partial:
+          type: integer
+          format: int64
+        queued:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - cancelled
+      - complete
+      - day
+      - failed
+      - partial
+      - queued
+      - running
     WorkspaceTile:
       type: object
       description: "One figure: the reader's own value, then the middle half of the\

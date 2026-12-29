@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -62,18 +63,26 @@ public class OpenWorkService {
     private final ActivityScopeResolver scopes;
     private final ActivityPeopleService people;
     private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
 
     /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
+    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId, Set<String> repositoryKeys) {
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, userId).stream()
                 .map(Team::getId)
                 .collect(Collectors.toSet());
-        Set<Long> repositoryIds =
-                people.readableBy(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId), accountId);
+        var monitored = monitors.workspaceSourceRepositoryIds(workspaceId);
+        var candidates = repositoryKeys.isEmpty()
+                ? monitored
+                : repositories.findMonitoredRepositories(workspaceId).stream()
+                        .filter(row ->
+                                repositoryKeys.contains(row.getNameWithOwner()) && monitored.contains(row.getId()))
+                        .map(RepositoryRepository.MonitoredRepositoryRow::getId)
+                        .toList();
+        Set<Long> repositoryIds = people.readableBy(workspaceId, candidates, accountId);
         if (repositoryIds.isEmpty()) {
             WorkItemListDTO none = list(new SliceImpl<Issue>(List.of()), Map.of(), Map.of());
             return new OpenWorkDTO(none, none, none, none);
@@ -114,25 +123,37 @@ public class OpenWorkService {
     }
 
     private Map<Long, List<ReviewerDTO>> reviewers(List<PullRequest> pullRequests) {
-        if (pullRequests.isEmpty()) {
-            return Map.of();
-        }
-        Set<Long> ids = pullRequests.stream().map(PullRequest::getId).collect(Collectors.toSet());
+        var items = pullRequests.stream()
+                .map(pr -> new ReviewSubject(
+                        pr.getId(),
+                        pr.getProviderId(),
+                        pr.getAuthor() == null ? null : pr.getAuthor().getId()))
+                .distinct()
+                .toList();
+        return reviewers(workItems, providers, items);
+    }
+
+    record ReviewSubject(long id, long providerId, @Nullable Long authorId) {}
+
+    static Map<Long, List<ReviewerDTO>> reviewers(
+            WorkItemQueryRepository workItems, IdentityProviderLookup providers, List<ReviewSubject> items) {
+        if (items.isEmpty()) return Map.of();
+        var ids = items.stream().map(ReviewSubject::id).collect(Collectors.toSet());
         var reviews = workItems.findStandingReviews(ids).stream()
                 .collect(Collectors.groupingBy(StandingReview::getPullRequestId));
         var requests = workItems.findRequestedReviewers(ids).stream()
                 .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
         var instances = providers.requireByIds(
-                pullRequests.stream().map(PullRequest::getProviderId).collect(Collectors.toSet()));
+                items.stream().map(ReviewSubject::providerId).collect(Collectors.toSet()));
         Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
-        for (PullRequest pullRequest : pullRequests) {
-            var instance = Objects.requireNonNull(instances.get(pullRequest.getProviderId()));
+        for (var item : items) {
+            var instance = Objects.requireNonNull(instances.get(item.providerId()));
             reviewers.put(
-                    pullRequest.getId(),
+                    item.id(),
                     reviewersOf(
-                            pullRequest.getAuthor(),
-                            reviews.getOrDefault(pullRequest.getId(), List.of()),
-                            requests.getOrDefault(pullRequest.getId(), List.of()),
+                            item.authorId(),
+                            reviews.getOrDefault(item.id(), List.of()),
+                            requests.getOrDefault(item.id(), List.of()),
                             instance.type() == IdentityProviderType.GITLAB));
         }
         return reviewers;
@@ -153,7 +174,7 @@ public class OpenWorkService {
      * @param keepsReviewersListed whether the provider keeps a reviewer listed after they reviewed, as GitLab does
      */
     static List<ReviewerDTO> reviewersOf(
-            @Nullable User author,
+            @Nullable Long authorId,
             List<StandingReview> reviews,
             List<ReviewRequest> requests,
             boolean keepsReviewersListed) {
@@ -171,8 +192,8 @@ public class OpenWorkService {
                 byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
             }
         }
-        if (author != null) {
-            byUser.remove(author.getId());
+        if (authorId != null) {
+            byUser.remove(authorId);
         }
         return byUser.values().stream().sorted(LISTED).toList();
     }

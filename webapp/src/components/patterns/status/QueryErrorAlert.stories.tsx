@@ -205,6 +205,7 @@ export const NotFound = meta.story({
  */
 export const NotFoundGenericDetail = meta.story({
 	args: {
+		title: "Couldn’t load the sync history",
 		error: {
 			status: 404,
 			detail:

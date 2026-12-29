@@ -43,6 +43,7 @@ export function membership(
 		inReviewScope: true,
 		roleSource: "PROVIDER",
 		publicActivityAnswered: null,
+		aiChoice: null,
 		...overrides,
 	};
 }
@@ -55,7 +56,11 @@ export const multiProviderMember = membership(
 			{ provider: "GITLAB", login: "ajohnson", displayName: "Alice J." },
 		],
 	}),
-	{ role: "ADMIN", roleSource: "PERSON" },
+	{
+		role: "ADMIN",
+		roleSource: "PERSON",
+		aiChoice: { choice: "NO_AI", chosenAt: new Date("2026-03-21T11:00:00Z") },
+	},
 );
 
 export const unclaimedMember = membership(

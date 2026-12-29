@@ -133,6 +133,14 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     String ORDER = "ORDER BY " + EFFECTIVE_BAND + ", COALESCE(busy.leased, 0), " + REVIEW_SOURCE + ", "
             + EVENT_FRESHNESS + ", " + ORDER_AGE + ", r.id\n";
 
+    /** Dispatch order within the readable jobs of this workspace. This read takes no claim. */
+    @Query(value = TURN_STIMULI + "SELECT r.id " + SANDBOX_OFFER + """
+              AND r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
+              AND r.hold_reason IS DISTINCT FROM 'BUDGET'
+            """ + ORDER + " LIMIT :limit", nativeQuery = true)
+    List<UUID> nextVisible(
+            long ws, UUID[] ids, int limit, long agingSeconds, @Param("time") AgentRunTiming.Reading time);
+
     String PICK_ONE = """
             LIMIT 1 FOR UPDATE OF r SKIP LOCKED
             """;

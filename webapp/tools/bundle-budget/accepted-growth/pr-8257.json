@@ -1,0 +1,124 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 4131,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/areas/work/activity/ActivityDetailDrawer.tsx",
+			"growthBytes": 117783,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/areas/work/activity/PublicPersonDrawer.tsx",
+			"growthBytes": 151348,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-TeamActivity.tsx",
+			"growthBytes": 103290,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-work-tabs.ts",
+			"growthBytes": 1687,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkHandoffs.tsx",
+			"growthBytes": 2738,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 1651,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1098,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 227167,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 1236,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 2195,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 134820,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId_.manage.tsx?tsr-split=component",
+			"growthBytes": 112510,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
+			"growthBytes": 248639,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.manage.tsx?tsr-split=component",
+			"growthBytes": 109227,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.manage.tsx?tsr-split=loader",
+			"growthBytes": 1303,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 114439,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/teams.$teamId_.manage.tsx?tsr-split=component",
+			"growthBytes": 38192,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/teams.$teamId.tsx?tsr-split=component",
+			"growthBytes": 38183,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1427,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The workspace routes add direct links and search filters for People, Work and Overview. The directory, team views, activity drawers, review details and management forms load on demand."
+		}
+	]
+}

@@ -57,13 +57,13 @@ const meta = preview.meta({
 	argTypes: { state: { control: false } },
 });
 
-/** Nothing waits or runs: quiet zeroes, no oldest wait, one calm line. No row and no link. */
+/** Nothing waits or runs: one line replaces the counts. No row and no link. */
 export const Idle = meta.story({
 	args: { state: { status: "ready", queue: idleReviewQueue } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
 		await expect(now).toHaveTextContent("Nothing waits or runs.");
-		await expect(figuresOf(canvas)).toEqual(["waiting: 0", "running: 0", "on hold for budget: 0"]);
+		await expect(canvas.queryByLabelText("Queue now")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "First in the queue" })).toBeNull();
 		await expect(canvas.queryByRole("link", { name: /^See all/u })).toBeNull();
 		await expect(now.querySelector(".lucide-triangle-alert")).toBeNull();
@@ -78,12 +78,7 @@ export const Busy = meta.story({
 	args: { state: { status: "ready", queue: { ...busyReviewQueue, waiting: 5, heldForBudget: 0 } } },
 	play: async ({ canvas }) => {
 		const now = canvas.getByRole("region", { name: "The queue" });
-		await expect(figuresOf(canvas)).toEqual([
-			"waiting: 5",
-			"running: 2",
-			"on hold for budget: 0",
-			"oldest wait: 4 min",
-		]);
+		await expect(figuresOf(canvas)).toEqual(["waiting: 5", "running: 2", "oldest wait: 4 min"]);
 		// Waiting and running open the Reviews table at their queue state, whatever the range.
 		const opens = (name: string) =>
 			new URL(canvas.getByRole<HTMLAnchorElement>("link", { name }).href).searchParams;
@@ -106,21 +101,22 @@ export const Busy = meta.story({
 		await expect(levelsOpenedBy(oldest)).toEqual(["review:0c0c0c0c-0000-4000-8000-000000000003"]);
 		const rows = rowsOf(canvas);
 		await expect(rows).toHaveLength(3);
-		// A small table: work, state and how long, each column lined up down the rows. No developer.
+		await expect(rows[0]?.parentElement?.tagName).toBe("TBODY");
+		// A small table: work, state and how long, each column lined up down the rows.
 		await expect(
 			within(canvas.getByRole("table", { name: "First in the queue" }))
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Work", "State", "Since / Waited"]);
-		await expect(rows[0]).toHaveTextContent("#1423Running3 min");
-		await expect(rows[2]).toHaveTextContent("#1431Waiting4 min");
+		).toEqual(["Work", "State", "Elapsed"]);
+		await expect(rows[0]).toHaveTextContent(/#1423.*Running3 min/u);
+		await expect(rows[2]).toHaveTextContent(/#1431.*Waiting4 min/u);
 		const lefts = (column: number) =>
 			new Set(
 				rows.map((row) => Math.round(row.children[column]?.getBoundingClientRect().left ?? 0)),
 			);
 		await expect(lefts(2).size).toBe(1);
 		// A queued review opens its sheet over the page.
-		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "#1423" }))).toEqual([
+		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /#1423/u }))).toEqual([
 			"review:0c0c0c0c-0000-4000-8000-000000000001",
 		]);
 		// The link names no count: it opens reviews by status, which need not add up to the figures.
@@ -247,7 +243,7 @@ export const OnHold = meta.story({
 		await expect(new URL(held.href).searchParams.get("queueState")).toBe("HELD");
 		await expect(rowsOf(canvas)).toHaveLength(1);
 		// A row names its work, never a person (ADR 0164).
-		await expect(rowsOf(canvas)[0]).toHaveTextContent("#1431On hold42 min");
+		await expect(rowsOf(canvas)[0]).toHaveTextContent(/#1431.*On hold42 min/u);
 	},
 });
 
@@ -274,8 +270,7 @@ export const Continuing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Continuing· 76 of 200/u);
-		await expect(canvas.getByTitle("Continuing: 76 of 200 practices finished")).toBeVisible();
+		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Continuing76 of 200 practices finished/u);
 	},
 });
 
@@ -302,7 +297,7 @@ export const ManyItems = meta.story({
 		// The (i) names no figure that no list opens: neither the pace nor the number of workers.
 		await userEvent.click(canvas.getByRole("button", { name: "About the queue" }));
 		const about = await screen.findByRole("dialog", { name: "About the queue" });
-		await expect(about).toHaveTextContent("counts reviews that run now. The count opens them.");
+		await expect(about).toHaveTextContent("Open work to inspect a run.");
 		await expect(about).not.toHaveTextContent(/Pace|an hour|4 workers/u);
 	},
 });

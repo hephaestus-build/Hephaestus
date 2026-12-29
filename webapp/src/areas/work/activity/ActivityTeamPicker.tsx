@@ -10,7 +10,7 @@ import { type TeamOption, teamPaths } from "./team-paths";
 export interface ActivityTeamPickerProps {
 	/** The teams workspace activity shows; undefined until the first people arrive. */
 	teams: readonly ActivityTeam[] | undefined;
-	/** The team's slug; undefined is everyone. */
+	/** The team's id; undefined is everyone. */
 	value: string | undefined;
 	onChange: (team: string | undefined) => void;
 }
@@ -55,7 +55,9 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 				aria-label="Team"
 			>
 				<SelectInput placeholder="Search teams…" aria-label="Search teams" />
-				<SelectEmpty>{teams === undefined ? "No teams loaded" : "No team matches"}</SelectEmpty>
+				<SelectEmpty>
+					{teams === undefined ? "No teams loaded yet" : "No teams match your search"}
+				</SelectEmpty>
 				<SelectList aria-label="Teams" />
 			</SelectContent>
 		</Select>

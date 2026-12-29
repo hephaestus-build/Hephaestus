@@ -1,5 +1,6 @@
 import { CheckCircleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { ReactElement } from "react";
 import { ItemGroup } from "@/components/ui/item";
 import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
@@ -39,34 +40,46 @@ export interface OpenWorkReviewNow {
 }
 
 export interface OpenWorkSectionsProps {
+	reviews?: ReactElement;
 	state: OpenWorkState;
 	providerType: ProviderType;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 }
 
 const NOTHING_ICON = providerIcon(CheckCircleIcon, GitLabCheckCircleIcon);
 
 const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].counted);
-const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
+const WAITING = OPEN_WORK_GROUPS.filter(
+	(group) => group !== "approved" && !OPEN_WORK_GROUP_DEFS[group].counted,
+);
 
 /**
  * What is open right now, grouped by the action it needs, as GitHub's pull request inbox and
- * GitLab's merge request homepage group it: review requests and pull requests returned or approved
- * first; then, folded away, what waits on someone else — a request other reviewers already covered
- * sits there, never among the work to do. Assigned issues are their own section.
+ * GitLab's merge request homepage group it: requests, changes and assigned issues first.
+ * Approval does not imply a request to merge. A request other reviewers covered waits below.
  */
-export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSectionsProps) {
+export function OpenWorkSections({
+	reviews,
+	state,
+	providerType,
+	reviewNow,
+	feedbackLink,
+}: OpenWorkSectionsProps) {
 	const NothingIcon = NOTHING_ICON(providerType);
 	if (state.status === "error") {
 		return (
-			<Section size="lg" title="Needs you">
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load open work"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			</Section>
+			<>
+				<Section size="lg" title="Needs your attention">
+					<QueryErrorAlert
+						error={state.error}
+						title="Couldn’t load open work"
+						pending={state.pending}
+						onRetry={state.onRetry}
+					/>
+				</Section>
+				{reviews}
+			</>
 		);
 	}
 	const ready =
@@ -75,7 +88,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 			: undefined;
 	return (
 		<>
-			<Section size="lg" title="Needs you">
+			<Section size="lg" title="Needs your attention">
 				{ready ? (
 					<div className="space-y-4">
 						<GroupLists
@@ -84,23 +97,33 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 							providerType={providerType}
 							login={ready.login}
 							reviewNow={reviewNow}
+							feedbackLink={feedbackLink}
 						/>
-						{COUNTED.every((group) => ready.groups[group].length === 0) && (
-							<div className="space-y-1 text-sm text-muted-foreground">
-								<p className="flex items-center gap-2">
-									<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
-									Nothing needs you
-								</p>
-								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus checks your access to each repository before showing its work.</p>
-							</div>
+						{ready.openWork.issues.content.length > 0 && (
+							<Section title="Assigned issues" level={3} size="sm">
+								<WorkList
+									items={ready.openWork.issues.content}
+									providerType={providerType}
+									login={ready.login}
+									reviewNow={reviewNow}
+									feedbackLink={feedbackLink}
+									empty="No assigned issues"
+								/>
+								<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
+							</Section>
 						)}
-						<WaitingOnOthers
-							items={ready.groups}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-						/>
+						{ready.openWork.issues.content.length === 0 &&
+							COUNTED.every((group) => ready.groups[group].length === 0) && (
+								<div className="space-y-1 text-sm text-muted-foreground">
+									<p className="flex items-center gap-2">
+										<NothingIcon
+											size={16}
+											className={cn("shrink-0", ACTIVITY_TONES.success.text)}
+										/>
+										Nothing needs your attention
+									</p>
+								</div>
+							)}
 						<Truncation
 							lists={[
 								{ list: ready.openWork.reviewRequests, of: "your review requests" },
@@ -116,22 +139,28 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 					<GroupSkeleton rows={2} />
 				)}
 			</Section>
-			<Section size="lg" title="Assigned issues">
-				{ready ? (
-					<div className="space-y-4">
-						<WorkList
-							items={ready.openWork.issues.content}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-							empty="No assigned issues to show"
-						/>
-						<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
-					</div>
-				) : (
-					<GroupSkeleton rows={1} />
-				)}
-			</Section>
+			{reviews}
+			{ready && ready.groups.approved.length > 0 && (
+				<Section title="Approved" size="lg">
+					<WorkList
+						items={ready.groups.approved}
+						providerType={providerType}
+						login={ready.login}
+						reviewNow={reviewNow}
+						feedbackLink={feedbackLink}
+						empty=""
+					/>
+				</Section>
+			)}
+			{ready && (
+				<WaitingOnOthers
+					items={ready.groups}
+					providerType={providerType}
+					login={ready.login}
+					reviewNow={reviewNow}
+					feedbackLink={feedbackLink}
+				/>
+			)}
 		</>
 	);
 }
@@ -142,10 +171,18 @@ interface GroupListsProps {
 	providerType: ProviderType;
 	login: string;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 }
 
 /** Each group that holds anything, as a subsection heading over its bordered list. */
-function GroupLists({ groups, items, providerType, login, reviewNow }: GroupListsProps) {
+function GroupLists({
+	groups,
+	items,
+	providerType,
+	login,
+	reviewNow,
+	feedbackLink,
+}: GroupListsProps) {
 	return groups
 		.filter((group) => items[group].length > 0)
 		.map((group) => {
@@ -164,6 +201,7 @@ function GroupLists({ groups, items, providerType, login, reviewNow }: GroupList
 						providerType={providerType}
 						login={login}
 						reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
+						feedbackLink={AUTHORED_GROUPS.has(group) ? feedbackLink : undefined}
 					/>
 				</div>
 			);
@@ -209,12 +247,14 @@ function WorkList({
 	providerType,
 	login,
 	reviewNow,
+	feedbackLink,
 	empty,
 }: {
 	items: WorkItem[];
 	providerType: ProviderType;
 	login: string;
 	reviewNow?: OpenWorkReviewNow;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
 	/** What an empty list says in one line; a group with nothing in it is not drawn at all. */
 	empty?: string;
 }) {
@@ -229,6 +269,7 @@ function WorkList({
 					work={work}
 					providerType={providerType}
 					login={login}
+					feedbackLink={feedbackLink?.(work.id)}
 					reviewNow={
 						reviewNow && {
 							onReviewNow: () => reviewNow.onReviewNow(work),

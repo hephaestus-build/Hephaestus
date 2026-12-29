@@ -31,11 +31,9 @@ describe("ACTIVITY_CATEGORY_DEFS", () => {
 	it("leads reviews with each pull request reviewed once, not with the verdicts", () => {
 		const tally = tallyOf(
 			{
-				activeWeeks: 1,
 				comments: 5,
 				contributions: 7,
 				issuesOpened: 1,
-				peopleHelped: 2,
 				pullRequestsMerged: 1,
 				pullRequestsOpened: 2,
 				pullRequestsReviewed: 4,

@@ -22,7 +22,7 @@ const members = workspaceMemberRows(mockMemberships);
 type Scope = StoryContext["canvas"];
 
 function rowOf(canvas: Scope, name: string): HTMLElement {
-	const row = canvas.getByText(name, { selector: "div" }).closest("tr");
+	const row = canvas.getByText(name, { selector: "span" }).closest("tr");
 	if (row === null) {
 		throw new Error(`No row for ${name}`);
 	}
@@ -59,16 +59,48 @@ export const Default = meta.story({
 			"aria-sort",
 			"ascending",
 		);
-		await expect(canvas.getByRole("columnheader", { name: "Username" })).toHaveAttribute(
-			"aria-sort",
-			"none",
+		await expect(canvas.queryByRole("columnheader", { name: "Username" })).toBeNull();
+	},
+});
+
+export const MemberChoices = meta.story({
+	args: { showChoices: true },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(within(rowOf(canvas, "Alice Johnson")).getByText("No AI")).toBeVisible();
+		await userEvent.click(canvas.getByRole("combobox", { name: "Filter members" }));
+		await userEvent.click(screen.getByRole("option", { name: "No AI" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith({ choice: "NO_AI", page: 0 });
+	},
+});
+
+export const PaginatedRoster = meta.story({
+	args: {
+		rowCount: 300,
+		view: { q: "", team: "all", sort: "name", desc: false, page: 14, size: 10 },
+	},
+	decorators: [
+		(Story) => (
+			<div className="mx-auto w-full max-w-[48rem] px-4">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const pagination = canvas.getByRole("navigation", { name: "pagination" });
+		const controls = within(pagination).getAllByRole("listitem");
+		const rows = new Set(
+			controls.map((control) => Math.round(control.getBoundingClientRect().top)),
 		);
+		await expect(controls.length).toBeGreaterThan(5);
+		await expect(rows.size).toBe(1);
 	},
 });
 
 export const MultiProviderAccount = meta.story({
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Columns" }));
+		await userEvent.click(screen.getByRole("menuitemcheckbox", { name: /username/iu }));
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("alice")).toBeVisible();
 		await expect(row.getByText("ajohnson")).toBeVisible();
@@ -81,7 +113,7 @@ export const UnclaimedAccount = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Bob Smith"));
-		await expect(row.getByText("Unclaimed")).toBeVisible();
+		await expect(row.getByText("Not signed in yet")).toBeVisible();
 		await expect(row.queryByText("Active")).not.toBeInTheDocument();
 	},
 });
@@ -119,7 +151,7 @@ export const MemberWhoLeft = meta.story({
 export const InReviewScope = meta.story({
 	args: { members: workspaceMemberRows([unclaimedMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Included")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Yes")).toBeVisible();
 	},
 });
 
@@ -135,7 +167,7 @@ export const OutOfReviewScope = meta.story({
 		rowCount: 1,
 	},
 	play: async ({ canvas }) => {
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Excluded")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("No")).toBeVisible();
 	},
 });
 
@@ -365,7 +397,7 @@ export const Updating = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Workspace members" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
-		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Unclaimed")).toBeVisible();
+		await expect(within(rowOf(canvas, "Bob Smith")).getByText("Not signed in yet")).toBeVisible();
 		await expect(canvas.queryByText(/^Showing/u)).toBeNull();
 		await canvas.findByText("Updating members…", {}, { timeout: 3000 });
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating members…");

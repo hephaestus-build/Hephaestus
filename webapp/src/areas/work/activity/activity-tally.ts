@@ -5,6 +5,7 @@ import type {
 	ActivityPersonDetail,
 	ActivityRepositoryCounts,
 	ActivitySparklineWeek,
+	ActivitySummary,
 } from "@/api/types.gen";
 
 import type { ActivityKind } from "./activity-kind-defs";
@@ -20,6 +21,8 @@ export interface ActivityWeek {
 	/** The actual UTC Monday instant used by the server to group activity. */
 	start: Date;
 	tally: ActivityTally;
+	/** The ledger does not establish that a quiet week is complete. */
+	incomplete?: boolean;
 }
 
 /** One person's activity in a period: in total, every week of it, and by repository. */
@@ -29,7 +32,18 @@ export interface ActivityOverview {
 	repositories: ActivityRepositoryCounts[];
 }
 
-export function tallyOf(counts: ActivityCounts, breakdown: ActivityBreakdown): ActivityTally {
+export function tallyOf(
+	counts: Pick<
+		ActivityCounts,
+		| "pullRequestsOpened"
+		| "pullRequestsMerged"
+		| "pullRequestsReviewed"
+		| "issuesOpened"
+		| "comments"
+		| "contributions"
+	>,
+	breakdown: ActivityBreakdown,
+): ActivityTally {
 	return {
 		PULL_REQUEST_OPENED: counts.pullRequestsOpened,
 		PULL_REQUEST_MERGED: counts.pullRequestsMerged,
@@ -49,11 +63,9 @@ export function tallyOf(counts: ActivityCounts, breakdown: ActivityBreakdown): A
 
 const EMPTY_TALLY = tallyOf(
 	{
-		activeWeeks: 0,
 		comments: 0,
 		contributions: 0,
 		issuesOpened: 0,
-		peopleHelped: 0,
 		pullRequestsMerged: 0,
 		pullRequestsOpened: 0,
 		pullRequestsReviewed: 0,
@@ -80,6 +92,39 @@ export function overviewOf(detail: ActivityPersonDetail): ActivityOverview {
 			tally: counted.get(start.getTime()) ?? EMPTY_TALLY,
 		})),
 		repositories: detail.repositories,
+	};
+}
+
+export function workspaceTally(counts: ActivitySummary["total"]): ActivityTally {
+	return tallyOf(
+		{
+			...counts,
+			contributions: counts.pullRequestsOpened + counts.pullRequestsReviewed + counts.issuesOpened,
+		},
+		counts.breakdown,
+	);
+}
+
+export function workspaceOverview(detail: ActivitySummary): ActivityOverview {
+	const recorded = new Map(
+		detail.weeks.flatMap((week) =>
+			week.start === undefined ? [] : [[week.start.getTime(), workspaceTally(week)] as const],
+		),
+	);
+	const completeFrom =
+		detail.coverage.completeRepositories === detail.coverage.totalRepositories
+			? detail.coverage.since
+			: undefined;
+	return {
+		tally: workspaceTally(detail.total),
+		repositories: [],
+		weeks: weekStarts(detail.from, detail.to).map((start) => ({
+			start,
+			tally: recorded.get(start.getTime()) ?? EMPTY_TALLY,
+			incomplete:
+				completeFrom === undefined ||
+				Math.max(start.getTime(), detail.from.getTime()) < completeFrom.getTime(),
+		})),
 	};
 }
 

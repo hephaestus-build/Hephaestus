@@ -226,3 +226,14 @@ export const SharedOrder = meta.story({
 		await expect(precedes(scope, filters)).toBe(true);
 	},
 });
+
+/** The date link on Overview excludes Calibration. Clear the pill to include your tests. */
+export const LiveReviews = meta.story({
+	args: { search: { status: undefined, liveOnly: true } },
+	play: async ({ canvas, userEvent, args }) => {
+		const clear = canvas.getByRole("button", { name: "Clear kind filter (Live reviews)" });
+		await userEvent.click(clear);
+		await expect(args.onPatch).toHaveBeenCalledWith({ liveOnly: undefined });
+		await expect(clear).not.toBeInTheDocument();
+	},
+});

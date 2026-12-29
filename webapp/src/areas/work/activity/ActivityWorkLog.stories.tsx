@@ -56,7 +56,7 @@ export const Default = meta.story({
 			canvas.getByText("Changes requested", { selector: "[aria-hidden=true]" }),
 		).toBeVisible();
 		// The work the provider no longer has keeps its row, named and drawn by what it was.
-		await expect(canvas.getByText("A pull request that is no longer available")).toBeVisible();
+		await expect(canvas.getByText("A pull request that’s no longer available")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "No longer available" })).toBeVisible();
 		// A comment-only review reads "Commented" beside the eye, and is named for what it was.
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
@@ -81,8 +81,9 @@ export const Workspace = meta.story({
 		subject: { people: "several" },
 	},
 	play: async ({ canvas }) => {
-		const people = canvas.getAllByRole("list", { name: "People" });
-		await expect(people[2]).toHaveTextContent("+2");
+		const people = canvas.getAllByRole("list", { name: "Collaboration" });
+		await expect(people).toHaveLength(3);
+		await expect(people[1]).toHaveTextContent("+2");
 	},
 });
 
@@ -206,7 +207,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not refresh activity");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t refresh activity");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		const [today] = canvas.getAllByRole("list");
 		await expect(today).toHaveAccessibleName("Today");
@@ -247,7 +248,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 	},
 });
 
@@ -266,8 +267,8 @@ export const EmptyWhileSyncing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
-		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
+		await expect(canvas.getByText(/Sync in progress/u)).toBeVisible();
 	},
 });
 
@@ -286,7 +287,7 @@ export const GitLab = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("A merge request that is no longer available")).toBeVisible();
+		await expect(canvas.getByText("A merge request that’s no longer available")).toBeVisible();
 		await expect(canvas.getAllByRole("img", { name: "Merged merge request" })).toHaveLength(2);
 	},
 });

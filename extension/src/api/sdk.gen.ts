@@ -425,6 +425,9 @@ import type {
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
+	GetActivePracticeComparisonsData,
+	GetActivePracticeComparisonsErrors,
+	GetActivePracticeComparisonsResponses,
 	GetActivityFacetsData,
 	GetActivityFacetsErrors,
 	GetActivityFacetsResponses,
@@ -440,8 +443,14 @@ import type {
 	GetActivityPersonWorkListErrors,
 	GetActivityPersonWorkListResponses,
 	GetActivityPersonWorkResponses,
+	GetActivitySummaryData,
+	GetActivitySummaryErrors,
+	GetActivitySummaryResponses,
 	GetActivityWorkData,
 	GetActivityWorkErrors,
+	GetActivityWorkEventsData,
+	GetActivityWorkEventsErrors,
+	GetActivityWorkEventsResponses,
 	GetActivityWorkListData,
 	GetActivityWorkListErrors,
 	GetActivityWorkListResponses,
@@ -530,6 +539,9 @@ import type {
 	GetMcpResourceMetadataData,
 	GetMcpResourceMetadataErrors,
 	GetMcpResourceMetadataResponses,
+	GetMemberAiChoicesData,
+	GetMemberAiChoicesErrors,
+	GetMemberAiChoicesResponses,
 	GetMemberOnboardingData,
 	GetMemberOnboardingErrors,
 	GetMemberOnboardingLinkOptionsData,
@@ -539,6 +551,9 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
+	GetMentoringActivityData,
+	GetMentoringActivityErrors,
+	GetMentoringActivityResponses,
 	GetMentoringPlanData,
 	GetMentoringPlanErrors,
 	GetMentoringPlanResponses,
@@ -599,6 +614,9 @@ import type {
 	GetOwnReviewData,
 	GetOwnReviewErrors,
 	GetOwnReviewResponses,
+	GetOwnWorkFeedbackLinksData,
+	GetOwnWorkFeedbackLinksErrors,
+	GetOwnWorkFeedbackLinksResponses,
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsErrors,
 	GetPasskeyRegistrationOptionsResponses,
@@ -608,6 +626,9 @@ import type {
 	GetPasskeyVerificationOptionsData,
 	GetPasskeyVerificationOptionsErrors,
 	GetPasskeyVerificationOptionsResponses,
+	GetPeriodUsageData,
+	GetPeriodUsageErrors,
+	GetPeriodUsageResponses,
 	GetPersonalAiReadinessData,
 	GetPersonalAiReadinessErrors,
 	GetPersonalAiReadinessResponses,
@@ -757,9 +778,18 @@ import type {
 	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceOverviewAttentionData,
+	GetWorkspaceOverviewAttentionErrors,
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewData,
+	GetWorkspaceOverviewErrors,
+	GetWorkspaceOverviewResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
+	GetWorkspacePersonData,
+	GetWorkspacePersonErrors,
+	GetWorkspacePersonResponses,
 	GetWorkspacePublicActivitySettingsData,
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
@@ -773,6 +803,9 @@ import type {
 	GetWorkspaceSyncProgressData,
 	GetWorkspaceSyncProgressErrors,
 	GetWorkspaceSyncProgressResponses,
+	GetWorkspaceTeamData,
+	GetWorkspaceTeamErrors,
+	GetWorkspaceTeamResponses,
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
@@ -847,9 +880,15 @@ import type {
 	ListMcpClientGrantsData,
 	ListMcpClientGrantsErrors,
 	ListMcpClientGrantsResponses,
+	ListMemberReviewActivityData,
+	ListMemberReviewActivityErrors,
+	ListMemberReviewActivityResponses,
 	ListMembershipsData,
 	ListMembershipsErrors,
 	ListMembershipsResponses,
+	ListMemberWorkData,
+	ListMemberWorkErrors,
+	ListMemberWorkResponses,
 	ListMentoringPlansData,
 	ListMentoringPlansErrors,
 	ListMentoringPlansResponses,
@@ -926,6 +965,9 @@ import type {
 	ListReviewedPracticesData,
 	ListReviewedPracticesErrors,
 	ListReviewedPracticesResponses,
+	ListReviewedWorkData,
+	ListReviewedWorkErrors,
+	ListReviewedWorkResponses,
 	ListReviewFeedbackChecksData,
 	ListReviewFeedbackChecksErrors,
 	ListReviewFeedbackChecksResponses,
@@ -974,6 +1016,9 @@ import type {
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesErrors,
 	ListWorkspaceNoticesResponses,
+	ListWorkspacePeopleData,
+	ListWorkspacePeopleErrors,
+	ListWorkspacePeopleResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -6594,6 +6639,28 @@ export const getActivityPersonWorkList = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Count workspace work by week
+ */
+export const getActivitySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivitySummaryData, ThrowOnError>,
+): RequestResult<GetActivitySummaryResponses, GetActivitySummaryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivitySummaryResponses,
+		GetActivitySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/summary",
+		...options,
+	});
+
+/**
  * List activity by the pull request or issue it happened on, one page at a time
  *
  * One member's activity when login is given, otherwise everyone's in the workspace or the team. With both, the member's activity within the team's scope. Each pull request or issue is listed once, by its latest activity in the range, newest first.
@@ -6632,6 +6699,28 @@ export const getActivityWorkList = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/work/list",
+		...options,
+	});
+
+/**
+ * List recorded events on a piece of work in time order
+ */
+export const getActivityWorkEvents = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityWorkEventsData, ThrowOnError>,
+): RequestResult<GetActivityWorkEventsResponses, GetActivityWorkEventsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityWorkEventsResponses,
+		GetActivityWorkEventsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/work/{workId}/events",
 		...options,
 	});
 
@@ -8248,6 +8337,24 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * Read confirmed workspace AI spend by model and payer for whole UTC days
+ */
+export const getPeriodUsage = <ThrowOnError extends boolean = false>(
+	options: Options<GetPeriodUsageData, ThrowOnError>,
+): RequestResult<GetPeriodUsageResponses, GetPeriodUsageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetPeriodUsageResponses, GetPeriodUsageErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/llm/usage/period",
+		...options,
+	});
+
+/**
  * List the MCP clients connected to the workspace
  */
 export const listMcpClientGrants = <ThrowOnError extends boolean = false>(
@@ -8308,6 +8415,28 @@ export const listMemberships = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/members",
+		...options,
+	});
+
+/**
+ * Count the AI choices of current members with active accounts
+ */
+export const getMemberAiChoices = <ThrowOnError extends boolean = false>(
+	options: Options<GetMemberAiChoicesData, ThrowOnError>,
+): RequestResult<GetMemberAiChoicesResponses, GetMemberAiChoicesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMemberAiChoicesResponses,
+		GetMemberAiChoicesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/ai-choices",
 		...options,
 	});
 
@@ -8994,6 +9123,76 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 	});
 
 /**
+ * Read the workspace overview
+ */
+export const getWorkspaceOverview = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewData, ThrowOnError>,
+): RequestResult<GetWorkspaceOverviewResponses, GetWorkspaceOverviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewResponses,
+		GetWorkspaceOverviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview",
+		...options,
+	});
+
+/**
+ * Check if a workspace needs an admin
+ */
+export const getWorkspaceOverviewAttention = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewAttentionData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewAttentionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewAttentionResponses,
+		GetWorkspaceOverviewAttentionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/attention",
+		...options,
+	});
+
+/**
+ * Read workspace runs, mentoring activity and practice tests for the period
+ */
+export const getMentoringActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringActivityData, ThrowOnError>,
+): RequestResult<GetMentoringActivityResponses, GetMentoringActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMentoringActivityResponses,
+		GetMentoringActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/mentoring",
+		...options,
+	});
+
+/**
  * Get workspace admin passkey policy
  */
 export const getWorkspacePasskeyPolicy = <ThrowOnError extends boolean = false>(
@@ -9047,6 +9246,68 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List people in the workspace
+ */
+export const listWorkspacePeople = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspacePeopleData, ThrowOnError>,
+): RequestResult<ListWorkspacePeopleResponses, ListWorkspacePeopleErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkspacePeopleResponses,
+		ListWorkspacePeopleErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people",
+		...options,
+	});
+
+/**
+ * Read the open work of team members in repositories that the reader can access
+ */
+export const listMemberWork = <ThrowOnError extends boolean = false>(
+	options: Options<ListMemberWorkData, ThrowOnError>,
+): RequestResult<ListMemberWorkResponses, ListMemberWorkErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMemberWorkResponses, ListMemberWorkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/open-work",
+		...options,
+	});
+
+/**
+ * Read a person in the workspace
+ */
+export const getWorkspacePerson = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspacePersonData, ThrowOnError>,
+): RequestResult<GetWorkspacePersonResponses, GetWorkspacePersonErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspacePersonResponses,
+		GetWorkspacePersonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personId}",
+		...options,
 	});
 
 /**
@@ -9768,6 +10029,32 @@ export const startPracticeComparison = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Read the workspace’s running and queued comparison tests
+ */
+export const getActivePracticeComparisons = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivePracticeComparisonsData, ThrowOnError>,
+): RequestResult<
+	GetActivePracticeComparisonsResponses,
+	GetActivePracticeComparisonsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetActivePracticeComparisonsResponses,
+		GetActivePracticeComparisonsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/active",
+		...options,
+	});
+
+/**
  * Estimate the cost of testing versions on a saved case
  */
 export const planPracticeComparison = <ThrowOnError extends boolean = false>(
@@ -10074,6 +10361,28 @@ export const listReviewItems = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items",
+		...options,
+	});
+
+/**
+ * Find your feedback on the listed work
+ */
+export const getOwnWorkFeedbackLinks = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnWorkFeedbackLinksData, ThrowOnError>,
+): RequestResult<GetOwnWorkFeedbackLinksResponses, GetOwnWorkFeedbackLinksErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnWorkFeedbackLinksResponses,
+		GetOwnWorkFeedbackLinksErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/own-feedback-links",
 		...options,
 	});
 
@@ -10788,7 +11097,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results exclude board reviews and Calibration. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,
@@ -10852,7 +11161,7 @@ export const getReviewProblem = <ThrowOnError extends boolean = false>(
 /**
  * Show the practice review queue as it stands now
  *
- * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
+ * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many jobs finished in the last hour and the last 24 hours. Set profile to true for live review counts, wait times and eligible jobs in dispatch order.
  */
 export const getReviewQueue = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewQueueData, ThrowOnError>,
@@ -10998,7 +11307,7 @@ export const getReviewTabCounts = <ThrowOnError extends boolean = false>(
 /**
  * Measure how long each stage of the practice reviews in a time range took
  *
- * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A board review is left out, as its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and budget holds are counted as they stand now, whenever the review was requested. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A board review is left out, as its stage times are exact. Queue waits and budget holds are counted as they stand now, whenever the review was requested. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewTiming = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTimingData, ThrowOnError>,
@@ -11876,6 +12185,46 @@ export const removeStoppedGitLabProject = <ThrowOnError extends boolean = false>
 	});
 
 /**
+ * List work with the latest review for you or a workspace member
+ */
+export const listReviewedWork = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewedWorkData, ThrowOnError>,
+): RequestResult<ListReviewedWorkResponses, ListReviewedWorkErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListReviewedWorkResponses, ListReviewedWorkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviewed-work",
+		...options,
+	});
+
+/**
+ * List reviews of current members’ work in a period
+ */
+export const listMemberReviewActivity = <ThrowOnError extends boolean = false>(
+	options: Options<ListMemberReviewActivityData, ThrowOnError>,
+): RequestResult<ListMemberReviewActivityResponses, ListMemberReviewActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMemberReviewActivityResponses,
+		ListMemberReviewActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviewed-work/members",
+		...options,
+	});
+
+/**
  * Whether the workspace's own setup is still open
  */
 export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
@@ -12313,6 +12662,24 @@ export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read a team in the workspace
+ */
+export const getWorkspaceTeam = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceTeamData, ThrowOnError>,
+): RequestResult<GetWorkspaceTeamResponses, GetWorkspaceTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkspaceTeamResponses, GetWorkspaceTeamErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/teams/{teamId}",
+		...options,
 	});
 
 /**

@@ -24,12 +24,20 @@ class ScmMemberSearchRepository implements MembershipSearch {
         LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.provider_id=:providerId
         LEFT JOIN "user" u ON u.provider_id=i.provider_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
         WHERE m.workspace_id=:workspaceId AND m.has_joined
+          AND (NOT :hiddenOnly OR m.hidden)
+          AND (NOT :notSignedIn OR (m.is_current AND a.status='UNCLAIMED'))
+          AND (:accountId IS NULL OR m.account_id=:accountId)
+          AND (NOT :restricted OR m.account_id IN (:matchingIds))
+          AND (NOT :formerOnly OR NOT m.is_current)
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
+          AND (NOT :visibleCurrentOnly OR (m.is_current AND NOT m.hidden AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))
-          AND (:teamId IS NULL OR EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
-            WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId))
+          AND (:teamId IS NULL OR ((:includeHiddenTeamMembers OR NOT m.hidden) AND EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
+            WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId)))
+          AND (NOT :withoutTeam OR NOT EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
+            WHERE tm.user_id=u.id AND t.organization_id=:organizationId AND t.id NOT IN (:excludedTeams)))
         """;
 
     @PersistenceContext
@@ -54,7 +62,17 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .setParameter("query", filter.query(), String.class)
                 .setParameter("teamId", filter.teamId(), Long.class)
                 .setParameter("organizationId", filter.organizationId(), Long.class)
-                .setParameter("activeOnly", filter.activeOnly());
+                .setParameter("activeOnly", filter.activeOnly())
+                .setParameter("notSignedIn", filter.notSignedIn())
+                .setParameter("accountId", filter.accountId(), Long.class)
+                .setParameter("restricted", filter.matchingIds() != null)
+                .setParameterList("matchingIds", filter.matchingIds() == null ? List.of(-1L) : filter.matchingIds())
+                .setParameter("hiddenOnly", filter.hiddenOnly())
+                .setParameter("formerOnly", filter.formerOnly())
+                .setParameter("visibleCurrentOnly", filter.visibleCurrentOnly())
+                .setParameter("withoutTeam", filter.withoutTeam())
+                .setParameterList("excludedTeams", filter.excludedTeams())
+                .setParameter("includeHiddenTeamMembers", filter.includeHiddenTeamMembers());
     }
 
     private static String orderBy(List<Order> orders) {

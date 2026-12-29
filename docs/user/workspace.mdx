@@ -65,35 +65,33 @@ Access through the whole group, or a group above it, is not enough.
 Workspace owners always stay members, and teams come from the whole group.
 Membership changes appear after the next sync.
 
-## Check the setup summary
+## Set up practice reviews
 
-A new workspace starts with practice reviews off and opens on **Work**.
-While reviews are off, workspace admins see a line on the **Yours** tab that links to **Settings**.
+A new workspace starts with practice reviews off.
+After you create a workspace, **Overview** opens with the steps under **Set up this workspace**.
 
-1. Under **Admin**, open **Settings**.
-2. Read the **Setup summary** at the top.
-3. Use the link in a row to open the page that changes it.
+1. Connect the tool where your team works.
+2. Choose how reviews start.
+3. Choose the practices to review.
+4. Choose a review model.
+5. Choose a feedback mode.
+6. Check the first review in the workspace.
 
-| Row | What it shows |
-| --- | --- |
-| **Repositories** | Whether GitHub or GitLab is connected and the first sync has finished. During the first sync, it shows the progress. |
-| **Practice reviews** | Whether practice reviews are on, and whether they start by themselves, on request, or both. |
-| **Practices** | How many practices the workspace chose. |
-| **Review model** | Whether a review model is ready. |
-| **Feedback mode** | **Automatic**, **Off**, or how many practices use each mode. |
-| **First review** | Whether a review has finished in this workspace. |
-
-A row shows **Unknown** when Hephaestus cannot read its fact.
-
-Before the first review, you can select **Review recent work** to review work from before reviews were on.
-Hephaestus never starts it by itself.
+Under **First review**, select **Review recent work** to review work from before you turned on reviews.
+Hephaestus starts this review only when you request it.
 Its results appear on members’ Practices pages.
-Feedback on merged work is withheld.
+Hephaestus withholds feedback on merged work.
+
+Open **Overview** from **Admin** to check what needs attention, the live queue, review activity, and AI spending.
+Select a date in the review calendar to open the reviews, results, or feedback counted for that date.
+
+Under **Reviews**, open the **Overview** tab for all practice figures and the delivery breakdown.
+The breakdown shows where feedback arrived and why Hephaestus held it back.
 
 ## Repositories
 
-A workspace member can see a monitored repository when Hephaestus confirms that every current member can read it on the provider.
-The same rule applies to repositories and repository labels on **People**.
+In **Work** and **People**, you see activity in monitored repositories that Hephaestus can confirm you can read.
+The repository list and repository labels on a team page use a stricter rule for members. Hephaestus must confirm that every current member can read the repository.
 Workspace admins can see all monitored repositories.
 
 For a **GitHub App** workspace, change repository access in the app installation on GitHub.
@@ -146,7 +144,14 @@ An answer about the repository that a member already has [stays in that member's
 
 ## Manage members and roles
 
-Workspace admins and owners can see the list of members under **People**, on the **Members** tab.
+Open **People** to find someone by name or team.
+Each person’s page shows their teams and the work you can see.
+Open a team to see work that awaits review.
+As a workspace admin, open a person to see the Hephaestus reviews of their work.
+Select **Manage** in **People** to see roles, who has signed in, and each member’s [AI choice](./user-settings).
+Only the member can change that choice.
+
+<Screenshot src="workspace/people" alt="The People table shows each member’s teams, account status, role and review inclusion." />
 
 Members and teams come from the connected service:
 
@@ -154,16 +159,16 @@ Members and teams come from the connected service:
 - A GitLab workspace mirrors the connected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.
 
 If a member or team is wrong, correct it in GitHub or GitLab and wait for the next sync.
-To configure teams, open **People**, then the **Team setup** tab.
-A workspace admin can hide a repository from a team's activity.
-Each team has its own setting.
+To choose what counts in team activity, open the team in **People** and select **Manage**. Then go to **Repositories**.
 
 A member has one role: **Owner**, **Admin**, or **Member**.
 To change a role:
 
-1. Open **People**, then the **Members** tab.
+1. Open **People** and select **Manage**.
 2. Find the member.
 3. Choose a role in the member’s role list.
+
+To change several people’s roles, select **Edit list** and choose the people to change.
 
 A role that you set shows **Set in Hephaestus**.
 To return to the role from the connected service, select **Use GitHub role** or **Use GitLab role**.
@@ -182,12 +187,12 @@ Then nobody leaves the workspace through a sync, admins included.
 Such a sync also changes no role. A person whom GitHub lists again returns as a member.
 Use the token of a member of the organization, or remove people who left by hand.
 
-A member who left in **Your settings** stays out at every sync.
-That ends when an admin selects **Add back to workspace** in their row on the **Members** tab.
+A member who left in **User settings** stays out at every sync.
+To restore their membership, select **Add back to workspace** in their row in **Manage people**.
 
 To remove a member:
 
-1. Open **People**, then the **Members** tab.
+1. Open **People** and select **Manage**.
 2. Open the **⋯** menu in the member’s row.
 3. Select **Remove from workspace**, then confirm.
 
@@ -229,7 +234,9 @@ To hide members or teams from workspace activity, see [Activity](./activity).
 
 ## What workspace admins see about people
 
-Workspace admins see practice results and problems without names, and they cannot filter them by person.
+In **People**, open a member and expand a review to see the practices that Hephaestus checked and the results for that member.
+When Hephaestus reviewed the same work more than once, select the number of reviews to see each one.
+The member’s conversation with Hephaestus stays private.
 Each result shows the work it is about.
 Feedback names its developer and shows its text, on the work and on practice pages.
 The details of a review name the person who asked for it.
@@ -427,7 +434,7 @@ These survive the deletion:
 
 Membership comes from GitHub or GitLab.
 
-1. Open **People**, then the **Members** tab, and look for the person.
+1. Open **People** and look for the person.
 2. If they are missing, correct their access in GitHub or GitLab.
 3. Wait for the next sync.
 
@@ -462,7 +469,7 @@ If the provider sends you back in another browser, if the connection took longer
 ### Members do not see a Practices page [#members-do-not-see-a-practice-profile]
 
 Practice reviews are off in this workspace.
-Turn them on under **Reviews**, on the **Settings** tab, and check the [setup summary](#check-the-setup-summary).
+Turn them on under **Reviews**, on the **Settings** tab, and check the [setup steps](#set-up-practice-reviews).
 
 ### Hephaestus does not answer
 

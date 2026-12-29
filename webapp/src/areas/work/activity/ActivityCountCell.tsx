@@ -14,6 +14,7 @@ import {
 	ACTIVITY_KIND_DEFS,
 	type ActivityKind,
 	countPhrase,
+	activityCountLabel,
 } from "./activity-kind-defs";
 import type { PersonCounts } from "./activity-people-rows";
 import { type ActivityTone, providerIcon } from "./activity-tones";
@@ -77,7 +78,7 @@ export function ActivityCountHeader({
 	providerType: ProviderType;
 }) {
 	const Icon = HEADER_ICONS[category](providerType);
-	const label = ACTIVITY_CATEGORY_DEFS[category].label(providerType);
+	const label = activityCountLabel(category, providerType);
 	return (
 		<span className="inline-flex items-center gap-1.5">
 			<Icon size={16} className="shrink-0" />
@@ -97,7 +98,7 @@ export function ActivityCountHeader({
 	);
 }
 
-/** Each column's icon is that of what it sorts by: a pull request opened, not a merge. */
+/** Each column’s icon names its first figure, a pull request opened, not a merge. */
 const HEADER_ICONS: Record<CountedCategory, (provider: ProviderType) => IconComponent> = {
 	"pull-requests": ACTIVITY_KIND_DEFS.PULL_REQUEST_OPENED.icon,
 	reviews: ACTIVITY_CATEGORY_DEFS.reviews.icon,

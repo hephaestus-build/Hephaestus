@@ -100,7 +100,6 @@ export const handlers = [
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
-	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
@@ -141,6 +140,29 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
+	),
+	http.get("*/workspaces/:workspaceSlug/overview/attention", () => HttpResponse.json(false)),
+	http.get("*/workspaces/:workspaceSlug/overview", () =>
+		HttpResponse.json({
+			checkedAt: "2026-12-28T08:02:00Z",
+			reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
+			feedback: { paused: false, automatic: true, onRequest: false, workCopyEnabled: true },
+			models: {
+				reviewReady: true,
+				chatReady: true,
+				reviewNeedsBudget: false,
+				budgetReached: false,
+				unpricedUsage: false,
+				reviewUnavailable: false,
+				chatUnavailable: false,
+			},
+			integrations: { connected: ["GITHUB"], faults: [] },
+			silentMode: false,
+			commentDelivery: { failed: false, unconfirmed: false },
+			practicesChosen: true,
+			firstReviewAvailable: true,
+			practiceUpdates: { total: 0 },
+		}),
 	),
 	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>

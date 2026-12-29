@@ -167,4 +167,4 @@ work.scm.workspace.gitlab.GitLabPendingItemVersion#on -> PullRequestRepository#f
 work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
-work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team
+work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the workspace supplies the organization and WorkspaceMirror resolves the team and its provider

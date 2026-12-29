@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { screen, type userEvent as storyUserEvent, within } from "storybook/test";
+import { expect, screen, type userEvent as storyUserEvent, within } from "storybook/test";
 
 import { personLevel } from "@/areas/work/activity/activity-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -35,8 +35,10 @@ export async function expectActivityDrawerReflow(userEvent: Pick<typeof storyUse
 	await expectDialogFitsViewport(person);
 	await expectNoPageOverflow();
 	await expectNoPanelOverflow(person);
-	await expectTablesScrollInPlace(person, { expectOverflow: true });
+	await expectTablesScrollInPlace(person);
 	const member = within(person);
+	const repositories = member.getByRole("table", { name: "Repositories" });
+	await expect(repositories.scrollWidth).toBeLessThanOrEqual(repositories.clientWidth + 1);
 	const close = member.getByRole("button", { name: "Close" });
 	await expectControlOnScreen(close);
 	await expectReachableControls(member.queryAllByRole("button", { name: /^(?!Close$)\S/u }));

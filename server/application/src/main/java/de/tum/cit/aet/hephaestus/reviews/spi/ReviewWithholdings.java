@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ReviewWithholdings {
 
+    public static final String WORK_NOT_PERMITTED = "WORK_NOT_PERMITTED";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
     public static final String ROLE_AMBIGUOUS = "ROLE_AMBIGUOUS";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
@@ -145,11 +146,10 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so a consent that is
-     * not in place reads as a role that no eligible person holds.
+     * The reader needs to know whether the setup needs repair. Do not name a person or their setting.
      */
     public static @Nullable String shownToStaff(@Nullable String stored) {
-        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+        return CONSENT_WITHHELD.equals(stored) ? WORK_NOT_PERMITTED : stored;
     }
 
     /**

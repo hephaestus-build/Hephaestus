@@ -56,3 +56,16 @@ export const Empty = meta.story({
 		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
 	},
 });
+
+export const SingleOutcome = meta.story({
+	args: {
+		slots: [{ key: "not-met", def: OUTCOME_DEFS.NOT_MET, count: 1, link: <a href="#not-met" /> }],
+	},
+	play: async ({ canvas, userEvent }) => {
+		const link = canvas.getByRole("link", { name: "1 not met" });
+		await expect(getComputedStyle(link).textDecorationLine).toBe("none");
+		await userEvent.tab();
+		await expect(link).toHaveFocus();
+		await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+	},
+});

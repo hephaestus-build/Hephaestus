@@ -1,44 +1,27 @@
-import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
-import { getOpenWorkOptions, getOwnActivityOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
-import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { TabView } from "@/components/patterns/page/TabView";
-import { workspaceIdentity } from "@/lib/account-name";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 import { carriedSearchParams } from "@/lib/search-params";
 
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-
-import { workTabs } from "./-work-tabs";
-
-/** Work that waits for them now counts as their own, also with nothing done in the period. */
-async function hasOpenWork(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	workspace: WorkspaceListItem | undefined,
-) {
-	const { account } = await queryClient.query(workspaceMembershipQueryOptions(workspaceSlug));
-	const login = workspaceIdentity(account, workspace?.providerType)?.login;
-	if (login === undefined) {
-		return false;
-	}
-	const openWork = await queryClient.query({
-		...getOpenWorkOptions({ path: { workspaceSlug } }),
-		retry: false,
-	});
-	return Object.values(openWork).some(({ content }) => content.length > 0);
-}
+const WorkReviews = lazy(async () => {
+	const { WorkReviews: Component } = await import("./-WorkReviews");
+	return { default: Component };
+});
+const WorkTab = lazy(async () => {
+	const { WorkTab: Component } = await import("./-work-tabs");
+	return { default: Component };
+});
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
 async function loadTab(view: PageView) {
@@ -55,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		if (search.view !== undefined) {
+		if (search.view !== undefined || !hasScmActivity(context.workspace?.providerType)) {
 			return;
 		}
 		const view = await resolvePageView({
@@ -63,17 +46,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			entry: "activity",
 			detail: search.detail,
 			hasOwn: async () => {
-				const { counts } = await context.queryClient.query({
-					...getOwnActivityOptions({
-						path: params,
-						query: periodQuery(periodFromSearch(search)),
-					}),
-					retry: false,
-				});
-				return (
-					Object.values(counts).some((count) => count > 0) ||
-					(await hasOpenWork(context.queryClient, params.workspaceSlug, context.workspace))
-				);
+				const { hasOwnWork } = await import("./-work-tabs");
+				return hasOwnWork(context.queryClient, params.workspaceSlug, context.workspace, search);
 			},
 		});
 		throw redirect({
@@ -83,11 +57,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			hash: location.hash,
 			replace: true,
 		});
-	},
-	loaderDeps: ({ search }) => ({ view: search.view ?? "yours" }),
-	// The page before it stays until the code of the tab is there.
-	loader: async ({ deps }) => {
-		await loadTab(deps.view);
 	},
 	head: ({ match }) => ({
 		meta: [
@@ -102,5 +71,15 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 
 function Work() {
 	const { view = "yours" } = Route.useSearch();
-	return <TabView key={view} tab={workTabs[view]} />;
+	const { workspace } = Route.useRouteContext();
+	const { workspaceSlug } = Route.useParams();
+	return (
+		<Suspense fallback={<p role="status">Loading work…</p>}>
+			{hasScmActivity(workspace?.providerType) ? (
+				<WorkTab view={view} />
+			) : (
+				<WorkReviews workspaceSlug={workspaceSlug} />
+			)}
+		</Suspense>
+	);
 }

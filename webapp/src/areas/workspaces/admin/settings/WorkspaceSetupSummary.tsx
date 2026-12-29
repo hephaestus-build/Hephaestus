@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, Clock } from "lucide-react";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
+import { useSectionOpen } from "@/components/patterns/page/section-folds";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -8,6 +10,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
+	ItemMedia,
 	Item,
 	ItemActions,
 	ItemContent,
@@ -16,6 +19,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
+import { isScmProvider } from "@/lib/provider/provider-terms";
 
 import {
 	type WorkspaceSetupFacts,
@@ -24,11 +28,16 @@ import {
 	workspaceSetupRows,
 } from "./workspace-setup";
 
-export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
+export type WorkspaceSetupSummaryState = PanelState<{
+	facts: WorkspaceSetupFacts;
+	onRetry?: () => void;
+}>;
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
 	state: WorkspaceSetupSummaryState;
+	preferenceKey?: string;
+	overview?: boolean;
 }
 
 /** The page that changes each fact. */
@@ -78,11 +87,52 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	}
 }
 
-/** Links each setup step to its settings. The server state determines which steps are complete. */
-export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
-	const id = useId();
+function supportsRecentWork({ sources }: WorkspaceSetupFacts) {
 	return (
-		<Section size="lg" title="Setup summary" id={id}>
+		sources === undefined ||
+		sources.length === 0 ||
+		sources.some(({ provider }) => isScmProvider(provider))
+	);
+}
+
+/** Links each setup step to its settings. The server state determines which steps are complete. */
+export function WorkspaceSetupSummary({
+	workspaceSlug,
+	state,
+	preferenceKey,
+	overview = false,
+}: WorkspaceSetupSummaryProps) {
+	const id = useId();
+	const facts = state.status === "ready" ? workspaceSetupRows(state.facts) : [];
+	const canReviewRecent = state.status === "ready" && supportsRecentWork(state.facts);
+	const complete = facts.length > 0 && facts.every(({ status }) => status === "done");
+	const [open, onOpenChange] = useSectionOpen(
+		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
+		{ defaultOpen: !complete },
+	);
+	if (overview && complete) {
+		return (
+			<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+				<CircleCheck className="size-4" aria-hidden />
+				Setup complete
+			</span>
+		);
+	}
+	const remaining = facts.filter((row) => row.status !== "done");
+	return (
+		<Section
+			size="md"
+			title={overview ? "Set up this workspace" : "Setup details"}
+			actions={
+				overview && state.status === "ready" ? (
+					<span className="text-sm text-muted-foreground">
+						{facts.length - remaining.length} of {facts.length} complete
+					</span>
+				) : undefined
+			}
+			id={id}
+			fold={{ open, onOpenChange }}
+		>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
@@ -97,22 +147,126 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
 				>
-					{state.status === "loading"
-						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
-								<SetupRowSkeleton key={index} />
-							))
-						: workspaceSetupRows(state.facts).map((setupRow) => (
-								<SetupRow key={setupRow.id} row={setupRow} workspaceSlug={workspaceSlug} />
-							))}
+					{state.status === "loading" &&
+						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)}
+					{overview &&
+						state.status === "ready" &&
+						remaining.map((row, index) => (
+							<SetupAction
+								primary={index === 0}
+								key={row.id}
+								row={row}
+								facts={state.facts}
+								workspaceSlug={workspaceSlug}
+							/>
+						))}
+					{!overview &&
+						state.status === "ready" &&
+						facts.map((setupRow) => (
+							<SetupRow
+								key={setupRow.id}
+								row={setupRow}
+								workspaceSlug={workspaceSlug}
+								canReviewRecent={canReviewRecent}
+							/>
+						))}
 				</ItemGroup>
 			)}
 		</Section>
 	);
 }
 
+function SetupAction({
+	primary,
+	row,
+	facts,
+	workspaceSlug,
+}: {
+	primary: boolean;
+	row: WorkspaceSetupRow;
+	facts: WorkspaceSetupFacts;
+	workspaceSlug: string;
+}) {
+	const recent = row.id === "firstReview" && row.status === "to-do" && supportsRecentWork(facts);
+	const actions = {
+		sources: "Connect a source",
+		channels: row.title,
+		boards: row.title,
+		collections: row.title,
+		repositories: facts.repositories.status === "empty" ? "Add a repository" : row.title,
+		practiceReviews: "Turn on reviews",
+		practices: "Choose practices",
+		reviewModel: "Choose a review model",
+		feedbackMode: "Choose a feedback mode",
+		firstReview: recent ? "Review recent work" : "Check the first review",
+	};
+	const unknown = row.status === "unknown";
+	const pendingIcon = row.status === "in-progress" ? Clock : CircleDashed;
+	const Icon = unknown ? CircleHelp : pendingIcon;
+	const action = unknown ? `Check ${row.title.toLowerCase()}` : actions[row.id];
+	let target = rowLink(row.id, workspaceSlug);
+	if (recent) {
+		target = (
+			<Link
+				to="/w/$workspaceSlug/admin/practices/review"
+				params={{ workspaceSlug }}
+				search={{ section: "past-work" }}
+			/>
+		);
+	}
+	const purpose = {
+		sources: "Bring in work from GitHub, GitLab, Slack or Figma.",
+		channels: row.summary,
+		collections: row.summary,
+		boards: row.summary,
+		repositories: row.summary,
+		practiceReviews: "Run reviews automatically or let members request them.",
+		practices: "Choose what Hephaestus checks in each review.",
+		reviewModel: "Select the AI model that checks the work.",
+		feedbackMode: "Decide when to send comments and practice cards.",
+		firstReview: recent
+			? "Check a recent change against your practices."
+			: "See whether the first review has finished.",
+	};
+	const description = unknown || row.status === "in-progress" ? row.summary : purpose[row.id];
+	return (
+		<li>
+			<Item variant="row" render={target}>
+				<ItemMedia className={primary ? "text-foreground" : "text-muted-foreground"}>
+					<Icon className="size-4" aria-hidden />
+				</ItemMedia>
+				<ItemContent>
+					<ItemTitle>
+						{primary ? (
+							<strong>
+								<span className="sr-only">Next step · </span>
+								{action}
+							</strong>
+						) : (
+							action
+						)}
+					</ItemTitle>
+					<ItemDescription>{description}</ItemDescription>
+				</ItemContent>
+				<ItemActions>
+					<ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+				</ItemActions>
+			</Item>
+		</li>
+	);
+}
+
 const SETUP_ROW_COUNT = 6;
 
-function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlug: string }) {
+function SetupRow({
+	row,
+	workspaceSlug,
+	canReviewRecent,
+}: {
+	row: WorkspaceSetupRow;
+	workspaceSlug: string;
+	canReviewRecent: boolean;
+}) {
 	const summaryId = useId();
 	const statusId = useId();
 	return (
@@ -128,7 +282,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" && row.status === "to-do" && (
+				{row.id === "firstReview" && row.status === "to-do" && canReviewRecent && (
 					<RecentWorkNote workspaceSlug={workspaceSlug} />
 				)}
 			</ItemContent>

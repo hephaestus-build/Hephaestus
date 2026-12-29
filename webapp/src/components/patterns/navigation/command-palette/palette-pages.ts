@@ -135,7 +135,7 @@ export function memberSearchPage(workspaceSlug: string, query: string): DataPage
 		group: "Members",
 		keywords: [],
 		link: linkOptions({
-			to: "/w/$workspaceSlug/admin/members",
+			to: "/w/$workspaceSlug/people",
 			params: { workspaceSlug },
 			search: { q: words },
 		}),

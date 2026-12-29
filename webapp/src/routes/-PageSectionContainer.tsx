@@ -34,13 +34,14 @@ function useNavigationEntries(): NavigationEntry[] {
 	if (access.chromeWorkspace === undefined) {
 		return [];
 	}
-	const { workspaceSlug, practicesEnabled } = access.chromeWorkspace;
+	const { workspaceSlug, practicesEnabled, providerType } = access.chromeWorkspace;
 	const isOwner = hasMinimumWorkspaceRole(access.role, "OWNER");
 	return [
 		// The conversation is a page without tabs, so its availability changes nothing here.
 		...memberEntries({
 			workspaceSlug,
 			practicesEnabled,
+			providerType,
 			showConversation: false,
 			isAdmin: access.isAdmin,
 		}),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkspaceNotices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -11,10 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge {
+public class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge, WorkspaceNotices {
     private final NoticeRepository notices;
     private final OwnerScope owners;
 
+    @Override
     @Transactional(readOnly = true)
     public List<WorkspaceNoticeDTO> list(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);

@@ -63,13 +63,10 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     @Query(value = """
  SELECT c.feedback_id AS "feedbackId", CASE WHEN cp.state='POSTED' AND cp.seen='GONE' THEN 'RETRACTED' ELSE coalesce(cp.state,c.chat_state) END AS state, count(*) AS total, count(c.body) AS bodies
  FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
- JOIN feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
  WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
- AND NOT (f.destination='ON_WORK' AND coalesce(f.stop_reason IN (:reasons),false))
- AND NOT (coalesce(coalesce(cp.stop_reason,c.stop_reason) IN (:reasons),false) AND NOT coalesce(f.stop_reason IN (:reasons),false))
  GROUP BY c.feedback_id, 2
  """, nativeQuery = true)
-    List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds, Set<String> reasons);
+    List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds);
 
     interface CountRow {
         UUID getFeedbackId();

@@ -560,7 +560,7 @@ export const NothingPostedForAReasonNotShown = meta.story({
 	},
 	play: async () => {
 		await expect(factValue(await settledDrawerPanel(), "Feedback")).toHaveTextContent(
-			"Nothing was posted on the work. Hephaestus does not show the reason here.",
+			"Nothing was posted on the work. The recipient already answered.",
 		);
 	},
 });
@@ -910,7 +910,7 @@ export const PartialScan = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
+		await expect(panel.getByText("Its results cover only the work it reached.")).toBeVisible();
 		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
 		// A practice about the repository itself judges no file, so its row counts none.
 		await expect(panel.getByText("The repository states its license")).toBeVisible();
@@ -1331,16 +1331,16 @@ export const AmbiguousHistoricalResults = meta.story({
 		await expect(list.getByText("Withheld (1)")).toBeVisible();
 		await expect(
 			list.getByText(
-				"This review keeps several historical observations for the same practice and work without choosing one as its answer.",
+				"This review keeps several historical results for the same practice and work without choosing one as its answer.",
 			),
 		).toBeVisible();
 		await expect(list.queryByText("LEGACY_AMBIGUOUS_RESULTS")).toBeNull();
 		// Partial is not an early stop: the History says why, and the sentence states only scope.
 		within(panel.getByRole("list", { name: "History" })).getByText(
-			"Its candidate observations were withheld.",
+			"Its candidate results were withheld.",
 		);
 		await expect(
-			panel.getByText("Its observations and feedback cover only the practices it reviewed."),
+			panel.getByText("Its results and feedback cover only the practices it reviewed."),
 		).toBeVisible();
 		await expect(panel.queryByText(/ended early/u)).toBeNull();
 	},

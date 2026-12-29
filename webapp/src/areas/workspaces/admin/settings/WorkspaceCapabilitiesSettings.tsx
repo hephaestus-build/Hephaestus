@@ -50,16 +50,16 @@ export function WorkspaceCapabilitiesSettings({
 							Show or hide members in{" "}
 							<InlineLink
 								tone="prose"
-								render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
+								render={<Link to="/w/$workspaceSlug/people/manage" params={{ workspaceSlug }} />}
 							>
 								Members
 							</InlineLink>
 							, and teams or repositories in{" "}
 							<InlineLink
 								tone="prose"
-								render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
+								render={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}
 							>
-								Team setup
+								People
 							</InlineLink>
 							.
 						</div>
@@ -82,9 +82,9 @@ export function WorkspaceCapabilitiesSettings({
 								tone="prose"
 								render={
 									<Link
-										to="/w/$workspaceSlug/admin/settings"
+										to="/w/$workspaceSlug/people/manage"
 										params={{ workspaceSlug }}
-										hash="hidden-people"
+										search={{ hidden: true }}
 									/>
 								}
 							>

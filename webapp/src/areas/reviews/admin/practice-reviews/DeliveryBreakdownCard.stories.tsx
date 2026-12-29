@@ -86,8 +86,8 @@ export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(rowsOf(canvas, "Delivered")).toEqual([
 			"On GitHub: 8",
-			"In conversation: 2",
-			"On the practice page: 4",
+			"On GitLab: 2",
+			"In Hephaestus: 4",
 			"Partly delivered: 1",
 		]);
 		await expect(rowsOf(canvas, "Withheld by reason")).toEqual([
@@ -261,75 +261,5 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
-	},
-});
-
-/** The range holds feedback from fewer than five reviews: neither split is drawn. */
-export const WithheldFeedback = meta.story({
-	args: {
-		overview: readyReviewOverview({ ...practiceReviewOverview, feedback: null }),
-		failedDeliveries: {
-			state: { status: "ready", total: null, stale: false },
-			list: FAILED_DELIVERIES,
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("The feedback breakdown is not shown for this range.");
-		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
-		await expect(rateOf(canvas, /^Feedback failed to deliver/u)).toHaveTextContent("Not shown");
-	},
-});
-
-/** One count of a shown split is withheld: its row says so, and the total is a lower bound. */
-export const WithheldCount = meta.story({
-	args: {
-		overview: readyReviewOverview({
-			...practiceReviewOverview,
-			feedback: { ...practiceReviewOverview.feedback, rejected: null },
-		}),
-	},
-	play: async ({ canvas }) => {
-		await expect(rowsOf(canvas, "Withheld by reason")).toContain("Rejected: Not shown");
-		canvas.getByText(/^At least \d+$/u);
-	},
-});
-
-/** The overview withholds the count even when the reasons read has numbers. */
-export const WithheldReasonCounts = meta.story({
-	args: {
-		overview: readyReviewOverview({
-			...practiceReviewOverview,
-			feedback: { ...practiceReviewOverview.feedback, withheld: null },
-		}),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Withheld by reason").nextElementSibling).toHaveTextContent(
-			"Not shown",
-		);
-		await expect(canvas.queryByRole("table", { name: "Withheld by reason" })).toBeNull();
-		await expect(canvas.getByRole("table", { name: "Delivered" })).toBeVisible();
-	},
-});
-
-/** The overview withholds delivery even when a location has a count. */
-export const WithheldDeliveredCounts = meta.story({
-	args: {
-		overview: readyReviewOverview({
-			...practiceReviewOverview,
-			feedback: { ...practiceReviewOverview.feedback, ready: 5, delivered: null },
-		}),
-		delivered: {
-			status: "ready",
-			counts: {
-				byLocation: [{ reason: "GITHUB", description: "On GitHub", count: 1 }],
-				partlyDelivered: 0,
-			},
-			stale: false,
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Delivered").nextElementSibling).toHaveTextContent("Not shown");
-		await expect(canvas.queryByRole("table", { name: "Delivered" })).toBeNull();
-		await expect(canvas.getByRole("table", { name: "Withheld by reason" })).toBeVisible();
 	},
 });

@@ -5,6 +5,8 @@
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",
+            "accounts::auth-dto",
+            "accounts::auth-reference",
             "accounts::people",
             "accounts::auth-types",
             "accounts::auditlog",

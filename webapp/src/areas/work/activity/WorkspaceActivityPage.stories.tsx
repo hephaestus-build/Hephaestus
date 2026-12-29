@@ -1,7 +1,11 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { waitingForReview } from "@/stories/work-and-people-panels";
+
 import {
+	OVERVIEW,
+	readyOverview,
 	AUTOMATION,
 	PEOPLE,
 	peopleOf,
@@ -15,8 +19,11 @@ import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
+import { ActivityWeeklySummary } from "./ActivityWeeklySummary";
 
+import { workReference } from "@/lib/provider/provider-terms";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
+import { WorkEvents } from "./WorkEventSequence";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
 const copy: CopyWorkActionProps = {
@@ -33,6 +40,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		headingId: "workspace-activity-heading",
+		personLink: (person) => <a href={`/w/orbit/people/scm-${person.id}`} />,
 		view: "people",
 		onViewChange: fn(),
 		providerType: "GITHUB",
@@ -102,7 +110,11 @@ export const Default = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Latest activity", "Activity by person", "Automation"]);
+		await expect(headings).toStrictEqual([
+			"Latest activity",
+			"Project activity by person",
+			"Automation",
+		]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
@@ -122,7 +134,7 @@ export const Default = meta.story({
 			"Web",
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
-		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
+		await expect(args.onTeamChange).toHaveBeenCalledWith("32");
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
 			"Platform / Payments",
 		);
@@ -151,7 +163,7 @@ export const Stale = meta.story({
 /** One team is picked, and some repositories' history is complete: the note says since when, and for how many. */
 export const PartialHistory = meta.story({
 	args: {
-		team: "payments",
+		team: "32",
 		people: readyPeople({
 			...peopleOf(PEOPLE),
 			coverage: { since: daysBefore(400), completeRepositories: 1, totalRepositories: 2 },
@@ -179,9 +191,7 @@ export const NoCompleteHistory = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"The history of the 2 repositories is not complete yet, so the counts can be low.",
-			),
+			canvas.getByText("History is incomplete for the 2 repositories. Counts may be low."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
 	},
@@ -203,7 +213,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		// The people say it once; recent activity does not say it again.
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No project activity in this range")).toBeVisible();
 		await expect(
 			canvas.queryByRole("heading", { name: "Latest activity" }),
 		).not.toBeInTheDocument();
@@ -251,7 +261,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not load people");
+		await expect(alert).toHaveTextContent("Couldn’t load people");
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		// The team still says what the page asked for, so the reader can pick another.
@@ -271,7 +281,7 @@ export const LatestActivityFailed = meta.story({
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load recent activity");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load recent activity");
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 	},
 });
@@ -317,14 +327,14 @@ export const SwitchViews = meta.story({
 export const TimelineFiltersFailed = meta.story({
 	args: {
 		view: "timeline",
-		team: "payments",
+		team: "32",
 		facets: undefined,
 		facetsError: { error: { status: 500 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("32");
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 	},
 });
@@ -352,5 +362,58 @@ export const TimelineFailed = meta.story({
 	args: {
 		view: "timeline",
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
+	},
+});
+
+export const WorkThisWeek = meta.story({
+	args: {
+		weeklySummary: (
+			<ActivityWeeklySummary
+				providerType="GITHUB"
+				state={readyOverview(OVERVIEW)}
+				week={{ onChange: fn() }}
+			/>
+		),
+		workEvents: ({ work, people, lastOccurredAt, actions }) =>
+			work &&
+			people && (
+				<WorkEvents
+					reference={workReference("GITHUB", work)}
+					providerType="GITHUB"
+					personLink={(person) => <a href={`/w/orbit/people/scm-${person.id}`} />}
+					state={{
+						status: "ready",
+						rows: actions
+							.flatMap(({ kind, count }) => Array.from({ length: count }, () => kind))
+							.reverse()
+							.flatMap((kind, index, kinds) => {
+								const person = people[index % people.length];
+								return person
+									? [
+											{
+												id: String(index),
+												kind,
+												person,
+												occurredAt: new Date(
+													lastOccurredAt.getTime() - (kinds.length - 1 - index) * 60_000,
+												),
+											},
+										]
+									: [];
+							}),
+						hasMore: false,
+						isLoadingMore: false,
+						onLoadMore: fn(),
+					}}
+				/>
+			),
+		waiting: waitingForReview,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Awaiting review" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Recover the cursor/u })).toBeVisible();
+		await expect(
+			canvas.queryByRole("link", { name: /Expire cached tenant/u }),
+		).not.toBeInTheDocument();
 	},
 });

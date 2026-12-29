@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -23,7 +23,12 @@ import {
 } from "./ActivityPeopleTable";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { personLevelLink } from "./people-links";
-import { PublicPersonDrawer, type PublicPersonDrawerProps } from "./PublicPersonDrawer";
+import type { PublicPersonDrawerProps } from "./PublicPersonDrawer";
+
+const PublicPersonDrawer = lazy(async () => {
+	const { PublicPersonDrawer: Component } = await import("./PublicPersonDrawer");
+	return { default: Component };
+});
 
 export interface PublicActivityPageProps {
 	/** Undefined while the page could not read the workspace at all. */
@@ -121,7 +126,7 @@ export function PublicActivityPage({
 				<ActivityPeriodPicker period={period} onPeriodChange={onPeriodChange} updating={updating} />
 			</div>
 			{refreshError !== undefined && (
-				<QueryErrorAlert title="We could not refresh activity" {...refreshError} />
+				<QueryErrorAlert title="Couldn’t refresh activity" {...refreshError} />
 			)}
 			<Section
 				size="lg"
@@ -146,24 +151,28 @@ export function PublicActivityPage({
 					removedFocusId={headingId}
 				/>
 			</Section>
-			<PublicPersonDrawer
-				stack={detail.stack}
-				onClose={detail.onClose}
-				providerType={providerType}
-				period={period}
-				seed={
-					people.status === "ready"
-						? people.people.people.find(({ person }) =>
-								detail.stack.some(
-									({ target }) => target.kind === "person" && target.login === person.login,
-								),
-							)?.person
-						: undefined
-				}
-				person={personActivity.person}
-				workLog={personActivity.workLog}
-				categoryWorkLog={personActivity.categoryWorkLog}
-			/>
+			{detail.stack.length > 0 && (
+				<Suspense fallback={null}>
+					<PublicPersonDrawer
+						stack={detail.stack}
+						onClose={detail.onClose}
+						providerType={providerType}
+						period={period}
+						seed={
+							people.status === "ready"
+								? people.people.people.find(({ person }) =>
+										detail.stack.some(
+											({ target }) => target.kind === "person" && target.login === person.login,
+										),
+									)?.person
+								: undefined
+						}
+						person={personActivity.person}
+						workLog={personActivity.workLog}
+						categoryWorkLog={personActivity.categoryWorkLog}
+					/>
+				</Suspense>
+			)}
 		</PageLayout>
 	);
 }

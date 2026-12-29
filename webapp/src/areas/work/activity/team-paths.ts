@@ -1,7 +1,7 @@
 import type { ActivityTeam } from "@/api/types.gen";
 
 export interface TeamOption {
-	/** The slug, or the empty string for everyone. */
+	/** The team id, or the empty string for everyone. */
 	key: string;
 	/** The team's path through its parents: "Platform / Payments". */
 	label: string;
@@ -18,6 +18,6 @@ export function teamPaths(teams: readonly ActivityTeam[]): TeamOption[] {
 		return `${pathOf(parent, seen.add(team.id))} / ${team.name}`;
 	};
 	return teams
-		.map((team) => ({ key: team.key, label: pathOf(team, new Set()) }))
+		.map((team) => ({ key: String(team.id), label: pathOf(team, new Set()) }))
 		.sort((a, b) => a.label.localeCompare(b.label));
 }

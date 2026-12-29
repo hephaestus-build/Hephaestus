@@ -19,6 +19,21 @@ export const zAccountStatus = z.string();
  */
 export const zActionKind = z.string();
 
+export const zActiveMentoring = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	cost: z.number().optional(),
+	hold: z.string().optional(),
+	models: z.string().optional(),
+	operation: z.string(),
+	participant: z.string().optional(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.string(),
+	tokens: z.int().optional(),
+});
+
 export const zActivityBreakdown = z.object({
 	approvals: z
 		.int()
@@ -121,6 +136,28 @@ export const zActivityRepositoryCounts = z.object({
 export const zActivitySparklineWeek = z.object({
 	contributions: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zActivitySummaryCount = z.object({
+	breakdown: zActivityBreakdown,
+	comments: z.int(),
+	issuesOpened: z.int(),
+	pullRequestsMerged: z.int(),
+	pullRequestsOpened: z.int(),
+	pullRequestsReviewed: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
+ */
+export const zActivitySummary = z.object({
+	comparisonAvailable: z.boolean(),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	total: zActivitySummaryCount,
+	weeks: z.array(zActivitySummaryCount),
 });
 
 export const zActivityTeam = z.object({
@@ -537,6 +574,30 @@ export const zComparisonRequest = z.object({
 		.array(z.string().regex(/[1-9][0-9]{0,18}/))
 		.min(1)
 		.max(2),
+});
+
+export const zComparisonRun = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	hold: z.string().optional(),
+	models: z.string().optional(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.string(),
+	tokens: z.int().optional(),
+});
+
+/**
+ * A saved comparison stays active until its last test ends.
+ */
+export const zActiveComparison = z.object({
+	comparisonId: z.uuid(),
+	running: z.boolean(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tests: z.array(zComparisonRun),
 });
 
 /**
@@ -1268,6 +1329,12 @@ export const zFeedbackDecisionReason = z.enum([
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zFeedbackDestination = z.string();
+
+export const zDelivery = z.object({
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	destination: zFeedbackDestination,
+	id: z.uuid(),
+});
 
 export const zFeedbackFilter = z.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"]);
 
@@ -2818,7 +2885,51 @@ export const zMcpTokenResponse = z.object({
 	token_type: z.string().optional(),
 });
 
+/**
+ * What a purse's measured calls cost this month, and its cap.
+ */
+export const zMeasuredSpend = z.object({
+	budgetUsd: z.number().optional(),
+	spentUsd: z.number().optional(),
+});
+
+/**
+ * Current members with active accounts. The list uses the same filter as each count.
+ */
+export const zMemberAiChoices = z.object({
+	cloud: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	inHouseOnly: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	noAi: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	unanswered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zMemberChoice = z.object({
+	choice: zAiChoice.optional(),
+	chosenAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zMembershipRoleSource = z.enum(["PROVIDER", "PERSON"]);
+
+export const zMembershipSearchMemberFilter = z.enum([
+	"NOT_SIGNED_IN",
+	"NO_AI",
+	"IN_HOUSE_ONLY",
+	"CLOUD",
+	"UNANSWERED",
+	"OUTSIDE_REVIEW_SCOPE",
+]);
 
 export const zMembershipWorkspaceRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
 
@@ -3090,6 +3201,45 @@ export const zOutlineCollection = z.object({
 	urlId: z.string().nullable(),
 });
 
+export const zOverviewCommentDelivery = z.object({
+	failed: z.boolean().optional(),
+	unconfirmed: z.boolean().optional(),
+});
+
+export const zOverviewFeedbackPause = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	by: z.string().optional(),
+});
+
+export const zOverviewFeedbackState = z.object({
+	automatic: z.boolean().optional(),
+	onRequest: z.boolean().optional(),
+	pause: zOverviewFeedbackPause.optional(),
+	paused: z.boolean().optional(),
+	workCopyEnabled: z.boolean().optional(),
+});
+
+export const zOverviewModelState = z.object({
+	budget: zMeasuredSpend.optional(),
+	budgetReached: z.boolean().optional(),
+	chatReady: z.boolean().optional(),
+	chatUnavailable: z.boolean().optional(),
+	reviewModel: z.string().optional(),
+	reviewNeedsBudget: z.boolean().optional(),
+	reviewReady: z.boolean().optional(),
+	reviewUnavailable: z.boolean().optional(),
+	unpricedUsage: z.boolean().optional(),
+});
+
+export const zOverviewPracticeUpdates = z.object({
+	name: z.string().optional(),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
 export const zOverviewWindow = z.object({
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	until: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -3130,6 +3280,11 @@ export const zOwnMilestone = z.object({
 	milestone: z.string(),
 	planDate: z.string(),
 	status: zOwnMilestoneStatus,
+});
+
+export const zOwnWorkFeedbackLink = z.object({
+	itemId: z.string().regex(/^[1-9][0-9]*$/),
+	workId: z.int(),
 });
 
 export const zOwner = z.object({
@@ -3175,6 +3330,37 @@ export const zPasskeyStatus = z.object({
 	recoveryRequired: z.boolean(),
 	verified: z.boolean(),
 	workspaceAdminRequired: z.boolean(),
+});
+
+export const zPeriodFundingTotal = z.object({
+	confirmedUsd: z.number(),
+	funding: z.string(),
+	unmeasured: z.int(),
+});
+
+export const zPeriodModelUsage = z.object({
+	cacheReadTokens: z.int(),
+	cacheWriteTokens: z.int(),
+	confirmedUsd: z.number(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	funding: z.string(),
+	inputTokens: z.int(),
+	model: z.string().optional(),
+	operation: z.string(),
+	outputTokens: z.int(),
+	reasoningTokens: z.int(),
+	unmeasured: z.int(),
+});
+
+/**
+ * Confirmed charges, grouped by payer and model. No turn, account or request identifiers.
+ */
+export const zPeriodUsage = z.object({
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	models: z.array(zPeriodModelUsage),
+	partialHistory: z.boolean(),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	totals: z.array(zPeriodFundingTotal),
 });
 
 export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
@@ -5012,6 +5198,12 @@ export const zResultMark = z.object({
 
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
 
+export const zFinding = z.object({
+	id: z.uuid(),
+	outcome: zResultOutcome,
+	practice: z.string().optional(),
+});
+
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
 export const zReviewAudience = z.enum(["OPERATIONAL", "BOARD", "PERSONAL"]);
@@ -5124,9 +5316,52 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
- * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * Nonzero counts for the same workspace, dates and reader as the period totals.
+ */
+export const zReviewBucketBreakdown = z.object({
+	feedback: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	results: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	reviews: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	workKinds: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+});
+
+/**
+ * One UTC day, week or month of workspace activity.
  */
 export const zReviewBucket = z.object({
+	breakdown: zReviewBucketBreakdown.nullable(),
 	feedback: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -5246,6 +5481,43 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
+export const zReviewFlowHold = z.object({
+	amount: z.int(),
+	hourly: z.array(z.int()),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reason: z.string(),
+});
+
+/**
+ * One hour. Open counts reviews at the end of the hour. Finished counts complete and partial reviews.
+ */
+export const zReviewFlowHour = z.object({
+	arrived: z.int(),
+	failed: z.int(),
+	failedTimeouts: z.int(),
+	finished: z.int(),
+	open: z.int(),
+	other: z.int(),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	timeouts: z.int(),
+});
+
+/**
+ * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
+ */
+export const zReviewFlowStage = z.object({
+	aboveUsual: z.int().optional(),
+	amount: z.int(),
+	delayed: z.boolean(),
+	median: z.number().optional(),
+	name: z.string(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	p90: z.number().optional(),
+});
+
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
@@ -5258,6 +5530,13 @@ export const zReviewHealthCode = z.enum([
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
 ]);
+
+export const zOverviewReviewState = z.object({
+	automatic: z.boolean().optional(),
+	faults: z.array(zReviewHealthCode),
+	onRequest: z.boolean().optional(),
+	sourceReady: z.boolean().optional(),
+});
 
 export const zReviewHealthSeverity = z.enum(["CRITICAL", "WARNING"]);
 
@@ -5371,7 +5650,7 @@ export const zReviewOn = z.object({
 export const zReviewOrigin = z.string();
 
 /**
- * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ * Readable feedback by delivery state.
  */
 export const zReviewOverviewFeedbackCounts = z.object({
 	delivered: z
@@ -5412,7 +5691,7 @@ export const zReviewOverviewFeedbackCounts = z.object({
 });
 
 /**
- * Observations by outcome. A count read from 1 to 4 reviews is null
+ * Exact counts of readable results by outcome.
  */
 export const zReviewOverviewResultCounts = z.object({
 	couldNotDetermine: z
@@ -5436,6 +5715,16 @@ export const zReviewOverviewResultCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 });
+
+export const zReviewPaceVerdict = z.enum([
+	"IDLE",
+	"ACTIVE",
+	"KEEPING_UP",
+	"RECOVERING",
+	"FALLING_BEHIND",
+	"STALLED",
+	"BLOCKED",
+]);
 
 export const zReviewPairStatus = z.enum(["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"]);
 
@@ -5520,7 +5809,7 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 });
 
 /**
- * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice’s counts for the selected period.
  */
 export const zReviewPracticeCounts = z.object({
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
@@ -5751,32 +6040,25 @@ export const zReviewProgress = z.object({
 	stage: zReviewStage,
 });
 
-export const zReviewQueueItem = z.object({
-	heldForBudget: z.boolean(),
-	item: zItemRef,
-	jobId: z.uuid(),
-	progress: zReviewProgress.nullable(),
-	reviewId: z.uuid(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	status: zReviewJobStatus,
-});
-
-export const zReviewQueue = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	finishedLastDay: z.int(),
-	finishedLastHour: z.int(),
-	finishedPerHourLastDay: z.number(),
-	head: z.array(zReviewQueueItem),
-	heldForBudget: z.int(),
-	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	running: z.int(),
-	waiting: z.int(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name. Where the review stands.
  */
 export const zReviewStatus = z.string();
+
+export const zAttempt = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	item: zItemRef.optional(),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+});
+
+/**
+ * One current member and the reviews that took up that member's work in the period.
+ */
+export const zMemberReviewActivity = z.object({
+	account: zAccountRef,
+	reviews: z.array(zAttempt),
+});
 
 /**
  * One link to the reader's trace. A scan can have one link per file.
@@ -5871,7 +6153,7 @@ export const zItemTrace = z.object({
 });
 
 /**
- * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ * Reviews by status, from the rows in All reviews.
  */
 export const zReviewStatusCounts = z.object({
 	cancelled: z
@@ -6058,7 +6340,7 @@ export const zReviewTimeShares = z.object({
 export const zReviewTimeSharesUnavailable = z.enum(["WITHHELD", "RETRIED", "NO_MEASURED_TIME"]);
 
 /**
- * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ * Measured samples. Median and p90 are absent without a measurement.
  */
 export const zReviewTimingStage = z.object({
 	count: z.int().nullable(),
@@ -6210,6 +6492,31 @@ export const zReviewedPractice = z.object({
 	slug: z.string(),
 	whatGoodLooksLike: z.string().nullable(),
 	whyItMatters: z.string().nullable(),
+});
+
+/**
+ * The latest attempt on one item and what it found for the person who owns the work.
+ */
+export const zReviewedWork = z.object({
+	attempts: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: z.array(zDelivery),
+	item: zItemRef.optional(),
+	itemId: z.string(),
+	results: z.array(zFinding),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoReviewedWork = z.object({
+	content: z.array(zReviewedWork),
+	nextCursor: z.string().optional(),
 });
 
 export const zReviewerState = z.enum(["CHANGES_REQUESTED", "APPROVED", "COMMENTED", "REQUESTED"]);
@@ -7047,6 +7354,11 @@ export const zSyncResourceState = z.object({
 	upstreamCount: z.int().optional(),
 });
 
+export const zTeamName = z.object({
+	id: z.int(),
+	name: z.string(),
+});
+
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 
 /**
@@ -7074,11 +7386,25 @@ export const zTeamSummary = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
+ * Counts for one window, including all live results.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
 	buckets: z.array(zReviewBucket),
+	failedFeedback: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	failedReviews: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	practices: z.array(zReviewPracticeCounts),
@@ -7090,6 +7416,20 @@ export const zReviewOverview = z.object({
 		.nullable(),
 	reviews: zReviewStatusCounts,
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	withheldFeedback: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	workKinds: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
 });
 
 /**
@@ -8137,6 +8477,7 @@ export const zUserInfo = z.object({
 
 export const zActivityPersonDetail = z.object({
 	breakdown: zActivityBreakdown,
+	comparisonAvailable: z.boolean(),
 	counts: zActivityCounts,
 	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8145,6 +8486,24 @@ export const zActivityPersonDetail = z.object({
 	repositories: z.array(zActivityRepositoryCounts),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	weeks: z.array(zActivityWeek),
+});
+
+/**
+ * The person the ledger counts this event for, which for a merge or close is the work's author.
+ */
+export const zActivityWorkEvent = z.object({
+	id: z.uuid(),
+	kind: zActivityKind,
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	person: zUserInfo,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoActivityWorkEvent = z.object({
+	content: z.array(zActivityWorkEvent),
+	nextCursor: z.string().optional(),
 });
 
 /**
@@ -8469,6 +8828,40 @@ export const zActivityPeople = z.object({
 	repositories: z.array(zActivityRepository),
 	teams: z.array(zActivityTeam),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zOpenItem = z.object({
+	draft: z.boolean(),
+	htmlUrl: z.string().optional(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	repository: z.string(),
+	reviewDecision: zReviewDecision.optional(),
+	reviewers: z.array(zReviewer),
+	title: z.string(),
+	type: zWorkItemType,
+});
+
+/**
+ * Work in the repositories that the reader may read, without the reader's personal assignments or their review results.
+ */
+export const zDirectoryWork = z.object({
+	hasMore: z.boolean(),
+	lastActivity: zActivityLastWork.optional(),
+	open: z.array(zOpenItem),
+});
+
+/**
+ * Open work for a team roster, keyed by the same provider user id as the team.
+ */
+export const zMemberWork = z.object({
+	accountId: z.string(),
+	name: z.string(),
+	userId: z.int(),
+	work: zDirectoryWork.optional(),
 });
 
 export const zPublicActivityWorkSummary = z.object({
@@ -8915,6 +9308,8 @@ export const zWorkspaceLlmUsageReport = z.object({
 
 export const zWorkspaceMembership = z.object({
 	account: zAccountRef,
+	aiChoice: zMemberChoice.nullable(),
+	elevatedViaInstanceAdmin: z.boolean().optional(),
 	eligibleForPracticeReview: z.boolean(),
 	hidden: z.boolean(),
 	inReviewScope: z.boolean(),
@@ -8956,6 +9351,11 @@ export const zWorkspaceNotice = z.object({
 	tool: zIntegrationKind,
 });
 
+export const zOverviewIntegrationState = z.object({
+	connected: z.array(zIntegrationKind),
+	faults: z.array(zWorkspaceNotice),
+});
+
 export const zWorkspaceOnboardingLink = z.object({
 	available: z.boolean(),
 	connectionId: z.int(),
@@ -8989,10 +9389,73 @@ export const zWorkspaceOnboardingSettings = z.object({
 	revision: z.int(),
 });
 
+export const zWorkspaceOverview = z.object({
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	commentDelivery: zOverviewCommentDelivery.optional(),
+	feedback: zOverviewFeedbackState.optional(),
+	firstReviewAvailable: z.boolean().optional(),
+	hasRuns: z.boolean().optional(),
+	integrations: zOverviewIntegrationState.optional(),
+	models: zOverviewModelState.optional(),
+	practiceUpdates: zOverviewPracticeUpdates.optional(),
+	practicesChosen: z.boolean().optional(),
+	reviews: zOverviewReviewState.optional(),
+	silentMode: z.boolean().optional(),
+});
+
 export const zWorkspacePasskeyPolicy = z.object({
 	assuranceEnforced: z.boolean(),
 	instanceRequired: z.boolean(),
 	required: z.boolean(),
+});
+
+export const zWorkspacePerson = z.object({
+	avatarUrl: z.string().optional(),
+	formerMember: z.boolean(),
+	id: z.string(),
+	login: z.string().optional(),
+	name: z.string(),
+	profileUrl: z.string().optional(),
+	teams: z.array(zTeamName),
+	work: zDirectoryWork.optional(),
+	workAuthorId: z.int().optional(),
+	workKind: zActivityContributorKind.optional(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoWorkspacePerson = z.object({
+	content: z.array(zWorkspacePerson),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * Practice tests requested in the period, including those that have not started. Each saved case counts once. A comparison tests two versions.
+ */
+export const zWorkspacePracticeTests = z.object({
+	cancelled: z.int(),
+	comparisons: z.int(),
+	complete: z.int(),
+	failed: z.int(),
+	partial: z.int(),
+	practices: z.int(),
+	queued: z.int(),
+	running: z.int(),
+	savedCases: z.int(),
+	versions: z.int(),
 });
 
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
@@ -9065,6 +9528,95 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+});
+
+export const zWorkspaceRunDay = z.object({
+	amount: z.int(),
+	completionSeconds: z.number().optional(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	elapsed: z.number().optional(),
+	operation: z.string(),
+	outcome: z.string().optional(),
+	retried: z.int(),
+	state: z.string(),
+	waiting: z.number().optional(),
+});
+
+export const zWorkspaceRunOperation = z.enum(["REVIEW", "MENTORING", "CALIBRATION"]);
+
+/**
+ * Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.
+ */
+export const zReviewQueueGroup = z.object({
+	amount: z.int(),
+	fiveOrMore: z.int(),
+	oneToFive: z.int(),
+	operation: zWorkspaceRunOperation,
+	state: zReviewQueueState,
+	underMinute: z.int(),
+});
+
+export const zReviewQueueItem = z.object({
+	attempt: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	delayReason: z.string().nullable(),
+	heldForBudget: z.boolean(),
+	item: zItemRef,
+	jobId: z.uuid(),
+	models: z.string().nullable(),
+	operation: zWorkspaceRunOperation.nullable(),
+	people: z.array(zReviewPerson).nullable(),
+	progress: zReviewProgress.nullable(),
+	reviewId: z.uuid(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	status: zReviewJobStatus,
+	tokens: z.int().nullable(),
+});
+
+export const zReviewFlowRun = z.object({
+	item: zReviewQueueItem,
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	stage: z.string(),
+});
+
+/**
+ * A snapshot of work the reader can time. An open review can have several jobs.
+ */
+export const zReviewFlow = z.object({
+	active: z.array(zReviewFlowRun),
+	drainSeconds: z.int().optional(),
+	growingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	holds: z.array(zReviewFlowHold),
+	pace: z.array(zReviewFlowHour),
+	stages: z.array(zReviewFlowStage),
+	verdict: zReviewPaceVerdict,
+});
+
+/**
+ * Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.
+ */
+export const zReviewQueueProfile = z.object({
+	arrived: z.int(),
+	finished: z.int(),
+	flow: zReviewFlow,
+	groups: z.array(zReviewQueueGroup),
+	next: z.array(zReviewQueueItem),
+});
+
+export const zReviewQueue = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	finishedLastDay: z.int(),
+	finishedLastHour: z.int(),
+	finishedPerHourLastDay: z.number(),
+	head: z.array(zReviewQueueItem),
+	heldForBudget: z.int(),
+	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	profile: zReviewQueueProfile.nullable(),
+	running: z.int(),
+	waiting: z.int(),
 });
 
 export const zWorkspaceSetup = z.object({
@@ -9228,6 +9780,35 @@ export const zWorkspaceListItem = z.object({
  */
 export const zWorkspaceSyncProgress = z.object({
 	syncing: z.boolean(),
+});
+
+/**
+ * Practice tests by request date, including tests without a run.
+ */
+export const zWorkspaceTestDay = z.object({
+	amount: z.int(),
+	cancelled: z.int(),
+	complete: z.int(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	failed: z.int(),
+	partial: z.int(),
+	queued: z.int(),
+	running: z.int(),
+});
+
+export const zMentoringActivity = z.object({
+	active: z.array(zActiveMentoring),
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	calibration: zWorkspacePracticeTests.optional(),
+	days: z.array(zWorkspaceRunDay),
+	knownParticipants: z.int(),
+	testDays: z.array(zWorkspaceTestDay),
+	turnLimit: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	turns: z.int(),
 });
 
 /**

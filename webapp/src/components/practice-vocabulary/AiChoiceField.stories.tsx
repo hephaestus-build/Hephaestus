@@ -15,6 +15,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { saved: "IN_HOUSE_ONLY" },
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText(/Workspace admins can see your choice/u)).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: /^In-house Current/u })).toBeChecked();
 		await userEvent.click(canvas.getByRole("radio", { name: /^Cloud/u }));
 		await expect(args.onChoice).toHaveBeenCalledWith("CLOUD", expect.anything());

@@ -51,7 +51,7 @@ describe("practiceTotals", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
 		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
 		expect(practiceTotalsNotes(totals)).toStrictEqual([
-			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
+			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice counts in none.",
 		]);
 	});
 
@@ -63,7 +63,7 @@ describe("practiceTotals", () => {
 		expect(totals.hidden).toStrictEqual({ practices: 1, results: figure(33) });
 		expect(totals.results?.total).toStrictEqual(tileFigures().total);
 		expect(practiceTotalsNotes(totals)[0]).toBe(
-			"The totals include 1 practice that the filters hide, with 33 observations.",
+			"The totals include 1 practice that the filters hide, with 33 results.",
 		);
 	});
 
@@ -80,7 +80,7 @@ describe("practiceTotals", () => {
 		const feedback = { ...row.feedback, withheld: row.feedback.withheld + 4 };
 		const overview = { ...practiceReviewOverview, practices: [row], feedback };
 		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([
-			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
+			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice counts in none.",
 		]);
 	});
 
@@ -90,7 +90,7 @@ describe("practiceTotals", () => {
 		const hidden = { ...thinControllers, results: { ...thinControllers.results, notMet: null } };
 		const overview = { ...practiceReviewOverview, practices: [hidden, ...shown] };
 		expect(practiceTotalsNotes(practiceTotals(overview, shown))[0]).toBe(
-			"The totals include 1 practice that the filters hide, with at least 24 observations.",
+			"The totals include 1 practice that the filters hide, with at least 24 results.",
 		);
 	});
 });

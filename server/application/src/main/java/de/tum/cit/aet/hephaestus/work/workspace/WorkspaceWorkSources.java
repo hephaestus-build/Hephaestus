@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
+import de.tum.cit.aet.hephaestus.work.contract.WorkSourceReadiness;
 import de.tum.cit.aet.hephaestus.work.spi.CollectionReadiness;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class WorkspaceWorkSources {
+public class WorkspaceWorkSources implements WorkSourceReadiness {
     private final ActiveConnections scm;
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
@@ -44,6 +45,11 @@ public class WorkspaceWorkSources {
     private final MessageRequests messages;
     private final List<ConnectionSyncStateProvider> states;
     private final BoardSubmissions submissions;
+
+    @Override
+    public boolean hasReadySource(long workspaceId) {
+        return Boolean.FALSE.equals(setup(workspaceId).open());
+    }
 
     /** An administrator sees the submission policy. No submission or personal choice enters this read. */
     public WorkspaceSetupDTO setup(long workspaceId) {

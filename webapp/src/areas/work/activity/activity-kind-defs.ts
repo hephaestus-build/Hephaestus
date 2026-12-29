@@ -252,16 +252,16 @@ export function tallyActions(
 
 /**
  * The work a row stands for is gone from the provider, but what happened on it stays, so the counts
- * stay true: "A pull request that is no longer available".
+ * stay true: "A pull request that’s no longer available".
  */
 export function goneWork(kinds: readonly ActivityKind[], provider: ProviderType): string {
 	const work = workOf(kinds);
 	if (work === "pull-request") {
-		return `A ${itemKindNoun(ITEM_KIND.pullRequest, 1, provider)} that is no longer available`;
+		return `A ${itemKindNoun(ITEM_KIND.pullRequest, 1, provider)} that’s no longer available`;
 	}
 	return work === "issue"
-		? "An issue that is no longer available"
-		: "Work that is no longer available";
+		? "An issue that’s no longer available"
+		: "Work that’s no longer available";
 }
 
 /** What the kinds happened on: a pull request if any of them says so, else an issue, else either. */
@@ -361,3 +361,8 @@ export const ACTIVITY_CATEGORY_DEFS = {
 		chips: ["ISSUE_CLOSED"],
 	},
 } as const satisfies Record<ActivityCategory, ActivityCategoryDef>;
+
+/** A chart or table beside Hephaestus reviews needs to identify the human code reviews. */
+export function activityCountLabel(category: ActivityCategory, provider: ProviderType) {
+	return category === "reviews" ? "Code reviews" : ACTIVITY_CATEGORY_DEFS[category].label(provider);
+}

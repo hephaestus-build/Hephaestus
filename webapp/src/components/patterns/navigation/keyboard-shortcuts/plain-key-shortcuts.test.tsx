@@ -19,7 +19,7 @@ import { usePlainKeyShortcuts } from "@/lib/commands/use-plain-key-shortcuts";
 
 const commands = commandList({
 	workspaces: [{ displayName: "Acme", workspaceSlug: "acme" }],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: false,
 	isOwner: false,
 	isAppAdmin: false,

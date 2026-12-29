@@ -347,6 +347,7 @@ export interface ReviewTexts {
 }
 
 export interface MergeRequest {
+	workId: string;
 	itemId: string;
 	/** Its id, number and head commit at the provider. */
 	provider: { id: string; number: number; head: string };
@@ -385,6 +386,7 @@ export async function openMergeRequest(
 	);
 	return {
 		itemId,
+		workId: String(work?.id),
 		provider: { id: native, number, head },
 		userId: String(author?.id),
 	};

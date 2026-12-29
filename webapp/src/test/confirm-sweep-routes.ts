@@ -117,11 +117,29 @@ const WORKSPACE_SETTING_SWITCHES = [
 	"Require admin passkeys",
 ];
 
-export const WORKSPACE_ADMIN_ROUTES = {
+export const OVERVIEW_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
 		url: "/w/acme/admin",
-		heading: "Settings",
-		mustReach: WORKSPACE_SETTING_SWITCHES,
+		heading: "Overview",
+	},
+	"/_authenticated/w/$workspaceSlug/overview": {
+		url: "/w/acme/overview",
+		heading: "Overview",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const WORKSPACE_ADMIN_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/people_/manage": {
+		url: "/w/acme/people/manage",
+		heading: "Manage people",
+	},
+	"/_authenticated/w/$workspaceSlug/people_/$personId_/manage": {
+		url: "/w/acme/people/7/manage",
+		heading: "Manage Ada Lovelace",
+	},
+	"/_authenticated/w/$workspaceSlug/teams/$teamId_/manage": {
+		url: "/w/acme/teams/1/manage",
+		heading: "Manage Frontend Team",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/settings": {
 		url: "/w/acme/admin/settings",
@@ -152,10 +170,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/integrations/failed-events",
 		heading: "Failed events",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/members": {
-		url: "/w/acme/admin/members",
-		heading: "People",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/models": {
 		url: "/w/acme/admin/models",
 		heading: "AI models",
@@ -172,10 +186,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
 		heading: "Final project plan",
 		parts: 3,
-	},
-	"/_authenticated/w/$workspaceSlug/admin/teams": {
-		url: "/w/acme/admin/teams",
-		heading: "People",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
 		url: "/w/acme/admin/usage",
@@ -286,6 +296,14 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/people",
 		heading: "People",
 	},
+	"/_authenticated/w/$workspaceSlug/people_/$personId": {
+		url: "/w/acme/people/7",
+		heading: "Ada Lovelace",
+	},
+	"/_authenticated/w/$workspaceSlug/teams/$teamId": {
+		url: "/w/acme/teams/1",
+		heading: "Frontend Team",
+	},
 	"/_authenticated/w/$workspaceSlug/work": {
 		url: "/w/acme/work?view=yours",
 		heading: "Work",
@@ -296,6 +314,7 @@ export const MEMBER_ROUTES = {
 export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
+	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
@@ -327,6 +346,7 @@ export function signedInPageIds(): string[] {
 const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
+	OVERVIEW_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
@@ -351,7 +371,11 @@ export function openablePageRoutes(): OpenablePage[] {
 		routeTree,
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
-	const activeWorkspace = { workspaceSlug: "acme", practicesEnabled: true };
+	const activeWorkspace = {
+		workspaceSlug: "acme",
+		practicesEnabled: true,
+		providerType: "GITHUB",
+	} as const;
 	const roles = [
 		{ isAdmin: true, isOwner: true, isAppAdmin: true },
 		{ isAdmin: false, isOwner: false, isAppAdmin: false },

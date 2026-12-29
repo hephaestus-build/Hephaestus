@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
@@ -24,6 +26,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -224,6 +227,31 @@ public class ActivityController {
                 activityService.workList(workspaceContext.id(), team, repo == null ? Set.of() : repo, range, kinds));
     }
 
+    @GetMapping("/summary")
+    @Operation(operationId = "getActivitySummary", summary = "Count workspace work by week")
+    @ApiResponse(responseCode = "200", description = "The counts for the range and each week with activity")
+    public ActivitySummaryDTO getActivitySummary(
+            WorkspaceContext workspaceContext,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(required = false) @Nullable String team,
+            @RequestParam(required = false) @Nullable Set<String> repo) {
+        return activityService.summary(workspaceContext.id(), team, repo == null ? Set.of() : repo, range);
+    }
+
+    @GetMapping("/work/{workId}/events")
+    @Operation(operationId = "getActivityWorkEvents", summary = "List recorded events on a piece of work in time order")
+    @ApiResponse(responseCode = "200", description = "One page of visible events")
+    public CursorPageDTO<ActivityWorkEventDTO> getActivityWorkEvents(
+            WorkspaceContext workspaceContext,
+            @PathVariable @Min(1) long workId,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(required = false) @Nullable String team,
+            @RequestParam(required = false) @Nullable Set<String> repo,
+            @Valid @ParameterObject WorkEventPage page) {
+        return activityService.workEvents(
+                workspaceContext.id(), workId, team, repo == null ? Set.of() : repo, range, page);
+    }
+
     @GetMapping("/me")
     @Operation(operationId = "getOwnActivity", summary = "Read your activity in this workspace")
     @ApiResponse(responseCode = "200", description = "Your activity returned")
@@ -282,7 +310,9 @@ public class ActivityController {
             description = "Your review requests, open pull requests and assigned issues, most recently updated first."
                     + " Pull requests carry their reviewers.")
     @ApiResponse(responseCode = "200", description = "Open work listed")
-    public ResponseEntity<OpenWorkDTO> getOpenWork(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount()));
+    public ResponseEntity<OpenWorkDTO> getOpenWork(
+            WorkspaceContext workspaceContext, @RequestParam(required = false) @Nullable Set<String> repo) {
+        return ResponseEntity.ok(openWorkService.openWork(
+                workspaceContext.id(), currentActor(), currentAccount(), repo == null ? Set.of() : repo));
     }
 }

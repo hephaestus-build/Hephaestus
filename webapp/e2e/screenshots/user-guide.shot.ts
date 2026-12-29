@@ -12,6 +12,7 @@ import { getResponse } from "msw";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 
+import { handlers as workAndPeopleHandlers } from "./areas/work-and-people.ts";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
@@ -40,6 +41,20 @@ interface Shot {
 }
 
 const shots: Shot[] = [
+	{
+		page: "activity",
+		name: "yours",
+		route: `/w/${WORKSPACE}/work?view=yours`,
+		role: "MEMBER",
+		ready: (page) => page.getByRole("link", { name: "Feedback", exact: true }).first(),
+	},
+	{
+		page: "workspace",
+		name: "people",
+		route: `/w/${WORKSPACE}/people`,
+		role: "ADMIN",
+		ready: (page) => page.getByRole("link", { name: "Alex Rivera", exact: true }).first(),
+	},
 	{
 		page: "getting-started",
 		name: "ai-choice",
@@ -169,10 +184,14 @@ async function open(
 		async (route) => route.abort(),
 	);
 	await useFixtureApi(context, new URL(BASE_URL).origin, API);
+	const answers = [
+		...workAndPeopleHandlers(shot.role, shot.instanceAdmin),
+		...handlers(shot.role, shot.instanceAdmin),
+	];
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role, shot.instanceAdmin),
+			answers,
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);

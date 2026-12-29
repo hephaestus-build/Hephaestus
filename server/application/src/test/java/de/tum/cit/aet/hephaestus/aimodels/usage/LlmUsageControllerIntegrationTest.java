@@ -80,6 +80,81 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);
     private static final YearMonth PREVIOUS = CURRENT.minusMonths(1);
 
+    @Test
+    @WithAdminUser
+    void shouldCountOnlyTheWorkspaceAndSelectedUtcDaysWhenReadingModelUsage() {
+        var workspace = setupWorkspaceWithAdmin("period-usage");
+        var measured = seedEvent(workspace, "PRACTICE_REVIEW", "1.25", PREVIOUS, 3);
+        measured.setCacheReadTokens(25);
+        measured.setCacheWriteTokens(15);
+        measured.setReasoningTokens(7);
+        usageRepository.save(measured);
+        seedEvent(workspace, "PRACTICE_REVIEW", "2.00", PREVIOUS, 4);
+        seedEvent(setupWorkspaceWithAdmin("period-other"), "PRACTICE_REVIEW", "8.00", PREVIOUS, 3);
+        webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{slug}/llm/usage/period?from={from}&to={to}",
+                        workspace.getWorkspaceSlug(),
+                        PREVIOUS.atDay(3) + "T00:00:00Z",
+                        PREVIOUS.atDay(4) + "T00:00:00Z")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totals.length()")
+                .isEqualTo(1)
+                .jsonPath("$.totals[0].confirmedUsd")
+                .isEqualTo(1.25)
+                .jsonPath("$.models.length()")
+                .isEqualTo(1)
+                .jsonPath("$.models[0].confirmedUsd")
+                .isEqualTo(1.25)
+                .jsonPath("$.models[0].inputTokens")
+                .isEqualTo(100)
+                .jsonPath("$.models[0].outputTokens")
+                .isEqualTo(20)
+                .jsonPath("$.models[0].cacheReadTokens")
+                .isEqualTo(25)
+                .jsonPath("$.models[0].cacheWriteTokens")
+                .isEqualTo(15)
+                .jsonPath("$.models[0].reasoningTokens")
+                .isEqualTo(7)
+                .jsonPath("$.models[0].day")
+                .isEqualTo(PREVIOUS.atDay(3) + "T00:00:00Z")
+                .jsonPath("$.models[0].operation")
+                .exists()
+                .jsonPath("$.models[0].funding")
+                .isEqualTo("INSTANCE");
+        webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{slug}/llm/usage/period?from=2022-01-01T00:00:00Z&to=2025-01-01T00:00:00Z",
+                        workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRefuseModelUsageToMembers() {
+        var member = persistUser("mentor");
+        var workspace = setupWorkspaceWithAdmin("period-member");
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/period", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+    }
+
     private Workspace setupWorkspaceWithAdmin(String slug) {
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Usage " + slug, slug + "-org", AccountType.ORG, owner);
@@ -87,7 +162,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return workspace;
     }
 
-    private void seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
+    private LlmUsageEvent seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
         LlmUsageEvent event = new LlmUsageEvent();
         event.setId(UUID.randomUUID());
         event.setWorkspaceId(workspace.getId());
@@ -107,7 +182,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        return usageRepository.save(event);
     }
 
     private void seedByoEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
@@ -562,6 +637,22 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 persistUser("usage-other-admin-owner"));
 
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/period", otherWorkspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/llm/usage/period", ownWorkspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/llm/usage", otherWorkspace.getWorkspaceSlug())

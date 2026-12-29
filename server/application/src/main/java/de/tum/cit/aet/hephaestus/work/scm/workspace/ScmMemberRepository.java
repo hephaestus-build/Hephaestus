@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.data.jpa.repository.Query;
@@ -40,6 +41,28 @@ public interface ScmMemberRepository extends Repository<User, Long> {
 
     @Query(value = "SELECT DISTINCT u.id " + CURRENT + " AND m.hidden", nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    interface VisibleActor {
+        String getName();
+
+        long getUserId();
+
+        long getAccountId();
+    }
+
+    @Query(
+            value =
+                    "SELECT DISTINCT u.id AS userId, m.account_id AS accountId, coalesce(nullif(u.name,''),u.login) AS name "
+                            + CURRENT + """
+            AND NOT m.hidden AND u.type='USER'
+            AND EXISTS (SELECT 1 FROM account_view a WHERE a.account_id=m.account_id AND a.status='ACTIVE')
+            """,
+            nativeQuery = true)
+    List<VisibleActor> visibleActors(@Param("workspaceId") long workspaceId);
+
+    default Set<Long> visibleMemberIds(long workspaceId) {
+        return visibleActors(workspaceId).stream().map(VisibleActor::getUserId).collect(Collectors.toSet());
+    }
 
     @WorkspaceAgnostic(
             "The ids come from current members in one workspace. Their teams belong to the shared provider mirror.")

@@ -256,7 +256,7 @@ describe("traceBottleneck for the review itself", () => {
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The review’s budget was used up. Its observations cover only the work it reached.",
+			text: "The review’s budget was used up. Its results cover only the work it reached.",
 			tone: "warning",
 		});
 	});
@@ -267,17 +267,17 @@ describe("traceBottleneck for the review itself", () => {
 		[
 			"ran to the end with a selected practice withheld",
 			"EXECUTION_INCOMPLETE",
-			"The review did not record an observation for every selected practice. Its observations and feedback cover only the practices it reviewed.",
+			"The review did not record a result for every selected practice. Its results and feedback cover only the practices it reviewed.",
 		],
 		[
 			"ran out of time",
 			"TIMED_OUT",
-			"It ran past the time it is allowed and was stopped. Its observations and feedback cover only the practices it reviewed.",
+			"It ran past the time it is allowed and was stopped. Its results and feedback cover only the practices it reviewed.",
 		],
 		[
 			"kept historical results without a settled answer",
 			"RESULT_WITHHELD",
-			"Its candidate observations were withheld. Its observations and feedback cover only the practices it reviewed.",
+			"Its candidate results were withheld. Its results and feedback cover only the practices it reviewed.",
 		],
 	] as const)("says a partial review that %s by its reason alone", (_, stopReason, text) => {
 		const { lineage } = lineageStateCase("complete");
@@ -458,10 +458,10 @@ describe("traceSpans", () => {
 		});
 		const spans = traceSpans(lineage, PIECE, detailOf("complete"));
 		expect(spans.map((entry) => [entry.kind, entry.label, entry.text, entry.slow])).toStrictEqual([
-			["asked", "Until asked", "10 s", false],
+			["asked", "Before request", "10 s", false],
 			["queue", "Queue", "1 min", false],
 			["run", "Run", "7 min", false],
-			["delivery", "To developer", "36 min", true],
+			["delivery", "Posting", "36 min", true],
 		]);
 		expect(traceBottleneck(lineage, PIECE, detailOf("complete"), NOW)).toMatchObject({
 			kind: "slow",

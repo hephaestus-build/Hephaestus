@@ -66,7 +66,7 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 		case "loading": {
 			return (
 				<div aria-busy="true">
-					<span className="sr-only">Loading the text…</span>
+					<span className="sr-only">Preparing text…</span>
 					<Skeleton className="h-64 w-full" />
 				</div>
 			);
@@ -75,7 +75,7 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 			return (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the text"
+					title="Couldn’t load the text"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -84,13 +84,13 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 		case "tooLong": {
 			return (
 				<p className="text-sm">
-					This range has more than 1,000 items. Choose a shorter range to copy them.
+					More than 1,000 records match. Choose a shorter period to copy them.
 				</p>
 			);
 		}
 		case "ready": {
 			return state.copy.count === 0 ? (
-				<p className="text-sm">No activity in this range.</p>
+				<p className="text-sm">No work to copy for this period</p>
 			) : (
 				<CodeBlock size="sm">
 					<CodeBlockContent wrap aria-label="Text to copy">

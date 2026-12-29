@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
@@ -70,14 +69,8 @@ public class FeedbackCopyRepository {
         long getPersonAccountId();
     }
 
-    public List<CopyCount> copyCounts(
-            long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons) {
-        return rows
-                .counts(
-                        workspaceId,
-                        feedbackIds,
-                        privateReasons.stream().map(Enum::name).collect(Collectors.toSet()))
-                .stream()
+    public List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds) {
+        return rows.counts(workspaceId, feedbackIds).stream()
                 .map(r -> new CopyCount(
                         r.getFeedbackId(), FeedbackCopyState.valueOf(r.getState()), r.getTotal(), r.getBodies()))
                 .toList();

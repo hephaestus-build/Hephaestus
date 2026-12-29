@@ -32,6 +32,7 @@ class GetReviewQueueTool implements McpTool {
              "required": ["asOf", "running", "waiting", "oldestWaitingSince", "heldForBudget", "head", "finishedLastHour", "finishedLastDay", "finishedPerHourLastDay"],
              "properties": {
                "asOf": {"type": "string", "format": "date-time"},
+               "profile": {"type": "null"},
                "running": {"type": "integer"},
                "waiting": {"type": "integer"},
                "oldestWaitingSince": {"type": ["string", "null"], "format": "date-time", "description": "When the oldest wait began, among the reviews you may read. Null if none of them waits. A waiting board review counts in waiting, but not here."},

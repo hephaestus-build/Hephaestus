@@ -472,7 +472,8 @@ Two sources name them: the copy record of the result, and the commits that are s
   A partial capture still withholds that practice, unless left-out words are the only gap.
   A result speaks for what the review read, and the server says beside it what was not read.
   Admission still refuses a citation that quotes the marker.
-- **The refusal stays private.** The line beside a result never says that a person refused.
+- **The result does not disclose the refusal.** The line beside a result never says that a person refused.
+  Workspace admins can see a current member's choice and its date in Manage people.
   Left-out words read as an ordinary gap of the same source.
   Beside another gap of that source, they add nothing to the line.
 

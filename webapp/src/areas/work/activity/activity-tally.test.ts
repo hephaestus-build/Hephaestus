@@ -102,6 +102,7 @@ describe("overviewOf", () => {
 			const detail: ActivityPersonDetail = {
 				from: monday,
 				to: new Date("2026-09-28T00:00:00Z"),
+				comparisonAvailable: false,
 				person: { id: 1, login: "ada", name: "Ada", avatarUrl: "", htmlUrl: "" },
 				kind: "PERSON",
 				counts: { ...zero, contributions: 1 },
@@ -171,6 +172,7 @@ describe("overviewOf", () => {
 			const detail = {
 				from: new Date(from),
 				to: new Date(to),
+				comparisonAvailable: false,
 				person: { id: 1, login: "synthetic", name: "Synthetic", avatarUrl: "", htmlUrl: "" },
 				kind: "PERSON",
 				counts: { ...zero, contributions: 3, pullRequestsOpened: 3 },

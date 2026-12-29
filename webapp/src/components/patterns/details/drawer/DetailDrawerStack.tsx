@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 
 import { type DetailStackEntry, detailStackKey } from "./detail-stack";
 import { useArrived } from "./use-arrived";
+import { useDrawerOpener } from "./use-drawer-opener";
 
 export interface DetailDrawerLevel {
 	/** Return to an earlier level through the same dismissal as Back. */
@@ -32,6 +33,8 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 	 * control opened the stack, as when the address did.
 	 */
 	removedFocusId?: string | undefined;
+	/** A route may capture the opener before this stack is loaded. */
+	opener?: RefObject<HTMLElement | null>;
 	children: (entry: DetailStackEntry<TKind>, level: DetailDrawerLevel) => ReactNode;
 	/**
 	 * What a level shows under its body, after whatever `children` draws for it: one place for a
@@ -65,6 +68,7 @@ export function DetailDrawerStack<TKind extends string>({
 	guardedKinds,
 	onClose,
 	removedFocusId,
+	opener,
 	footer,
 	children,
 }: DetailDrawerStackProps<TKind>) {
@@ -82,7 +86,7 @@ export function DetailDrawerStack<TKind extends string>({
 		setClosing(key === undefined ? null : { depth, key });
 	};
 
-	const opener = useOpener(stack.length > 0);
+	const lastFocused = useDrawerOpener(stack.length > 0, opener);
 
 	// Mounting is the arrival `useArrived` needs; a component left mounted on `null` has already
 	// spent its first render.
@@ -95,9 +99,9 @@ export function DetailDrawerStack<TKind extends string>({
 			key={keyAt(stack, 0)}
 			depth={0}
 			finalFocus={() =>
-				opener.current?.isConnected !== true && removedFocusId !== undefined
+				lastFocused.current?.isConnected !== true && removedFocusId !== undefined
 					? document.getElementById(removedFocusId)
-					: opener.current
+					: lastFocused.current
 			}
 			parentEntered
 			stack={stack}
@@ -114,7 +118,7 @@ export function DetailDrawerStack<TKind extends string>({
 
 interface DetailDrawerLevelViewProps<TKind extends string> extends Omit<
 	DetailDrawerStackProps<TKind>,
-	"removedFocusId"
+	"removedFocusId" | "opener"
 > {
 	depth: number;
 	/** Where focus goes when the outermost level closes; a nested level returns it to its parent. */
@@ -242,35 +246,4 @@ function pressedDepth(event: MouseEvent | undefined): number {
 				: [],
 		);
 	return depths.length > 0 ? Math.max(...depths) + 1 : 0;
-}
-
-/**
- * What opened the stack: the last element focused outside a level before the first level opened, the
- * row, link or button the reader left from. A level opened from the address finds that control
- * already blurred, so the drawer's own "element focused before opening" is the page, not the opener.
- *
- * Focus while a level is open is never the opener: a Select, menu or popover inside a level is a
- * popup of its own, nested in the level.
- */
-function useOpener(open: boolean) {
-	const opener = useRef<HTMLElement | null>(null);
-	const isOpen = useRef(open);
-	useLayoutEffect(() => {
-		isOpen.current = open;
-	}, [open]);
-	useEffect(() => {
-		const remember = ({ target }: FocusEvent) => {
-			// The dialog check covers focus a level takes before the effect above has run.
-			if (
-				!isOpen.current &&
-				target instanceof HTMLElement &&
-				target.closest('[role="dialog"]') === null
-			) {
-				opener.current = target;
-			}
-		};
-		document.addEventListener("focusin", remember);
-		return () => document.removeEventListener("focusin", remember);
-	}, []);
-	return opener;
 }

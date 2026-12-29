@@ -25,7 +25,7 @@ const globex = { displayName: "Globex", workspaceSlug: "globex" };
 
 const memberCommands = commandList({
 	workspaces: [acme, globex],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: false,
 	isOwner: false,
 	isAppAdmin: false,
@@ -34,7 +34,7 @@ const memberCommands = commandList({
 
 const adminCommands = commandList({
 	workspaces: [acme, globex],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: true,
 	isOwner: false,
 	isAppAdmin: false,
@@ -202,7 +202,7 @@ export const LongList = meta.story({
 				{ displayName: "Initech", workspaceSlug: "initech" },
 				{ displayName: "Umbrella Research", workspaceSlug: "umbrella-research" },
 			],
-			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 			isAdmin: true,
 			isOwner: true,
 			isAppAdmin: true,
@@ -368,7 +368,7 @@ export const PracticesByName = meta.story({
 
 const instanceAndWorkspaceCommands = commandList({
 	workspaces: [acme],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: true,
 	isOwner: true,
 	isAppAdmin: true,

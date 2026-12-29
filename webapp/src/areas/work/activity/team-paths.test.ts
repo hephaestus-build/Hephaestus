@@ -11,9 +11,9 @@ describe("teamPaths", () => {
 				{ id: 3, key: "orphan", name: "Orphan", parentId: 9 },
 			]),
 		).toStrictEqual([
-			{ key: "orphan", label: "Orphan" },
-			{ key: "platform", label: "Platform" },
-			{ key: "payments", label: "Platform / Payments" },
+			{ key: "3", label: "Orphan" },
+			{ key: "1", label: "Platform" },
+			{ key: "2", label: "Platform / Payments" },
 		]);
 	});
 });

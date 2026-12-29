@@ -73,6 +73,13 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
+		http.get("*/workspaces/:workspaceSlug/people", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/members", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
@@ -146,7 +153,7 @@ describe("practices by name", () => {
 		const members = screen.getByRole("group", { name: "Members" });
 		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
 		await user.click(within(members).getByRole("option", { name: "Search members for “ada”" }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 		expect(router.state.location.search).toMatchObject({ q: "ada" });
 	});
 });
@@ -600,7 +607,7 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 
 			await user.keyboard("{Enter}");
 
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 			expect(screen.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
 			expect(conversation.submissions).toStrictEqual([]);
 			expect(writes).toStrictEqual([]);

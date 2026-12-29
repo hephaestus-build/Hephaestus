@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -42,6 +43,21 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         GROUP BY practice_id HAVING BOOL_AND(state='REUSED')
         """, nativeQuery = true)
     Set<Long> practicesReusedInFull(long workspaceId, UUID reviewId);
+
+    /** The people the review checks, independent of who requested it. */
+    @Query(value = """
+        SELECT DISTINCT review_id AS reviewId, CAST(detail->>'developerId' AS bigint) AS person
+        FROM review_item WHERE workspace_id=:workspaceId AND review_id IN (:ids)
+          AND detail->>'developerId' IS NOT NULL AND state<>'WITHHELD'
+        ORDER BY review_id,person
+        """, nativeQuery = true)
+    List<Subject> subjects(long workspaceId, Collection<UUID> ids);
+
+    interface Subject {
+        UUID getReviewId();
+
+        long getPerson();
+    }
 
     /** The people whose practices the review took up. A practice that planning withheld has no job and names nobody here. */
     @Query(value = """
@@ -88,6 +104,71 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         String getStatus();
 
         Instant getCreatedAt();
+    }
+
+    /** One review can name several people or take up several practices for the same person. */
+    @Query(value = """
+        SELECT DISTINCT q.id AS reviewId, q.created_at AS createdAt, q.item_id AS itemId, q.status, links.account_id AS accountId
+        FROM review q CROSS JOIN LATERAL (
+          SELECT person_account_id AS account_id FROM result
+          WHERE workspace_id=q.workspace_id AND review_id=q.id AND item_id=q.item_id
+          UNION ALL
+          SELECT CAST(detail->>'developerId' AS bigint) FROM review_item
+          WHERE workspace_id=q.workspace_id AND review_id=q.id AND item_id=q.item_id
+            AND (job_id IS NOT NULL OR state<>'WITHHELD')
+        ) links
+        WHERE q.workspace_id=:workspaceId AND q.created_at>=:from AND q.created_at<:to
+          AND q.kind='ITEM' AND links.account_id IS NOT NULL AND\s""" + BoardAudience.REVIEW_Q + " ORDER BY q.created_at DESC, q.id DESC", nativeQuery = true)
+    List<ReviewSubject> reviewSubjects(long workspaceId, Instant from, Instant to);
+
+    interface ReviewSubject extends OwnItem {
+        long getAccountId();
+    }
+
+    /** Group before applying the cursor. An older attempt must not make the same item reappear. */
+    @Query(value = """
+        WITH named AS (
+          SELECT DISTINCT q.id, q.item_id, q.status, q.created_at
+        """ + OWN_PRACTICES + """
+          AND links.practice_id=ANY(CAST(:enabled AS bigint[]))
+          AND (CAST(:itemId AS bigint) IS NULL OR q.item_id=:itemId)
+        ), numbered AS (
+          SELECT *, count(*) OVER (PARTITION BY item_id) AS attempts,
+                 row_number() OVER (PARTITION BY item_id ORDER BY created_at DESC,id DESC) AS position_in_item
+          FROM named
+        )
+        SELECT id AS reviewId, item_id AS itemId, status, created_at AS createdAt, attempts
+        FROM numbered WHERE (position_in_item=1 OR item_id=:itemId) AND (created_at,id)<(:#{#before.at()},:#{#before.id()})
+        ORDER BY created_at DESC,id DESC LIMIT :limit
+        """, nativeQuery = true)
+    List<WorkGroup> workGroups(
+            long workspaceId, long account, Long[] enabled, @Nullable Long itemId, TimeUuidCursor before, int limit);
+
+    interface WorkGroup extends OwnItem {
+        int getAttempts();
+    }
+
+    /** Reused results keep their original review id. Attribute the link to the attempt on this page. */
+    @Query(value = """
+        SELECT DISTINCT q.id AS reviewId, r.id, r.practice_version_id AS versionId, r.outcome
+        FROM review q JOIN result r ON r.workspace_id=q.workspace_id AND r.item_id=q.item_id
+        WHERE q.workspace_id=:workspaceId AND q.id IN (:reviewIds) AND q.completed_at IS NOT NULL
+          AND r.person_account_id=:account AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
+          AND (r.review_id=q.id OR EXISTS (
+             SELECT 1 FROM review_item m WHERE m.workspace_id=q.workspace_id AND m.review_id=q.id
+               AND m.item_id=q.item_id AND m.state='REUSED' AND m.result_id=r.id))
+          AND\s""" + BoardAudience.RESULT + " ORDER BY q.id,r.id", nativeQuery = true)
+    List<Finding> findings(long workspaceId, long account, Long[] enabled, List<UUID> reviewIds);
+
+    interface Finding {
+        UUID getReviewId();
+
+        UUID getId();
+
+        @Nullable
+        Long getVersionId();
+
+        String getOutcome();
     }
 
     interface ItemEndState {

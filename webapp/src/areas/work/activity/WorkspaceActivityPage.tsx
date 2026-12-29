@@ -1,4 +1,5 @@
-import type { ActivityPeople } from "@/api/types.gen";
+import type { ReactNode } from "react";
+import type { ActivityPeople, UserInfo } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -7,24 +8,31 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import {
+	getProviderTerms,
+	PROJECT_ACTIVITY_LABEL,
+	type ProviderType,
+} from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
-import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 import {
 	type ActivityPeopleState,
+	type ActivityPeopleTableProps,
 	ActivityPeopleTable,
 	type PeopleOrder,
 } from "./ActivityPeopleTable";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
-import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
+import {
+	ActivityWorkLog,
+	type ActivityWorkLogItem,
+	type ActivityWorkLogState,
+} from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
 import { LatestActivity } from "./LatestActivity";
-import { personLevelLink } from "./people-links";
 
 /** What the team and repository pickers offer: the same in every scope. */
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
@@ -39,9 +47,12 @@ export interface WorkspaceActivityPageProps {
 	providerType: ProviderType;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
-	/** The team's slug; undefined is everyone. */
+	/** The selected team id. */
 	team: string | undefined;
 	onTeamChange: (team: string | undefined) => void;
+	teamSummary?: ReactNode;
+	personLink: ActivityPeopleTableProps["personLink"];
+	automationLink?: (person: UserInfo) => ReactNode;
 	/** Repositories by full path; none is every repository. */
 	repo: readonly string[];
 	onRepoChange: (repo: string[]) => void;
@@ -53,6 +64,10 @@ export interface WorkspaceActivityPageProps {
 	facetsError?: ReadRetry & { error: unknown };
 	/** The work of everyone in scope. Its newest rows open the overview. */
 	timeline: ActivityWorkLogState;
+	weeklySummary?: ReactNode;
+	waiting?: ReactNode;
+	scopedTimelineNotice?: ReactNode;
+	workEvents?: (item: ActivityWorkLogItem) => ReactNode;
 }
 
 /**
@@ -70,6 +85,9 @@ export function WorkspaceActivityPage({
 	onPeriodChange,
 	team,
 	onTeamChange,
+	teamSummary,
+	personLink,
+	automationLink,
 	repo,
 	onRepoChange,
 	order,
@@ -78,6 +96,10 @@ export function WorkspaceActivityPage({
 	facets,
 	facetsError,
 	timeline,
+	waiting,
+	weeklySummary,
+	scopedTimelineNotice,
+	workEvents,
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
@@ -92,16 +114,14 @@ export function WorkspaceActivityPage({
 				title={PAGE_LABELS["workspace-activity"]}
 				description={ready && coverageNote(ready.coverage)}
 			/>
-			{facetsError && (
-				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
-			)}
+			{facetsError && <QueryErrorAlert title="Couldn’t load activity filters" {...facetsError} />}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
 					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
 					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 						{repositoryKeys.length > 1 && (
 							<FacetMultiSelect
-								title="Repository"
+								title={getProviderTerms(providerType).repository}
 								options={repositoryKeys.map((key) => ({ value: key, label: key }))}
 								selected={repo}
 								onChange={(repos) => onRepoChange(repos)}
@@ -115,6 +135,7 @@ export function WorkspaceActivityPage({
 					updating={(view === "people" && stale) || (timeline.status === "ready" && timeline.stale)}
 				/>
 			</div>
+			{teamSummary}
 			<Tabs
 				value={view}
 				onValueChange={(next: unknown) => {
@@ -123,19 +144,24 @@ export function WorkspaceActivityPage({
 					}
 				}}
 			>
-				<TabsList aria-label="Work of the workspace">
+				<TabsList aria-label="Workspace activity">
 					<TabsTrigger value="people">Overview</TabsTrigger>
 					<TabsTrigger value="timeline">Timeline</TabsTrigger>
 				</TabsList>
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
+						{view === "people" && weeklySummary}
+						{view === "people" && waiting}
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} providerType={providerType} />}
-						<Section
-							size="lg"
-							title="Activity by person"
-							description={contributionsNote(providerType)}
-						>
+						{view === "people" && (
+							<LatestActivity
+								workEvents={workEvents}
+								state={timeline}
+								providerType={providerType}
+								personLink={personLink}
+							/>
+						)}
+						<Section size="lg" title={`${PROJECT_ACTIVITY_LABEL} by person`}>
 							<ActivityPeopleTable
 								state={people}
 								providerType={providerType}
@@ -143,7 +169,7 @@ export function WorkspaceActivityPage({
 								order={order}
 								onOrderChange={onOrderChange}
 								repo={repo}
-								personLink={personLevelLink}
+								personLink={personLink}
 								removedFocusId={headingId}
 								syncing={syncing}
 							/>
@@ -155,13 +181,17 @@ export function WorkspaceActivityPage({
 								description="Bots and accounts treated as automation, counted apart from people."
 							>
 								<div aria-busy={stale || undefined} data-stale={stale}>
-									<ActivityAutomationList automation={ready.automation} />
+									<ActivityAutomationList
+										automation={ready.automation}
+										personLink={automationLink}
+									/>
 								</div>
 							</Section>
 						)}
 					</div>
 				</TabsContent>
 				<TabsContent value="timeline">
+					{scopedTimelineNotice}
 					<Section
 						size="lg"
 						title="Timeline"
@@ -175,8 +205,10 @@ export function WorkspaceActivityPage({
 					>
 						<ActivityWorkLog
 							state={timeline}
+							workEvents={workEvents}
 							providerType={providerType}
 							subject={{ people: "several" }}
+							personLink={personLink}
 						/>
 					</Section>
 				</TabsContent>

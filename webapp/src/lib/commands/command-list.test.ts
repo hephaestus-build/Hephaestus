@@ -8,7 +8,7 @@ const globex = { displayName: "Globex", workspaceSlug: "globex" };
 
 const member: CommandListInputs = {
 	workspaces: [acme, globex],
-	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true },
+	activeWorkspace: { workspaceSlug: "acme", practicesEnabled: true, providerType: "GITHUB" },
 	isAdmin: false,
 	isOwner: false,
 	isAppAdmin: false,
@@ -17,6 +17,7 @@ const member: CommandListInputs = {
 };
 
 const ADMIN = [
+	"workspace-overview",
 	"practice-reviews",
 	"all-reviews",
 	"review-observations",
@@ -89,10 +90,10 @@ describe("commandList", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
-			expect.arrayContaining(["practice-setup", "create-practice", "members", "team-setup"]),
+			expect.arrayContaining(["practice-setup", "create-practice", "teams"]),
 		);
-		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
-			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+		expect(linkOf(commands, "workspace-overview")).toStrictEqual({
+			to: "/w/$workspaceSlug/overview",
 			params: { workspaceSlug: "acme" },
 		});
 		expect(linkOf(commands, "create-practice")).toStrictEqual({
@@ -105,9 +106,9 @@ describe("commandList", () => {
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
+			...ADMIN.slice(0, -1),
 			"member-onboarding",
-			...ADMIN.slice(11),
+			"workspace-audit-log",
 		]);
 	});
 
@@ -161,7 +162,7 @@ describe("commandList", () => {
 	it("leaves out the practice pages when practices are off", () => {
 		const commands = commandList({
 			...member,
-			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false, providerType: "GITHUB" },
 			showConversation: false,
 		});
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
@@ -177,7 +178,7 @@ describe("commandList", () => {
 		["practice-profile", "Practice profile"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
-		["my-reviews", "My reviews"],
+		["my-reviews", "Reviews of your work"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],
@@ -249,7 +250,7 @@ describe("commandList", () => {
 	it("gives no sequence to a page that the role does not see", () => {
 		const commands = commandList({
 			...member,
-			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false, providerType: "GITHUB" },
 			showConversation: false,
 		});
 		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);

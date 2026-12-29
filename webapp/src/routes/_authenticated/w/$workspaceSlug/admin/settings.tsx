@@ -6,6 +6,7 @@ import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-worksp
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
+	getMemberOnboardingOptions,
 	getWorkspaceOptions,
 	listWorkspaceNoticesOptions,
 	updateStatusMutation,
@@ -19,15 +20,15 @@ import {
 	WorkspaceSettingsPage,
 	WorkspaceSettingsHeader,
 } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
-import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
+import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
-import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Button } from "@/components/ui/button";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,6 +43,7 @@ import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
+	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true, suspended: true } },
 	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),
 	// A write keeps the workspace it was made in: its callbacks, its pending state and an open
 	// confirmation do not move to the next workspace.
@@ -50,6 +52,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 });
 
 const HEADING_ID = "workspace-settings-heading";
+
+function ConnectionNotices({ workspaceSlug }: { workspaceSlug: string }) {
+	const query = useQuery(listWorkspaceNoticesOptions({ path: { workspaceSlug } }));
+	const state = panelState(query, (notices) => ({ status: "ready" as const, notices }));
+	return <WorkspaceNotices workspaceSlug={workspaceSlug} state={state} />;
+}
 
 function AdminSettings() {
 	const {
@@ -126,14 +134,13 @@ function SuspendedSettings({
 
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
+
 	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
 	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
 		success: "Board reviews setting saved.",
 		error: "We could not save the board reviews setting.",
 	});
-	const noticesQuery = useQuery(
-		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
-	);
+
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -149,9 +156,13 @@ function ActiveSettings() {
 	} = useWorkspaceAccess();
 	const workspace =
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
-	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
+	const onboarding = useQuery({
+		...getMemberOnboardingOptions({ path: { workspaceSlug: routeSlug } }),
+		enabled: administrationWorkspaceSlug === undefined,
+	});
+	const { show } = useGetStartedHidden(routeSlug);
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
-	const { hiddenPeople, ...publicActivity } = useWorkspacePublicActivity({
+	const publicActivity = useWorkspacePublicActivity({
 		workspaceSlug,
 		live:
 			administrationWorkspaceSlug === undefined
@@ -181,13 +192,14 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
-				notices={
-					<WorkspaceNotices
-						workspaceSlug={workspaceSlug}
-						state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
-					/>
+				connectionNotices={<ConnectionNotices workspaceSlug={workspaceSlug} />}
+				showSetup={
+					onboarding.data?.getStartedHidden === true && (
+						<Button variant="outline" size="sm" onClick={show}>
+							Show Get started again
+						</Button>
+					)
 				}
-				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 				supportResources={
 					supportResources === undefined ? undefined : (
 						<WorkspaceSupportResourcesSection {...supportResources} removedFocusId={HEADING_ID} />
@@ -215,7 +227,6 @@ function ActiveSettings() {
 					address: workspace.workspaceAddress,
 					...publicActivity,
 				}}
-				hiddenPeople={hiddenPeople}
 				dangerZone={dangerZone}
 			/>
 		);

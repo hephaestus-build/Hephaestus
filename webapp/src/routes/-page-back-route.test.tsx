@@ -20,11 +20,7 @@ const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
 const destinations = [PROFILE, "/settings#preferences", "/our-work", "/product-feedback"];
-const adminDestinations = [
-	SETTINGS,
-	"/w/acme/admin/audit",
-	"/w/acme/admin/practices/reviews/overview",
-];
+const adminDestinations = [SETTINGS, "/w/acme/admin/audit"];
 const pages = [
 	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
@@ -80,6 +76,10 @@ beforeEach(() => {
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),
 		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/activity/facets", () =>
+			HttpResponse.json({ teams: [], repositories: [] }),
+		),
 		http.get("*/workspaces/acme/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),

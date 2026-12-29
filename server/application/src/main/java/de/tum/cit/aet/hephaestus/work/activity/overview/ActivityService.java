@@ -3,16 +3,22 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ActivityService {
+
+    private static final ActivitySummaryDTO.ActivitySummaryCount ZERO_WORK =
+            new ActivitySummaryDTO.ActivitySummaryCount(
+                    null, 0, 0, 0, 0, 0, new ActivityBreakdownDTO(0, 0, 0, 0, 0, 0, 0));
 
     private final ActivityQueryRepository queries;
     private final ActivityScopeResolver scopes;
@@ -105,6 +115,60 @@ public class ActivityService {
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
         var facets = people.facets(workspaceId);
         return people.select(workspaceId, team, repositoryKeys, facets.teams(), facets.repositories());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ActivitySummaryDTO summary(
+            long workspaceId, @Nullable String team, Set<String> repositoryKeys, ActivityPeopleRangeParams params) {
+        var scope = workspaceScope(workspaceId, team, repositoryKeys);
+        var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
+        var coverage = peopleQueries.coverage(scope);
+        var counted = scope.of(actors(scope, range));
+        if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
+            return new ActivitySummaryDTO(range.from(), range.to(), coverage, false, ZERO_WORK, List.of());
+        }
+        var buckets = peopleQueries.summarize(counted, range);
+        return new ActivitySummaryDTO(
+                range.from(),
+                range.to(),
+                coverage,
+                coverage.covers(range),
+                buckets.getFirst().toCount(),
+                buckets.stream()
+                        .skip(1)
+                        .map(ActivityPeopleQueryRepository.SummaryRow::toCount)
+                        .toList());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CursorPageDTO<ActivityWorkEventDTO> workEvents(
+            long workspaceId,
+            long workId,
+            @Nullable String team,
+            Set<String> repositoryKeys,
+            ActivityPeopleRangeParams params,
+            WorkEventPage request) {
+        var after = TimeUuidCursor.decode(request.cursor());
+        int size = request.pageSize();
+        var scope = workspaceScope(workspaceId, team, repositoryKeys);
+        var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
+        var counted = scope.of(actors(scope, range));
+        if (counted.actorIds().isEmpty() || counted.repositoryIds().isEmpty()) {
+            return CursorPageDTO.empty();
+        }
+        var types = ActivityKind.eventTypes(Set.of());
+        var position = after == null ? new TimeUuidCursor(range.from().minusSeconds(1), new UUID(0, 0)) : after;
+        var limit = Limit.of(size + 1);
+        var events = counted.inTeams()
+                ? queries.findWorkEventsInTeams(counted, types, range, workId, position, limit)
+                : queries.findWorkEvents(counted, types, range, workId, position, limit);
+        var page = events.subList(0, Math.min(events.size(), size));
+        var next = events.size() > size
+                ? new TimeUuidCursor(
+                                page.getLast().getOccurredAt(), page.getLast().getId())
+                        .encode()
+                : null;
+        return new CursorPageDTO<>(workAssembler.assembleEvents(page), next);
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {

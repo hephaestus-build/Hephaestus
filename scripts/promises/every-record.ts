@@ -256,6 +256,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackSettingsEtag: idOf(asRecord(feedbackSettings, "feedback settings"), "etag"),
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
+		scmWork: mergeRequest.workId,
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,
 		trial: idOf(trial),

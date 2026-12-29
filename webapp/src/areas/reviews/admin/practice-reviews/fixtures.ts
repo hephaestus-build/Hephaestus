@@ -159,6 +159,7 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
 		publicActivityAnswered: null,
+		aiChoice: null,
 	}),
 );
 
@@ -3026,6 +3027,7 @@ const PER_DAY = {
 function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>) {
 	return Array.from({ length: OVERVIEW_DAYS }, (_, day): ReviewBucket => ({
 		start: addDays(OVERVIEW_FROM, day),
+		breakdown: null,
 		reviews: perDay.reviews[day] ?? 0,
 		results: perDay.results[day] ?? 0,
 		feedback: perDay.feedback[day] ?? 0,
@@ -3035,6 +3037,10 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
 export const practiceReviewOverview: ShownReviewOverview = {
+	failedFeedback: {},
+	failedReviews: {},
+	withheldFeedback: {},
+	workKinds: { [ITEM_KIND.pullRequest]: 39 },
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",
@@ -3058,7 +3064,7 @@ export const practiceReviewOverview: ShownReviewOverview = {
 
 export const deliveredByLocationCounts: ReasonCount[] = [
 	{ reason: "GITHUB", description: FEEDBACK_LOCATION_DEFS.GITHUB.label, count: 8 },
-	{ reason: "CONVERSATION", description: FEEDBACK_LOCATION_DEFS.CONVERSATION.label, count: 2 },
+	{ reason: "GITLAB", description: FEEDBACK_LOCATION_DEFS.GITLAB.label, count: 2 },
 	{ reason: "PRACTICE_PAGES", description: FEEDBACK_LOCATION_DEFS.PRACTICE_PAGES.label, count: 4 },
 ];
 
@@ -3074,6 +3080,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 
 export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
 		results: NOTHING_PER_DAY,
@@ -3084,34 +3091,6 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
-};
-
-/**
- * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
- * row read from fewer than five reviews.
- */
-export const withheldReviewOverview: ReviewOverview = {
-	...practiceReviewOverview,
-	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
-		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
-	),
-	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
-	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
-	resultsMarkedIncorrect: null,
-	feedback: null,
-	practices: [
-		...practiceCounts.slice(0, 2).map((counts) => ({
-			...counts,
-			results: { ...counts.results, couldNotDetermine: null },
-			resultsMarkedIncorrect: null,
-		})),
-		...practiceCounts.slice(2, 3).map((counts) => ({
-			...counts,
-			results: null,
-			resultsMarkedIncorrect: null,
-			feedback: null,
-		})),
-	],
 };
 
 export function readyReviewOverview(
@@ -3170,6 +3149,15 @@ const queueItem = (
 	reviewId: `0c0c0c0c-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	status: state === "running" ? "RUNNING" : "QUEUED",
+	operation: "REVIEW",
+	people:
+		index === 1
+			? [{ accountId: "1", displayName: "Sam Lee", providerLogin: "sam", avatarUrl: null }]
+			: [],
+	delayReason: null,
+	attempt: 1,
+	models: null,
+	tokens: null,
 	progress: null,
 	heldForBudget: state === "held",
 	item,
@@ -3191,6 +3179,7 @@ export const idleReviewQueue: ReviewQueue = {
 	waiting: 0,
 	heldForBudget: 0,
 	oldestWaitingSince: null,
+	profile: null,
 	head: [],
 	finishedLastHour: 12,
 	finishedLastDay: 96,

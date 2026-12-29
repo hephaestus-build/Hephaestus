@@ -47,6 +47,7 @@ export function ownMembership(
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
 		publicActivityAnswered: null,
+		aiChoice: null,
 		...overrides,
 	};
 }

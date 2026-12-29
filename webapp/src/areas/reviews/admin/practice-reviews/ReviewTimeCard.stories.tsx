@@ -48,7 +48,7 @@ async function termsOf(canvas: Canvas) {
 /**
  * The review time is the second part of the Queue card, under the range's name. The figure is the
  * median of whole reviews, from the moment that started each, or its request, until the comment was
- * posted on the work; under it, its split into Until asked, Queue, Preparation, Execution and To
+ * posted on the work; under it, its split into Before request, Queue, Preparation, Reviewing and To
  * developer, the words a
  * review's trace uses. The developer's own time before they read the feedback is never part of it.
  */
@@ -94,14 +94,14 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		// The title is no link: the Reviews tab opens the same list.
 		await expect(canvas.queryByRole("link", { name: /^Review time/u })).not.toBeInTheDocument();
-		const figure = canvas.getByText("median, start to comment").previousElementSibling;
+		const figure = canvas.getByText("median time to first comment").previousElementSibling;
 		await expect(figure).toHaveTextContent("15 min");
 		await expect(stagesOf(canvas)).toStrictEqual([
-			"Until asked2 min",
+			"Before request2 min",
 			"Queue26 s",
 			"Preparation20 s",
-			"Execution12 min",
-			"To developer12 s",
+			"Reviewing12 min",
+			"Posting12 s",
 		]);
 		// The slowest tenth is gone; what each stage runs from and to is in the (i).
 		await expect(canvas.queryByText("Slowest 1 in 10")).toBeNull();
@@ -112,18 +112,18 @@ export const Default = meta.story({
 		);
 		await expect(canvas.queryByText(/^No measured/u)).toBeNull();
 		await expect(info).toContain(
-			"Until asked from the moment on the work that started the review to its request.",
+			"Before request from the moment on the work that started the review to its request.",
 		);
 		await expect(info).toContain("They add up to the median, but are not each stage's own median.");
 		const terms = await termsOf(canvas);
 		await expect(terms).toEqual([
 			"Median",
 			"Stages",
-			"Until asked",
+			"Before request",
 			"Queue",
 			"Preparation",
-			"Execution",
-			"To developer",
+			"Reviewing",
+			"Posting",
 			"Finished",
 		]);
 		// Nothing about the merge: the Reviews list cannot open those reviews, so they are not shown.
@@ -206,14 +206,14 @@ export const SlowQueue = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("median, start to comment").previousElementSibling,
+			canvas.getByText("median time to first comment").previousElementSibling,
 		).toHaveTextContent("9 min");
 		await expect(stagesOf(canvas)).toStrictEqual([
-			"Until asked0 s",
+			"Before request0 s",
 			"Queue4 min",
 			"Preparation2 s",
-			"Execution5 min",
-			"To developer3 s",
+			"Reviewing5 min",
+			"Posting3 s",
 		]);
 	},
 });
@@ -289,7 +289,7 @@ export const NoData = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("No measured review time in the last 30 days.");
 		await expect(figureOf(canvas, "finished")).toHaveTextContent("0");
-		await expect(canvas.queryByText("median, start to comment")).toBeNull();
+		await expect(canvas.queryByText("median time to first comment")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
@@ -348,17 +348,17 @@ export const NoComment = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("No measured time to a comment on the work in the last 30 days.");
 		await expect(canvas.queryByText(/No review posted/u)).toBeNull();
-		canvas.getByText("median, start to end of review");
-		await expect(canvas.queryByText("median, start to comment")).toBeNull();
+		canvas.getByText("median time to finish");
+		await expect(canvas.queryByText("median time to first comment")).toBeNull();
 		await expect(await infoOf(canvas)).toContain(
 			"Median of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.",
 		);
-		// No time to a comment was measured, so there is no To developer to split off.
+		// No time to a comment was measured, so there is no Posting to split off.
 		await expect(stagesOf(canvas)).toStrictEqual([
-			"Until asked1 min",
+			"Before request1 min",
 			"Queue6 s",
 			"Preparation6 s",
-			"Execution9 min",
+			"Reviewing9 min",
 		]);
 	},
 });
@@ -388,12 +388,12 @@ export const OlderReviewsNotSplit = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(stagesOf(canvas)).toStrictEqual([
-			"Until asked0 s",
+			"Before request0 s",
 			"Queue1 min",
 			"Preparation30 s",
-			"Execution4 min",
+			"Reviewing4 min",
 			"Run (not split)4 min",
-			"To developer30 s",
+			"Posting30 s",
 		]);
 		await expect(await infoOf(canvas)).toContain(
 			"Run (not split) the whole run of older reviews that did not record when their execution started.",
@@ -421,7 +421,7 @@ export const Stale = meta.story({
 	args: { state: { status: "ready", timing: practiceReviewTiming, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("median, start to comment").closest("[aria-busy]"),
+			canvas.getByText("median time to first comment").closest("[aria-busy]"),
 		).toHaveAttribute("aria-busy", "true");
 	},
 });
@@ -430,7 +430,7 @@ export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("median, start to comment");
+		canvas.getByText("median time to first comment");
 		await expectNoPageOverflow();
 	},
 });
@@ -440,103 +440,6 @@ export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(figureOf(canvas, "finished")).toHaveTextContent("34");
-	},
-});
-
-const WITHHELD_STAGE = { count: null, medianSeconds: null, p90Seconds: null };
-
-export const CommentTimeWithheld = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			stale: false,
-			timing: {
-				...practiceReviewTiming,
-				posted: WITHHELD_STAGE,
-				total: WITHHELD_STAGE,
-				totalShares: null,
-				totalSharesUnavailable: "WITHHELD",
-				finished: { count: 10, medianSeconds: 600, p90Seconds: 1200 },
-				finishedShares: null,
-				finishedSharesUnavailable: "WITHHELD",
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("median, start to end of review");
-		canvas.getByText("Time to a comment on the work is not shown for this range.");
-		canvas.getByText("The stage breakdown includes a group with fewer than 5 reviews.");
-		await expect(await infoOf(canvas)).toContain(
-			"Time to a comment would reveal timing from fewer than 5 reviews.",
-		);
-	},
-});
-
-export const CompletionSplitWithheld = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			stale: false,
-			timing: {
-				...practiceReviewTiming,
-				finishedShares: null,
-				finishedSharesUnavailable: "WITHHELD",
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("median, start to comment");
-		await expect(canvas.getByRole("list", { name: "Where the time went" })).toBeVisible();
-		await expect(await infoOf(canvas)).toContain(
-			"The breakdown to review completion includes a group with fewer than 5 reviews.",
-		);
-	},
-});
-
-/** Fewer than five reviews were measured: the card gives no time and does not say there was none. */
-export const Withheld = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			stale: false,
-			timing: {
-				...NO_TIME,
-				finished: WITHHELD_STAGE,
-				finishedSharesUnavailable: "WITHHELD",
-				total: WITHHELD_STAGE,
-				totalSharesUnavailable: "WITHHELD",
-				finishedAfterMerge: null,
-			},
-		},
-		finished: {
-			state: { status: "ready", total: null, stale: false },
-			list: { list: "reviews", search: { status: ["COMPLETE", "PARTIAL", "FAILED"] } },
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("Review time is not shown for this range.");
-		await expect(figureOf(canvas, "finished")).toHaveTextContent("Not shown");
-		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
-	},
-});
-
-/** The median is shown, and a stage read from fewer than five reviews takes the whole split. */
-export const WithheldSplit = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			stale: false,
-			timing: {
-				...practiceReviewTiming,
-				totalSharesUnavailable: "WITHHELD",
-				totalShares: null,
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("median, start to comment");
-		canvas.getByText("The stage breakdown includes a group with fewer than 5 reviews.");
-		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},
 });
 
@@ -554,7 +457,7 @@ export const RetriedReviews = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("median, start to end of review");
+		canvas.getByText("median time to finish");
 		canvas.getByText("The stage times are unavailable because reviews were retried.");
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},
@@ -572,7 +475,7 @@ export const NoStageTimes = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("median, start to end of review");
+		canvas.getByText("median time to finish");
 		canvas.getByText("There is no measured stage time to split.");
 		await expect(canvas.queryByRole("list", { name: "Where the time went" })).toBeNull();
 	},

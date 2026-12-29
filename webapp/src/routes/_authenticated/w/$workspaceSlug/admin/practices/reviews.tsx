@@ -7,6 +7,7 @@ import {
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
@@ -32,11 +33,16 @@ import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 
-import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+const ReviewsDrawer = lazy(async () =>
+	import("./reviews/-PracticeReviewDrawer").then(({ PracticeReviewDrawer }) => ({
+		default: PracticeReviewDrawer,
+	})),
+);
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
@@ -55,6 +61,7 @@ function ReviewsLayoutRoute() {
 	const { detail } = Route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
+	const opener = useDrawerOpener(stack.length > 0);
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
 	const selected = useReviewSelection(workspaceSlug, selectionScope);
@@ -117,12 +124,17 @@ function ReviewsLayoutRoute() {
 			>
 				<Outlet />
 			</PracticeReviewsLayout>
-			<PracticeReviewDrawer
-				workspaceSlug={workspaceSlug}
-				stack={stack}
-				onClose={controls.close}
-				onOpenOverTrace={openOverTrace}
-			/>
+			{stack.length > 0 && (
+				<Suspense fallback={null}>
+					<ReviewsDrawer
+						workspaceSlug={workspaceSlug}
+						stack={stack}
+						opener={opener}
+						onClose={controls.close}
+						onOpenOverTrace={openOverTrace}
+					/>
+				</Suspense>
+			)}
 		</>
 	);
 }

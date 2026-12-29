@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -108,6 +109,197 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Test
+    void shouldListPeopleWithoutWorkAndKeepAnotherWorkspacesPeopleOut() {
+        User owner = persistUser("directory-owner");
+        User reader = persistUser("directory-reader");
+        User within = persistUser("directory-within");
+        User unclaimed = persistUser("directory-unclaimed");
+        User hidden = persistUser("directory-hidden");
+        User former = persistUser("directory-former");
+        User outside = persistUser("directory-outside");
+        Workspace workspace = createWorkspace("people-test", "People test", "people-test", AccountType.ORG, owner);
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, within, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, unclaimed, WorkspaceRole.MEMBER);
+        var concealed = ensureMembership(workspace, hidden, WorkspaceRole.MEMBER);
+        concealed.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(concealed);
+        var left = ensureMembership(workspace, former, WorkspaceRole.MEMBER);
+        left.setLeftAt(left.getJoinedAt());
+        workspaceMembershipRepository.saveAndFlush(left);
+        createWorkspace("people-other", "People other", "people-other", AccountType.ORG, outside);
+        for (User user : List.of(owner, reader, within, hidden, former, outside)) {
+            var account = accounts.findById(accountId(user)).orElseThrow();
+            account.claim();
+            accounts.saveAndFlush(account);
+        }
+        String token = "mock-jwt-member-" + accountId(reader);
+
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.id=='" + accountId(within) + "')]")
+                .isNotEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(unclaimed) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(outside) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(hidden) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(former) + "')]")
+                .isEmpty()
+                .jsonPath("$.content[0].role")
+                .doesNotExist();
+
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(within))
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(Long.toString(accountId(within)))
+                .jsonPath("$.feedback")
+                .doesNotExist();
+        for (User unavailable : List.of(outside, hidden, former, unclaimed)) {
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(unavailable))
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people?q=directory-unclaimed", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(Long.toString(accountId(unclaimed)));
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(former))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.formerMember")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldLimitNamedAiChoicesAndTheirCountsToTheCurrentWorkspacesAdmins() {
+        var owner = persistUser("choices-owner");
+        var elsewhere = persistUser("choices-elsewhere");
+        var member = persistUser("choices-member");
+        var workspace = createWorkspace("choice-team", "Team", "team", AccountType.ORG, owner);
+        var other = createWorkspace("choice-other", "Other", "other", AccountType.ORG, elsewhere);
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("choices-unclaimed"), WorkspaceRole.MEMBER);
+        for (var user : List.of(owner, elsewhere, member)) {
+            var account = accounts.findById(accountId(user)).orElseThrow();
+            account.claim();
+            accounts.saveAndFlush(account);
+        }
+        var account = accounts.findById(accountId(member)).orElseThrow();
+        var chosenAt = Instant.parse("2026-01-03T11:00:00Z");
+        String base = "/workspaces/" + workspace.getWorkspaceSlug() + "/members";
+        String admin = "mock-jwt-member-" + accountId(owner);
+        for (AiChoice choice : AiChoice.values()) {
+            account.setAiChoice(choice);
+            account.setAiChoiceAt(chosenAt);
+            account = accounts.saveAndFlush(account);
+            webTestClient
+                    .get()
+                    .uri(base + "?filter=" + choice.name())
+                    .headers(h -> h.setBearerAuth(admin))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].account.id")
+                    .isEqualTo(Long.toString(accountId(member)))
+                    .jsonPath("$.content[0].aiChoice.choice")
+                    .isEqualTo(choice.name())
+                    .jsonPath("$.content[0].aiChoice.chosenAt")
+                    .isEqualTo(chosenAt.toString());
+        }
+        webTestClient
+                .get()
+                .uri(base + "/ai-choices")
+                .headers(h -> h.setBearerAuth(admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.cloud")
+                .isEqualTo(1)
+                .jsonPath("$.unanswered")
+                .isEqualTo(1)
+                .jsonPath("$.noAi")
+                .isEqualTo(0)
+                .jsonPath("$.inHouseOnly")
+                .isEqualTo(0);
+        webTestClient
+                .get()
+                .uri(base + "?filter=UNANSWERED")
+                .headers(h -> h.setBearerAuth(admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].account.id")
+                .isEqualTo(Long.toString(accountId(owner)));
+        for (String path : List.of(base + "?filter=CLOUD", base + "/ai-choices")) {
+            webTestClient
+                    .get()
+                    .uri(path)
+                    .headers(h -> h.setBearerAuth("mock-jwt-member-" + accountId(member)))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?accountId={id}", other.getWorkspaceSlug(), accountId(member))
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + accountId(elsewhere)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(member))
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + accountId(member)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.aiChoice")
+                .doesNotExist();
+    }
 
     @Test
     @WithAdminUser
@@ -336,6 +528,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(2)
                 .jsonPath("$.content[0].account.id")
                 .isEqualTo(Long.toString(accountId(beta)));
+        var noLocalTeam = persistUser("member-with-only-a-foreign-team");
+        ensureMembership(workspace, noLocalTeam, WorkspaceRole.MEMBER);
+        teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, noLocalTeam, TeamMembership.Role.MEMBER));
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?withoutTeam=true", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.account.id=='" + accountId(noLocalTeam) + "')]")
+                .isNotEmpty()
+                .jsonPath("$.content[?(@.account.id=='" + accountId(alpha) + "')]")
+                .isEmpty();
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/members?team={team}", workspace.getWorkspaceSlug(), foreignTeam.getId())

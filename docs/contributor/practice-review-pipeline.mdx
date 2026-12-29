@@ -449,7 +449,7 @@ A pause or a deferral leaves the cursor at the last target that the batch proces
 If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
-A person's AI choice is private, so it skips no target.
+A person's AI choice does not make the batch skip a target.
 The batch offers the work, and the review [withholds the practices](#a-model-for-the-people-of-a-review).
 A row from an earlier release counted such a skip as `NO_ACTIVE_PRACTICE`.
 See [What staff read of a private reason](#what-staff-read-of-a-private-reason).
@@ -597,10 +597,10 @@ Such a choice has these results:
 - A trial of another person's work answers with `withheldReason` `ROLE_UNAVAILABLE`.
 - A person who changes their AI choice after the event is reviewed on the next event of that item.
 - A comment request that is refused gets a public reply on the work.
-  A person's AI choice is private.
+  A public reply must not disclose a person's AI choice.
   Thus, each choice gives the same reply and the same log line as a missing model.
   The reply is "an AI review is not available for this pull request now".
-  Staff do not read the real reason on any screen.
+  Workspace admins can read a current member's AI choice in Manage people.
   [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
 - A retry can pass when the person changes their choice.
   For In-house, it can also pass when an admin assigns an In-house model.
@@ -638,14 +638,12 @@ If a writer refuses AI, the model gateway sends nothing:
 
 ### What staff read of a private reason
 
-[ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 gives admins the exact reason. The code does not follow it yet.
-The rows keep the exact reason, and the person reads it on their own pages.
-Today a staff read replaces it with a reason that also has other causes:
+Workspace admins read the recorded feedback stop reason in the list, filter, counts and detail.
+The research export applies its own disclosure rules.
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
-| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
-| `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
+| `CONSENT_WITHHELD` of a practice | `WORK_NOT_PERMITTED` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
 | The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The steps of a personal review | None of them. Which steps ran can show that the review found something | The steps of a review, over HTTP and MCP (`ReviewRunDetails`) |
@@ -1972,9 +1970,9 @@ When only part of a result remains, the composer receives the remaining problems
 It does not receive the result summary or explanation.
 The practice-page composer also skips history occurrences that carry an answered problem.
 If an answer leaves a destination or a private practice with no eligible candidates, the server records `NOTHING_NEW`.
-Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer stays quiet.
+The feedback counts distinguish `NOTHING_NEW` from `COMPOSER_WITHHELD`.
 
-For older feedback with a held copy beside sent copies, staff see only the visible copies.
+Staff can check the stop reason of each withheld copy.
 The visible copies keep their original IDs and positions.
 
 A composition plan counts answers to other reviews that the developer gave before the plan's first admission.

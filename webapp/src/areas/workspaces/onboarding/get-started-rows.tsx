@@ -45,7 +45,7 @@ export interface GetStartedLinks {
 	/** The example of feedback; absent where the workspace reviews no practices. */
 	example?: ReactElement;
 	conversation: ReactElement;
-	/** The workspace's setup summary; only for a reader who administers the workspace. */
+	/** The workspace's Overview; only for a reader who administers the workspace. */
 	adminSetup?: ReactElement;
 	/** Where an admin repairs a required integration, by its provider type; only for an admin. */
 	adminIntegration?: (providerType: string) => ReactElement;
@@ -215,7 +215,7 @@ function workspaceSetupRow(
 			id: "workspace-setup",
 			title: "Set up the workspace",
 			...workSourceSetup(sources?.find((source) => source.active) ?? sources?.[0]),
-			action: <InlineLink render={adminSetup}>Open the setup summary</InlineLink>,
+			action: <InlineLink render={adminSetup}>Open Overview</InlineLink>,
 			continueTo: adminSetup,
 		},
 	];
@@ -273,7 +273,7 @@ function reviewRow(
 
 /**
  * Where the review step leads. A review that waits for the reader's request leads to the page where
- * they ask; a setup gap that the reader administers leads to the setup summary. Otherwise the
+ * they ask; a setup gap that the reader administers leads to Overview. Otherwise the
  * reader's own work starts the review, or it is under way.
  */
 function reviewContinue(

@@ -12,22 +12,21 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.MemberAiChoicesDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -41,7 +40,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 @Validated
 @WorkspaceScopedController
@@ -51,6 +49,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class MembershipController {
 
     private final MembershipService workspaceMembershipService;
+    private final MemberAdminQuery adminQuery;
     private final MembershipViews views;
     private final OwnerAppointmentService ownerAppointments;
 
@@ -87,6 +86,15 @@ public class MembershipController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/ai-choices")
+    @RequireWorkspaceAdminMembership
+    @Operation(
+            operationId = "getMemberAiChoices",
+            summary = "Count the AI choices of current members with active accounts")
+    public MemberAiChoicesDTO aiChoices(WorkspaceContext context) {
+        return adminQuery.aiChoices(context.id());
+    }
+
     @GetMapping
     @RequireAtLeastWorkspaceAdmin
     @Operation(
@@ -95,14 +103,10 @@ public class MembershipController {
             description = "The list of members is for workspace admins.")
     public ResponseEntity<OffsetPageDTO<WorkspaceMembershipDTO>> listMembers(
             WorkspaceContext context,
-            @RequestParam(required = false) @Nullable String q,
-            @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable Long team,
-            @Parameter(description = "Only current members whose account is active")
-                    @RequestParam(defaultValue = "false")
-                    boolean active,
+            @Valid @ParameterObject MemberListParams filters,
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
-        return ResponseEntity.ok(OffsetPageDTO.from(views.page(
-                context.id(), workspaceMembershipService.listMembers(context.id(), q, team, active, pageable))));
+        var listing = adminQuery.adminMembers(context.id(), filters, pageable);
+        return ResponseEntity.ok(OffsetPageDTO.from(views.page(context.id(), listing.page(), listing.choices())));
     }
 
     @PostMapping("/assign")

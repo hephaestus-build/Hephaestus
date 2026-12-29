@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -52,6 +53,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         String getKind();
 
         long getNativeId();
+    }
+
+    @Override
+    default Set<String> activityKinds() {
+        return Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
     }
 
     @Override

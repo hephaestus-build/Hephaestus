@@ -39,7 +39,7 @@ export const Confirming = meta.story({
 		});
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Bob Smith loses access to this workspace, and Hephaestus stops sending them practice feedback here. Their history stays recorded, and you can add them back on this page.",
+			"Bob Smith loses access to this workspace, and Hephaestus stops sending them practice feedback here. Their history remains in the workspace. You can add them back here.",
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
@@ -51,7 +51,7 @@ export const MembersFromAProvider = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(dialog).toHaveAccessibleDescription(
-			/If they are still a member in GitHub, the next sync adds them back\.$/u,
+			/If they’re still a member in GitHub, the next sync will add them back\.$/u,
 		);
 	},
 });

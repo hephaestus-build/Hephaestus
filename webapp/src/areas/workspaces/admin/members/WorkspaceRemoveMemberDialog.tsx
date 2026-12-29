@@ -36,10 +36,10 @@ export function WorkspaceRemoveMemberDialog({
 			description={({ name }) =>
 				[
 					`${name} loses access to this workspace, and Hephaestus stops sending them practice feedback here.`,
-					"Their history stays recorded, and you can add them back on this page.",
+					"Their history remains in the workspace. You can add them back here.",
 					providerLabel === undefined
 						? null
-						: `If they are still a member in ${providerLabel}, the next sync adds them back.`,
+						: `If they’re still a member in ${providerLabel}, the next sync will add them back.`,
 				]
 					.filter((sentence) => sentence !== null)
 					.join(" ")

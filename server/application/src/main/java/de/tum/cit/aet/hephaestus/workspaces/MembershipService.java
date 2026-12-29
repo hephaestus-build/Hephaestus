@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch.MemberFilter;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
@@ -172,6 +173,51 @@ public class MembershipService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Membership> listMembers(
             long workspaceId, @Nullable String query, @Nullable Long teamId, boolean activeOnly, Pageable pageable) {
+        var filters = new MemberListParams(query, teamId, activeOnly, false, false, false, null, null);
+        return search(workspaceId, filters, false, List.of(), null, pageable);
+    }
+
+    public record DirectoryMember(long accountId, boolean hidden, boolean left) {
+        private static DirectoryMember from(Membership member) {
+            return new DirectoryMember(
+                    Objects.requireNonNull(member.getAccountId()), member.isHidden(), member.getLeftAt() != null);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public DirectoryMember directoryMember(long workspaceId, long accountId) {
+        return DirectoryMember.from(requireMembership(workspaceId, accountId));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<DirectoryMember> listDirectoryMembers(
+            long workspaceId,
+            @Nullable String query,
+            @Nullable Long teamId,
+            boolean withoutTeam,
+            Collection<Long> excludedTeams,
+            Pageable pageable) {
+        var filters = new MemberListParams(query, teamId, false, false, false, withoutTeam, null, null);
+        return search(workspaceId, filters, !access.isAdmin(), excludedTeams, null, pageable)
+                .map(DirectoryMember::from);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Membership> adminPage(
+            long workspaceId, MemberListParams filters, @Nullable Collection<Long> matches, Pageable pageable) {
+        return search(workspaceId, filters, false, List.of(), matches, pageable);
+    }
+
+    private Page<Membership> search(
+            long workspaceId,
+            MemberListParams filters,
+            boolean visibleCurrentOnly,
+            Collection<Long> excludedTeams,
+            @Nullable Collection<Long> matches,
+            Pageable pageable) {
+        var query = filters.q();
+        var teamId = filters.team();
+        boolean withoutTeam = Boolean.TRUE.equals(filters.withoutTeam());
         var order = pageable.getSort().stream()
                 .map(key -> {
                     var field = switch (key.getProperty()) {
@@ -186,10 +232,11 @@ public class MembershipService {
                     return new MembershipSearch.Order(field, key.getDirection());
                 })
                 .toList();
+        if (matches != null && matches.isEmpty()) return Page.empty(pageable);
         var filter = new MembershipSearch.Filter(
                 workspaceId,
                 provider.findIdentityProviderId(workspaceId).orElse(null),
-                teamId == null
+                teamId == null && !withoutTeam
                         ? null
                         : workspaces
                                 .findById(workspaceId)
@@ -197,7 +244,16 @@ public class MembershipService {
                                 .orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
-                activeOnly);
+                Boolean.TRUE.equals(filters.active()) || filters.filter() == MemberFilter.OUTSIDE_REVIEW_SCOPE,
+                Boolean.TRUE.equals(filters.hidden()),
+                Boolean.TRUE.equals(filters.former()),
+                visibleCurrentOnly,
+                withoutTeam,
+                excludedTeams.isEmpty() ? List.of(-1L) : excludedTeams,
+                access.isAdmin(),
+                filters.filter() == MemberFilter.NOT_SIGNED_IN,
+                filters.accountId(),
+                matches);
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();
         if (ids.hasContent()) {

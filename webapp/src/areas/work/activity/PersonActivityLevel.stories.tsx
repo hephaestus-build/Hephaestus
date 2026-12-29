@@ -144,7 +144,7 @@ export const Absent = meta.story({
 	args: { user: undefined, absent: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("No activity in this range")).toBeVisible();
+		await expect(panel.getByText("No project activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
 	},
 });

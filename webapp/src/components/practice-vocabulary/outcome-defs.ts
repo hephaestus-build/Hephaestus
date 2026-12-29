@@ -13,7 +13,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 	NOT_MET: {
 		label: "Not met",
 		icon: WrenchIcon,
-		badgeVariant: "destructive",
+		badgeVariant: "warning",
 		description: "The applicable practice standard is not met in the reviewed evidence.",
 	},
 	DOES_NOT_APPLY: {
@@ -33,7 +33,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 
 export function outcomeCountNoun(outcome: Outcome, count: number): string {
 	const label = definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase();
-	return `${label} ${count === 1 ? "observation" : "observations"}`;
+	return `${label} ${count === 1 ? "result" : "results"}`;
 }
 
 export function problemCount(count: number): string {

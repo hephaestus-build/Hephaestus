@@ -65,7 +65,16 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", ({ params }) =>
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/reviewed-work/members", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/people/open-work", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/people", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/:workspaceSlug/members", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
@@ -127,7 +136,7 @@ describe("the page tools for a browser assistant", () => {
 		renderRouteAtWithRouter("/settings");
 
 		await registeredTools();
-		expect(openPageIds(liveOpenPage())).toContain("members");
+		expect(openPageIds(liveOpenPage())).toContain("practice-setup");
 	});
 
 	it("register nothing without the grant, and register when the person grants it", async () => {
@@ -185,7 +194,7 @@ describe("the page tools for a browser assistant", () => {
 		renderRouteAtWithRouter("/settings");
 		await registeredTools();
 		const first = liveOpenPage();
-		expect(openPageIds(first)).toContain("members");
+		expect(openPageIds(first)).toContain("practice-setup");
 
 		// The sidebar's workspace switcher: the settings page lists the workspace again to leave it.
 		await user.click(
@@ -195,7 +204,7 @@ describe("the page tools for a browser assistant", () => {
 
 		await waitFor(() => expect(first.signal.aborted).toBe(true), ROUTE_RENDER_WAIT);
 		await registeredTools();
-		await waitFor(() => expect(openPageIds(liveOpenPage())).not.toContain("members"));
+		await waitFor(() => expect(openPageIds(liveOpenPage())).not.toContain("practice-setup"));
 		expect(openPageIds(liveOpenPage())).toContain("activity");
 	});
 });

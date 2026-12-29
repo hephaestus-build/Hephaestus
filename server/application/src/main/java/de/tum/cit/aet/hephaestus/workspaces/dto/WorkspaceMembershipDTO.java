@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -13,6 +14,12 @@ import org.jspecify.annotations.Nullable;
 public record WorkspaceMembershipDTO(
         @NonNull AccountRefDTO account,
         @NonNull WorkspaceRole role,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description =
+                        "True when the instance admin role gives the reader admin access beyond their workspace membership.")
+        boolean elevatedViaInstanceAdmin,
 
         @Schema(
                 description = "Who decided the role: PROVIDER while the organization or group roster sets it at each"
@@ -43,4 +50,13 @@ public record WorkspaceMembershipDTO(
                         + " the answer. Null unless the reader is a workspace admin, the workspace publishes"
                         + " public activity, and the member has not left.")
         @Nullable
-        Boolean publicActivityAnswered) {}
+        Boolean publicActivityAnswered,
+
+        @Schema(
+                description =
+                        "The current member's choice, on the workspace admin list only. A null choice inside the object means the member has not chosen yet.")
+        @Nullable
+        MemberChoiceDTO aiChoice) {
+    public record MemberChoiceDTO(
+            @Nullable AiChoice choice, @Nullable Instant chosenAt) {}
+}

@@ -1,5 +1,6 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
-import { type ReactNode, useId } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
+import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 
 import { cn } from "cn";
 import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
@@ -34,6 +35,7 @@ import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
 	work?: Pick<WorkItem, "type" | "state" | "isDraft" | "number" | "title" | "htmlUrl"> & {
+		id?: number;
 		repository?: Pick<RepositoryInfo, "name">;
 		author?: Pick<UserInfo, "login" | "name">;
 	};
@@ -62,9 +64,13 @@ export type ActivityWorkLogState = PanelState<
 export type WorkLogSubject = { people: "one"; login: string | undefined } | { people: "several" };
 
 export interface ActivityWorkLogProps {
+	collapseEarlier?: boolean;
+	workEvents?: (item: ActivityWorkLogItem) => ReactNode;
 	state: ActivityWorkLogState;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
+	feedbackLink?: (workId: number) => ReactElement | undefined;
+	personLink?: (person: UserInfo) => ReactElement;
 }
 
 const SKELETON_ROWS = 4;
@@ -74,13 +80,21 @@ const SKELETON_ROWS = 4;
  * pull request are one row with "40" — newest first and grouped by the local day of the latest
  * event. Each row leads with the work and opens it on the provider.
  */
-export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLogProps) {
+export function ActivityWorkLog({
+	collapseEarlier = false,
+	workEvents,
+	state,
+	providerType,
+	subject,
+	feedbackLink,
+	personLink,
+}: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load activity"
+				title="Couldn’t load activity"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -102,7 +116,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 		state.refreshFailure === undefined ? undefined : (
 			<QueryErrorAlert
 				error={state.refreshFailure.error}
-				title="We could not refresh activity"
+				title="Couldn’t refresh activity"
 				pending={state.refreshFailure.pending}
 				onRetry={state.refreshFailure.onRetry}
 			/>
@@ -116,30 +130,39 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 		);
 	}
 	const today = new Date(nowMs);
-	return (
-		<div
-			aria-busy={state.stale || state.isLoadingMore || undefined}
-			className="space-y-6"
-			data-stale={state.stale}
-		>
-			{refreshAlert}
-			{groupByDay(state.items).map(({ day, items }) => (
-				<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
-					{items.map((item) => (
-						<WorkLogRow
-							key={item.id}
-							item={item}
-							providerType={providerType}
-							subject={subject}
-							when={
-								<time dateTime={item.lastOccurredAt.toISOString()}>
-									{formatTime(item.lastOccurredAt)}
-								</time>
-							}
-						/>
-					))}
-				</DayGroup>
+	const groups = groupByDay(state.items);
+	const yesterday = subDays(startOfDay(today), 1);
+	const firstEarlier = collapseEarlier ? groups.findIndex(({ day }) => day < yesterday) : -1;
+	const visible = firstEarlier === -1 ? groups.length : firstEarlier;
+	const rows = groups.map(({ day, items }) => (
+		<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
+			{items.map((item) => (
+				<WorkLogRow
+					key={item.id}
+					details={
+						!state.stale &&
+						(item.people?.length ?? 0) > 1 &&
+						item.work?.id !== undefined &&
+						workEvents
+							? workEvents(item)
+							: undefined
+					}
+					item={item}
+					providerType={providerType}
+					subject={subject}
+					personLink={personLink}
+					feedbackLink={item.work?.id === undefined ? undefined : feedbackLink?.(item.work.id)}
+					when={
+						<time dateTime={item.lastOccurredAt.toISOString()}>
+							{formatTime(item.lastOccurredAt)}
+						</time>
+					}
+				/>
 			))}
+		</DayGroup>
+	));
+	const more = (
+		<>
 			{/* An earlier page starts at an earlier day, so its placeholder is a day of rows. */}
 			{state.isLoadingMore && <DayGroupSkeleton rows={LOADING_MORE_ROWS} />}
 			<LoadMore
@@ -150,6 +173,27 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 				onLoadMore={state.onLoadMore}
 				items="earlier activity"
 			/>
+		</>
+	);
+	return (
+		<div
+			aria-busy={state.stale || state.isLoadingMore || undefined}
+			className="space-y-6"
+			data-stale={state.stale}
+		>
+			{refreshAlert}
+			{rows.slice(0, visible)}
+			{firstEarlier !== -1 || (collapseEarlier && state.hasMore) ? (
+				<Collapsible>
+					<CollapsibleSummary>Show earlier</CollapsibleSummary>
+					<CollapsibleContent className="space-y-6 pt-3">
+						{rows.slice(visible)}
+						{more}
+					</CollapsibleContent>
+				</Collapsible>
+			) : (
+				more
+			)}
 		</div>
 	);
 }
@@ -197,15 +241,21 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 
 /** One pull request or issue: its link and place, what happened on it, whose work that was, and when. */
 export function WorkLogRow({
+	details,
 	item,
 	providerType,
 	subject,
 	when,
+	feedbackLink,
+	personLink,
 }: {
 	item: ActivityWorkLogItem;
 	providerType: ProviderType;
 	subject: WorkLogSubject;
 	when: ReactNode;
+	details?: ReactNode;
+	feedbackLink?: ReactElement;
+	personLink?: (person: UserInfo) => ReactElement;
 }) {
 	const { work } = item;
 	const kinds = item.actions.map((action) => action.kind);
@@ -216,15 +266,16 @@ export function WorkLogRow({
 		work?.author && (subject.people === "several" || work.author.login !== subject.login)
 			? `by ${work.author.name}`
 			: undefined;
-	return (
-		<Item render={<li />} variant="row" size="sm" className="items-start">
+	const row = <Item render={<li />} variant="row" size="sm" className="relative items-start" />;
+	const content = (
+		<>
 			<ItemMedia className={cn("mt-0.5", state.colorClass)}>
 				<state.icon size={16} aria-label={state.label} />
 			</ItemMedia>
 			<ItemContent className="min-w-0 basis-56 gap-1">
 				<ItemTitle className="w-full min-w-0 font-medium">
 					{work ? (
-						<InlineLink href={work.htmlUrl} external className="min-w-0 break-words">
+						<InlineLink href={work.htmlUrl} external className="relative z-10 min-w-0 break-words">
 							{work.title}
 						</InlineLink>
 					) : (
@@ -238,19 +289,40 @@ export function WorkLogRow({
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
+				{feedbackLink}
 				<ActionChips actions={item.actions} providerType={providerType} display="work" />
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
-					<PeopleStack
-						people={item.people.map((user) => ({ user }))}
-						providerType={providerType}
-						aria-label="People"
-					/>
+					<div className="relative z-10">
+						<PeopleStack
+							people={item.people.map((user) => ({ user }))}
+							personLink={personLink}
+							providerType={providerType}
+							aria-label={item.people.length > 1 ? "Collaboration" : "People"}
+						/>
+					</div>
 				)}
 				<span className="min-w-16 text-right text-xs text-muted-foreground tabular-nums">
 					{when}
 				</span>
+				{details != null && work && (
+					<CollapsibleSummary className="after:absolute after:inset-0">
+						<span className="sr-only">Events for {workReference(providerType, work)}</span>
+					</CollapsibleSummary>
+				)}
 			</ItemActions>
+		</>
+	);
+	return details == null ? (
+		<Item render={<li />} variant="row" size="sm" className="items-start">
+			{content}
 		</Item>
+	) : (
+		<Collapsible render={row}>
+			{content}
+			<CollapsibleContent className="relative z-10 grid min-w-0 basis-full gap-3 py-2">
+				{details}
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }
 

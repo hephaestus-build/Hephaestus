@@ -31,7 +31,7 @@ export const Partial = meta.story({
 		await expect(badge).toHaveFocus();
 		await expect(badge).toHaveAccessibleDescription(OWN_REVIEW_STATUS_DEFS.PARTIAL.description);
 		await expect(await settledPopup()).toHaveTextContent(
-			"Partial · The review’s observations cover only the work it reached.",
+			"Partial · The review’s results cover only the work it reached.",
 		);
 	},
 });
@@ -42,7 +42,7 @@ export const OpenedByTap = meta.story({
 		const badge = canvas.getByRole("button", { name: "Partial" });
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await expect(await settledPopup()).toHaveTextContent(
-			"The review’s observations cover only the work it reached.",
+			"The review’s results cover only the work it reached.",
 		);
 	},
 });
@@ -76,7 +76,7 @@ export const WithStopReason = meta.story({
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "Failed" })).toHaveFocus();
 		await expect(await settledPopup()).toHaveTextContent(
-			"Failed · It stopped on an error. Observations it recorded before then still stand. It ran past the time it is allowed and was stopped.",
+			"Failed · It stopped on an error. Results it recorded before then still stand. It ran past the time it is allowed and was stopped.",
 		);
 	},
 });
@@ -87,6 +87,6 @@ export const FeedbackNotWritten = meta.story({
 		const button = canvas.getByRole("button", { name: "Complete, feedback not written" });
 		await userEvent.tab();
 		await expect(button).toHaveFocus();
-		await expect(await settledPopup()).toHaveTextContent("The observations still stand.");
+		await expect(await settledPopup()).toHaveTextContent("The results still stand.");
 	},
 });

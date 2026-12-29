@@ -7,7 +7,7 @@ import { getAllTeamsQueryKey, listWorkspacesQueryKey } from "@/api/@tanstack/rea
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
+import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/-members-read";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { deferred } from "@/test/async";
 import {
@@ -18,8 +18,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () =>
-		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members", "/w/acme/admin/teams"),
+	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/people/manage"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -66,6 +65,7 @@ function workspaceReads() {
 		),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/onboarding/settings", () =>
@@ -81,6 +81,7 @@ function workspaceReads() {
 		),
 		http.get("*/workspaces/acme/public-activity", () => HttpResponse.json({ published: false })),
 		http.get("*/workspaces/acme/activity/hidden-contributors", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/conversation", () => new HttpResponse(null, { status: 404 })),
 	);
 	return {
 		workspaces: mutableRead("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -103,12 +104,23 @@ function workspaceReads() {
 const slug = { path: { workspaceSlug: "acme" } };
 const primary = {
 	settings: {
+		url: "/w/acme/admin/settings",
 		heading: "Capabilities",
 		read: "membership",
 		key: workspaceMembershipQueryOptions("acme").queryKey,
 	},
-	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
-	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
+	members: {
+		url: "/w/acme/people/manage",
+		heading: "Manage people",
+		read: "members",
+		key: membersRead("acme", viewOf({}), {}).queryKey,
+	},
+	teams: {
+		url: "/w/acme/people/manage",
+		heading: "Manage people",
+		read: "teams",
+		key: getAllTeamsQueryKey(slug),
+	},
 } as const;
 
 const pages = ["settings", "members", "teams"] as const;
@@ -123,12 +135,9 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 	async ({ page, status, keepsRetry, detail }) => {
 		onTestFinished(cleanup);
 		const reads = workspaceReads();
-		const { heading, read, key } = primary[page];
+		const { url, heading, read, key } = primary[page];
 		const slow = reads[read];
-		const client = renderRouteAt(
-			`/w/acme/admin/${page}`,
-			testQueryClient({ staleTime: 30_000, retryOnMount: false }),
-		);
+		const client = renderRouteAt(url, testQueryClient({ staleTime: 30_000, retryOnMount: false }));
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await within(main).findByRole("heading", { name: heading }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>

@@ -24,7 +24,7 @@ const mockWorkspace = {
 type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
-const ADMIN_ENTRIES = ["Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
+const ADMIN_ENTRIES = ["Overview", "Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
 const SERVER_ENTRIES = [
 	"Overview",
 	"Workspaces",
@@ -131,6 +131,15 @@ export const WorkspaceAdmin = meta.story({
 	},
 });
 
+export const OverviewNeedsAttention = meta.story({
+	args: { isAdmin: true, overviewNeedsAttention: true },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: "Overview, needs an admin" }),
+		).toHaveAttribute("href", "/w/orbit/overview");
+	},
+});
+
 export const WorkspaceAdminNarrow = meta.story({
 	args: { isAdmin: true },
 	parameters: { sidebarCollapsed: true },
@@ -208,7 +217,7 @@ export const InstanceAdminInWorkspace = meta.story({
 		await expect(entriesOf(canvas, "Admin")).toEqual(ADMIN_ENTRIES);
 		await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute(
 			"href",
-			"/w/tidal/admin/members",
+			"/w/tidal/people",
 		);
 		await expect(canvas.queryByText("Orbit Labs")).not.toBeInTheDocument();
 	},

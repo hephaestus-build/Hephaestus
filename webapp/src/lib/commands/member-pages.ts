@@ -1,12 +1,14 @@
 import { linkOptions } from "@tanstack/react-router";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 
 import type { NavigationEntry, NavigationPage } from "./navigation-entry";
 
 export interface MemberNavigation {
 	workspaceSlug: string;
 	practicesEnabled: WorkspaceListItem["practicesEnabled"];
+	providerType?: WorkspaceListItem["providerType"];
 	showConversation: boolean;
 	/** At least an admin of the workspace: the admin pages of Practices and People join their entries. */
 	isAdmin: boolean;
@@ -23,6 +25,10 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["practices", "edit practices"],
 			},
 			{
+				id: "practice-updates",
+				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
+			},
+			{
 				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
 				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
 				// person presses Create practice.
@@ -35,20 +41,6 @@ function sharedAdminPages(workspaceSlug: string) {
 				keywords: ["new practice", "add practice", "define a practice"],
 			},
 		],
-		people: [
-			{
-				id: "members",
-				tab: "Members",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
-				keywords: ["people", "roles"],
-			},
-			{
-				id: "team-setup",
-				tab: "Team setup",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
-				keywords: ["hide a team", "labels"],
-			},
-		],
 	} satisfies Record<string, NavigationPage[]>;
 }
 
@@ -56,6 +48,7 @@ function sharedAdminPages(workspaceSlug: string) {
 export function memberEntries({
 	workspaceSlug,
 	practicesEnabled,
+	providerType,
 	showConversation,
 	isAdmin,
 }: MemberNavigation): NavigationEntry[] {
@@ -85,25 +78,29 @@ export function memberEntries({
 		id: "activity",
 		link: work,
 		pages: [
-			{
-				id: "activity",
-				tab: "Yours",
-				view: "yours",
-				link: linkOptions({ ...work, search: { view: "yours" } }),
-				keywords: ["your activity", "needs you", "my work", "contributions"],
-			},
-			{
-				id: "workspace-activity",
-				tab: "Workspace",
-				view: "workspace",
-				link: linkOptions({ ...work, search: { view: "workspace" } }),
-				keywords: ["workspace activity", "team activity", "contributions", "contributors"],
-			},
+			...(hasScmActivity(providerType)
+				? ([
+						{
+							id: "activity",
+							tab: "Yours",
+							view: "yours",
+							link: linkOptions({ ...work, search: { view: "yours" } }),
+							keywords: ["your activity", "needs you", "my work", "contributions"],
+						},
+						{
+							id: "workspace-activity",
+							tab: "Workspace",
+							view: "workspace",
+							link: linkOptions({ ...work, search: { view: "workspace" } }),
+							keywords: ["workspace activity", "team activity", "contributions", "contributors"],
+						},
+					] satisfies NavigationPage[])
+				: ([{ id: "activity", link: work, keywords: ["my work"] }] satisfies NavigationPage[])),
 			{
 				id: "my-reviews",
-				tab: "My reviews",
+				tab: "Reviews of your work",
 				link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
-				keywords: ["my reviews"],
+				keywords: ["my reviews", "reviews of your work"],
 			},
 		],
 	});
@@ -138,10 +135,7 @@ export function memberEntries({
 	entries.push({
 		id: "teams",
 		link: people,
-		pages: [
-			{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
-			...(isAdmin ? admin.people : []),
-		],
+		pages: [{ id: "teams", link: people, keywords: ["teams", "members", "team setup", "roles"] }],
 	});
 	return entries;
 }
@@ -160,8 +154,13 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 		practiceSetupEntry(workspaceSlug),
 		{
 			id: "teams",
-			link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params: { workspaceSlug } }),
-			pages: sharedAdminPages(workspaceSlug).people,
+			link: linkOptions({ to: "/w/$workspaceSlug/people", params: { workspaceSlug } }),
+			pages: [
+				{
+					id: "teams",
+					link: linkOptions({ to: "/w/$workspaceSlug/people", params: { workspaceSlug } }),
+				},
+			],
 		},
 	];
 }

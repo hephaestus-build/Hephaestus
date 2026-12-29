@@ -68,8 +68,8 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. In the workspace that you choose, the
-					AI model that answers your private questions in the app reads it.
+					Only you can see your goal. In the workspace you choose, the AI model can use it in
+					private answers in the app. Reviews and team answers don’t include it.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -82,7 +82,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not show your goal"
+					title="Couldn’t show your goal"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -164,8 +164,7 @@ function GoalForm({
 						<InfoIcon />
 						<AlertTitle>Your goal changed elsewhere</AlertTitle>
 						<AlertDescription>
-							Hephaestus did not apply your change. This is your saved goal now. Check it, then try
-							again if you still want the change.
+							Your changes weren’t saved. Review the current goal and try again.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -173,10 +172,10 @@ function GoalForm({
 					{forgotten && !changed && (
 						<Alert>
 							<InfoIcon />
-							<AlertTitle>You forgot your goal</AlertTitle>
+							<AlertTitle>Goal removed</AlertTitle>
 							<AlertDescription>
-								Hephaestus removed its words. Answers that used it stay in your conversation. To set
-								a goal again, write a new one.
+								Earlier answers that used your goal stay in the conversation. You can set a new goal
+								at any time.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -191,7 +190,7 @@ function GoalForm({
 							// must not make a later change elsewhere count as the person's own.
 							setSent(undefined);
 						}}
-						placeholder="For example: write review comments that say why."
+						placeholder="For example, explain the reason for each review comment."
 						maxLength={MAX_WORDS}
 						rows={3}
 						readOnly={pending !== undefined}
@@ -201,14 +200,14 @@ function GoalForm({
 				{workspacesFailed !== undefined && (
 					<QueryErrorAlert
 						error={workspacesFailed.error}
-						title="We could not load your workspaces, so you cannot save now"
+						title="Couldn’t load your workspaces, so you can’t save now"
 						pending={workspacesFailed.pending}
 						onRetry={workspacesFailed.onRetry}
 					/>
 				)}
 				{workspacesFailed === undefined && places.length > 0 && (
 					<Field>
-						<FieldLabel htmlFor="goal-place">Use it in private answers in</FieldLabel>
+						<FieldLabel htmlFor="goal-place">Use this goal in private answers in</FieldLabel>
 						<Select
 							id="goal-place"
 							items={[
@@ -229,24 +228,22 @@ function GoalForm({
 						</Select>
 						<FieldDescription>
 							{unused
-								? "No answer uses your goal now. To use it, choose a workspace and save."
-								: "Answers in other workspaces and in Slack do not use it."}
+								? "Your goal isn’t in use. Choose a workspace and save your changes."
+								: "Answers in other workspaces and in Slack don’t use it."}
 						</FieldDescription>
 					</Field>
 				)}
 				{workspacesFailed === undefined && places.length === 0 && (
 					<p className="text-sm text-muted-foreground">
-						{unused ? "No answer uses your goal now. " : ""}
-						Answers can use a goal when you are in an active workspace.
+						{unused ? "Your goal isn’t in use. " : ""}
+						Answers can use a goal when you’re in an active workspace.
 					</p>
 				)}
 				{failed !== undefined && (
 					<QueryErrorAlert
 						error={failed.error}
 						title={
-							failed.action === "save"
-								? "We could not save your goal"
-								: "We could not forget your goal"
+							failed.action === "save" ? "Couldn’t save your goal" : "Couldn’t forget your goal"
 						}
 					/>
 				)}
@@ -262,15 +259,14 @@ function GoalForm({
 							pending={pending === "forget"}
 							onClick={() => setConfirmingForget(true)}
 						>
-							{pending === "forget" ? "Forgetting…" : "Forget goal"}
+							{pending === "forget" ? "Removing…" : "Remove goal"}
 						</Button>
 					)}
 				</div>
 				{savedWords !== "" && (
 					<p className="text-sm text-muted-foreground">
-						When you change or forget your goal, answers that used it stay in the conversation of
-						their workspace. Later answers there can build on them. To remove them, delete them in
-						that conversation.{" "}
+						Earlier answers can still influence later ones after you change or remove your goal.
+						Delete those answers in the workspace conversation to remove them.{" "}
 						{goal.usedIn && (
 							<Link
 								to="/w/$workspaceSlug/conversation"
@@ -286,9 +282,9 @@ function GoalForm({
 
 			<AlertDialog open={confirmingForget} onOpenChange={setConfirmingForget}>
 				<ConfirmDialogContent
-					title="Forget your goal?"
-					description="Hephaestus removes its words from your account, and new answers do not use it. Answers that already used it stay in your conversation. You cannot undo this. To set a goal again, write a new one."
-					confirmLabel="Forget goal"
+					title="Remove your goal?"
+					description="This permanently removes the saved goal from your account. Earlier answers that used it stay in your conversation and may influence later answers. You can set a new goal."
+					confirmLabel="Remove goal"
 					confirmVariant="destructive"
 					onConfirm={() => {
 						setChangedElsewhere(false);

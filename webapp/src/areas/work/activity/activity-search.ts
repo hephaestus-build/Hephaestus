@@ -100,7 +100,7 @@ const customDay = z.iso
  * The period every activity page counts: a preset, `?range=1y`, or the days of a custom range,
  * `?from=2026-01-01&to=2026-03-31`, which win over the preset when both are valid.
  */
-const periodSearchSchema = z.object({
+export const activityPeriodSearchSchema = z.object({
 	range: z.enum(ACTIVITY_PRESETS).default(DEFAULT_ACTIVITY_PRESET).catch(DEFAULT_ACTIVITY_PRESET),
 	from: customDay,
 	to: customDay,
@@ -108,6 +108,8 @@ const periodSearchSchema = z.object({
 
 /** The keys that follow the reader to the other activity page, and to another workspace. */
 export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
+
+export const activityWeekSearch = z.iso.date().optional().catch(undefined);
 
 /** The columns the people table sorts by, as the URL names them. */
 export const PEOPLE_SORTS = [
@@ -124,9 +126,9 @@ export type PeopleSort = (typeof PEOPLE_SORTS)[number];
 
 /**
  * The people table's period, direction and repositories, by the names a reader can read: each
- * repository by its full path, `?repo=acme/api&sort=reviews`.
+ * repository by its full path, `?repo=acme/api&sort=name`.
  */
-const peopleSearchSchema = periodSearchSchema.extend({
+const peopleSearchSchema = activityPeriodSearchSchema.extend({
 	repo: multiValue,
 	// Absent is the column's own first direction: newest or most first, and A to Z for a name.
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),
@@ -157,14 +159,15 @@ export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse(
 
 export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
-/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
+/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=name`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
+	activityCategory: z.enum(ACTIVITY_CATEGORIES).optional().catch(undefined),
 	// "view" names the tab of Work, so this one is the list on its Workspace tab.
 	list: z.enum(["people", "timeline"]).default("people").catch("people"),
-	// Members have the weeks in a person's level, not as a column.
+	// Counts describe the work. They must not set the order of people.
 	sort: z
 		.enum(PEOPLE_SORTS)
-		.refine((sort): boolean => sort !== "active-weeks")
+		.refine((sort): boolean => sort === "name" || sort === "last-work")
 		.default("last-work")
 		.catch("last-work"),
 	// The default parser reads `team=2024` as a number; a slug is text either way.
@@ -176,6 +179,7 @@ export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
+	week: activityWeekSearch,
 	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
 });
 

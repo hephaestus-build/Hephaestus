@@ -7,7 +7,6 @@ import {
 	LifeBuoy,
 	Plug,
 	StickyNote,
-	UserRoundX,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -29,10 +28,6 @@ import {
 	type WorkspaceDangerZoneSettingsProps,
 } from "./WorkspaceDangerZoneSettings";
 import {
-	WorkspaceHiddenPeopleSettings,
-	type WorkspaceHiddenPeopleSettingsProps,
-} from "./WorkspaceHiddenPeopleSettings";
-import {
 	WorkspacePublicActivitySettings,
 	type WorkspacePublicActivitySettingsProps,
 } from "./WorkspacePublicActivitySettings";
@@ -48,9 +43,8 @@ export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 }
 
 export interface WorkspaceSettingsPageProps {
-	/** Whether members get value from the workspace yet. */
-	setupSummary?: ReactNode;
-	notices?: ReactNode;
+	showSetup?: ReactNode;
+	connectionNotices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	security?: ReactNode;
@@ -64,13 +58,12 @@ export interface WorkspaceSettingsPageProps {
 		onChange: (enabled: boolean) => void;
 	}>;
 	publicActivity: WorkspacePublicActivitySettingsProps;
-	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
 }
 
 export function WorkspaceSettingsPage({
-	setupSummary,
-	notices,
+	showSetup,
+	connectionNotices,
 	supportResources,
 	security,
 	mcpClients,
@@ -78,15 +71,18 @@ export function WorkspaceSettingsPage({
 	practicesEnabled,
 	boardReviews,
 	publicActivity,
-	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
 	const sections: SettingsSection[] = [
 		{
-			id: "setup-summary",
-			label: "Setup summary",
+			id: "get-started",
+			label: "Get started",
 			icon: <ClipboardList aria-hidden />,
-			content: setupSummary,
+			content: rendersContent(showSetup) && (
+				<Section title="Get started" size="lg">
+					{showSetup}
+				</Section>
+			),
 		},
 		{
 			id: "capabilities",
@@ -98,6 +94,12 @@ export function WorkspaceSettingsPage({
 					practicesEnabled={practicesEnabled}
 				/>
 			),
+		},
+		{
+			id: "connection-notices",
+			label: "Connection notices",
+			icon: <Plug aria-hidden />,
+			content: connectionNotices,
 		},
 		{
 			id: "board-reviews",
@@ -143,12 +145,6 @@ export function WorkspaceSettingsPage({
 			content: <WorkspacePublicActivitySettings {...publicActivity} />,
 		},
 		{
-			id: "hidden-people",
-			label: "Hidden people",
-			icon: <UserRoundX aria-hidden />,
-			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
-		},
-		{
 			id: "support-resources",
 			label: "Support resources",
 			icon: <LifeBuoy aria-hidden />,
@@ -173,10 +169,5 @@ export function WorkspaceSettingsPage({
 			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
 		},
 	];
-	return (
-		<>
-			{notices}
-			<SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />
-		</>
-	);
+	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
 }

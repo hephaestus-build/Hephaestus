@@ -14,7 +14,7 @@ public interface MembershipReviewSelection {
     Set<Long> eligibleAccountIds(long workspaceId, Collection<Long> accountIds);
 
     /**
-     * The members that the people scope can hold. It does not depend on a person's AI choice, which is private (ADR
+     * The members that the people scope can hold. It does not depend on a person's AI choice (ADR
      * 0125): the members list, the scope counts and the answer to a scope change show this set.
      */
     Set<Long> selectableAccountIds(long workspaceId);

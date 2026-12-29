@@ -27,7 +27,6 @@ beforeAll(
 			PRACTICES,
 			PEOPLE,
 			"/w/acme/my-reviews",
-			"/w/acme/admin/members",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
 		),
@@ -139,8 +138,16 @@ describe("the tabs of an entry", () => {
 	});
 
 	it.each([
-		{ entry: "Work", path: `${WORK}?view=yours`, tabs: ["Yours", "Workspace", "My reviews"] },
-		{ entry: "Work", path: "/w/acme/my-reviews", tabs: ["Yours", "Workspace", "My reviews"] },
+		{
+			entry: "Work",
+			path: `${WORK}?view=yours`,
+			tabs: ["Yours", "Workspace", "Reviews of your work"],
+		},
+		{
+			entry: "Work",
+			path: "/w/acme/my-reviews",
+			tabs: ["Yours", "Workspace", "Reviews of your work"],
+		},
 		{ entry: "Practices", path: `${PRACTICES}?view=yours`, tabs: ["Yours", "Workspace"] },
 	])("show a member nothing to manage in $entry at $path", async ({ entry, path, tabs }) => {
 		openAs("MEMBER", path);
@@ -155,9 +162,12 @@ describe("the tabs of an entry", () => {
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
 	});
 
-	it("show an admin the members and the team setup in People", async () => {
+	it("links an admin from the directory to Manage people", async () => {
 		openAs("ADMIN", PEOPLE);
-		const links = await tabsOf("People");
-		expect(textOf(links)).toStrictEqual(["Teams", "Members", "Team setup"]);
+		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
+		const manage = await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT);
+		expect(manage.getAttribute("href")).toContain(`${PEOPLE}/manage`);
+		expect(screen.queryByRole("button", { name: "Edit list" })).toBeNull();
 	});
 });

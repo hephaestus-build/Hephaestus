@@ -79,7 +79,7 @@ export type Command =
 export interface CommandListInputs {
 	workspaces: readonly Pick<WorkspaceListItem, "displayName" | "workspaceSlug">[];
 	/** The workspace that the app chrome shows, if any. */
-	activeWorkspace?: Pick<WorkspaceListItem, "workspaceSlug" | "practicesEnabled">;
+	activeWorkspace?: Pick<WorkspaceListItem, "workspaceSlug" | "practicesEnabled" | "providerType">;
 	/** At least an admin of the active workspace. */
 	isAdmin: boolean;
 	/** The owner of the active workspace. */

@@ -68,8 +68,7 @@ const SIGNED_IN: Surface[] = [
 	},
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
-	{ name: "Members", path: "/w/e2e/admin/members" },
-	{ name: "Team setup", path: "/w/e2e/admin/teams" },
+	{ name: "Manage people", path: "/w/e2e/people/manage" },
 	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },
@@ -401,7 +400,7 @@ base.describe("keyboard", () => {
 	signedInTest(
 		"collapsed to icons, the sidebar still names each link and its tooltip can be dismissed",
 		async ({ page }) => {
-			await open(page, "/w/e2e/admin/members");
+			await open(page, "/w/e2e/people");
 			await page.getByRole("banner").getByRole("button", { name: "Toggle sidebar" }).click();
 			// The header slides under the pointer as the sidebar narrows and would open its tooltip.
 			await page.mouse.move(640, 600);
@@ -433,7 +432,7 @@ base.describe("keyboard", () => {
 	);
 
 	signedInTest("following a link tells a screen reader the page it reached", async ({ page }) => {
-		await open(page, "/w/e2e/admin/members");
+		await open(page, "/w/e2e/people");
 		const announcer = page.locator('[data-slot="route-announcer"]');
 		await expect(announcer).toHaveText("");
 
@@ -524,7 +523,7 @@ base.describe("complete processes, keyboard only", () => {
 	});
 
 	signedInTest("feedback is saved and reachable from the header", async ({ page }) => {
-		await open(page, "/w/e2e/admin/members");
+		await open(page, "/w/e2e/people");
 		await page
 			.getByRole("banner")
 			.getByRole("button", { name: "Send feedback about Hephaestus" })

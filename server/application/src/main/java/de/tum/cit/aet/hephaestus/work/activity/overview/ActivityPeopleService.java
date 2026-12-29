@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -20,18 +21,22 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySparklineWeekDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWeekDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.DirectoryWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,6 +59,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
+    private final ScmMemberRepository members;
+    private final WorkItemQueryRepository workItems;
+    private final IdentityProviderLookup providers;
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
@@ -213,6 +221,57 @@ public class ActivityPeopleService {
         return detail(scope, range, userId, own, contributor, repositories);
     }
 
+    /** A directory page and a profile use the same order and the same scope as shared project activity. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, DirectoryWorkDTO> directoryWork(long workspace, Set<Long> actors, int limit) {
+        if (actors.isEmpty()) return Map.of();
+        var shared =
+                repositories(workspace, workspaces.organizationId(workspace).orElse(null));
+        if (shared.isEmpty()) return Map.of();
+        var scope = select(workspace, null, Set.of(), List.of(), shared);
+        var latest = queries.lastWork(scope, new TimeRange(Instant.EPOCH, clock.instant()), actors);
+        var items = queries.openByPerson(scope, actors, limit + 1);
+        var open = items.stream().collect(Collectors.groupingBy(ActivityPeopleQueryRepository.OpenRow::getActorId));
+        var subjects = items.stream()
+                .filter(row -> row.getType().equals("PULL_REQUEST"))
+                .map(row -> new OpenWorkService.ReviewSubject(row.getSourceId(), row.getProviderId(), row.getActorId()))
+                .toList();
+        var reviewers = OpenWorkService.reviewers(workItems, providers, subjects);
+        var visible = reviewers.isEmpty() ? Set.<Long>of() : members.visibleMemberIds(workspace);
+        var result = new LinkedHashMap<Long, DirectoryWorkDTO>();
+        for (long actor : actors) {
+            var rows = open.getOrDefault(actor, List.of());
+            var last = latest.get(actor);
+            result.put(
+                    actor,
+                    new DirectoryWorkDTO(
+                            rows.stream()
+                                    .limit(limit)
+                                    .map(row -> row.item(reviewers.getOrDefault(row.getSourceId(), List.of()).stream()
+                                            .filter(reviewer -> visible.contains(
+                                                    reviewer.user().id()))
+                                            .toList()))
+                                    .toList(),
+                            rows.size() > limit,
+                            last));
+        }
+        return result;
+    }
+
+    public record VisibleContributor(UserInfoDTO person, ActivityContributorKind kind) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public VisibleContributor visibleContributor(long workspace, long userId) {
+        var contributor = queries.contributor(
+                workspace,
+                userId,
+                CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
+                repositories(workspace, workspaces.organizationId(workspace).orElse(null)).stream()
+                        .map(ActivityRepositoryDTO::id)
+                        .toList());
+        return new VisibleContributor(contributor.person(), contributor.kind());
+    }
+
     private ActivityPersonDetailDTO detail(
             ActivityScope scope,
             TimeRange range,
@@ -250,6 +309,7 @@ public class ActivityPeopleService {
         return new ActivityPersonDetailDTO(
                 range.from(),
                 range.to(),
+                own && queries.coverage(scope).covers(range),
                 total.person(),
                 total.kind(),
                 total.counts(),
@@ -354,7 +414,8 @@ public class ActivityPeopleService {
         Long teamId = team == null
                 ? null
                 : teams.stream()
-                        .filter(candidate -> candidate.key().equals(team))
+                        .filter(candidate -> Long.toString(candidate.id()).equals(team)
+                                || candidate.key().equals(team))
                         .map(candidate -> candidate.id())
                         .findFirst()
                         .orElseThrow(() -> new EntityNotFoundException("Team", team));

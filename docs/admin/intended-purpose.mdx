@@ -51,35 +51,35 @@ The public activity page does not count the people that it leaves out.
 
 Research exports keep their own rules. See [Research program](./research-program.mdx).
 
-## No per-person views for admins
+## What admins can read [#no-per-person-views-for-admins]
 
 On this page, admins are instance admins, workspace admins and workspace owners.
-Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+Workspace admins and owners can open a member's work in **People**.
 
-- Admins see results and problems of operational reviews, without names.
-  The details of a personal review show which practices it checked, but no outcome.
-  The outcome and practice figures of the **Overview** leave personal reviews out.
+- In **People**, they see the practices that Hephaestus checked, the results for the member, and the delivery of feedback.
+  In **Practice reviews**, the **Results** and **Problems** tabs show operational reviews.
+  The **Overview** counts live results by outcome and practice, except for board reviews.
   Feedback details leave out the observations of personal reviews.
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback names its developer and shows its text, on the work and on practice pages.
   Hephaestus posts feedback on the work only when a workspace admin has turned on work copies.
 - You can mark an observation from an operational review incorrect and give your own reason.
+- Feedback lists show the recorded reason when a prior answer or a setting stopped delivery.
 - Feedback details show the developer's answer, rating and note to workspace admins. No filter selects by one.
   An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows.
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
-  If no points remain, the feedback screens give the same reason as when the composer has nothing new to say.
-- Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
-  A missing comment or a missing review does not tell why it is missing.
-  Do not ask a person about it, and do not use it to judge them.
+- Workspace admins see the name on each active mentoring turn, its state, time, model and measured usage.
 - No admin route returns a person's conversation, Practice profile or feedback for a conversation. A person cannot share a conversation with an admin in Hephaestus.
 
 ### Admin pages that name a person
 
 Some admin pages name a person, for example because an admin manages their account or because the person acted.
-Only feedback on the work shows a developer's name beside what a review found.
 Each row covers the page and its API. The API can return a field that the page does not show.
-Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
+
+Members can read the People directory for current members who appear in the workspace.
+Workspace admins and owners can also list hidden and former members.
+Instance admins can list members when they administer a workspace.
 
 Admins can see all provider teams in team setup.
 Each team has its own repository visibility setting for team activity.
@@ -88,10 +88,11 @@ Members see a secret GitHub team only when they are in it.
 
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |
-| **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
+| **Practice reviews**, **Feedback** | The developer who received the feedback | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
 | **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
+| **People** | The member | Work, review results and feedback delivery. Workspace admins and owners also see the AI choice of a current member with an active account and the date of the choice. |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
-| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
+| **Manage people**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
 | **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name and the provider login |
 | **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |
