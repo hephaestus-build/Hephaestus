@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { PublicActivityPersonDetail } from "@/api/types.gen";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -345,6 +345,8 @@ export const PersonDetails = meta.story({
 		),
 	},
 	play: async ({ userEvent }) => {
+		// The first person page loads the public drawer module on demand.
+		await screen.findByRole("dialog", { name: "Ada Lovelace" }, { timeout: 5000 });
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
 		await expect(

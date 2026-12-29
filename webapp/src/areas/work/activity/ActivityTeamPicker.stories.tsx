@@ -37,7 +37,7 @@ export const Default = meta.story({
 			"Platform / Payments",
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
-		await expect(args.onChange).toHaveBeenCalledWith("payments");
+		await expect(args.onChange).toHaveBeenCalledWith("32");
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
 			"Platform / Payments",
 		);
@@ -45,7 +45,7 @@ export const Default = meta.story({
 });
 
 export const OneTeam = meta.story({
-	args: { value: "payments" },
+	args: { value: "32" },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		await userEvent.click(within(await settledPopup()).getByRole("option", { name: "Everyone" }));
@@ -54,9 +54,9 @@ export const OneTeam = meta.story({
 	},
 });
 
-/** Before the teams arrive, the address's slug stands in for the name, and no search claims a miss. */
+/** Before the teams arrive, the address's team id stands in for the name, and no search claims a miss. */
 export const Loading = meta.story({
-	args: { teams: undefined, value: "payments" },
+	args: { teams: undefined, value: "32" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const popup = within(await settledPopup());

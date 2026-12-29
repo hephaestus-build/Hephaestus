@@ -29,7 +29,7 @@ export const Default = meta.story({
 	args: { state: { ...ready, items: [...WORKSPACE_WORK_LOG, ...WORK_LOG] } },
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("group", { name: "Latest activity" });
-		await expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+		await expect(list.querySelectorAll("ol[aria-labelledby] > li")).toHaveLength(5);
 		const [newest] = within(list).getAllByRole("link");
 		await expect(newest).toHaveAttribute("href", WORKSPACE_WORK_LOG[0]?.work?.htmlUrl);
 	},

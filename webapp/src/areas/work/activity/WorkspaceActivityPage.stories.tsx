@@ -327,14 +327,14 @@ export const SwitchViews = meta.story({
 export const TimelineFiltersFailed = meta.story({
 	args: {
 		view: "timeline",
-		team: "payments",
+		team: "32",
 		facets: undefined,
 		facetsError: { error: { status: 500 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("32");
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 	},
 });

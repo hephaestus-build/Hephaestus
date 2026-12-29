@@ -121,9 +121,7 @@ export const RemoveAnotherOwner = meta.story({
 			name: "Remove Ada Lovelace’s owner role?",
 		});
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(
-			/Only an owner can make them an owner again\.$/u,
-		);
+		await expect(dialog).toHaveAccessibleDescription(/Only an owner can restore this role\.$/u);
 		await expect(within(dialog).getByRole("button", { name: "Remove owner role" })).toBeEnabled();
 	},
 });

@@ -366,9 +366,8 @@ export const GitLabDark = meta.story({
 const LONG_NAME = "Maximiliane Alexandra Featherstonehaugh-Wolfeschlegelsteinhausen";
 const TWO_WORD_NAME = "Konstantin Abernathy";
 const large = peopleOf(LARGE_PEOPLE);
-const [longFirst, twoWordSecond] = [...large.people].sort(
-	(a, b) => b.counts.contributions - a.counts.contributions,
-);
+// LARGE_PEOPLE is in last-work order, so both names appear on the first page.
+const [longFirst, twoWordSecond] = large.people;
 
 /** Four-digit pairs in both two-part columns. */
 const BUSY = {
@@ -409,9 +408,7 @@ const busyPeople = {
 /** The same widths as the large table, from its first rows: the narrow layout reads one row at a time. */
 const fewBusyPeople = {
 	...busyPeople,
-	people: [...busyPeople.people]
-		.sort((a, b) => b.counts.contributions - a.counts.contributions)
-		.slice(0, 8),
+	people: busyPeople.people.slice(0, 8),
 };
 
 /** 250 people render 50 at a time; at full width a four-digit pair sits side by side. */
@@ -489,14 +486,12 @@ async function expectNarrowTable(
 		if (!label || figures.some((figure) => figure === null)) {
 			throw new Error("A metric has no visible label or figures");
 		}
-		// Scroll the content into view; cell padding need not fit beside the pinned name.
-		container.scrollLeft +=
-			label.getBoundingClientRect().left - nameCell.getBoundingClientRect().right;
+		// A figure can start before its right-aligned label. Bring both past the pinned name.
+		const parts = [label, ...figures].filter((part) => part !== null);
 		const edge = nameCell.getBoundingClientRect().right;
-		for (const part of [label, ...figures]) {
-			if (!part) {
-				throw new Error("A metric has no figures");
-			}
+		container.scrollLeft +=
+			Math.min(...parts.map((part) => part.getBoundingClientRect().left)) - edge;
+		for (const part of parts) {
 			const box = part.getBoundingClientRect();
 			await expect(box.left).toBeGreaterThanOrEqual(edge - 1);
 			await expect(box.right).toBeLessThanOrEqual(innerRight + 1);
@@ -542,10 +537,17 @@ async function expectNarrowTable(
 		linkBox.top + linkBox.height / 2,
 	);
 	await expect(link.contains(hit)).toBe(true);
-	const sort = canvas.getByRole("button", { name: expected.pullRequests });
-	sort.focus();
-	await userEvent.keyboard("{Enter}");
-	await expect(pullRequestsHeader).toHaveAttribute("aria-sort", "descending");
+	if (args.audience === "members") {
+		await expect(within(pullRequestsHeader).queryByRole("button")).toBeNull();
+		const lastWork = within(table).getByRole("columnheader", { name: /^Last work/u });
+		within(lastWork).getByRole("button").focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(lastWork).toHaveAttribute("aria-sort", "ascending");
+	} else {
+		within(pullRequestsHeader).getByRole("button").focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(pullRequestsHeader).toHaveAttribute("aria-sort", "descending");
+	}
 	await expectNoPageOverflow();
 
 	const lineHeight = Number.parseFloat(getComputedStyle(link).lineHeight);
@@ -623,7 +625,11 @@ export const NarrowScroll = meta.story({
 /** The public page's columns at 320px. */
 export const NarrowScrollPublic = meta.story({
 	...NarrowScroll.input,
-	args: { ...NarrowScroll.input.args, audience: "public" },
+	args: {
+		...NarrowScroll.input.args,
+		audience: "public",
+		order: { sort: "contributions", desc: true },
+	},
 });
 
 /** GitLab's short column header at 320px, which starts its full name. */
@@ -666,7 +672,7 @@ async function expectInstantSortReveal({
 	userEvent,
 }: StoryContext<ActivityPeopleTableProps>) {
 	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Pull requests/u);
-	const sort = canvas.getByRole("button", { name: /^Pull requests/u });
+	const sort = canvas.getByRole("button", { name: /^Last work/u });
 	await expect(sortScroll.behaviorsFor(sort)).toEqual(["instant", "instant"]);
 	await waitFor(async () => {
 		await expect(sort).toHaveFocus();
