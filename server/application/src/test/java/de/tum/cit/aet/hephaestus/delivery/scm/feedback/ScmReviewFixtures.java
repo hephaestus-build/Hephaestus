@@ -54,7 +54,7 @@ public final class ScmReviewFixtures {
 
     public record Recorded(UUID reviewId, UUID resultId, UUID problemId, long itemId, long developerId) {}
 
-    public Recorded result(long workspaceId, Issue issue, String version, Instant at) {
+    public Recorded result(long workspaceId, @Nullable Long connectionId, Issue issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
             User author = Objects.requireNonNull(issue.getAuthor());
             long developer = people.ensureHuman(
@@ -68,12 +68,13 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     developer,
                     Timestamp.from(at));
-            var repository = items.upsert(new ItemRegistration(
+            var root = new ItemRegistration(
                     workspaceId,
                     ScmItemEvents.REPOSITORY,
                     Objects.requireNonNull(issue.getRepository()).getId(),
                     null,
-                    null));
+                    null);
+            var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
             var item = items.upsert(
                     new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId(), null));
             long practiceId = sequence("practice");
@@ -208,8 +209,9 @@ public final class ScmReviewFixtures {
         }));
     }
 
-    public void delivered(long workspaceId, Issue issue, String ref, @Nullable String url, Instant at) {
-        var recorded = result(workspaceId, issue, "fixture:" + UUID.randomUUID(), at);
+    private void delivered(
+            long workspaceId, @Nullable Long connectionId, Issue issue, String ref, @Nullable String url, Instant at) {
+        var recorded = result(workspaceId, connectionId, issue, "fixture:" + UUID.randomUUID(), at);
         UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         transactions.executeWithoutResult(status -> {
@@ -290,8 +292,9 @@ public final class ScmReviewFixtures {
         issue.setAuthor(
                 TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
-        fixtures.delivered(workspace, issue, ref, null, Instant.now());
-        fixtures.delivered(comment.second(), issue, ref, null, Instant.now());
+        fixtures.delivered(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, ref, null, Instant.now());
+        // The second workspace has a receipt but no connection to the repository.
+        fixtures.delivered(comment.second(), null, issue, ref, null, Instant.now());
         comment.assertSeen("PRESENT");
         return comment;
     }

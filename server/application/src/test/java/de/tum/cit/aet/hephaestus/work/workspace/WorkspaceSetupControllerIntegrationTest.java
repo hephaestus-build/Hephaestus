@@ -19,11 +19,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -56,7 +56,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private RepositoryRepository repositories;
 
     @Autowired
-    private ItemRepository items;
+    private ItemIndexService items;
 
     @Autowired
     private ConnectionRepository sourceConnections;
@@ -180,12 +180,9 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(ScmItemEvents.REPOSITORY);
-        item.setSourceId(repository.getId());
-        item.setCreatedAt(now);
-        items.saveAndFlush(item);
+        items.importRoot(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                monitor.getConnectionId());
 
         readSetup(workspace)
                 .expectStatus()

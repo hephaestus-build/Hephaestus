@@ -1028,8 +1028,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         connect(other, second);
         Repository mine = repository(first, NATIVE_ID, NAME);
         Repository theirs = repository(second, NATIVE_ID, NAME);
-        monitor(own, NATIVE_ID);
-        monitor(other, NATIVE_ID);
+        var ownMonitor = monitor(own, NATIVE_ID);
+        var otherMonitor = monitor(other, NATIVE_ID);
 
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
                 .extracting(Repository::getId)
@@ -1039,10 +1039,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .containsExactly(theirs.getId());
         Issue ownWork = issue(mine);
         Issue foreignWork = issue(theirs);
-        assertWorkFacts(own, ownWork);
-        assertWorkFacts(other, foreignWork);
-        assertNoWorkFacts(own, foreignWork);
-        assertNoWorkFacts(other, ownWork);
+        assertWorkFacts(item(own, ownWork, ownMonitor.getConnectionId()));
+        assertWorkFacts(item(other, foreignWork, otherMonitor.getConnectionId()));
+        assertNoWorkFacts(item(own, foreignWork, ownMonitor.getConnectionId()));
+        assertNoWorkFacts(item(other, ownWork, otherMonitor.getConnectionId()));
     }
 
     @Test
@@ -1050,9 +1050,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldExposeNoRepositoryWhenTheWorkspaceHasNoSourceConnection() {
         Workspace workspace = workspace("unconnected", persistUser("mentor"));
         Repository repository = repository(provider("https://unconnected.example.test"), NATIVE_ID, NAME);
-        monitor(workspace, NATIVE_ID);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, WorkspaceTestFixtures.retainedSource(workspace.getId()), NAME, NATIVE_ID));
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, issue(repository));
+        assertNoWorkFacts(item(workspace, issue(repository), null));
     }
 
     @Test
@@ -1066,16 +1067,16 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Connection pending = connections.saveAndFlush(
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
-        monitor(workspace, NATIVE_ID);
-        Issue work = issue(mine);
-        assertWorkFacts(workspace, work);
+        var grant = monitor(workspace, NATIVE_ID);
+        var work = item(workspace, issue(mine), grant.getConnectionId());
+        assertWorkFacts(work);
 
         ConnectionFixtures.end(connectionLifecycle, active);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, work);
+        assertNoWorkFacts(work);
         ConnectionFixtures.connect(
                 connectionLifecycle, connections.findById(active.getId()).orElseThrow());
-        assertWorkFacts(workspace, work);
+        assertWorkFacts(work);
     }
 
     @Test
@@ -1184,19 +1185,19 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Repository currentRepository = repository(current, NATIVE_ID, NAME);
         Connection pending = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(old.getServerUrl(), 42L, null)));
-        monitor(workspace, NATIVE_ID);
+        var previousMonitor = monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, issue(oldRepository));
+        assertNoWorkFacts(item(workspace, issue(oldRepository), previousMonitor.getConnectionId()));
 
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
         eraser.eraseWorkspaceScmMirror(workspace.getId());
         ConnectionFixtures.end(connectionLifecycle, active);
         connect(workspace, current);
-        monitor(workspace, NATIVE_ID);
+        var currentMonitor = monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId()))
                 .extracting(Repository::getId)
                 .containsExactly(currentRepository.getId());
-        assertWorkFacts(workspace, issue(currentRepository));
+        assertWorkFacts(item(workspace, issue(currentRepository), currentMonitor.getConnectionId()));
     }
 
     @Test
@@ -1518,20 +1519,21 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         return issues.saveAndFlush(issue);
     }
 
-    private void assertWorkFacts(Workspace workspace, Issue issue) {
-        assertThat(sourceAccess.permits(item(workspace, issue), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+    private void assertWorkFacts(ItemRef work) {
+        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
     }
 
-    private void assertNoWorkFacts(Workspace workspace, Issue issue) {
-        assertThat(sourceAccess.permits(item(workspace, issue), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+    private void assertNoWorkFacts(ItemRef work) {
+        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
 
-    private ItemRef item(Workspace workspace, Issue issue) {
+    private ItemRef item(Workspace workspace, Issue issue, @Nullable Long connectionId) {
         var sourceRepository = Objects.requireNonNull(issue.getRepository());
-        var repository = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null));
+        var root = new ItemRegistration(
+                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null);
+        var repository = connectionId == null ? itemWriter.upsert(root) : itemWriter.importRoot(root, connectionId);
         return itemWriter.upsert(new ItemRegistration(
                 workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId(), null));
     }

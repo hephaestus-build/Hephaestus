@@ -2968,9 +2968,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User developer = users.saveAndFlush(persisted);
         Workspace workspace = workspace(developer, provider, deliver);
         Repository repository = repository(workspace, provider);
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
         PullRequest pull = pullRequest(repository, developer);
-        ItemRef holder = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null));
+        ItemRef holder = itemWriter.importRoot(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null),
+                monitor.getConnectionId());
         ItemRef item = itemWriter.upsert(new ItemRegistration(
                 workspace.getId(), new ItemKind("scm.pull_request"), pull.getId(), holder.itemId(), null));
         return new Work(workspace, item, pull, developer);
@@ -3160,10 +3163,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repository.setHtmlUrl(provider.getServerUrl() + "/" + workspace.getAccountLogin() + "/quiet");
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        return repository;
+        return repositories.saveAndFlush(repository);
     }
 
     private PullRequest pullRequest(Repository repository, User author) {

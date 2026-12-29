@@ -1462,7 +1462,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    private record Fixture(long workspaceId, Repository repository) {}
+    private record Fixture(long workspaceId, Repository repository, long connectionId) {}
 
     private Fixture fixture() {
         String slug = "scm-fetch-" + UUID.randomUUID();
@@ -1486,9 +1486,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        return new Fixture(workspace.getId(), repository);
+        return new Fixture(workspace.getId(), repository, monitor.getConnectionId());
     }
 
     private ItemRef pullRequestItem(Fixture fixture) {
@@ -1520,11 +1520,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef repositoryItem(Fixture fixture) {
-        return writer.upsert(new ItemRegistration(
-                fixture.workspaceId(),
-                ScmItemEvents.REPOSITORY,
-                fixture.repository().getId(),
-                null,
-                null));
+        return writer.importRoot(
+                new ItemRegistration(
+                        fixture.workspaceId(),
+                        ScmItemEvents.REPOSITORY,
+                        fixture.repository().getId(),
+                        null,
+                        null),
+                fixture.connectionId());
     }
 }
