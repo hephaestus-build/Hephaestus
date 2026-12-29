@@ -11,7 +11,7 @@ import java.util.TreeMap;
  *
  * @param key the key of the package in its workspace
  * @param practice the key under which the package holds this practice
- * @param files each text by its path in the package, such as {@code workflow.json}
+ * @param files each text by its path in the package, such as {@code workflow.ts}
  */
 public record FolderWorkflow(
         String key, @JsonProperty("practiceKey") String practice, Map<String, String> files) {

@@ -99,7 +99,7 @@ public final class LlmCallPermitsTestFixtures {
                 .acquire(
                         1L,
                         AgentRunBand.INTERACTIVE,
-                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                        new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null),
                         () -> false,
                         null));
     }

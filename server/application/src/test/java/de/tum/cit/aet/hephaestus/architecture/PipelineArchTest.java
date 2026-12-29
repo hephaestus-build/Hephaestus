@@ -9,12 +9,12 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionWriter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultStoreService;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -56,10 +56,10 @@ class PipelineArchTest extends HephaestusArchitectureTest {
         onlyCaller(
                         ResultStore.class,
                         Set.of("admit"),
-                        ReviewOutputService.class,
+                        ReviewJobOutput.class,
                         ResultStore.class,
                         ResultStoreService.class)
-                .because("the seal is the one step that admits a review's results (ADR 0063)")
+                .because("the end of a practice is the one step that admits results (ADR 0203)")
                 .check(classes);
     }
 

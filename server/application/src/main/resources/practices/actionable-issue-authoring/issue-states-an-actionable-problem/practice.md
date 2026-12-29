@@ -73,7 +73,7 @@ Severity depends on the kind of work.
 An empty body, a placeholder or repetition of a vague title supplies no core.
 
 ## Grounding
-Every element you call present must be quotable from the captured issue — the title, the body, a comment, or the materialized document; an element you cannot quote is absent. For NOT_MET, evidence.search records the boundary you searched, and the citations quote from it: the whole body, the labels, the comments, and the `context/docs/` documents or their absence. Never invent content and never grant a clean bill you did not verify. Describe the observable gap — "the body names a symptom but no reproduction path" — never the reporter's intent or character.
+Every element you call present must be quotable from the captured issue — the title, the body, a comment, or the materialized document; an element you cannot quote is absent. For NOT_MET, read the whole issue, its labels, its comments, and the captured linked documents. Cite what supports the result. Never invent content and never grant a clean bill you did not verify. Describe the observable gap — "the body names a symptom but no reproduction path" — never the reporter's intent or character.
 
 ## Defer
 Whether the issue has a checkable or measurable outcome belongs to `issue-has-checkable-outcome`. Here only: can a maintainer picture the work and start?

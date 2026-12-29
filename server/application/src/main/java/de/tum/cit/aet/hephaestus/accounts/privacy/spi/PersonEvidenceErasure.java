@@ -17,6 +17,9 @@ public interface PersonEvidenceErasure extends PersonDataCatalog {
      */
     Set<UUID> jobsContaining(PersonScope person);
 
+    /** Every job of a review that is about the person, whether or not a copy holds the person's words. */
+    Set<UUID> jobsNaming(PersonScope person);
+
     /**
      * The results of other developers that go with the person because they are about a change that the person wrote and
      * nothing tells who made the change that they read. A receipt or a copy record names nobody for them.

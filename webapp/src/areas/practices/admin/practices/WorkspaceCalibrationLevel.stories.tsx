@@ -144,8 +144,8 @@ export const Finished = meta.story({
 	args: {
 		state: results({
 			tests: [
-				{ ...finished(2, true), steps: <p>The workflow read the description.</p> },
-				{ ...finished(3, false), steps: <p>The workflow read the comments.</p> },
+				{ ...finished(2, true), calls: <p>The workflow read the description.</p> },
+				{ ...finished(3, false), calls: <p>The workflow read the comments.</p> },
 			],
 		}),
 	},

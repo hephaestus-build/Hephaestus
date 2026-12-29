@@ -95,7 +95,6 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                         .method(new ReviewMethod(1, "b".repeat(64), List.of()))
                         .build()));
         var detail = json.createObjectNode();
-        detail.putNull("developerId");
         when(items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(WORKSPACE, REVIEW, ITEM, List.of(PRACTICE)))
                 .thenReturn(List.of(ReviewItem.builder()
                         .workspaceId(WORKSPACE)

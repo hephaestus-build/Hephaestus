@@ -314,20 +314,6 @@ public class ResultFreshness implements FreshnessRead {
         }
     }
 
-    /** A requested review can reuse only the same readable footprint that its own capture recorded. */
-    public boolean sameCapture(long workspaceId, Result result, UUID requestedReviewId) {
-        if (result.getWorkspaceId() != workspaceId)
-            throw new IllegalArgumentException("The result does not belong to the workspace");
-        var captured = practices.sourceCaptures(
-                workspaceId, new UUID[] {result.getReviewId(), requestedReviewId}, new Long[] {result.getItemId()});
-        var maps = new HashMap<UUID, Map<SourceKind, String>>();
-        captured.stream()
-                .filter(row -> row.practiceId() == result.getPracticeId())
-                .forEach(row -> maps.put(row.reviewId(), fingerprints(row.decision())));
-        var previous = maps.getOrDefault(result.getReviewId(), Map.of());
-        return !previous.isEmpty() && previous.equals(maps.get(requestedReviewId));
-    }
-
     /**
      * Whether the sources that a capture fingerprinted still hold what it read, and which of them do not. The current
      * sources are read under the capture's occasion or from its submitted version when it pinned one.

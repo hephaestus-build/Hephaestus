@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -38,8 +37,7 @@ public class PublicHistoryContentSource {
                 .distinct()
                 .toList();
         var viewers = assignments.stream()
-                .map(ReviewAssignmentSnapshot::developerId)
-                .filter(Objects::nonNull)
+                .flatMap(assignment -> assignment.people().stream())
                 .distinct()
                 .toList();
         if (itemIds.size() != 1) throw new IllegalArgumentException("Public history requires one item");

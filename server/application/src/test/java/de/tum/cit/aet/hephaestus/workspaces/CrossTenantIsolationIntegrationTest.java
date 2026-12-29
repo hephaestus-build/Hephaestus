@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -280,9 +280,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             UUID reviewB = workB.review().getId();
             UUID stepA = step(workA);
             UUID stepB = step(workB);
-            String steps = "/practices/reviews/{key}/steps";
-            String foreign = "/practices/reviews/" + reviewB + "/steps/{key}";
-            String own = "/practices/reviews/" + reviewA + "/steps/{key}";
+            String steps = "/practices/reviews/{key}/calls";
+            String foreign = "/practices/reviews/" + reviewB + "/calls/{key}";
+            String own = "/practices/reviews/" + reviewA + "/calls/{key}";
 
             expectDetailStatus(steps, reviewA).isOk().expectBody(Void.class);
             expectDetailStatus(own, stepA).isOk().expectBody(Void.class);
@@ -293,7 +293,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         private UUID step(PracticeModelTestFixtures.Work work) {
             return ReviewStepFixtures.store(
-                    work.job().getWorkspaceId(), work.job().getId(), "read", ReviewStepStatus.SUCCEEDED, null);
+                    work.job().getWorkspaceId(), work.job().getId(), "read", ReviewStepView.State.SUCCEEDED, null);
         }
     }
 

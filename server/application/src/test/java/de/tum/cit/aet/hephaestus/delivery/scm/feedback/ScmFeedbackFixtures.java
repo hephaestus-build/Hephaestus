@@ -13,7 +13,8 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -92,10 +93,11 @@ public final class ScmFeedbackFixtures {
         };
     }
 
-    private static WorkspaceSummaryQuery workspaces(String slug) {
-        return mock(WorkspaceSummaryQuery.class, call -> {
-            if (call.getMethod().getName().equals("findById"))
-                return Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(call.getArgument(0), slug, "Team"));
+    private static Workspaces workspaces(String slug) {
+        return mock(Workspaces.class, call -> {
+            if (call.getMethod().getName().equals("find"))
+                return Optional.of(
+                        new WorkspaceFacts(call.getArgument(0), slug, "Team", false, WorkspaceFacts.State.ACTIVE));
             return Answers.RETURNS_DEFAULTS.answer(call);
         });
     }

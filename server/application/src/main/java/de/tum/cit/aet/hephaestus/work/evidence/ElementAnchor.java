@@ -12,10 +12,4 @@ package de.tum.cit.aet.hephaestus.work.evidence;
  * @param labelAtCapture the element's label in this version, kept when a later version renames the element
  */
 public record ElementAnchor(
-        String versionId, String snapshotKey, String elementId, String kind, String labelAtCapture) {
-
-    /** Whether a citation of this source names an element: every source of a captured board does (ADR 0165). */
-    public static boolean required(SourceKind source) {
-        return source.value().startsWith("design.work.");
-    }
-}
+        String versionId, String snapshotKey, String elementId, String kind, String labelAtCapture) {}

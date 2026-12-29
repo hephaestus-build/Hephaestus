@@ -48,8 +48,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -1479,7 +1479,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 new ReviewAssignmentId(reviewId, base.id().practiceId(), itemId),
                 item,
                 base.version(),
-                developerId,
+                List.of(developerId),
                 base.practiceSlug(),
                 base.practice());
         var assignments = mock(ReviewJobAssignments.class);
@@ -1509,7 +1509,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 mapper,
                 manager,
                 mock(ReviewWriteGuard.class),
-                mock(PracticeResultStaging.class),
+                mock(ReviewCompletion.class),
                 runs);
         return new CompositionAdmissions(
                 admission,

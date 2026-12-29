@@ -5,4 +5,6 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record OpenQuestion(
-        String openQuestion, String wouldSettleIt, @Nullable EvidenceCitation citation) {}
+        String openQuestion,
+        @Nullable String wouldSettleIt,
+        @Nullable EvidenceCitation citation) {}

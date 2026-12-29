@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -228,7 +228,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 channels,
                 events,
                 slackConnections,
-                context.getBean(WorkspaceSummaryQuery.class),
+                context.getBean(Workspaces.class),
                 context.getBean(ObjectMapper.class));
     }
 }

@@ -97,7 +97,7 @@ it("uses the chosen package check and keeps shared draft targets separate from p
 		workflow: { workflowVersionId: "74", practiceKey: "check-why" },
 		shared: targets,
 	});
-	const files = { "practice.md": "Work", "workflow/workflow.json": "{}" };
+	const files = { "practice.md": "Work", "workflow.ts": "export default async () => [];" };
 	view.onImport({ files }, targets);
 	expect(onSave).toHaveBeenLastCalledWith({ files, shared: targets });
 });

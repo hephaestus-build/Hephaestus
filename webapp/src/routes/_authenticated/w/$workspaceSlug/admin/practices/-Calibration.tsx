@@ -25,7 +25,7 @@ import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { CalibrationSteps } from "./-CalibrationSteps";
+import { CalibrationCallRead } from "./-CalibrationCallRead";
 
 type State = WorkspaceCalibrationLevelProps["state"];
 interface Chosen {
@@ -68,7 +68,8 @@ function testView(
 		title,
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
-		steps: state === "queued" ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
+		calls:
+			state === "queued" ? undefined : <CalibrationCallRead path={{ workspaceSlug, reviewId }} />,
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};

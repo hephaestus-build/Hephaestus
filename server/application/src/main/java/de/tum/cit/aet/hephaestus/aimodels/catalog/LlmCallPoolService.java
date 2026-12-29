@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +23,7 @@ public class LlmCallPoolService {
     private final LlmCallPoolRepository pools;
     private final LlmModelRepository instanceModels;
     private final WorkspaceLlmModelRepository workspaceModels;
-    private final WorkspaceSummaryQuery workspaceSummaries;
+    private final Workspaces workspaceSummaries;
 
     @Transactional(readOnly = true)
     public List<LlmCallPool> list() {
@@ -50,7 +50,7 @@ public class LlmCallPoolService {
                     model.getCallPoolId()));
         }
         List<WorkspaceLlmModel> own = workspaceModels.findAllForCallPools();
-        var workspaces = workspaceSummaries.findAllByIds(
+        var workspaces = workspaceSummaries.findAll(
                 own.stream().map(WorkspaceLlmModel::getWorkspaceId).collect(Collectors.toSet()));
         for (WorkspaceLlmModel model : own) {
             // A workspace erased between the two reads takes its models with it.

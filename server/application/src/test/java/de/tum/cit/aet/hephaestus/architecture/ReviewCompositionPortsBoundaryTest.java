@@ -33,7 +33,8 @@ class ReviewCompositionPortsBoundaryTest {
                 .dependOnClassesThat(describe(
                         "hold the mentor's composition state",
                         (JavaClass type) -> MENTOR_COMPOSITION.contains(type.getName())))
-                .because("the review module owns KeptCompositionInputs, and the mentor module implements it")
+                .because(
+                        "a review only publishes CompositionAttemptEnded, and the mentor module releases its own state")
                 .check(classes);
     }
 }

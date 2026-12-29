@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -13,10 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class ReviewRequestTransactions {
     private final ConversationContextShare context;
 
     private final ItemIndexService items;
+
+    private final OwnerScope owners;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockItem(long workspaceId, long itemId) {
@@ -35,6 +39,13 @@ public class ReviewRequestTransactions {
 
     @Transactional
     public <T> T write(Supplier<T> unit) {
+        return unit.get();
+    }
+
+    /** A write to rows that the database lets only their workspace write, such as the people of a review. */
+    @Transactional
+    public <T> T writeOfWorkspace(long workspaceId, Supplier<T> unit) {
+        owners.ofWorkspaceJob(workspaceId);
         return unit.get();
     }
 

@@ -31,7 +31,6 @@ import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.util.matcher.IpAddressMatcher;
 
 public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
-    private static final String RUNTIME_PATH = "/internal/llm/runtime/";
     private static final String TURN_PATH = "/internal/llm/turn/";
 
     private static final BearerTokenAuthenticationConverter CONVERTER = converter();
@@ -115,7 +114,6 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
         converter.setAuthenticationDetailsSource(incoming -> {
             String path = incoming.getRequestURI();
             return new RequestIdentity(
-                    segment(path, RUNTIME_PATH),
                     segment(path, TURN_PATH),
                     incoming.getHeader(SandboxRunArgumentResolver.RUN_HEADER),
                     incoming.getHeader(SandboxRunArgumentResolver.EPOCH_HEADER),
@@ -134,7 +132,7 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
         return authentication;
     }
 
-    /** The path segment after {@code prefix}: the runtime or turn id the request names; {@code null} elsewhere. */
+    /** The path segment after {@code prefix}: the turn id the request names; {@code null} elsewhere. */
     private static @Nullable String segment(String path, String prefix) {
         if (!path.startsWith(prefix)) return null;
         int end = path.indexOf('/', prefix.length());
@@ -148,7 +146,6 @@ public final class JobTokenAuthenticationFilter extends AuthenticationFilter {
      * @param run the run that a sandbox's call names, with {@code epoch} the claim it holds
      */
     record RequestIdentity(
-            @Nullable String runtimeJobId,
             @Nullable String turnId,
             @Nullable String run,
             @Nullable String epoch,

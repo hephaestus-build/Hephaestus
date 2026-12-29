@@ -64,7 +64,7 @@ guidance:
   goingWell: Failures surface or recover, never get swallowed
   visualAlt: When a call fails and an empty catch ignores the error, nobody learns of it. When the code throws SaveError(e), the caller shows the error.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -89,25 +89,25 @@ A failure is swallowed when its meaningful failure information is discarded and 
 This is a gate for a review of a change. It applies when the added or modified code contains an error, rejection, invalid-input or required-result path, as the standard defines it. Record DOES_NOT_APPLY, name the fact, and stop when the added or modified code contains no such path. Optional syntax, a defensive branch or an ordinary no-selection result alone does not establish one. A change that only deletes code adds no failure path. Record COULD_NOT_DETERMINE only as the Judge section says: an actual failure path whose handling the captured source does not show. In a scan, the In a scan section decides.
 
 ## In a scan
-Judge every applicable failure path in this file. Establish whether each operation can fail and whether its failure stays visible. A file with no applicable failure path does not apply. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every applicable failure path in this file. Establish whether each operation can fail and whether its failure stays visible. A file with no applicable failure path does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The annotated diff (`work/change/diff.patch`): the added and modified lines with their `[L<n>]` new-side markers and the visible in-diff context. It establishes every failure path the change adds — the ITEM change boundary from the added lines — and where each error goes. It never establishes that the handling is CORRECT, that the recovery works, or that paths outside the diff behave.
-2. The checkout (`<repositoryRoot>`): pinned source around a hunk. Read it when where a caught error goes, or what downstream does with the missing value, sits just outside the hunk. It never establishes that anything was run, compiled or tested.
+1. The annotated diff: the added and modified lines with their new line numbers and the visible in-diff context. It establishes every failure path the change adds — the ITEM change boundary from the added lines — and where each error goes. It never establishes that the handling is CORRECT, that the recovery works, or that paths outside the diff behave.
+2. The checkout: pinned source around a hunk. Read it when where a caught error goes, or what downstream does with the missing value, sits just outside the hunk. It never establishes that anything was run, compiled or tested.
 Per-commit patches are not in your context; reason from what the diff shows. If the change adds a failure path but the relevant diff is truncated or unavailable, report a collection gap and record no result: unread required evidence establishes neither absence nor uncertainty in the work.
 
 ## Judge
 Enumerate the added operations and their error, invalid-input and required-result paths. Catches, try shortcuts, guards, optional bindings, early returns, failure results and fallbacks are leads to inspect, not proof of failure. Establish what fails and where it goes from the value origin, captured contract, caller or state, then apply the Standard to all actual paths. Do not assume a clean surface from a glance.
 - NOT_MET: quote the added hunk that discards failure information or leaves required work unfinished. Without a quotable discard or unfinished state, you do not have a result.
-- MET: failure paths are added and each is handled under the Standard. Record evidence.search over the selected pinned source and the boundary of what is visibly returned, recorded or safely absorbed, not that downstream handling or recovery works.
+- MET: failure paths are added and each is handled under the Standard. State what the selected code visibly returns, records or safely absorbs.
 - COULD_NOT_DETERMINE: an actual failure path whose relevant handling the captured source genuinely does not show; name that path and what would settle it. Optional syntax or missing external knowledge alone is not this result.
-One result per practice and assigned item. List every distinct proved problem within the contract bound. Name each distinct proved problem.
+One result per practice and assigned item. List each distinct problem supported by the evidence.
 
 ## Severity
 NOT_MET only; never above MAJOR on this practice alone — a formative practice to grow, never a merge gate. MINOR, the usual band: a swallow on a best-effort or clearly secondary path — cleanup, teardown, optional telemetry, or a failure merely logged a touch too quietly. MAJOR: a swallow that hides a real fault from the caller or user, on a path that persists, communicates, authenticates, parses or otherwise carries consequence. Several distinct swallows, together hiding more of the change's failures, lean MAJOR. Apply these bands to the path's source-established role and consequence, not its syntax. The examples of consequential operations do not by themselves make an optional or best-effort path MAJOR.
 
 ## Grounding
-Judge only added or modified constructs (new-side [L<n>] markers); never grade pre-existing context or assume unseen code. Cite the added failure and discard or unfinished state for NOT_MET; for MET, cite its returned result, recorded error or evidenced safe absorption, with the source scan and its boundary. Do not claim a caller reacted, a UI displayed it or recovery worked without evidence.
+Judge only added or modified constructs; never grade pre-existing context or assume unseen code. Cite the added failure and discard or unfinished state for NOT_MET; for MET, cite its returned result, recorded error or evidenced safe absorption, with the source scan and its boundary. Do not claim a caller reacted, a UI displayed it or recovery worked without evidence.
 
 Known language and API semantics can explain the captured operation, type, value origin or state; cite that captured anchor. A specific guarantee or possible failure of an exact API is a factual premise, not a conclusion from a guard or name. Use only semantics you can establish for that operation; do not invent a documented contract or claim to have read documentation you did not read. If those semantics are uncertain, distinguish that uncertainty from what the source shows and apply the Standard. Missing knowledge is not a fault in the work. Types and fixed values visible in source can establish a case without execution. Never claim to run, compile or test, invent an exoneration or give an unverified clean bill. Describe observable behavior, not intent or character.
 

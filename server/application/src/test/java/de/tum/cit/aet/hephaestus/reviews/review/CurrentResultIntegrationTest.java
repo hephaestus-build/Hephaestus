@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -20,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -32,10 +33,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +60,9 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     ResultAccountAbsorptionContributor absorption;
 
     @Autowired
+    RowSweepAdmission admission;
+
+    @Autowired
     AccountRepository accounts;
 
     @Autowired
@@ -68,9 +70,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeVersionService versions;
-
-    @Autowired
-    ReviewDigests reviewDigests;
 
     @Autowired
     ReviewPracticeQueries practiceQueries;
@@ -105,36 +104,12 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReuseThePinnedResultAfterADeliveryEditButNotAfterACriteriaChange() {
-        var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
-        var practice = s.practice();
-        var original = practice.getCurrentVersion();
-        var deliveryEdit = DefinitionTestFixtures.withLineNotes(versions.definitionOf(original), false);
-        versions.append(practice, deliveryEdit, developer);
-        var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
-        assertThat(reuse(reader.getId(), reader.getItemVersion()))
-                .map(Result::getPracticeVersionId)
-                .contains(earlier.getPracticeVersionId());
-        assertThat(earlier.getPracticeVersionId()).isEqualTo(original.getId());
-
-        versions.append(
-                practice,
-                DefinitionTestFixtures.withCriteria(deliveryEdit, "Explain why the change was made."),
-                developer);
-        var changed = data.activeReview(s, developer, ReviewStatus.QUEUED, now.plusSeconds(1), null);
-        assertThat(reuse(changed.getId(), changed.getItemVersion())).isEmpty();
-    }
-
-    @Test
-    void shouldCompareAcrossEngineBuildsButReuseOnlyWithinOneBuild() {
+    void shouldCompareAcrossEngineBuilds() {
         var earlier = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(30));
-        var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
-        assertThat(reuse(reader.getId(), reader.getItemVersion())).isPresent();
         jdbc.sql("""
                 UPDATE review_practice SET method = jsonb_set(method, '{engineBuild}', to_jsonb(repeat('0',64)))
                 WHERE workspace_id=:ws AND review_id=:review
                 """).param("ws", ws).param("review", earlier.getReviewId()).update();
-        assertThat(reuse(reader.getId(), reader.getItemVersion())).isEmpty();
         jdbc.sql("""
                 UPDATE result SET ended_at=GREATEST(recorded_at,:at), end_reason='WORK_CHANGED'
                 WHERE workspace_id=:ws AND id=:id
@@ -188,6 +163,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var older = data.result(asUnclaimed, ResultOutcome.MET, now.minusSeconds(30));
         var newer = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
 
+        admission.admitAccountAbsorption(verifiedClaim(
+                developer, Objects.requireNonNull(unclaimed.getId()), new PersonIdentity(1, "roster-developer", null)));
         absorption.absorb(developer, Objects.requireNonNull(unclaimed.getId()));
 
         assertThat(endReason(older)).isEqualTo(ResultEndReason.OUTRANKED.name());
@@ -204,19 +181,6 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 Instant.now(),
                 CapturedTextProbe.NONE,
                 null);
-    }
-
-    /** As {@code ReuseCandidateQuery} asks: a result of any version with the current version's review digest. */
-    private Optional<Result> reuse(UUID reviewId, @Nullable String itemVersion) {
-        long current = Objects.requireNonNull(s.practice().getCurrentVersion().getId());
-        return results.findReuseCandidate(
-                ws,
-                reviewId,
-                practice(),
-                reviewDigests.withSameDigest(ws, current),
-                item(),
-                Objects.requireNonNull(itemVersion),
-                developer);
     }
 
     /** The stored end reason, or OPEN, read past the persistence context that a native update leaves stale. */

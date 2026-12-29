@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -56,10 +55,7 @@ class PublicActivityServiceTest extends BaseUnitTest {
                 .when(metadata.scmProviderType(workspace))
                 .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
         when(policy.allowed()).thenReturn(true);
-        service = new PublicActivityService(
-                new WorkspaceQueriesAdapter(repositories, mock(ReviewScopeRepositoryRepository.class), metadata),
-                policy,
-                people);
+        service = new PublicActivityService(new WorkspaceQueriesAdapter(repositories, metadata), policy, people);
     }
 
     @Test

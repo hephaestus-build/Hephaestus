@@ -68,7 +68,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -1036,20 +1035,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
     }
 
-    /** Another model that finds nothing closes nothing, whether the text is still there or it did not read all of it. */
+    /** Another model that finds nothing closes nothing while the quoted text can still be there. */
     @ParameterizedTest
-    @CsvSource({"PRESENT,true", "UNKNOWN,true", "GONE,false"})
-    void shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof(
-            CapturedTextProbe.Presence quotedText, boolean readWhole) {
+    @EnumSource(names = {"PRESENT", "UNKNOWN"})
+    void shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWhileTheTextCanStand(CapturedTextProbe.Presence quotedText) {
         var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
 
-        sealed(
-                "n2",
-                20,
-                ResultOutcome.MET,
-                c -> withProblems(readWhole ? withOtherModel(c) : readInPart(withOtherModel(c)), List.of()),
-                cited -> quotedText);
+        sealed("n2", 20, ResultOutcome.MET, c -> withProblems(withOtherModel(c), List.of()), cited -> quotedText);
 
         assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
         assertThat(provider.changes).isEmpty();
@@ -1260,7 +1253,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return store.admit(
@@ -1286,30 +1278,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         return c;
     }
 
-    /** The same candidate, of a review that did not read the work whole. */
-    private static ResultCandidate readInPart(ResultCandidate c) {
-        var host = (HostCoverage) c.coverage();
-        return new ResultCandidate(
-                c.practiceId(),
-                c.practiceVersionId(),
-                c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
-                c.outcome(),
-                c.summary(),
-                c.explanation(),
-                c.evidence(),
-                c.example(),
-                new HostCoverage(
-                        false,
-                        host.omitted(),
-                        host.reads(),
-                        host.truncatedReads(),
-                        host.failedReads(),
-                        host.receipts()),
-                c.problems());
-    }
-
     private static ResultCandidate withProblems(ResultCandidate c, List<ProblemCandidate> problems) {
         return new ResultCandidate(
                 c.practiceId(),
@@ -1322,7 +1290,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 c.explanation(),
                 c.evidence(),
                 c.example(),
-                c.coverage(),
+                c.facts(),
                 problems);
     }
 
