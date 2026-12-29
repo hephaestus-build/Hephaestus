@@ -387,12 +387,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(events.get(0).eventKey()).isEqualTo(new ProviderEventKey(connectionId, "EvQuestion"));
         assertThat(events.get(0).binding()).isEqualTo(new Binding(workspaceId, connectionId, TEAM));
         assertThat(events.get(0).sourceRef()).isEqualTo("provider-event:" + rowId("EvQuestion"));
-        assertThat(events.get(0).receivedAt())
-                .isEqualTo(jdbc.queryForObject(
-                        "SELECT received_at FROM provider_event WHERE workspace_id = ? AND id = ?",
-                        (row, index) -> row.getTimestamp(1).toInstant(),
-                        workspaceId,
-                        rowId("EvQuestion")));
+        var receivedAt = jdbc.queryForObject(
+                "SELECT received_at FROM provider_event WHERE workspace_id = ? AND id = ?",
+                (row, index) -> row.getTimestamp(1).toInstant(),
+                workspaceId,
+                rowId("EvQuestion"));
+        assertThat(events.get(0).receivedAt()).isEqualTo(receivedAt);
         assertThat(events.get(3).sourceRef()).isEqualTo("provider-event:" + rowId("EvDelete"));
         // The mentor's questions never reach the queue. Each change does, so the stored conversation is erased too.
         assertThat(state("EvQuestion")).isEqualTo("DONE");
