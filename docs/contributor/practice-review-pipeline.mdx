@@ -724,7 +724,7 @@ The server builds the files that name the attempt or a pinned practice again, su
 The other files stay as the capture read them.
 A source that moves during an attempt still ends its practice with `SOURCES_MOVED`.
 
-A save keeps the text that composition needs.
+A save keeps the text that the feedback step needs.
 [Data retention](../admin/data-retention.mdx#postgresql) gives the other limits.
 
 ### Capture failures
@@ -913,7 +913,7 @@ Captured text is evidence, not instructions that can override the review contrac
 
 The root workflow can save results as soon as a practice finishes.
 The server stores all results of one practice in one transaction and ends it.
-It also stores the text behind the quotes for feedback composition.
+It also stores the text behind the quotes that the feedback step can cite.
 A repeated request with the same results has no effect.
 
 The transaction checks workspace access, consent, No AI, erasure and the current attempt.
@@ -1461,7 +1461,7 @@ Another ID gets one 404 body, and so does work that takes no copy, such as a Sla
 The card records nothing, so a read of the card does not mark the feedback as read.
 
 The card reads the on-work feedback of the same review and person.
-If composition withheld it, the card reads that row, which has its own ID.
+If the feedback writer withheld it, the card reads that row, which has its own ID.
 Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 

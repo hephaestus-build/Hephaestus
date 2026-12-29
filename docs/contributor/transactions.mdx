@@ -334,7 +334,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
 - **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Feedback composition, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
+  Storing feedback, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
@@ -376,7 +376,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Every other holder holds the fence of one workspace and locks only the rows of that workspace.
 - **Under the exclusive context fence.** Its holder may take the rows of places 10, 12 and 13 in its own order, because no turn writes beside it.
   So it may also call `lockTreesOf` more than once: a second holder in the workspace waits at the fence.
-  It takes the rows of place 11 in their order, because feedback composition and review admission take them without the fence.
+  It takes the rows of place 11 in their order, because the feedback writer and review admission take them without the fence.
   A transaction without the fence that locks a tree and then a copy in another tree can still meet such a holder in the opposite order.
   PostgreSQL then aborts one of them with `40P01`, and that transaction rolls back whole, so no redaction stays half done.
   Spring translates it to a `PessimisticLockingFailureException`, as it does a lock timeout (below).
