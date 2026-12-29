@@ -323,6 +323,8 @@ public class ReviewJobClaimService {
         boolean needsModel = writesFeedback || !programsOnly;
         ModelRoute budgetRoute =
                 needsModel ? memberAiPolicy.route(job, assigned).orElse(null) : null;
+        if (writesFeedback && budgetRoute == null)
+            return claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE);
         LlmBudgetBlockReason blockReason =
                 needsModel ? budgets.verdict(job.getWorkspaceId(), budgetRoute) : LlmBudgetBlockReason.NONE;
         if (blockReason != LlmBudgetBlockReason.NONE) {

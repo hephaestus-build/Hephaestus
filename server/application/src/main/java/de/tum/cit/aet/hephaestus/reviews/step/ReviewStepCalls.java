@@ -32,11 +32,7 @@ public class ReviewStepCalls {
     private final Practices practices;
 
     public Optional<Bill> bill(ReviewJobCall job, int attempt, @Nullable PracticeSession session) {
-        if (job.admitted()) {
-            // The feedback writer works after the seal, outside the review program.
-            if (session != null) throw new StepRefused();
-            return Optional.of(new Bill(job.reviewId(), job.configSnapshot(), null, null));
-        }
+        if (job.admitted()) return Optional.empty();
         var review = reviews.find(job.workspaceId(), job.reviewId()).orElse(null);
         if (review == null) return Optional.empty();
         var assigned = job.input().assignments();
