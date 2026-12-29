@@ -184,6 +184,11 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         verify(git).ensureRepository(eq(clone(personal)), eq(CLONE_URL), signsInWith("personal-token"));
         verify(git, times(2)).ensureRepository(any(), any(), any());
         verify(appTokens).installationToken(INSTALLATION);
+        assertThat(jdbc.queryForList("""
+                SELECT workspace_id FROM connection_activity
+                WHERE workspace_id IN (?, ?) AND last_event_type = 'repository.push' AND last_event_at IS NOT NULL
+                """, Long.class, installed.getId(), personal.getId()))
+                .containsExactlyInAnyOrder(installed.getId(), personal.getId());
     }
 
     @Test
@@ -276,7 +281,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
-                mock(ProcessedEventListener.class),
                 new ProviderEventNotifications(null),
                 properties,
                 publisher,

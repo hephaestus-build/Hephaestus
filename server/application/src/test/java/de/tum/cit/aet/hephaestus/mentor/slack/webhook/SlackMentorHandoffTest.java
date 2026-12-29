@@ -10,8 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Receipt;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -52,11 +53,10 @@ class SlackMentorHandoffTest extends BaseUnitTest {
     private MentorIngress mentor;
 
     @Mock
-    private EventArrival arrival;
+    private Receipt receipt;
 
     @BeforeEach
     void connect() {
-        when(arrival.workspaceId()).thenReturn(42L);
         lenient().when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
@@ -117,10 +117,11 @@ class SlackMentorHandoffTest extends BaseUnitTest {
         when(channels.findConsentAnnouncedAt(42L, "C1")).thenReturn(Optional.of(Instant.EPOCH));
         var event = deletion(previousMessage()).put("channel", "C1").put("channel_type", "channel");
 
-        assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.readTree("""
+        var expected = MAPPER.readTree("""
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
                  "channel":"C1","deleted_ts":"1790000000.000100"}}
-                """)));
+                """);
+        assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.writeValueAsString(expected)));
         verifyNoInteractions(deletions, mentor);
     }
 
@@ -147,6 +148,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     private Answer receive(ObjectNode event) {
         var handoff = new SlackMentorHandoff(
+                MAPPER,
                 deletions,
                 slack,
                 mock(SlackConversationIdentityResolver.class),
@@ -159,7 +161,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
                 .put("event_id", "Ev1")
                 .put("team_id", "T1");
         envelope.set("event", event);
-        return handoff.receive(envelope, arrival);
+        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null), receipt);
     }
 
     private static ObjectNode deletion(ObjectNode previous) {

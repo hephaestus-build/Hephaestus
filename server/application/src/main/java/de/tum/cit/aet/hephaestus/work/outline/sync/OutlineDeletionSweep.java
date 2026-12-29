@@ -48,15 +48,16 @@ class OutlineDeletionSweep {
     /**
      * Clears the documents of each registered collection that Outline deleted, also of a paused one. The catalog cannot
      * tell a deleted collection from one that the key does not see, so this asks for each that is missing there. One that
-     * is marked already is cleared again, for a run that stopped after the mark.
+     * is marked already is cleared again, also when the catalog has it.
      */
     void clearDeletedCollections(DocumentGrant grant, LimitWaits limitWaits, Set<String> live, EventSteps attempt) {
         for (OutlineCollection row : collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(grant.workspaceId())) {
             String collectionId = row.getCollectionId();
-            if (row.getConnectionId() != grant.connectionId() || live.contains(collectionId)) continue;
+            if (row.getConnectionId() != grant.connectionId()) continue;
+            boolean marked = row.getState() == MirrorState.DELETED;
+            if (!marked && live.contains(collectionId)) continue;
             try {
-                if (row.getState() == MirrorState.DELETED
-                        || limitWaits.read(() -> deletionCheck.isCollectionDeleted(grant, collectionId))) {
+                if (marked || limitWaits.read(() -> deletionCheck.isCollectionDeleted(grant, collectionId))) {
                     retention.clearDeletedCollection(grant.ref(), collectionId, attempt);
                 }
             } catch (OutlineApiException | ObjectOptimisticLockingFailureException e) {
