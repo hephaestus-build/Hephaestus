@@ -134,7 +134,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 issueSyncService,
                 mrSync,
                 new SyncSchedulerProperties(
-                        true,
                         7,
                         "0 0 3 * * *",
                         15,

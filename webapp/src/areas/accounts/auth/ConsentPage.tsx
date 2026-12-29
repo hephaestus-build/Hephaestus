@@ -1,6 +1,7 @@
 import { FileTextIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactNode, type Ref, type SubmitEvent, useId, useState } from "react";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { ConsentStatus } from "@/api/types.gen";
 import {
@@ -345,14 +346,15 @@ function ConsentBody({
 	}
 	if (state.status === "loading") {
 		return (
-			<div className="space-y-6" aria-busy="true">
-				<span className="sr-only">Loading…</span>
-				<Skeleton className="h-32 w-full" />
-				<div className="grid gap-3 sm:grid-cols-2">
-					<Skeleton className="h-20" />
-					<Skeleton className="h-20" />
+			<LoadingRegion label="Loading…">
+				<div className="space-y-6">
+					<Skeleton className="h-32 w-full" />
+					<div className="grid gap-3 sm:grid-cols-2">
+						<Skeleton className="h-20" />
+						<Skeleton className="h-20" />
+					</div>
 				</div>
-			</div>
+			</LoadingRegion>
 		);
 	}
 	return stale ? null : children;

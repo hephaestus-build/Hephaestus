@@ -137,7 +137,9 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Reviews and conversations" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(await canvas.findByText("Loading model assignments…")).toBe(
+			canvas.getByRole("status"),
+		);
 	},
 });
 

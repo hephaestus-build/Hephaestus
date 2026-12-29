@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -346,6 +347,8 @@ public class GitLabGroupMemberSyncService {
         } catch (ProviderReply.ThrottleException throttle) {
             log.info("Group membership sync deferred until {}", throttle.until());
             return -1;
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error("Failed to sync group memberships: scopeId={}, groupPath={}", scopeId, safeGroupPath, e);
             return -1;

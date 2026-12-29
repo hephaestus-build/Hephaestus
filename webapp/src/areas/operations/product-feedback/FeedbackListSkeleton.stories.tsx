@@ -7,7 +7,7 @@ const meta = preview.meta({ component: FeedbackListSkeleton });
 
 export const Loading = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Loading reports", busy: true })).toBeVisible();
+		await expect(await canvas.findByText("Loading reports")).toHaveAttribute("role", "status");
 		await expect(canvas.queryByRole("listitem")).toBeNull();
 	},
 });

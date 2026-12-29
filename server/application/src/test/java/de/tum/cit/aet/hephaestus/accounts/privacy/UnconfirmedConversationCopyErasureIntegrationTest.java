@@ -835,6 +835,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         Long.class,
                         request))
                 .isZero();
+
+        assertThat(replyDeletions.stillDeleting(request)).isTrue();
+        assertThat(jdbc.update(
+                        "UPDATE person_data_reply_deletion SET locator=split_part(locator,'?',1) WHERE request_id=?",
+                        request))
+                .isOne();
+        assertThat(replyDeletions.stillDeleting(request)).isFalse();
     }
 
     /**

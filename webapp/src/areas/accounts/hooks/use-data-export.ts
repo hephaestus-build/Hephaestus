@@ -88,7 +88,7 @@ export function useDataExport(): ExportDataSettingProps {
 		},
 	});
 
-	// Records that an instance admin delivered for the reader's access request (ADR 0164): only theirs.
+	// Records that an instance admin delivered for the reader's access request: only theirs.
 	const deliveries = useQuery(listPersonDataDeliveriesOptions());
 	let delivered: DeliveredRecordsState = { status: "loading" };
 	if (deliveries.isError) {

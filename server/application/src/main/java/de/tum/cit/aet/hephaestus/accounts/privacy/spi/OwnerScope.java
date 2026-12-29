@@ -31,12 +31,11 @@ public class OwnerScope {
         bind(account);
     }
 
-    /** Binds only the workspace of an admitted operation. A board or work place requires its own transaction. */
+    /** Binds only the workspace of an admitted operation. A board requires its own transaction. */
     public void ofWorkspaceJob(long workspace) {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
-                            AND public.current_owner_work_place() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
             """, String.class, workspace, workspace, workspace);
@@ -52,7 +51,7 @@ public class OwnerScope {
     public void ofBoardJob(long workspace, long board) {
         requireTransaction();
         String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_work_place() IS NULL
+            SELECT CASE WHEN public.current_owner_account() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND (public.current_owner_workspace() IS NULL OR public.current_owner_board() IS NOT NULL)
                             AND COALESCE(public.current_owner_board(), ?) = ?
@@ -61,27 +60,6 @@ public class OwnerScope {
             """, String.class, workspace, workspace, board, board, workspace, board);
         if (scope == null) {
             throw new IllegalStateException("Board owner scope could not be set.");
-        }
-    }
-
-    /**
-     * The owner is the work place of a workspace, the reviewed item of a sealed review (ADR 0160, amendment of
-     * 2026-12-08), from the stored job or an admitted maintenance operation. A work place worker never binds an account
-     * or a board, so only the work place's own rows open, and no person's or board's row does.
-     */
-    public void ofWorkPlaceJob(long workspace, long workPlace) {
-        requireTransaction();
-        String scope = jdbc.queryForObject(
-                """
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
-                            AND COALESCE(public.current_owner_workspace(), ?) = ?
-                            AND (public.current_owner_workspace() IS NULL OR public.current_owner_work_place() IS NOT NULL)
-                            AND COALESCE(public.current_owner_work_place(), ?) = ?
-                        THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)
-                            || pg_catalog.set_config('hephaestus.owner_work_place', ?::text, true) END
-            """, String.class, workspace, workspace, workPlace, workPlace, workspace, workPlace);
-        if (scope == null) {
-            throw new IllegalStateException("Work place owner scope could not be set.");
         }
     }
 
@@ -95,7 +73,7 @@ public class OwnerScope {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN COALESCE(public.current_owner_account(), ?) = ? AND public.current_owner_board() IS NULL
-                            AND public.current_owner_work_place() IS NULL AND public.current_owner_workspace() IS NULL
+                            AND public.current_owner_workspace() IS NULL
                         THEN pg_catalog.set_config('hephaestus.owner_account', ?::text, true) END
             """, String.class, account, account, account);
         if (scope == null) {

@@ -166,7 +166,7 @@ export const NoWorkspace = meta.story({
 export const WorkspacesLoading = meta.story({
 	args: { workspaces: [], workspacesLoading: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading workspaces")).toHaveAttribute("class", "sr-only");
+		await expect(await canvas.findByText("Loading workspaces")).toHaveAttribute("class", "sr-only");
 	},
 });
 

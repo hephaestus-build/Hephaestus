@@ -432,8 +432,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(candidate.getParticipantAccountIds()).containsExactlyInAnyOrder(u1MemberId, u2MemberId);
 
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> handler.receive(
-                        SlackReceipt.click(workspaceId, optOut("U1"), Instant.now()), new SlackReceipt(1, 1)));
+                .executeWithoutResult(
+                        status -> handler.receive(SlackEventFixture.click(workspaceId, optOut("U1"), Instant.now())));
         assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, "U1"))
                 .isTrue();

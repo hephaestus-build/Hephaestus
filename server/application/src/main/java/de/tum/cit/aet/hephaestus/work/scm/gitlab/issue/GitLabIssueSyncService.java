@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRetryPage;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
@@ -19,8 +21,12 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncServ
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -63,6 +69,7 @@ public class GitLabIssueSyncService {
     private final GitLabNoteSyncService noteSyncService;
     private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
+    private final GitLabReadProgress progress;
 
     public GitLabIssueSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -70,13 +77,15 @@ public class GitLabIssueSyncService {
             GitLabIssueProcessor issueProcessor,
             GitLabNoteSyncService noteSyncService,
             GitLabSyncProperties gitLabProperties,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            GitLabReadProgress progress) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.issueProcessor = issueProcessor;
         this.noteSyncService = noteSyncService;
         this.gitLabProperties = gitLabProperties;
         this.admission = admission;
+        this.progress = progress;
     }
 
     /**
@@ -99,13 +108,13 @@ public class GitLabIssueSyncService {
      * Syncs the issues updated after {@code updatedAfter}, newest first. A list longer than one run reads stops at
      * the page cap; the result then carries the cursor where the next run resumes it.
      *
-     * @param resumeCursor where an open window resumes, or null to start at the newest issue
+     * @param window the cursor and start of the open window, or null to start at the newest issue
      */
     public RecentSyncResult syncIssues(
             Long scopeId,
             Repository repository,
             @Nullable OffsetDateTime updatedAfter,
-            @Nullable String resumeCursor,
+            @Nullable RecentWindow window,
             GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
@@ -118,7 +127,8 @@ public class GitLabIssueSyncService {
 
         int totalSynced = 0;
         int totalSkipped = 0;
-        String cursor = resumeCursor;
+        Instant runStart = progress.databaseTime();
+        String cursor = window == null ? null : window.resumeCursor();
         String previousCursor = null;
         int page = 0;
         boolean rateLimitAborted = false;
@@ -129,6 +139,8 @@ public class GitLabIssueSyncService {
         try {
             HttpGraphQlClient client =
                     graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
+            var retries = new GitLabRetryPage(progress, SyncCursorKind.ISSUE);
+            boolean firstRead = true;
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
@@ -150,22 +162,43 @@ public class GitLabIssueSyncService {
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.ISSUE_SYNC_PAGE_SIZE, remaining);
 
                 var pageRead = admission.renewed(read);
+                List<String> numbers = firstRead ? retries.oldest(pageRead, pageSize) : List.of();
+                firstRead = false;
+                boolean retry = !numbers.isEmpty();
 
                 Instant observedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_ISSUES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null));
+                ClientGraphQlResponse response;
+                try {
+                    response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_ISSUES_DOCUMENT)
+                            .variable("fullPath", projectPath)
+                            .variable("first", pageSize)
+                            .variable("iids", retry ? numbers : null)
+                            .variable("after", retry ? null : cursor)
+                            .variable("updatedAfter", !retry && updatedAfter != null ? updatedAfter.toString() : null));
+                } catch (ConnectionEndedException
+                        | SyncRunLostException
+                        | ProviderReply.ThrottleException
+                        | ConcurrencyFailureException stop) {
+                    throw stop;
+                } catch (RuntimeException failure) {
+                    if (!retry || Thread.currentThread().isInterrupted()) throw failure;
+                    log.warn(
+                            "Could not read the previous failures: projectPath={}, error={}",
+                            safeProjectPath,
+                            failure.getClass().getSimpleName());
+                    continue;
+                }
 
                 var handleResult = responseHandler.handle(response, "issues for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
+                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT
+                        || !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler)) {
+                    if (retry) continue;
                     errorAborted = true;
                     break;
                 }
 
                 // Extract reported total count on first page for post-sync verification
-                if (page == 0) {
+                if (!retry && page == 0) {
                     try {
                         Object countField = Objects.requireNonNull(response)
                                 .field("project.issues.count")
@@ -189,28 +222,46 @@ public class GitLabIssueSyncService {
                         .toEntityList(Map.class);
 
                 if (nodes == null || nodes.isEmpty()) {
+                    if (retry) {
+                        retries.finishPage(pageRead);
+                        continue;
+                    }
                     break;
                 }
 
                 for (Map<String, Object> issueNode : nodes) {
                     try {
-                        if (processIssueNode(issueNode, repository, scopeId, pageRead, observedAt) != null) {
+                        var write = processIssueNode(issueNode, repository, scopeId, pageRead, observedAt);
+                        // A confidential read also stores its result: it hides an earlier public copy.
+                        // A malformed node that the processor skipped proves nothing about its item.
+                        if (write instanceof GitLabItemWrite.Stored<?>
+                                || (write instanceof GitLabItemWrite.Skipped<?>
+                                        && Boolean.TRUE.equals(issueNode.get("confidential"))
+                                        && issueNode.get("id") != null)) {
+                            retries.stored(issueNode);
+                        }
+                        if (write instanceof GitLabItemWrite.Stored<?>) {
                             totalSynced++;
                         } else {
                             totalSkipped++;
                         }
-                    } catch (ConcurrencyFailureException conflict) {
+                    } catch (ConcurrencyFailureException | SyncRunLostException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (Thread.currentThread().isInterrupted()) throw e;
+                        retries.failed(pageRead, issueNode);
+                        totalSkipped++;
                         log.warn(
-                                "Error processing issue: projectPath={}, issueId={}",
+                                "GitLab issue will be read again: projectPath={}, issueId={}, failure={}",
                                 safeProjectPath,
                                 issueNode.get("iid"),
-                                e);
+                                e.getClass().getSimpleName());
                     }
                 }
 
                 // Pagination
+                retries.finishPage(pageRead);
+                if (retry) continue;
                 GitLabPageInfo pageInfo = Objects.requireNonNull(response)
                         .field("project.issues.pageInfo")
                         .toEntity(GitLabPageInfo.class);
@@ -230,6 +281,10 @@ public class GitLabIssueSyncService {
                     errorAborted = true;
                     break;
                 }
+                progress.checkpoint(
+                        read,
+                        SyncCursorKind.ISSUE,
+                        new RecentWindow(cursor, window == null ? runStart : window.startedAt()));
                 previousCursor = cursor;
                 page++;
 
@@ -242,6 +297,8 @@ public class GitLabIssueSyncService {
                     break;
                 }
             } while (true);
+        } catch (ConnectionEndedException | SyncRunLostException stop) {
+            throw stop;
         } catch (ConcurrencyFailureException conflict) {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
@@ -268,6 +325,8 @@ public class GitLabIssueSyncService {
         }
 
         SyncResult result;
+        if (Thread.currentThread().isInterrupted())
+            return new RecentSyncResult(SyncResult.abortedError(totalSynced), null);
         if (!admission.current(read)) return new RecentSyncResult(SyncResult.completed(0), null);
         if (errorAborted) {
             result = SyncResult.abortedError(totalSynced);
@@ -379,7 +438,7 @@ public class GitLabIssueSyncService {
                         }
                         processIssueNode(issueNode, repository, scopeId, pageRead, observedAt);
                         totalProcessed++;
-                    } catch (ConcurrencyFailureException conflict) {
+                    } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
                         if (skipped++ == 0) retryCursor = currentCursor;
@@ -445,6 +504,8 @@ public class GitLabIssueSyncService {
                     .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.warn("Historical issue backfill failed: project={}", safeProjectPath, e);
             return BackfillBatchResult.abortedWithError();
@@ -460,12 +521,11 @@ public class GitLabIssueSyncService {
      * When nested collections (labels, assignees) overflow their initial page,
      * follow-up queries are issued to fetch the remaining items.
      *
-     * @return the persisted Issue, or {@code null} if the issue was skipped (e.g. confidential) or refused because
-     *     its number holds another issue
+     * @return the outcome, or {@code null} if the project no longer admits the write
      */
     @SuppressWarnings("unchecked")
     @Nullable
-    private Issue processIssueNode(
+    private GitLabItemWrite<Issue> processIssueNode(
             Map<String, Object> node,
             Repository repository,
             Long scopeId,
@@ -599,14 +659,14 @@ public class GitLabIssueSyncService {
         if (issue != null && ((userNotesCount != null && userNotesCount > 0) || issue.hasUnstoredNotes())) {
             try {
                 noteSyncService.syncNotesForIssue(scopeId, repository, Integer.parseInt(iid), issue, read);
-            } catch (ConcurrencyFailureException conflict) {
+            } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
                 log.error("Note sync failed for issue: context={}", issueContext, e);
             }
         }
 
-        return issue;
+        return write;
     }
 
     // Nested overflow detection and follow-up pagination

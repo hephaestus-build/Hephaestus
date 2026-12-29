@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { LegalContentState, LegalPageId } from "@/areas/site/lib/legal";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -29,11 +30,13 @@ export function OperatorText({ page, reader, state, children }: OperatorTextProp
 	const name = NAMES[page];
 	if (state.status === "loading") {
 		return (
-			<div role="group" aria-label={`Loading the ${name}`} aria-busy="true" className="space-y-3">
-				<Skeleton className="h-4" />
-				<Skeleton className="h-4" />
-				<Skeleton className="h-4 w-2/3" />
-			</div>
+			<LoadingRegion role="group" label={`Loading the ${name}`}>
+				<div className="space-y-3">
+					<Skeleton className="h-4" />
+					<Skeleton className="h-4" />
+					<Skeleton className="h-4 w-2/3" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	return (

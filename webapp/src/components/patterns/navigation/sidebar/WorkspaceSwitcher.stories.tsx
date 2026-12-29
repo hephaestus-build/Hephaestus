@@ -296,6 +296,6 @@ export const Loading = meta.story({
 		loading: true,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent("Loading workspaces");
+		await expect(await canvas.findByText("Loading workspaces")).toHaveAttribute("role", "status");
 	},
 });

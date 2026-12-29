@@ -48,7 +48,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
@@ -150,9 +149,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ConnectionProvisioning connect;
-
-    @Autowired
-    private WorkspaceActivationService activation;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -542,7 +538,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void startServer(WorkspaceProvisioningHook... hooks) {
-        new WorkspaceStartupListener(activation, monitoringExecutor, List.of(hooks)).onApplicationReady();
+        new WorkspaceStartupListener(monitoringExecutor, List.of(hooks)).onApplicationReady();
     }
 
     /** GitHub lists the one installation. */

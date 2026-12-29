@@ -1,40 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.mentor.board.BoardPost;
-import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
-import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
-import org.jspecify.annotations.Nullable;
 
 /**
- * What the holder of a lease reports when it ends the attempt (R2 § 3). The outcome log keeps no answer text.
- * The commit stores the text in the person's place with the answer effect.
+ * What the board worker reports when it ends the attempt.
  */
 public sealed interface Outcome {
-    /**
-     * A question was answered from {@code basis}. The text is checked here, before the commit, because PostgreSQL
-     * refuses a NUL character: an insert that throws would roll the commit back and spend the request's attempts.
-     */
-    record Answered(@Nullable BasisRef basis, String text) implements Outcome {
-        /** The most code points that one answer stores. */
-        public static final int MAX_TEXT = 4_000;
-
-        public Answered {
-            if (text.isBlank()) throw new IllegalArgumentException("An answer has text");
-            if (text.codePointCount(0, text.length()) > MAX_TEXT)
-                throw new IllegalArgumentException("An answer has at most " + MAX_TEXT + " code points");
-            if (!StorableText.isStorable(text)) throw new IllegalArgumentException("An answer has storable text");
-        }
-
-        /** A rejected commit can name the outcome in an exception. */
-        @Override
-        public String toString() {
-            return "Answered[basis=" + basis + "]";
-        }
-    }
-
-    /** The fixed pointer to the app was posted; it has no basis. */
-    record Continued() implements Outcome {}
-
     /** The runner refused; § 2.3 maps the refusal to the attempt's and the request's end. */
     record Failed(Refusal refusal) implements Outcome {}
 

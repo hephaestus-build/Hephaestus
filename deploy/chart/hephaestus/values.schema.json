@@ -1354,11 +1354,8 @@
 				"sync": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["runOnStartup", "timeframeDays", "syncCron", "cooldownMinutes", "backfill"],
+					"required": ["timeframeDays", "syncCron", "cooldownMinutes", "backfill"],
 					"properties": {
-						"runOnStartup": {
-							"type": "boolean"
-						},
 						"timeframeDays": {
 							"type": "integer",
 							"minimum": 1,

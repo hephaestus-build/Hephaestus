@@ -506,7 +506,7 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(workReads).toBe(1), ROUTE_RENDER_WAIT);
 		await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
 		const pending = screen.getByRole("dialog", { name: "ada" });
-		within(pending).getByText("Loading this person’s activity…");
+		await within(pending).findByText("Loading this person’s activity…");
 		expect(within(pending).queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
 		held.resolve(HttpResponse.json(personDetail()));
 		await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);

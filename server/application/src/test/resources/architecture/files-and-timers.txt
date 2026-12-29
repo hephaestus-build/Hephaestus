@@ -3,8 +3,6 @@
 async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.

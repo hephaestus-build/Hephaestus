@@ -78,8 +78,10 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
         try {
             for (var target : recentReads.waitingRepositories(
                     ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
+                boolean completed = target.readSince(handle.startedAt());
+                if (completed && target.recentSyncError() == null) continue;
                 if (handle.stopsHere()) return;
-                if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {
+                if (completed || !dataSync.syncAddedTarget(target)) {
                     if (Thread.interrupted()) {
                         handle.reportCancelled();
                         return;

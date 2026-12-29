@@ -128,3 +128,15 @@ One rule now says if work for a person may go on (`ServingRequest`), so the rech
 - A lost workspace role ends no run, because no read of a running question or review depends on the role. Each route that needs a role asks for it at the request.
 
 The three boundaries, the order at a boundary and the rule for a write that may have started stay.
+
+## Update — 2026-12-29: Workspaces tells Connections when a workspace leaves the active state
+
+A Slack request compares the authorization generation of its connection.
+A pause must end that authorization even if the next check comes after a resume.
+Workspaces now routes each change from `ACTIVE` through `WorkspaceTransitions`, including the SQL update for a personal space.
+It calls `WorkspaceActivity.workspaceLeftActive` while it holds the workspace row.
+Connections raises the generation of each Slack connection in the same transaction.
+If that write fails, the status change also fails.
+
+This replaces the trigger that wrote to a table of Connections from the workspace table.
+The trigger that raises `workspace.authority_generation` stays in place.

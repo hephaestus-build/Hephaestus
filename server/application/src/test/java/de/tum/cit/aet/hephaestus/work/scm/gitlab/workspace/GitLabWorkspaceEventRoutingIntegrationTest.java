@@ -128,8 +128,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
@@ -141,7 +139,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -187,8 +184,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -226,11 +221,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final String HOOK_MERGE_COMMIT = "b186370e62e2ae348df64fb187c13aff4008457b";
     private static final Instant MERGED_AT = Instant.parse("2026-01-31T18:04:07Z");
     private static final int CLOSED_ISSUE_IID = 5;
-
-    @DynamicPropertySource
-    static void natsProperties(DynamicPropertyRegistry registry) {
-        registry.add("hephaestus.sync.run-on-startup", () -> "true");
-    }
 
     /** The test profile's executor drops connect-time initialization; these tests run it. */
     @TestBean(name = "monitoringExecutor")
@@ -279,12 +269,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @MockitoSpyBean
     private GitLabUserService gitLabUserService;
-
-    @Autowired
-    private WorkspaceActivationService workspaceActivationService;
-
-    @Autowired
-    private SyncJobService syncJobService;
 
     @Autowired
     private SyncJobRepository syncJobRepository;
@@ -439,7 +423,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private final CountDownLatch releaseSync = new CountDownLatch(1);
 
     private @Nullable Workspace workspace;
-    private @Nullable Thread restart;
 
     @Autowired
     private PublicApiUrls publicApiUrls;
@@ -458,11 +441,27 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         startClaimers();
         doReturn(confirmed()).when(tokenCheck).check(any());
 
-        // The lifecycle sync after initialization runs the scope sync with discovery and issue types only.
+        // Initialization already ran discovery. A later manual sync must run it again.
         doAnswer(invocation -> scopeSyncWithoutRepositoryServices()
-                        .syncIfActive(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)))
+                        .afterDiscovery(invocation.getArgument(0), invocation.getArgument(1)))
                 .when(scopeSync)
-                .syncIfActive(anyLong(), any(), any());
+                .afterDiscovery(anyLong(), any());
+        doAnswer(invocation -> {
+                    scopeSyncWithoutRepositoryServices()
+                            .syncWorkspaceNow(
+                                    invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+                    return null;
+                })
+                .when(scopeSync)
+                .syncWorkspaceNow(anyLong(), any(), any());
+        doAnswer(invocation -> {
+                    scopeSyncWithoutRepositoryServices()
+                            .readWaiting(
+                                    invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
+                    return null;
+                })
+                .when(scopeSync)
+                .readWaiting(anyLong(), any(), any());
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
         doAnswer(invocation -> repositoryRepository
@@ -513,9 +512,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void tearDown() throws Exception {
         try {
             releaseSync.countDown();
-            if (restart != null) {
-                restart.join(Duration.ofSeconds(10));
-            }
             awaitMonitoringIdle();
             awaitAcknowledged();
         } finally {
@@ -565,6 +561,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
 
         SyncJob job = finishedInitialJob(connected);
+        verify(groupSync).syncGroupProjects(eq(connected.getId()), eq(GROUP), eq(SERVER_URL));
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(job.getErrorSummary()).isNull();
     }
@@ -780,7 +777,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPersistQueuedEventsWhileRestartedWorkspaceIsSyncing() throws Exception {
+    void shouldPersistQueuedEventsWhileAStoredJobReadsTheGroup() throws Exception {
         Workspace restarted = persistedWorkspace();
         repositoryToMonitorRepository.save(
                 WorkspaceTestFixtures.repositoryMonitor(restarted, REPOSITORY, REPOSITORY_NATIVE_ID));
@@ -793,7 +790,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             return GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0);
         });
 
-        restart = Thread.ofVirtual().start(() -> workspaceActivationService.activateWorkspace(restarted));
+        Objects.requireNonNull(monitoringExecutor).execute(() -> reconcile(restarted));
 
         assertThat(syncBlocked.await(30, SECONDS)).isTrue();
         assertIssueAndNotePersistedOnce();
@@ -2705,27 +2702,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     /** What an administrator's "Sync now" runs. */
-    private SyncJobStatus reconcile(Workspace target) {
-        Connection connection = connectionRepository
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        target.getId(), IntegrationKind.GITLAB, ConnectionState.ACTIVE)
-                .orElseThrow();
-        long connectionId = Objects.requireNonNull(connection.getId());
-        syncJobService.run(
-                new SyncJobRequest(
-                        target.getId(),
-                        connectionId,
-                        IntegrationKind.GITLAB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        null),
-                handle -> scopeSyncWithoutRepositoryServices()
-                        .syncWorkspaceNow(target.getId(), handle, SyncJobType.RECONCILIATION));
-        return syncJobRepository
-                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
-                        target.getId(), connectionId, SyncJobStatus.TERMINAL)
-                .orElseThrow()
-                .getStatus();
+    private void reconcile(Workspace target) {
+        syncStatusService.triggerSync(target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null);
     }
 
     /** The scope sync with discovery and issue types, and no other GitLab sync service. */
@@ -2740,6 +2718,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 projectSyncService,
                 beans.getBean(ActivityLedgerRepair.class),
                 admission,
+                beans.getBean(GitLabReadProgress.class),
                 null,
                 null,
                 null,

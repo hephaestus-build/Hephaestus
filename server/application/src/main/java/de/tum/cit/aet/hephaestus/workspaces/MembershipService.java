@@ -218,10 +218,8 @@ public class MembershipService {
     }
 
     /**
-     * Whether each current member answered the public activity question here, by account, for a
-     * workspace admin where the workspace publishes public activity. It never says which way: an
-     * admin learns who is pending, not who hid. Anyone else reads nothing, and a former member is no
-     * longer asked here.
+     * Whether each current member answered the public activity question here, by account, for a workspace admin where
+     * the workspace publishes public activity. Anyone else reads nothing, and a former member is no longer asked here.
      */
     @Transactional(readOnly = true)
     public Map<Long, Boolean> publicActivityAnswered(long workspaceId, Collection<Membership> members) {

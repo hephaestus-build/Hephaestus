@@ -96,7 +96,11 @@ export const Configured = meta.story({
 export const NoModelSelected = meta.story({
 	args: { model: { ...model, binding: undefined }, workspace: { ...workspace, enabled: false } },
 	play: async ({ canvas, args }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "Start practice reviews" }));
+		const startReviews = canvas.getByRole("switch", { name: "Start practice reviews" });
+		await expect(startReviews).toHaveAccessibleDescription(
+			/While Post on the work is on, feedback also appears as comments on the work\. Everyone who can see the work can read them\./u,
+		);
+		await userEvent.click(startReviews);
 		await expect(args.workspace.onUpdate).toHaveBeenCalledWith({ practicesEnabled: true });
 	},
 });

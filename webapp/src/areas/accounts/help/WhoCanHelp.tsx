@@ -1,6 +1,7 @@
 import { LegalLink } from "@/components/patterns/access/LegalLinks";
 import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
 import { DocLink } from "@/components/patterns/details/DocLink";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface WhoCanHelpProps {
@@ -14,11 +15,12 @@ export function WhoCanHelp({ contact, loading = false }: WhoCanHelpProps) {
 	const userGuide = <DocLink doc="userGuide">user guide</DocLink>;
 	if (loading) {
 		return (
-			<div role="status" className="space-y-2">
-				<span className="sr-only">Loading who can help</span>
-				<Skeleton className="h-4 w-64 max-w-full" />
-				<Skeleton className="h-4 w-40" />
-			</div>
+			<LoadingRegion label="Loading who can help">
+				<div className="space-y-2">
+					<Skeleton className="h-4 w-64 max-w-full" />
+					<Skeleton className="h-4 w-40" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	if (contact === undefined) {

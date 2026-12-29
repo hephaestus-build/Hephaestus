@@ -67,7 +67,6 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,
@@ -131,7 +130,6 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void supportsBackfill_isStillOfferedWhenTheScheduledCycleIsDisabled() {
             SyncSchedulerProperties cycleDisabled = new SyncSchedulerProperties(
-                    true,
                     7,
                     "0 0 3 * * *",
                     15,

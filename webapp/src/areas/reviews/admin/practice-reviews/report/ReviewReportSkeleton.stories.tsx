@@ -14,7 +14,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading report")).toHaveClass("sr-only");
+		await expect(await canvas.findByText("Loading report")).toHaveClass("sr-only");
 	},
 });
 

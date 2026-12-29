@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -102,6 +101,7 @@ class ReviewPracticeSummaries {
                         var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
                         var count = stored.get(a.getPracticeId());
                         var stage = stage(review, a, count);
+                        var reason = a.shownReason(refusals.get(a.getPracticeId()));
                         return new ReviewPracticeDTO(
                                 slug,
                                 practiceName(v),
@@ -110,8 +110,7 @@ class ReviewPracticeSummaries {
                                         : a.getPracticeVersionId().toString(),
                                 v == null ? null : v.number(),
                                 stage,
-                                ReviewWithholdings.shownToStaff(
-                                        review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
+                                reason,
                                 itemCounts(review, count),
                                 results.apply(a.getPracticeId()),
                                 a.getLevel());

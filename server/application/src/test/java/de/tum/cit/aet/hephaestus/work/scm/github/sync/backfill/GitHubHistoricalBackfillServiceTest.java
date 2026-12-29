@@ -145,7 +145,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 10);
 
         enabledSchedulerProperties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,
@@ -153,7 +152,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 new FilterProperties(Set.of(), Set.of()));
 
         disabledSchedulerProperties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,

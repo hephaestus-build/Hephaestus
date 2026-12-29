@@ -289,7 +289,7 @@ function useVote(workspaceSlug: string) {
 	};
 }
 
-/** Every write the developer can make to their conversation. A user view renders none of them. */
+/** Every write the developer can make to their conversation. */
 export function useConversationActions(workspaceSlug: string): ConversationActions {
 	const queryClient = useQueryClient();
 	const forgetSend = (requestId: string) => {

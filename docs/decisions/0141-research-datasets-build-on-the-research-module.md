@@ -186,7 +186,7 @@ A dataset can leave the workspace, so it holds only what its participants allowe
 - **A stop reason does not name an answer.**
   An answer or a personal setting that held feedback back reads as `NOT_SENT_AGAIN`, with reasons that no person caused.
 - **A practice reason does not name a personal setting.**
-  A practice that a personal setting held back reads as `ROLE_UNAVAILABLE`, also when that person is not a participant.
+  A practice that a missing consent held back reads as `ROLE_UNAVAILABLE`, also when that person is not a participant.
 - **Known limit:** the dataset shows "Not applicable" answers, so its reader can rule out that one cause of a `NOT_SENT_AGAIN`.
 - **The dataset names the rule** in its limitations, as `DISAGREEMENTS_EXCLUDED`.
 - The same rule holds for the response types of the `MENTORING_STRUCTURE` source (decision 6) and for study datasets.

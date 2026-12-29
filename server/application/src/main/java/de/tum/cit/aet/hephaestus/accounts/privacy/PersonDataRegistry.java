@@ -4,16 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Left;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Policy;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.RemovalStates;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Rows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Selected;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -79,12 +76,6 @@ public class PersonDataRegistry {
 
         List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
             if (owner.find(new OutsideCopies(store, selection)) instanceof Copies found) return found.copies();
-            throw unanswered();
-        }
-
-        List<ExternalRemoval> externalRemovals(PersonDataSelection selection, PersonScope scope) {
-            if (owner.find(new OutsideRemovals(store, selection, scope)) instanceof RemovalStates found)
-                return found.removals();
             throw unanswered();
         }
 

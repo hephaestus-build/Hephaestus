@@ -550,6 +550,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var first = send(board, "Return cups at the counter");
         var firstReview = request(board, first);
         var firstResultId = measure(board, firstReview, first);
+        assertThat(sandbox.calls).anySatisfy(call -> {
+            assertThat(call.path()).isEqualTo("evidence");
+            assertThat(call.status()).isEqualTo(200);
+        });
 
         var second = send(board, "Return cups at the entrance");
         assertThat(reviewFreshness.capturedCurrentness(board.workspace(), firstReview))
@@ -557,6 +561,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var firstResult =
                 results.findByIdAndWorkspaceId(firstResultId, board.workspace()).orElseThrow();
+        assertThat(firstResult.citations())
+                .extracting(citation -> citation.path("quote").asString())
+                .containsExactly("Sticky note: Return cups at the counter");
         assertThat(freshness.states(board.workspace(), List.of(firstResult)))
                 .containsEntry(firstResultId, Currentness.CURRENT);
 
@@ -1862,6 +1869,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
             assertThat(sandbox.calls)
+                    .contains(new ReviewSandboxStub.Call("feedback/evidence", 409, ""))
                     .as("calls of the measuring and feedback sandboxes")
                     .filteredOn(call -> call.path().startsWith("retired/"))
                     .hasSize(2)

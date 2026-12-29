@@ -16,24 +16,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttempts;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
-import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
-import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
@@ -90,12 +81,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository";
     private static final String MENTOR_BASIS_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository";
-    private static final String MENTOR_EFFECT_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository";
     private static final String MENTOR_BOARD_OWNER_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardOwnerRepository";
-    private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
-    private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository";
@@ -116,17 +103,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "captured_version",
                         "mentor_check_in",
                         "mentoring_plan_person_milestone",
-                        "mentor_message",
-                        "mentor_place",
-                        "mentor_contact_settings",
-                        "mentor_attempt",
-                        "mentor_attempt_basis",
-                        "mentor_attempt_basis_edge",
-                        "mentor_effect",
-                        "mentor_event",
-                        "mentor_owner",
-                        "mentor_request",
-                        "mentor_source");
+                        "mentor_contact_settings");
         assertThat(classes.stream()
                         .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
                         .flatMap(type -> Arrays.stream(
@@ -257,28 +234,16 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 ownPlans.getMethods().stream().filter(method -> method.getName().equals("setMilestone")));
     }
 
-    /**
-     * Each repository has its own writers with the owner bound. {@link MentorIntake} takes provider events and
-     * board questions. {@link MentorReviewSealedIntake} records a sealed review's event and {@link MentorReviewIntakePass}
-     * opens its request. {@link MentorAttempts} controls personal attempts and their leases. Prepare, renewal and
-     * commit share the workspace before the account's write fence. The basis recorder runs inside the fenced read.
-     * {@link MentorBoardAttempts} binds the board after taking the workspace. It and board intake write the board's
-     * ordering row.
-     * {@code MentorEffects} writes effect intents and stores the answer in its place at commit.
-     */
+    /** The sealed review and its board's work are written under the board binding. */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
         var writers = Set.of(
-                Path.of("src/main/java", MentorSourceRepository.class.getName().replace('.', '/') + ".java"),
-                Path.of("src/main/java", MentorAttemptRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of(
                         "src/main/java",
                         MentorBoardAttemptRepository.class.getName().replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MentorPlaceRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_BOARD_OWNER_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
@@ -291,15 +256,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .isTrue();
             }
         }
-        var readsAndErasure = Set.of("owner", "lockSource", "lockRequest", "eraseWorkspace", "eraseSlack");
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorSourceRepository.class))
-                        .filter(call -> !readsAndErasure.contains(call.getName()))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class))
-                        .map(call -> call.getDescription()))
-                .as("Write the mentor's provider rows through MentorIntake")
-                .isEmpty();
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EVENT_REPOSITORY))
@@ -318,16 +274,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .isEmpty();
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorAttemptRepository.class))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorAttempts.class))
-                        // The wire proof reads and share-locks the effect's request; it writes no attempt row.
-                        .filter(call -> !(call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS)
-                                && Set.of("shareRequest", "requestOf").contains(call.getName())))
-                        .map(call -> call.getDescription()))
-                .as("Lease the mentor's attempts through MentorAttempts")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_BASIS_REPOSITORY))
                         .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_BASIS_RECORDER))
                         .map(call -> call.getDescription()))
@@ -337,6 +283,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorBoardAttemptRepository.class))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorBoardAttempts.class))
+                        // The workspace purge calls the declared definer function for all its boards.
+                        .filter(call -> !(call.getOriginOwner().isEquivalentTo(MentorWorkspaceCleanup.class)
+                                && call.getTarget().getName().equals("eraseWorkspace")))
                         .map(call -> call.getDescription()))
                 .as("Lease a board's attempts through MentorBoardAttempts")
                 .isEmpty();
@@ -360,40 +309,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorBoardAttempts.class)
                             && call.getName().equals("held"));
         }
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECT_REPOSITORY))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
-                        .filter(call -> !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
-                        .map(call -> call.getDescription()))
-                .as("Write the mentor's effects through MentorEffects, and their outcomes through the effect proof")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorPlaceRepository.class))
-                        .filter(call -> !Set.of("findPersonal", "findInWorkspace", "erase")
-                                .contains(call.getName()))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
-                        .map(call -> call.getDescription()))
-                .as("Write a person's place and answer with the answer effect through MentorEffects")
-                .isEmpty();
-        // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
-        // retracts, and the settlement of a notice that ended undelivered its re-arm.
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
-                                && !call.getOriginOwner()
-                                        .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules")
-                                && !call.getOriginOwner()
-                                        .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectErasure")
-                                && !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
-                        .map(call -> call.getDescription()))
-                .as("Write effect intents only in intake, the commit, a person's erasure and a notice's re-arm")
-                .isEmpty();
         // A board's prepare, commit and read bind the board under its workspace.
         var enter = boardAttempts.getMethod("enter", ReviewScope.Board.class);
         boardBound(enter);
@@ -407,31 +322,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorBoardAttempts.class)
                             && call.getName().equals("enter"));
         }
-        var attempts = classes.get(MentorAttempts.class);
-        fenced(attempts.getMethod("prepare", AttemptLease.class));
-        fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));
-        fenced(attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class));
-        fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
-        fenced(attempts.getMethod("returnClaim", AttemptLease.class));
-        fenced(attempts.getMethod("control", long.class, int.class));
-        fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
-    }
-
-    /**
-     * What a personal attempt read is recorded only by the personal commitments reader, which the attempt's prepare
-     * calls after it locked the caller's own lease. A second caller would record on whatever lease the attempt names.
-     */
-    @Test
-    void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
-                                && call.getName().equals("record"))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class)
-                                || !call.getOrigin().getName().equals("forTurn"))
-                        .map(call -> call.getDescription()))
-                .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
-                .isEmpty();
     }
 
     /** A board's transaction holds its workspace before it binds the board, and it never binds an account. */
@@ -458,14 +348,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                 .distinct())
                         .as(method.getFullName())
                         .containsExactly(kind.name()));
-    }
-
-    private static void fenced(JavaMethod admit) {
-        holdsAccountFor(Removals.AccountWrite.CONTENT, Stream.of(admit));
-        assertThat(admit.getMethodCallsFromSelf())
-                .as(admit.getFullName())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && call.getName().equals("ofJob"));
     }
 
     @Test

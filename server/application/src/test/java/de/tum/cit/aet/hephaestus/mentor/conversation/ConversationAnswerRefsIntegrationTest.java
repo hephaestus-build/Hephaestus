@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,22 +82,17 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldKeepAGoalAvailableThroughAnEditAndMarkItUnavailableAfterForgetEvenWhenANewGoalFollows() {
         long account = accountId(developer);
-        UUID basis = answered("What should I work on?");
         UUID goal = UUID.randomUUID();
         owner.update(
                 "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, 'Write tests first', 1)",
                 account,
                 goal);
-        attempt(basis, account);
-        edge(basis, account, 1, "GOAL", goal.toString());
-        edge(basis, account, 2, "VERSION", UUID.randomUUID().toString());
-        edge(basis, account, 3, "SUMMARY", UUID.randomUUID().toString());
-        edge(basis, account, 4, "GOAL", goal.toString());
+        answered("What should I work on?", List.of(ConversationBasis.Source.goal(goal)));
 
         refs().jsonPath("$.content[-1:].used.refs[*].kind")
-                .isEqualTo(List.of("GOAL", "WORK_ITEM"))
+                .isEqualTo(List.of("GOAL"))
                 .jsonPath("$.content[-1:].used.refs[*].available")
-                .isEqualTo(List.of(true, false));
+                .isEqualTo(List.of(true));
 
         owner.update(
                 "UPDATE personal_goal SET words = 'Write smaller tests', revision = 2 WHERE account_id = ?", account);
@@ -141,27 +135,11 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldListNoSourceWhenNoAttemptOfThePersonRecordedTheAnswersBasis() {
-        UUID basis = answered("What did you read?");
-        refs().jsonPath("$.content[-1:].used.refs").isEqualTo(List.of(List.of()));
-
-        long otherAccount = accountId(persistUser("someone-else"));
-        UUID goal = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, 'Their goal', 1)",
-                otherAccount,
-                goal);
-        attempt(basis, otherAccount);
-        edge(basis, otherAccount, 1, "GOAL", goal.toString());
-
+        answered("What did you read?", List.of());
         refs().jsonPath("$.content[-1:].used.refs").isEqualTo(List.of(List.of()));
     }
 
-    /** Asks and answers one question in the app, and returns the basis of the answer's attempt. */
-    private UUID answered(String question) {
-        return answered(question, List.of());
-    }
-
-    /** As {@link #answered(String)}, with the sources that the handoff of the turn's context binds. */
+    /** Asks and answers a question with the given conversation sources. */
     private UUID answered(String question, List<ConversationBasis.Source> sources) {
         Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
         var submitted = turns.submit(
@@ -204,43 +182,5 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 .expectStatus()
                 .isOk()
                 .expectBody();
-    }
-
-    /** A personal attempt of the account whose id is {@code id}, with its basis and no edge yet. */
-    private void attempt(UUID id, long account) {
-        Long item = owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
-                RETURNING id
-                """, Long.class, workspace.getId(), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        UUID review = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
-                    audience)
-                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
-                """, review, workspace.getId(), item, item, workspace.getId());
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind)
-                VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'PERSONAL')
-                """, request, account, UUID.randomUUID(), review, workspace.getId());
-        owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind)
-                VALUES (?, ?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), 'PERSONAL')
-                """, id, account, request);
-        owner.update("""
-                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, oldest_edge_at, recorded_at)
-                VALUES (?, ?, 'PERSONAL', now(), now())
-                """, id, account);
-    }
-
-    private void edge(UUID attempt, long account, int ordinal, String kind, String refId) {
-        owner.update("""
-                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, kind, ref_id,
-                    ref_revision, ref_at)
-                VALUES (?, ?, ?, 'PERSONAL', ?, ?, '1', now())
-                """, attempt, ordinal, account, kind, refId);
     }
 }

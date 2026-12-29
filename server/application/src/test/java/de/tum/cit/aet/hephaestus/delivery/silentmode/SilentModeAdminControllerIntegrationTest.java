@@ -162,7 +162,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .header(HttpHeaders.IF_MATCH, statement)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"name":"Example University","statementUrl":null,"notEmployer":false,"supportResources":null}
+                        {"name":"Example University","statementUrl":null,"supportResources":null}
                         """)
                 .exchange()
                 .expectStatus()

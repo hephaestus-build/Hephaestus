@@ -155,7 +155,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 issueCommentSyncService,
                 SourceWritesFixture.over(transactionTemplate),
                 syncProperties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 exceptionClassifier,
                 graphQlSyncHelper);
     }

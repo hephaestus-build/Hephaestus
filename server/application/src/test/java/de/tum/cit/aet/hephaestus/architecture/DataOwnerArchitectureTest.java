@@ -7,7 +7,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -82,13 +81,10 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                                 && !type.isAssignableTo(PersonDataContributor.class)
                                 && !type.isAssignableTo(DataOwner.class))
                         .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
-                        .filter(dependency -> List.of(
-                                        PersonDataCatalog.class,
-                                        PersonDataContributor.class,
-                                        HoldsWorkspaceRows.class,
-                                        ExternalRemovals.class)
-                                .stream()
-                                .anyMatch(dependency.getTargetClass()::isAssignableTo))
+                        .filter(dependency ->
+                                List.of(PersonDataCatalog.class, PersonDataContributor.class, HoldsWorkspaceRows.class)
+                                        .stream()
+                                        .anyMatch(dependency.getTargetClass()::isAssignableTo))
                         .map(Dependency::getDescription))
                 .isEmpty();
     }

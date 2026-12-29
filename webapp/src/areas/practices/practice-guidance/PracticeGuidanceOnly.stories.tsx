@@ -37,7 +37,7 @@ export const Default = meta.story({
 export const Loading = meta.story({
 	args: { guidance: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading this practice…");
+		await canvas.findByText("Loading this practice…");
 		await expect(
 			canvas.queryByText("This practice offers guidance without automated review."),
 		).toBeNull();

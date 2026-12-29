@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
-import java.util.List;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
-/** Every released half-year of the public usage page, newest first (ADR 0153). */
-public record PublicUsageDTO(@NonNull List<PublicUsagePeriodDTO> periods) {}
+/** The totals of this instance today. {@code figures} is absent while fewer than 5 developers had work reviewed. */
+public record PublicUsageDTO(@Nullable PublicUsageFiguresDTO figures) {}

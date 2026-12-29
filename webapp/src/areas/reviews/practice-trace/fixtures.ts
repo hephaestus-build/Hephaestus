@@ -305,6 +305,8 @@ export const deniedFeedbackCheck: FeedbackCheck = {
 	checkedAt: new Date("2026-08-06T10:20:30Z"),
 	facts: {
 		inScope: true,
+		modelAllowed: true,
+		deliveryEnabled: true,
 		evidenceAllowed: true,
 		incorrectBasis: false,
 		currentVersion: false,

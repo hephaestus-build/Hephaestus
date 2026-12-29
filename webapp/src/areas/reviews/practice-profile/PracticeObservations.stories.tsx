@@ -111,7 +111,7 @@ export const NothingMatches = meta.story({
 export const Loading = meta.story({
 	args: { feed: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading reviews…");
+		await canvas.findByText("Loading reviews…");
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 	},
 });

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.PracticeTraceEntryDTO;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,10 +12,7 @@ final class PracticeTraceDeriver {
 
     static PracticeTraceEntryDTO derive(TraceInputs input) {
         var assignment = input.assignment();
-        var audience = input.audience();
-        var reason = assignment == null || audience == null
-                ? null
-                : ReviewWithholdings.shownToStaff(audience, assignment.shownReason(input.candidateRefusal()));
+        var reason = assignment == null ? null : assignment.shownReason(input.candidateRefusal());
         var results = input.results();
         return new PracticeTraceEntryDTO(
                 input.practiceSlug(),

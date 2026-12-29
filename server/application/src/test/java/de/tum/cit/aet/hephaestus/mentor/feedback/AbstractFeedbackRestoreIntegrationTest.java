@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -134,10 +133,9 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
 
     protected UUID enqueueBeforeBarrier(String providerTarget, boolean started, String key) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            UUID id = actions.enqueueNew(
-                            request(1, FeedbackSendAction.POST, key, new RestoreScope.Target(providerTarget, AT)),
-                            Duration.ofHours(1))
-                    .orElseThrow();
+            UUID id = actions.enqueue(
+                    request(1, FeedbackSendAction.POST, key, new RestoreScope.Target(providerTarget, AT)));
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 hour' WHERE id = ?", id);
             if (started) {
                 jdbc.update("""
                     UPDATE agent_action SET state='EXECUTING',attempts=1,lease_epoch=1,

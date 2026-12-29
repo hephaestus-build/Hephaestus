@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
+import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSlackChannelsSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
@@ -92,6 +93,8 @@ function SlackIntegrationPage() {
 			{manageable && slack.connectionSettingsProps.state !== "not-enabled" && (
 				<WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />
 			)}
+
+			{manageable && slack.optOutsProps && <SlackOptOutsCard {...slack.optOutsProps} />}
 
 			{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
 			{typeof cleanupId === "number" && (

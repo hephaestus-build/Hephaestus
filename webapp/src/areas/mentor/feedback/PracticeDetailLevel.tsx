@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { GroupRef, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
 import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
@@ -193,10 +194,11 @@ export function PracticeDetailLevel({
 				{shownTab === "results" ? (
 					observations.skeleton
 				) : (
-					<div className="flex flex-col gap-2.5" aria-busy="true">
-						<span className="sr-only">Loading feedback…</span>
-						<PracticeFeedbackCardSkeleton />
-					</div>
+					<LoadingRegion label="Loading feedback…">
+						<div className="flex flex-col gap-2.5">
+							<PracticeFeedbackCardSkeleton />
+						</div>
+					</LoadingRegion>
 				)}
 			</div>
 		);

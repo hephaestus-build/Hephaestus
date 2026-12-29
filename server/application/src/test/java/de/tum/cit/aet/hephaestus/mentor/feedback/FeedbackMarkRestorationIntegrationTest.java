@@ -1266,7 +1266,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldRefuseARetryWithoutAMarkTheSameWhetherOrNotTheDeveloperAskedToRemoveTheComment() {
+    void shouldRefuseARetryWithoutAMarkTheSameWhileARemovalRuns() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         String neverAsked = refusedRetry();

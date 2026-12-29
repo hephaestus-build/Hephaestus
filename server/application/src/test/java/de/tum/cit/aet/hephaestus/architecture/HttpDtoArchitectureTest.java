@@ -34,7 +34,7 @@ class HttpDtoArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private static Stream<String> entities(Method handler) {
-        return StaffResponses.reach(ResolvableType.forMethodReturnType(handler)).types().stream()
+        return StaffResponses.reach(ResolvableType.forMethodReturnType(handler)).stream()
                 .filter(type -> type.isAnnotationPresent(Entity.class))
                 .map(type -> handler.toGenericString() + " reaches " + type.getName());
     }

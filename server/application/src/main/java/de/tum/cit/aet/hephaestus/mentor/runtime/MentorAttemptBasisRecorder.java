@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,23 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorAttemptBasisRecorder {
     private final MentorAttemptBasisRepository rows;
 
-    /**
-     * Forgets what an earlier claim of a personal attempt read, before the claim that prepares now reads again. A board's
-     * attempt keeps every read instead, and {@link MentorBoardAttempts} takes the latest.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void startPersonalRead(UUID attempt) {
-        var _ = rows.deleteEdges(attempt, OwnerKind.PERSONAL.name());
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(MentorAttempt attempt, List<BasisEdge> edges) {
-        String owner = attempt.getOwnerKind().name();
-        var _ = rows.insertBasis(attempt.getId(), owner);
-        if (rows.lockBasis(attempt.getId(), owner).isEmpty())
+        var _ = rows.insertBasis(attempt.getId());
+        if (rows.lockBasis(attempt.getId()).isEmpty())
             throw new IllegalStateException("The attempt " + attempt.getId() + " has no basis to add an edge to");
         for (var edge : edges) {
-            if (rows.insertEdge(attempt.getId(), owner, edge) != 1) {
+            if (rows.insertEdge(attempt.getId(), edge) != 1) {
                 throw new IllegalStateException("The attempt " + attempt.getId() + " has no basis to add an edge to");
             }
         }

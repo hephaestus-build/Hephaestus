@@ -6,6 +6,7 @@ import {
 	utcStartLabel,
 } from "@/components/patterns/metrics/time-buckets";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -66,11 +67,12 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 	}
 	if (state.status === "loading") {
 		return (
-			<div aria-busy="true" className="space-y-4">
-				<span className="sr-only">Loading the chart…</span>
-				<Skeleton aria-hidden className="h-12 w-full" />
-				<Skeleton aria-hidden className="h-48 w-full" />
-			</div>
+			<LoadingRegion label="Loading the chart…">
+				<div className="space-y-4">
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-48 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	const { chart } = state;
