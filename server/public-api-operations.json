@@ -753,6 +753,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/available-models",
 		"access": "internal"
 	},
@@ -981,6 +985,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/results/{resultId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}",
 		"access": "internal"
 	},
 	{
