@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
@@ -180,6 +182,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
+    private final GitHubContent content = mock(GitHubContent.class);
     private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
     // Answers the reads of a discussion, which go through the client of the application.
     private final MockWebServer gitHub = new MockWebServer();
@@ -274,13 +277,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
-                        clients,
                         context.getBean(GitHubIssueCommentProcessor.class),
-                        properties,
                         classifier,
                         coordinator,
                         repositories,
-                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                        GitHubRepositoryPagesFixture.reads(content)));
         var transactions = new TransactionTemplate(transactionManager);
         sync = new GitHubPullRequestSyncService(
                 repositories,
@@ -1002,7 +1004,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     void shouldAskGitHubWithNoTransactionOpenWhenAConversationHasMorePages() {
         stubPage("GetRepositoryPullRequests", pullRequestWithAConversationPage());
         stubTheSixthThread();
-        stubTheConversation(Mono.just(conversationPage(base + 200, false)));
+        stubTheConversation(conversationPage(base + 200, false));
 
         sync.syncForRepository(workspaceId, repositoryId, null, null);
 
@@ -1018,8 +1020,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubPage("GetRepositoryPullRequests", pullRequestWithAConversationPage());
         stubTheSixthThread();
         stubTheConversation(
-                Mono.just(conversationPage(base + 300, true)),
-                Mono.error(new IllegalStateException("GitHub answered nothing usable")));
+                conversationPage(base + 300, true), new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
 
         sync.syncForRepository(workspaceId, repositoryId, null, null);
 
@@ -1032,22 +1033,15 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The conversation continues past the embedded page; each request answers with the next of the given pages. */
-    private void stubTheConversation(Mono<ClientGraphQlResponse> first, Mono<ClientGraphQlResponse> rest) {
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestComments")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        var answers = new ArrayDeque<>(List.of(first, rest));
-        when(spec.execute()).thenAnswer(invocation -> {
+    private void stubTheConversation(GitHubContent.Answer... pages) {
+        var answers = new ArrayDeque<>(List.of(pages));
+        when(content.read(any(), eq("GetPullRequestComments"), any(), any())).thenAnswer(invocation -> {
             askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return answers.size() > 1 ? answers.poll() : answers.peek();
+            return answers.remove();
         });
     }
 
-    private void stubTheConversation(Mono<ClientGraphQlResponse> only) {
-        stubTheConversation(only, only);
-    }
-
-    private ClientGraphQlResponse conversationPage(long nativeId, boolean more) {
+    private GitHubContent.Data conversationPage(long nativeId, boolean more) {
         var comment = new GHIssueComment();
         comment.setId("IC_" + nativeId);
         comment.setFullDatabaseId(BigInteger.valueOf(nativeId));
@@ -1059,7 +1053,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         connection.setNodes(List.of(comment));
         connection.setTotalCount(3);
         connection.setPageInfo(page(more, "after-" + nativeId));
-        return valid("repository.pullRequest.comments", GHIssueCommentConnection.class, connection);
+        var data = Map.of("repository", Map.of("pullRequest", Map.of("comments", connection)));
+        return new GitHubContent.Data(
+                context.getBean(GitHubGraphQlConfig.class).mapper().writeValueAsString(data), List.of());
     }
 
     private static GHPullRequest pullRequestWithAConversationPage() {

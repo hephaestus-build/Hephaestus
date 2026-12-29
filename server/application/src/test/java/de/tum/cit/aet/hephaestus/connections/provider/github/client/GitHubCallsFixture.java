@@ -119,6 +119,22 @@ public final class GitHubCallsFixture {
         return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
     }
 
+    /** A real granted read with the test's transport, clock and source rows. */
+    public static GitHubContent content(
+            ExchangeFilterFunction github,
+            StoredCredentials connections,
+            GitHubGraphQlModel model,
+            MeterRegistry metrics,
+            Clock clock,
+            Duration timeout) {
+        var limits = new GitHubLimits(new ProviderLimits(clock), metrics, clock);
+        var keys = new GitHubCredentials(
+                connections, mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
+        var clients = new GitHubGraphQlClients(
+                keys, limits, ProviderReadsFixture.withoutWaits(), new GraphQlMutations(), model, client(github));
+        return new GrantedGitHubContent(model, clients, keys, limits, timeout, timeout);
+    }
+
     private static GitHubClient over(
             ExchangeFilterFunction github,
             String token,

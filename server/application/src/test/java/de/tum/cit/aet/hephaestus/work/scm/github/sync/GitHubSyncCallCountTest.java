@@ -3,13 +3,19 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -18,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
@@ -104,6 +111,19 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreAnIssueWithAnUnreadableAssigneeAndReadTheNextPage() {
+        github.partialAtCall = 2;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS);
+        assertThat(metrics.counter("github.sync.errors.total", "category", "forbidden")
+                        .count())
+                .isZero();
+    }
+
+    @Test
     void shouldWaitForTheNewBudgetBeforeItIsSpent() {
         github.remaining = 101;
         Instant reset = github.resetIn(Duration.ofSeconds(2));
@@ -163,6 +183,9 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
 
         assertThat(stored).hasSize(PAGE);
         assertThat(github.askedAt).hasSize(2 + 3);
+        assertThat(metrics.counter("github.sync.errors.total", "category", "unavailable")
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test
@@ -210,10 +233,10 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         var classifier = new GitHubExceptionClassifier(metrics);
-        var clients = clients();
+        var clients = mock(GitHubGraphQlClientProvider.class);
         var service = new GitHubIssueSyncService(
                 repositories,
-                clients,
+                reads(),
                 issues,
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
@@ -227,12 +250,29 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         return service.syncForRepository(42L, 21L, null, null).result().status();
     }
 
-    private GitHubGraphQlClientProvider clients() {
+    private GitHubReads reads() {
         var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
         ExchangeFilterFunction http = (request, next) ->
                 next.exchange(ClientRequest.from(request).url(address).build());
-        return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                http, "token", new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()), metrics, Clock.systemUTC()));
+        var rows = new ConnectedWorkspaces();
+        rows.connect(
+                42L,
+                () -> new ConnectedWorkspaces.Row(
+                        connection, new GitHubPatConfig(null), new BearerToken("fixture", null)));
+        var model = new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create());
+        var content = GitHubCallsFixture.content(http, rows, model, metrics, Clock.systemUTC(), READ_TIMEOUT);
+        var sources = mock(RepositorySources.class);
+        var identity = new Connection(42L, 1L, IntegrationKind.GITHUB.path(), null);
+        when(sources.source(42L, RepositorySources.Use.REQUEST))
+                .thenReturn(Optional.of(new RepositorySources.Source(new Connection.Grant(identity, 0L, 0L))));
+        lenient().when(sources.renewed(any())).thenAnswer(call -> {
+            Connection.Grant start = call.getArgument(0);
+            if (connection.lifecycleGeneration() != start.lifecycleGeneration()
+                    || connection.credentialGeneration() <= start.credentialGeneration()) return Optional.empty();
+            return Optional.of(new Connection.Grant(
+                    identity, connection.lifecycleGeneration(), connection.credentialGeneration()));
+        });
+        return new GitHubReads(sources, content, model);
     }
 
     /** The two ways in which GitHub refuses a GraphQL call for a limit. */
@@ -250,6 +290,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         int refusals;
         int callsBeforeTheDeadline;
         int limitAtCall;
+        int partialAtCall;
         int silentAtCall;
         int brokenAtCall;
         int downFromCall = Integer.MAX_VALUE;
@@ -285,7 +326,14 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 return new MockResponse.Builder().code(502).build();
             }
             remaining--;
-            var answer = answer(issues(body(request)));
+            var data = issues(body(request));
+            if (askedAt.size() == partialAtCall) {
+                data = """
+                        {"errors":[{"type":"FORBIDDEN","message":"Unavailable",
+                        "path":["repository","issues","nodes",0,"assignees"]}],
+                        """ + data.stripLeading().substring(1);
+            }
+            var answer = answer(data);
             return askedAt.size() == brokenAtCall
                     ? answer.newBuilder()
                             .onResponseBody(new SocketEffect.CloseSocket())
