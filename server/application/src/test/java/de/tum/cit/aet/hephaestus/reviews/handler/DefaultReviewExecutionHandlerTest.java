@@ -123,6 +123,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriters writers = mock(ReviewWriters.class);
     private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
+    private final ResultAdmissionService admission = mock(ResultAdmissionService.class);
     private final KeptCopies keptCopies = mock(KeptCopies.class);
     // The registered descriptors: the execution check reads the same offered events and roles as authoring.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
@@ -147,7 +148,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog), mock(ResultAdmissionService.class)));
+            new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog), admission));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -312,6 +313,44 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null)));
         strict.prepareInputs(job).close();
         verify(files).reuse(eq(job), eq(copy), any(), eq(unread), any(), any());
+    }
+
+    @Test
+    void reusesTheSavedAnswersCopyEvenWhenTheProviderCanNoLongerPinTheItem() {
+        var job = prepare(true);
+        var open = documentPractice(ReadNeed.REQUIRED);
+        var stopped = practice(
+                open, open.item(), 99L, "stopped", open.practice().definition().reads(PracticeLevel.ITEM));
+        when(assignments.load(job)).thenReturn(List.of(open, stopped));
+        when(assignments.stopped(job)).thenReturn(Set.of(99L));
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(source.pin(open.item(), open.version())).thenThrow(new AssertionError("The provider has moved on"));
+        var copy = keptCopy(job, open, mapper.createObjectNode());
+        var rebuilt = new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null);
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), any())).thenReturn(Optional.of(rebuilt));
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared).isSameAs(rebuilt);
+        }
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(99L);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.PRACTICE_STOPPED);
+        });
+    }
+
+    @Test
+    void losingTheLeaseDuringCopyRecoveryPreservesTheCurrentAttemptsCapture() {
+        var job = prepare(true);
+        var capture = mapper.createObjectNode().put("answerAttempt", 0);
+        job.setCapture(capture);
+        when(keptCopies.holdsAnswer(job)).thenReturn(true);
+        when(admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId())))
+                .thenThrow(new ResultAdmissionService.StaleAttemptException());
+
+        assertThatThrownBy(() -> handler.prepareInputs(job))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getCapture()).isEqualTo(capture);
     }
 
     @Test
