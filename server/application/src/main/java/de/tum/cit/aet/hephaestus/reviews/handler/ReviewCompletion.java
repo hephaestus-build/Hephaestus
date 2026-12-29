@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -39,7 +40,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -199,10 +199,7 @@ public class ReviewCompletion {
         var ids = results.ofJob(job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt()).stream()
                 .map(row -> row.getId())
                 .toList();
-        var withheld = items
-                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
-                        job.getWorkspaceId(), job.getReviewId(), job.getId())
-                .stream()
+        var withheld = members(job)
                 .filter(row -> row.getState() == ReviewItemState.WITHHELD)
                 .map(row ->
                         new WithheldItem(row.getPracticeId(), row.getItemId(), Objects.requireNonNull(row.getReason())))
@@ -210,27 +207,29 @@ public class ReviewCompletion {
         return new AdmissionReceipt(ids, withheld);
     }
 
-    /** The attempts of the job that saved the results which the review holds. */
+    /** The copies whose words the job kept in results or in a trial report. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Set<Integer> savedAttempts(ReviewJob job) {
-        return judged(job)
-                .map(detail -> detail.path("admissionAttempt").asInt())
+    public Set<UUID> savedCopies(ReviewJob job) {
+        return members(job)
+                .filter(row -> row.getState() == ReviewItemState.JUDGED || row.getState() == ReviewItemState.TRIED)
+                .map(ReviewItem::getEvidenceCopyId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
     }
 
     /** Whether the review holds a result that a workflow gave, not only the decision that a practice does not apply. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdsAnswer(ReviewJob job) {
-        return judged(job).anyMatch(detail -> detail.has("answerDigest"));
+        return members(job)
+                .filter(row -> row.getState() == ReviewItemState.JUDGED)
+                .anyMatch(row -> Objects.requireNonNull(row.getDetail()).has("answerDigest"));
     }
 
-    private Stream<JsonNode> judged(ReviewJob job) {
+    private Stream<ReviewItem> members(ReviewJob job) {
         return items
                 .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
                         job.getWorkspaceId(), job.getReviewId(), job.getId())
-                .stream()
-                .filter(row -> row.getState() == ReviewItemState.JUDGED)
-                .map(row -> Objects.requireNonNull(row.getDetail()));
+                .stream();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

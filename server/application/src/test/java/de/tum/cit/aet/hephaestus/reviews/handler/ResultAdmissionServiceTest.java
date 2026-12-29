@@ -623,9 +623,45 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void endAfterRestartAdoptsWritersAcrossAttemptsOnce() {
         sealable();
+        var copy = UUID.randomUUID();
+        var saved = ReviewItem.builder()
+                .state(ReviewItemState.JUDGED)
+                .evidenceCopyId(copy)
+                .detail(mapper.createObjectNode().put("answerDigest", "saved"))
+                .build();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(saved));
         service.seal(identity(), sealRequest());
         service.seal(identity(), sealRequest());
-        verify(receipts).adoptWriters(identity(), Set.of());
+        verify(receipts).adoptWriters(identity(), Set.of(copy));
+    }
+
+    @Test
+    void savedCopiesComeFromFinishedItemsEvenAfterTheJobCapturedAgain() {
+        var judged = UUID.randomUUID();
+        var tried = UUID.randomUUID();
+        var current = UUID.randomUUID();
+        ReflectionTestUtils.setField(job, "evidenceCopyId", current);
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(
+                        ReviewItem.builder()
+                                .state(ReviewItemState.JUDGED)
+                                .evidenceCopyId(judged)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.TRIED)
+                                .evidenceCopyId(tried)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.LISTED)
+                                .evidenceCopyId(current)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.WITHHELD)
+                                .evidenceCopyId(current)
+                                .build()));
+
+        assertThat(completion.savedCopies(job)).containsExactlyInAnyOrder(judged, tried);
     }
 
     @Test
