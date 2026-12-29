@@ -2950,6 +2950,8 @@ export type FeedbackOfResultsState =
 	| "REPLACED"
 	| "FAILED";
 
+export type FeedbackQueryFilterAnswer = "ANSWERED" | "ADDRESSED" | "DISAGREE";
+
 export type FeedbackQueryFilterNextAssessment = "MET" | "NOT_MET" | "NONE";
 
 export type FeedbackReceipt = {
@@ -6337,7 +6339,10 @@ export type PracticeExpectation = "SAME" | "NEW";
  * One piece counts once per practice in the week of its creation. Later results describe subsequent work.
  */
 export type PracticeFeedbackActivity = {
+	addressed: number;
+	answered: number;
 	delivered: number;
+	disagree: number;
 	met: number;
 	notMet: number;
 	pieces: number;
@@ -28182,6 +28187,7 @@ export type ListReviewFeedbackData = {
 		from?: string;
 		to?: string;
 		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 		page?: number;
 		size?: number;
 	};
@@ -28314,6 +28320,7 @@ export type CountReviewFeedbackByLocationData = {
 		from?: string;
 		to?: string;
 		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations";
 };
@@ -28366,6 +28373,7 @@ export type GetFeedbackByPracticeData = {
 		from?: string;
 		to?: string;
 		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/practices";
 };
@@ -28418,6 +28426,7 @@ export type CountReviewFeedbackByReasonData = {
 		from?: string;
 		to?: string;
 		assessment?: FeedbackQueryFilterNextAssessment;
+		answer?: FeedbackQueryFilterAnswer;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/reasons";
 };

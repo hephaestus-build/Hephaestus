@@ -1378,6 +1378,8 @@ export const zFeedbackOfResultsState = z.enum([
 	"FAILED",
 ]);
 
+export const zFeedbackQueryFilterAnswer = z.enum(["ANSWERED", "ADDRESSED", "DISAGREE"]);
+
 export const zFeedbackQueryFilterNextAssessment = z.enum(["MET", "NOT_MET", "NONE"]);
 
 /**
@@ -3636,7 +3638,19 @@ export const zPracticeExpectation = z.enum(["SAME", "NEW"]);
  * One piece counts once per practice in the week of its creation. Later results describe subsequent work.
  */
 export const zPracticeFeedbackActivity = z.object({
+	addressed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	answered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	delivered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	disagree: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),

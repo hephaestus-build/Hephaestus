@@ -18885,6 +18885,11 @@ paths:
         schema:
           $ref: "#/components/schemas/FeedbackQueryFilterNextAssessment"
       - in: query
+        name: answer
+        required: false
+        schema:
+          $ref: "#/components/schemas/FeedbackQueryFilterAnswer"
+      - in: query
         name: page
         required: false
         schema:
@@ -19132,6 +19137,11 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/FeedbackQueryFilterNextAssessment"
+      - in: query
+        name: answer
+        required: false
+        schema:
+          $ref: "#/components/schemas/FeedbackQueryFilterAnswer"
       responses:
         "200":
           content:
@@ -19254,6 +19264,11 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/FeedbackQueryFilterNextAssessment"
+      - in: query
+        name: answer
+        required: false
+        schema:
+          $ref: "#/components/schemas/FeedbackQueryFilterAnswer"
       responses:
         "200":
           content:
@@ -19376,6 +19391,11 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/FeedbackQueryFilterNextAssessment"
+      - in: query
+        name: answer
+        required: false
+        schema:
+          $ref: "#/components/schemas/FeedbackQueryFilterAnswer"
       responses:
         "200":
           content:
@@ -28397,6 +28417,12 @@ components:
       - REJECTED
       - REPLACED
       - FAILED
+    FeedbackQueryFilterAnswer:
+      type: string
+      enum:
+      - ANSWERED
+      - ADDRESSED
+      - DISAGREE
     FeedbackQueryFilterNextAssessment:
       type: string
       enum:
@@ -33789,7 +33815,16 @@ components:
       description: One piece counts once per practice in the week of its creation.
         Later results describe subsequent work.
       properties:
+        addressed:
+          type: integer
+          format: int32
+        answered:
+          type: integer
+          format: int32
         delivered:
+          type: integer
+          format: int32
+        disagree:
           type: integer
           format: int32
         met:
@@ -33812,7 +33847,10 @@ components:
           type: integer
           format: int32
       required:
+      - addressed
+      - answered
       - delivered
+      - disagree
       - met
       - notMet
       - pieces

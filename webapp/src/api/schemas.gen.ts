@@ -5966,6 +5966,11 @@ export const FeedbackOfResultsStateSchema = {
 	],
 } as const;
 
+export const FeedbackQueryFilterAnswerSchema = {
+	type: "string",
+	enum: ["ANSWERED", "ADDRESSED", "DISAGREE"],
+} as const;
+
 export const FeedbackQueryFilterNextAssessmentSchema = {
 	type: "string",
 	enum: ["MET", "NOT_MET", "NONE"],
@@ -12337,7 +12342,19 @@ export const PracticeFeedbackActivitySchema = {
 	description:
 		"One piece counts once per practice in the week of its creation. Later results describe subsequent work.",
 	properties: {
+		addressed: {
+			type: "integer",
+			format: "int32",
+		},
+		answered: {
+			type: "integer",
+			format: "int32",
+		},
 		delivered: {
+			type: "integer",
+			format: "int32",
+		},
+		disagree: {
 			type: "integer",
 			format: "int32",
 		},
@@ -12369,7 +12386,10 @@ export const PracticeFeedbackActivitySchema = {
 		},
 	},
 	required: [
+		"addressed",
+		"answered",
 		"delivered",
+		"disagree",
 		"met",
 		"notMet",
 		"pieces",
