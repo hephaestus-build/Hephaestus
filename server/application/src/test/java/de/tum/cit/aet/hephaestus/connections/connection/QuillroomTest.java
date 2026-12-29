@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
 import tools.jackson.databind.JacksonModule;
@@ -38,7 +38,7 @@ class QuillroomTest extends BaseUnitTest {
             basePackages = {"de.tum.cit.aet.hephaestus.connections.provider", "de.tum.cit.aet.hephaestus.work.provider"
             },
             useDefaultFilters = false,
-            includeFilters = @ComponentScan.Filter(TestConfiguration.class))
+            includeFilters = @ComponentScan.Filter(TestComponent.class))
     static class TestAdapters {}
 
     private final ApplicationContextRunner server = new ApplicationContextRunner()
