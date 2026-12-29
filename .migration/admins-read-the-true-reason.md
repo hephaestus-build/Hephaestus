@@ -30,6 +30,6 @@ If it says workspace admins cannot see any of the following facts, correct it:
 - It can also show that consent to read the work was missing.
 - Workspace admins can see who opted out of Slack message use.
 
-The review reason does not name the person.
+The review reason gives no name, but an admin who knows the work can often tell whose choice it was.
 
 **To go back.** Restore the database from the restore point of this window before you start the previous release.
