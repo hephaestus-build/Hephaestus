@@ -204,13 +204,12 @@ function ReportFileResults({
 
 /** This review's own result; earlier evidence on a row that was not reviewed is not one. */
 function resultIdOf(entry: ScanReportItem): string | undefined {
-	return entry.status === "JUDGED" || entry.status === "REUSED" ? entry.resultId : undefined;
+	return entry.status === "JUDGED" ? entry.resultId : undefined;
 }
 
 function EntryResult({ entry }: { entry: ScanReportItem }) {
 	switch (entry.status) {
-		case "JUDGED":
-		case "REUSED": {
+		case "JUDGED": {
 			return (
 				<div className="space-y-1">
 					<div className="flex flex-wrap items-center gap-2">
@@ -220,11 +219,6 @@ function EntryResult({ entry }: { entry: ScanReportItem }) {
 						)}
 					</div>
 					{hasText(entry.summary) && <p className="line-clamp-2">{entry.summary}</p>}
-					{entry.status === "REUSED" && (
-						<p className="text-xs text-muted-foreground">
-							Reused from a review on {formatDate(entry.recordedAt)}.
-						</p>
-					)}
 				</div>
 			);
 		}

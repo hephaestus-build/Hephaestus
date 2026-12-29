@@ -130,8 +130,7 @@ public class AgentRunController {
 
     /**
      * @param outcome {@code completed}, {@code handed_on} or {@code unisolated}
-     * @param cause the hand-on cause that the server answered a composition loop's close, or the crash of a review
-     *     program; {@code null} for none
+     * @param cause why a review or composition stopped, or {@code null} for none
      */
     public record End(
             @NotBlank String outcome,

@@ -4,8 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import {
+	callJournal,
+	reviewCall,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { ownItemTrace, metOwnResult } from "@/areas/reviews/practice-trace/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -30,8 +33,11 @@ let reads = 0;
 async function follow(linked = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
-	let stepReads = 0;
+	let callReads = 0;
+	const staffRead = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
 	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:review/calls", staffRead),
+		http.get("*/workspaces/acme/practices/reviews/:review/calls/:id", staffRead),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
@@ -57,18 +63,18 @@ async function follow(linked = false) {
 						],
 			}),
 		),
-		http.get("*/workspaces/acme/my-reviews/:review/steps", ({ request }) => {
+		http.get("*/workspaces/acme/my-reviews/:review/calls", ({ request }) => {
 			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
-			stepReads += 1;
-			return HttpResponse.json({
-				reviewId: review.id,
-				contentState: "SHOWN",
-				steps: [
-					reviewStep("read-change"),
-					...(stepReads > 1 ? [reviewStep("judge-change")] : []),
-					...(state === "COMPLETE" ? [reviewStep("report-result")] : []),
-				],
-			});
+			callReads += 1;
+			return HttpResponse.json(
+				callJournal(review.id, [
+					reviewCall("Read the change", { contentState: "HIDDEN" }),
+					...(callReads > 1 ? [reviewCall("Check the change", { contentState: "HIDDEN" })] : []),
+					...(state === "COMPLETE"
+						? [reviewCall("Return the result", { contentState: "HIDDEN" })]
+						: []),
+				]),
+			);
 		}),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => {
 			reads += 1;
@@ -95,6 +101,7 @@ async function follow(linked = false) {
 	await screen.findByText("Waiting practice", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Met")).toBeNull();
 	return {
+		staffRead,
 		finish: () => {
 			state = "COMPLETE";
 		},
@@ -121,25 +128,27 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	expect(reads).toBe(ended);
 });
 
-it("follows the steps while the review runs and reads the last ones at its end", async () => {
-	const { finish } = await follow();
-	await screen.findByText("read-change");
-	expect(screen.queryByText("judge-change")).toBeNull();
+it("follows the calls while the review runs and reads the last ones at its end", async () => {
+	const { finish, staffRead } = await follow();
+	await screen.findByText("Read the change");
+	expect(screen.queryByText("Check the change")).toBeNull();
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("judge-change");
+	await screen.findByText("Check the change");
 	finish();
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("report-result");
+	await screen.findByText("Return the result");
+	expect(screen.queryByRole("button", { name: /Call details for/u })).toBeNull();
+	expect(staffRead).not.toHaveBeenCalled();
 });
 
-it("removes the practice and its steps and stops when the read refuses access", async () => {
+it("removes the practice and its calls and stops when the read refuses access", async () => {
 	const { revoke } = await follow(true);
-	await screen.findByText("read-change");
+	await screen.findByText("Read the change");
 	revoke();
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 	await screen.findByText(/This review is unavailable/u);
 	expect(screen.queryByText("Waiting practice")).toBeNull();
-	expect(screen.queryByText("read-change")).toBeNull();
+	expect(screen.queryByText("Read the change")).toBeNull();
 	const refused = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(refused);

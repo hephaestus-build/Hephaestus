@@ -50,7 +50,6 @@ const STATUS_ORDER: readonly ReviewPracticeStatus[] = [
 	"FAILED",
 	"WITHHELD",
 	"RUNNING",
-	"RESULT_PENDING",
 	"READY",
 	"QUEUED",
 	"DONE",

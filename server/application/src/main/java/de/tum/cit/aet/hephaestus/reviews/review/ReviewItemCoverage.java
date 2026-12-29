@@ -58,13 +58,16 @@ class ReviewItemCoverage {
             if (!refusedWriters.isEmpty()) return new Holders(List.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
             var holders = role == null ? List.<Long>of() : accounts.getOrDefault(role, List.of());
             if (role != null && holders.isEmpty()) return new Holders(holders, missingRoleReason(role));
-            if (holders.size() > 1) return new Holders(holders, ReviewWithholdings.ROLE_AMBIGUOUS);
-            boolean admitted = admission.admits(
-                    repository,
-                    item.state().get("baseBranch"),
-                    holders.isEmpty() ? null : holders.getFirst(),
-                    ReviewPlanner.hasBaseBranch(item.item().kind()));
-            return new Holders(holders, admitted ? null : ReviewWithholdings.OUTSIDE_REVIEW_SCOPE);
+            var admitted =
+                    holders.stream().filter(admission.scope()::admitsPerson).toList();
+            boolean inScope = (role == null || !admitted.isEmpty())
+                    && admission.admits(
+                            repository,
+                            item.state().get("baseBranch"),
+                            null,
+                            ReviewPlanner.hasBaseBranch(item.item().kind()));
+            return new Holders(
+                    inScope ? admitted : List.of(), inScope ? null : ReviewWithholdings.OUTSIDE_REVIEW_SCOPE);
         }
 
         private String missingRoleReason(AboutRole role) {

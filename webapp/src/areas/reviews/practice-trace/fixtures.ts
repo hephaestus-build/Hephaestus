@@ -391,16 +391,15 @@ export const metOwnResult = ownResult({
 	outcome: "MET",
 });
 
-export const reusedOwnResult = ownResult({
+export const inapplicableOwnResult = ownResult({
 	id: "00000000-0000-0000-0000-0000000001a3",
 	practiceSlug: "product-language",
 	practiceName: "Product language",
 	outcome: "DOES_NOT_APPLY",
 	summary: "The change touches no copy",
-	reviewId: "00000000-0000-4000-8000-0000000000e1",
 });
 
-export const ownResults: ResultList[] = [notMetOwnResult, metOwnResult, reusedOwnResult];
+export const ownResults: ResultList[] = [notMetOwnResult, metOwnResult, inapplicableOwnResult];
 
 export const ownItemTrace: OwnItemTrace = {
 	item: PULL_REQUEST_1423,

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.proxy.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -20,7 +20,7 @@ public record AdmittedResultDTO(
         @Nullable String explanation,
         JsonNode evidence,
         @Nullable JsonNode example,
-        ResultCoverage coverage,
+        @Nullable WorkflowFacts facts,
         List<AdmittedProblemDTO> problems,
         boolean summaryOnly,
         boolean publicEligible) {

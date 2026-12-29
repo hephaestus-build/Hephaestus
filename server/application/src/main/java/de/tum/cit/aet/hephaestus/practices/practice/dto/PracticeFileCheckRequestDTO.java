@@ -11,7 +11,7 @@ public record PracticeFileCheckRequestDTO(
         @Size(min = 1, max = MAX_FILES)
         @Schema(
                 description = "File contents by path, such as practice.md, guide.md, visual.svg,"
-                        + " figures/<name>.svg and workflow/workflow.json")
+                        + " figures/<name>.svg and workflow.ts and its TypeScript imports")
         Map<@Size(max = 128) String, @NotNull @Size(max = 786_432) String> files) {
     /** The eight files of a practice and the 64 of a workflow package. */
     public static final int MAX_FILES = 72;
