@@ -152,7 +152,9 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         // The next call leaves only after the client gave up the first one. The time of a call starts before GitHub
         // receives it, so this counts from the start of the sync. The client counts in whole milliseconds.
         assertThat(github.askedAt.get(1))
-                .isAfterOrEqualTo(syncStartedAt.plus(SHORT_TIMEOUT).minusMillis(10));
+                .isAfterOrEqualTo(syncStartedAt.plus(SHORT_TIMEOUT).minusMillis(10))
+                // A slow first connection only makes this gap shorter.
+                .isBefore(github.askedAt.get(0).plus(SHORT_TIMEOUT.multipliedBy(2)));
     }
 
     @Test
