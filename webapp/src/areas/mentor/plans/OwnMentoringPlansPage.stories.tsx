@@ -116,7 +116,9 @@ export const YouAreTheContact = meta.story({
 		state: ready({ plans: [{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }] }),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/sees your name as the person to ask/u)).toBeVisible();
+		await expect(
+			canvas.getByText("Everyone with access to this plan can see your name as the contact."),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Take my name off" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(onLeaveContact).not.toHaveBeenCalled();

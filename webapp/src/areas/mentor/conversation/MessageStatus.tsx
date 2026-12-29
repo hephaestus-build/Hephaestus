@@ -93,7 +93,7 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 					action={
 						state.onStop && (
 							<ActionButton onClick={state.onStop} label="Cancel queued message" subject={subject}>
-								Stop
+								Cancel
 							</ActionButton>
 						)
 					}

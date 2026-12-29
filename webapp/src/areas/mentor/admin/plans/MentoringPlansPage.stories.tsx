@@ -58,7 +58,7 @@ export const Empty = meta.story({
 		await expect(canvas.getByRole("heading", { name: "No mentoring plans yet" })).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Create a plan to set milestones for your workspace. Create a plan to set milestones for your workspace. Only workspace admins can see drafts.",
+				"Create a plan to set milestones for your workspace. Only workspace admins can see drafts.",
 			),
 		).toBeVisible();
 

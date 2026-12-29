@@ -29,12 +29,13 @@ function iconStandsOut(canvasElement: HTMLElement): boolean {
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Next in queue")).toBeVisible();
-		const stop = canvas.getByRole("button", {
+		const cancel = canvas.getByRole("button", {
 			name: "Cancel queued message (Ada Lovelace, 10:42)",
 		});
-		await expect(stop).toBeVisible();
+		await expect(cancel).toBeVisible();
+		await expect(cancel).toHaveTextContent(/^Cancel$/u);
 		// On a line of its own, so the inline-text exception to WCAG 2.5.8 does not apply.
-		await expectTargetSize(stop);
+		await expectTargetSize(cancel);
 		await expect(iconStandsOut(canvasElement)).toBe(false);
 	},
 });
