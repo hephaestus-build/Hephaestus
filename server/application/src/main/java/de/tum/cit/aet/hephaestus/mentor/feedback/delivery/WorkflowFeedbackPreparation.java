@@ -208,7 +208,7 @@ public class WorkflowFeedbackPreparation {
                         reason == null ? draft.state() : FeedbackState.WITHHELD,
                         reason,
                         body,
-                        draft.basis(),
+                        withSupport(draft.basis(), ids, support),
                         planned,
                         draft.checks(),
                         draft.composition(),
@@ -216,6 +216,17 @@ public class WorkflowFeedbackPreparation {
                         draft.model(),
                         draft.copiedPeople()),
                 replacesId);
+    }
+
+    private static List<FeedbackBasisInput> withSupport(
+            List<FeedbackBasisInput> basis, List<UUID> cited, List<Result> support) {
+        var known = new HashSet<>(cited);
+        var edges = new ArrayList<>(basis);
+        int ordinal = edges.stream().mapToInt(FeedbackBasisInput::ordinal).max().orElse(-1) + 1;
+        for (var result : support) {
+            if (known.add(result.getId())) edges.add(new FeedbackBasisInput(result.getId(), null, ordinal++));
+        }
+        return List.copyOf(edges);
     }
 
     /** What a mark or an end of a result gives as the reason, or null when the result has neither. */

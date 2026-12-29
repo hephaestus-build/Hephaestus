@@ -253,8 +253,22 @@ class WorkflowFeedbackPreparationTest {
     }
 
     @Test
-    void shouldKeepTheExactProblemBasisThatCompositionSupplied() {
+    void shouldKeepTheCitedProblemAndTheOlderResultThatSupportsTheCard() {
         UUID communicatedId = UUID.randomUUID();
+        UUID olderId = UUID.randomUUID();
+        var older = Result.builder()
+                .id(olderId)
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(5)
+                .itemId(4)
+                .developerId(7L)
+                .outcome(ResultOutcome.NOT_MET)
+                .recordedAt(now.minusSeconds(120))
+                .build();
+        when(support.select(1, 7, 5, reviewId, now, null))
+                .thenReturn(
+                        new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3), older)));
         var original = draft(List.of(resultId));
         var exact = new FeedbackDraft(
                 original.id(),
@@ -273,6 +287,8 @@ class WorkflowFeedbackPreparationTest {
                 null);
         var prepared = service.prepare(exact, Optional.empty()).draft();
         assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
-        assertThat(prepared.basis()).containsExactly(new FeedbackBasisInput(resultId, communicatedId, 0));
+        assertThat(prepared.basis())
+                .containsExactly(
+                        new FeedbackBasisInput(resultId, communicatedId, 0), new FeedbackBasisInput(olderId, null, 1));
     }
 }
