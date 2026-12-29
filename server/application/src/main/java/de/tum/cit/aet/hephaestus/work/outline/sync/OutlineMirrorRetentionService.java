@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -107,7 +108,7 @@ public class OutlineMirrorRetentionService {
     public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventSteps attempt) {
         if (deletion.type() == OutlineEventType.DOCUMENT) {
             mirrorWriter.endEvents(source, OutlineEventResources.document(deletion.id()), deletion.id(), attempt);
-            mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
+            mirrorWriter.clearDocument(source, deletion.id(), Objects.requireNonNull(deletion.at()), attempt);
             return;
         }
         clearDeletedCollection(source, deletion.id(), attempt);
@@ -115,16 +116,11 @@ public class OutlineMirrorRetentionService {
 
     /**
      * Clears each document of a collection that Outline deleted. Outline cannot restore a collection, so no copy is too
-     * new for this. The mark comes first, because it is what stops a sync that already read a document. A second call
-     * clears what an interrupted one left.
+     * new for this. The mark and the documents are one transaction, so a marked collection holds no text.
      */
     public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         mirrorWriter.markCollectionDeleted(source, collectionId, attempt);
         mirrorWriter.endEvents(source, OutlineEventResources.collection(collectionId), collectionId, attempt);
-        for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
-                source.workspaceId(), source.connectionId(), collectionId)) {
-            if (!doc.isDeleted()) mirrorWriter.clearDocument(source, doc.documentId(), null, collectionId, attempt);
-        }
     }
 
     static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {

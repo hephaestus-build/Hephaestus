@@ -137,6 +137,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineRosterIdentityResolver people;
 
     @Mock
+    private OutlineDocumentErasure erasure;
+
+    @Mock
     private StoredEvents inbox;
 
     private OutlineCollection collection;
@@ -191,7 +194,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 documentRepository,
                 collectionRepository,
                 people,
-                mock(OutlineDocumentErasure.class),
+                erasure,
                 inbox));
     }
 
@@ -1177,47 +1180,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void shouldClearEachDocumentOfADeletedCollection() {
-        OutlineDocument undated = mirrored("doc-1");
-        undated.setBodyMarkdown("# body");
-        OutlineDocument older = mirrored("doc-2");
-        older.setBodyMarkdown("# older");
-        older.setOutlineUpdatedAt(T1);
-        OutlineDocument newer = mirrored("doc-3");
-        newer.setBodyMarkdown("# newer");
-        newer.setOutlineUpdatedAt(T2.plusSeconds(1));
-        inMirror(undated, older, newer);
-        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
-                .thenReturn(Stream.of(undated, older, newer)
-                        .map(OutlineDocumentSnapshot::of)
-                        .toList());
-
+    void shouldMarkADeletedCollectionAndClearItsDocuments() {
         applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, T2);
 
-        assertThat(undated.isDeleted()).isTrue();
-        assertThat(older.isDeleted()).isTrue();
-        // The time of the delivery is not a version of the document. A document that is restored must not look older.
-        assertThat(older.getOutlineUpdatedAt()).isEqualTo(T1);
-        // Outline cannot restore a collection, so an edit after the time of the delivery changes nothing.
-        assertThat(newer.isDeleted()).isTrue();
-        assertThat(newer.getBodyMarkdown()).isNull();
+        verify(erasure).collectionDeletedInOutline(WORKSPACE, CONNECTION, COLLECTION_ID);
         assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
         verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventResources.collection(COLLECTION_ID));
-    }
-
-    @Test
-    void shouldClearEachDocumentOfACollectionThatIsDeletedWithoutATime() {
-        OutlineDocument row = mirrored("doc-1");
-        row.setBodyMarkdown("# body");
-        row.setOutlineUpdatedAt(T2);
-        inMirror(row);
-        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
-                .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
-
-        applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, null);
-
-        assertThat(row.getBodyMarkdown()).isNull();
     }
 
     /** Outline sent the notice of an archived document after the deletion, so the copy already has that time. */
@@ -1282,27 +1251,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(current.getBodyMarkdown()).isNull();
         verify(documentRepository).saveAndFlush(current);
-    }
-
-    /** A retry reads the row again, so a move that won the race decides. */
-    @Test
-    void shouldKeepADocumentThatLeavesTheDeletedCollectionDuringTheWrite() {
-        OutlineDocument row = mirrored("doc-1");
-        row.setBodyMarkdown("# body");
-        inMirror(row);
-        OutlineDocument moved = mirrored("doc-1");
-        moved.setBodyMarkdown("# body");
-        moved.setCollectionId("other-collection");
-        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
-                .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
-        readsInTurn(row, moved);
-        when(documentRepository.saveAndFlush(row))
-                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, "doc-1"));
-
-        applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, T2);
-
-        assertThat(moved.getBodyMarkdown()).isEqualTo("# body");
-        assertThat(moved.isDeleted()).isFalse();
     }
 
     /** The row as each of two transactions reads it. */
@@ -1539,7 +1487,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @ParameterizedTest
     @EnumSource(MirrorState.class)
     void shouldClearACollectionWhoseDeletionWasNotReported(MirrorState before) {
-        OutlineDocument row = vanished("doc-1");
         collection.setState(before);
         // As in the database: only an enabled collection is synced.
         lenient()
@@ -1550,13 +1497,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(outlineApiClient.isCollectionDeleted(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(true);
-        when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
-                .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
 
         reconcile();
 
-        assertThat(row.isDeleted()).isTrue();
-        assertThat(row.getBodyMarkdown()).isNull();
+        verify(erasure).collectionDeletedInOutline(WORKSPACE, CONNECTION, COLLECTION_ID);
         assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getSyncStatus())
                 .isEqualTo(before == MirrorState.DELETED ? SyncStatus.PENDING : SyncStatus.COMPLETE);
