@@ -59,7 +59,6 @@ import {
 	reviewSettings,
 } from "@/areas/practices/admin/practices/review/fixtures";
 import {
-	deliveredByLocationCounts,
 	feedbackDecisions,
 	feedbackDetail,
 	idleReviewQueue,
@@ -73,7 +72,6 @@ import {
 	reviewDetail,
 	reviews,
 	scannedRepository,
-	withheldByReasonCounts,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
@@ -86,6 +84,7 @@ import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fix
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { feedbackCountHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import {
 	ada,
 	OPEN_WORK,
@@ -793,6 +792,9 @@ export function workspaceHandlers() {
 			HttpResponse.json(mockAvailableModels),
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/overview/mentoring/runs", () =>
+			HttpResponse.json(page([])),
+		),
 		http.get("*/workspaces/:workspaceSlug/overview/mentoring", () =>
 			HttpResponse.json({
 				asOf: new Date(),
@@ -846,12 +848,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items", () =>
 			HttpResponse.json(page([scannedRepository])),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", () =>
-			HttpResponse.json(deliveredByLocationCounts),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", () =>
-			HttpResponse.json(withheldByReasonCounts),
-		),
+		...feedbackCountHandlers(),
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
 			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),

@@ -39,10 +39,7 @@ export const Route = createFileRoute(
 	validateSearch: z.object({
 		range: z.enum(REVIEW_RANGES).default("30d").catch("30d"),
 		source: z.enum(["MESSAGE", "REVIEW"]).optional().catch(undefined),
-		status: z
-			.custom<MentoringRunStatus>((value) => runSlots([]).some((slot) => slot.key === value))
-			.optional()
-			.catch(undefined),
+		status: z.string().optional().catch(undefined),
 	}),
 	head: workspaceAdminHead(PAGE_LABELS["mentoring-chat"]),
 	component: ChatRoute,
@@ -187,8 +184,13 @@ function ChatRoute() {
 	);
 }
 
+function isRunStatus(value: string | undefined): value is MentoringRunStatus {
+	return runSlots([]).some((slot) => slot.key === value);
+}
+
 function Runs({ workspaceSlug }: { workspaceSlug: string }) {
-	const { range, status, source } = Route.useSearch();
+	const { range, status: requestedStatus, source } = Route.useSearch();
+	const status = isRunStatus(requestedStatus) ? requestedStatus : undefined;
 	const setSearch = useSearchState();
 	const now = useNow();
 	const period = range === ALL_TIME ? { allTime: true } : { from: reviewRangeStart(now, range) };

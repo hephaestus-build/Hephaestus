@@ -170,6 +170,10 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
 	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-conversations": {
+		url: "/w/acme/admin/mentoring-conversations",
+		heading: "Mentoring",
+	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
 		heading: "Mentoring",
