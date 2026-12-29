@@ -10,7 +10,7 @@ import { answerTo, resultsOf, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
-	RefusedValueError,
+	JournalFullError,
 	type AwayError,
 	type AgentTask,
 	type Call,
@@ -558,18 +558,19 @@ export const runReview: RunReview = async (input, outside) => {
 			label: "Review",
 			asked,
 		};
+		let row;
 		try {
-			const row = await server.begin(call);
-			await server.start(row.id);
-			await end(call, row.id, { failure });
-			return { failedStepId: row.id };
+			row = await server.begin(call);
 		} catch (error) {
-			if (!(error instanceof RefusedValueError)) {
+			if (!(error instanceof JournalFullError)) {
 				throw error;
 			}
 			// Calls from an earlier attempt can fill the journal before this one reaches its limit.
 			return { unrecordedFailure: failure.reason };
 		}
+		await server.start(row.id);
+		await end(call, row.id, { failure });
+		return { failedStepId: row.id };
 	}
 	async function checkTrial() {
 		if (!input.trial) {

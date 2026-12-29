@@ -185,9 +185,9 @@ export interface Server {
 	finish: () => Promise<void>;
 }
 
-/** The server refused the value (422). The attempt can continue. */
-export class RefusedValueError extends Error {
-	override name = "RefusedValueError";
+/** The journal has no room for a new call. The attempt can still save results. */
+export class JournalFullError extends Error {
+	override name = "JournalFullError";
 }
 
 /** The server ended this attempt: erased, no longer allowed, cancelled, or taken by another attempt. No workflow sees it. */

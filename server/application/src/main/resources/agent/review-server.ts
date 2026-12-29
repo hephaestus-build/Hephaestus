@@ -9,7 +9,7 @@ import { redactCredentials } from "./pi-agent-sandbox.ts";
 import { ATTEMPT_ENDED } from "./pi-model-failure.ts";
 import {
 	AttemptEndedError,
-	RefusedValueError,
+	JournalFullError,
 	AwayError,
 	type Server,
 } from "./work/practice-scripts/host/contract.ts";
@@ -90,7 +90,10 @@ export function reviewServer(
 	async function write(method: "POST" | "PUT", route: string, value?: object) {
 		const result = await request(method, route, value);
 		if (result.status === 422) {
-			throw new RefusedValueError(result.detail ?? "The review server refused the value");
+			if (method === "POST" && route === "calls" && result.detail === "LIMIT") {
+				throw new JournalFullError(result.detail);
+			}
+			throw new Error(result.detail ?? "The review server refused the value");
 		}
 		return result.data;
 	}

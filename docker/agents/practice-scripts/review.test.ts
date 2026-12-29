@@ -8,7 +8,7 @@ import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
 import {
 	AttemptEndedError,
-	RefusedValueError,
+	JournalFullError,
 	AwayError,
 	type AgentTask,
 	type CallEnd,
@@ -932,13 +932,28 @@ void test("the review ends without a link when the journal refuses its closing c
 		input.review = pack(workflowCode('throw new Error("Cannot finish")'));
 	});
 	s.local.server.begin = async () => {
-		throw new RefusedValueError("LIMIT");
+		throw new JournalFullError("LIMIT");
 	};
 	await s.run(never);
 	assert.equal(s.local.finished, true);
 	assert.deepEqual(s.local.results.get("P"), { unrecordedFailure: "WORKFLOW_FAILED" });
 });
 
+for (const operation of ["begin", "start", "end"] as const) {
+	void test(`a refused ${operation} cannot stand in for a full journal`, async (t) => {
+		const s = await setup(t, workflowCode("return [];"), captured, (input) => {
+			input.review = pack(workflowCode('throw new Error("Cannot finish")'));
+		});
+		const refused =
+			operation === "begin" ? new Error("Invalid practice") : new JournalFullError("LIMIT");
+		s.local.server[operation] = async () => {
+			throw refused;
+		};
+		await assert.rejects(s.run(never), refused);
+		assert.equal(s.local.results.size, 0);
+		assert.equal(s.local.finished, false);
+	});
+}
 void test("the review limits the number of calls and how many agents run together", async (t) => {
 	const s = await setup(
 		t,
