@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
@@ -65,10 +66,10 @@ public class ScanReportQueryService {
 
     /** Where the provider shows the repository, or null when its source is gone. */
     public @Nullable String repositoryUrl(Review review) {
-        return Objects.requireNonNull(references
-                        .items(review.getWorkspaceId(), List.of(review.getItemId()))
-                        .get(review.getItemId()))
-                .url();
+        var item = references
+                .items(review.getWorkspaceId(), List.of(review.getItemId()))
+                .get(review.getItemId());
+        return item != null && item.reference() instanceof ProviderReference.Visible visible ? visible.url() : null;
     }
 
     public void requireRepositoryAccess(Review review, long accountId) {

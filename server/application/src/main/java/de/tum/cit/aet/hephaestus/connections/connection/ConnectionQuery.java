@@ -23,6 +23,7 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
     @Override
     public List<IdentityProviderLookup.WorkspaceSources.Source> activeSources(long workspaceId) {
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId), catalog.readableKinds()).stream()
+                .filter(row -> row.config().kind() == row.kind())
                 .flatMap(row -> row
                         .config()
                         .sourceOrigin(row.kind())

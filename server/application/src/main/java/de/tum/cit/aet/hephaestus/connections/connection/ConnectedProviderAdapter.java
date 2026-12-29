@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -40,22 +45,23 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     private static Listing listing(List<WorkspaceConfigRow> active) {
-        return new Listing(
-                active.stream()
-                        .flatMap(row -> row.config().linkHosts().stream())
-                        .collect(Collectors.toUnmodifiableSet()),
-                active.stream()
-                        .filter(row -> row.kind().family() == IntegrationFamily.SCM)
-                        .flatMap(row -> row
-                                .config()
-                                .sourceAccess()
-                                .flatMap(access -> ScmOrigin.serverUrl(access.serverUrl()))
-                                .filter(origin -> origin.startsWith("https://"))
-                                .map(origin ->
-                                        ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin))
-                                .stream())
-                        .<ProviderReference>map(origin -> origin.tool(null, false))
-                        .toList());
+        var hosts = new HashSet<String>();
+        var kinds = EnumSet.noneOf(IntegrationKind.class);
+        var sites = new ArrayList<ProviderReference>();
+        for (var row : active) {
+            if (row.config().kind() != row.kind()) continue;
+            hosts.addAll(row.config().linkHosts());
+            if (row.kind().family() != IntegrationFamily.SCM) continue;
+            row.config().sourceAccess().ifPresent(access -> {
+                kinds.add(row.kind());
+                ScmOrigin.serverUrl(access.serverUrl())
+                        .filter(origin -> origin.startsWith("https://"))
+                        .ifPresent(origin ->
+                                sites.add(ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin)
+                                        .tool(null, false)));
+            });
+        }
+        return new Listing(Set.copyOf(hosts), Set.copyOf(kinds), List.copyOf(sites));
     }
 
     @Override

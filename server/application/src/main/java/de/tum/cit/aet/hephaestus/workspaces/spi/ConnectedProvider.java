@@ -59,10 +59,15 @@ public interface ConnectedProvider {
     record Provider(IntegrationKind kind, String serverUrl) {}
 
     /**
-     * @param sites active source-control origins for explicit browser grants
+     * @param scmKinds source-control tools with active, matching settings, including non-HTTPS servers
+     * @param sites active HTTPS source-control origins for explicit browser grants
      * @param linkHosts hosts of all active connections. Workspaces adds its own addresses.
      */
-    record Listing(Set<String> linkHosts, List<ProviderReference> sites) {}
+    record Listing(Set<String> linkHosts, Set<IntegrationKind> scmKinds, List<ProviderReference> sites) {
+        public @Nullable IntegrationKind soleScmKind() {
+            return scmKinds.size() == 1 ? scmKinds.iterator().next() : null;
+        }
+    }
 
     /**
      * @param active whether the connection is active now

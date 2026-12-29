@@ -329,7 +329,7 @@ public class ActivityPeopleService {
                         .map(group -> {
                             var repository = source.repository(
                                     group.getProviderId(), group.getRepositoryId(), group.getRepositoryKey());
-                            var kind = WorkItemType.valueOf(group.getType()) == WorkItemType.ISSUE
+                            var workKind = WorkItemType.valueOf(group.getType()) == WorkItemType.ISSUE
                                     ? ScmItemEvents.ISSUE
                                     : ScmItemEvents.PULL_REQUEST;
                             return new PublicActivityWorkDTO(
@@ -339,7 +339,7 @@ public class ActivityPeopleService {
                                             source.work(
                                                     group.getProviderId(),
                                                     group.getWorkId(),
-                                                    kind,
+                                                    workKind,
                                                     group.getNumber(),
                                                     group.getTitle(),
                                                     group.getHtmlUrl(),
