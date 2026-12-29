@@ -107,10 +107,10 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -126,6 +126,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import jakarta.validation.Validator;
@@ -225,6 +226,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmItemService itemSource;
+
+    @Autowired
+    private ItemIndexService itemIndex;
 
     @Autowired
     private ItemRepository items;
@@ -1085,15 +1089,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(now);
         repository = repositories.saveAndFlush(repository);
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId());
+                workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = items.saveAndFlush(parent);
-        return claimPull(scenario, repository, parent, author, authorNativeId, provider, 17, alsoCopied, withCheckout);
+        var parent = itemIndex.importRoot(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                connection.getId());
+        return claimPull(
+                scenario, repository, parent.itemId(), author, authorNativeId, provider, 17, alsoCopied, withCheckout);
     }
 
     private User linkGitHubUser(Account account, IdentityProvider provider, String role, long nativeId) {
@@ -1109,7 +1111,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ClaimedReview claimPull(
             ReviewIntegrationData.Scenario scenario,
             Repository repository,
-            Item parent,
+            long parentId,
             User author,
             long authorNativeId,
             IdentityProvider provider,
@@ -1136,20 +1138,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
-        var pullItem = new Item();
-        pullItem.setWorkspaceId(workspace.getId());
-        pullItem.setKind(ScmItemEvents.PULL_REQUEST);
-        pullItem.setParentId(parent.getId());
-        pullItem.setSourceId(pull.getId());
-        pullItem.setCreatedAt(now);
-        pullItem = items.saveAndFlush(pullItem);
-        var item = new ItemRef(
-                workspace.getId(),
-                pullItem.getId(),
-                pullItem.getKind(),
-                pullItem.getSourceId(),
-                pullItem.getParentId(),
-                null);
+        var item = itemIndex.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
+        var pullItem =
+                items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow();
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
         return claim(
                 new ClaimedWork(
@@ -1447,8 +1439,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var prior = earlier.work();
             var repository =
                     repositories.findByNameWithOwner(prior.repository()).orElseThrow();
-            var parent = items.findById(Objects.requireNonNull(earlier.item().parentId()))
-                    .orElseThrow();
             var author = users.findByNativeIdAndProviderId(
                             prior.authorNativeId(),
                             Objects.requireNonNull(prior.provider().getId()))
@@ -1456,7 +1446,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var current = claimPull(
                     prior.reviewed(),
                     repository,
-                    parent,
+                    Objects.requireNonNull(earlier.item().parentId()),
                     author,
                     prior.authorNativeId(),
                     prior.provider(),
@@ -1622,8 +1612,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return claimPull(
                 work.reviewed(),
                 repositories.findByNameWithOwner(work.repository()).orElseThrow(),
-                items.findById(Objects.requireNonNull(earlier.item().parentId()))
-                        .orElseThrow(),
+                Objects.requireNonNull(earlier.item().parentId()),
                 users.findByNativeIdAndProviderId(
                                 work.authorNativeId(),
                                 Objects.requireNonNull(work.provider().getId()))

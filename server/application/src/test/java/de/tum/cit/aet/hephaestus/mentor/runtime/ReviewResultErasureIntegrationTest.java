@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -70,6 +71,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.nio.charset.StandardCharsets;
@@ -133,6 +135,9 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmItemService itemSource;
+
+    @Autowired
+    private ItemIndexService itemIndex;
 
     @Autowired
     private ItemRepository items;
@@ -446,22 +451,11 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(now);
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = items.saveAndFlush(parent);
-        return pulled(
-                origin,
-                scenario,
-                provider,
-                author,
-                authorNativeId,
-                repository,
-                Objects.requireNonNull(parent.getId()),
-                17);
+                workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
+        var parent = itemIndex.importRoot(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                connection.getId());
+        return pulled(origin, scenario, provider, author, authorNativeId, repository, parent.itemId(), 17);
     }
 
     /** The pull request, its item and its running review, for an author whose workspace and repository exist. */
@@ -494,20 +488,10 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
-        var pullItem = new Item();
-        pullItem.setWorkspaceId(workspace.getId());
-        pullItem.setKind(ScmItemEvents.PULL_REQUEST);
-        pullItem.setParentId(parentId);
-        pullItem.setSourceId(pull.getId());
-        pullItem.setCreatedAt(now);
-        pullItem = items.saveAndFlush(pullItem);
-        var item = new ItemRef(
-                workspace.getId(),
-                pullItem.getId(),
-                pullItem.getKind(),
-                pullItem.getSourceId(),
-                pullItem.getParentId(),
-                null);
+        var item = itemIndex.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
+        var pullItem =
+                items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow();
         return running(
                 origin, scenario, provider, authorNativeId, repository.getNameWithOwner(), number, pullItem, item);
     }
