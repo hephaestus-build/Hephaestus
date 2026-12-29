@@ -128,6 +128,14 @@ public final class ConversationFeedbackRows {
                 """, workspace, feedback);
     }
 
+    /** A write that was still in doubt when the upgrade removed the conversation receipt listener. */
+    public static void unconfirmedAtUpgrade(JdbcTemplate jdbc, long workspace, UUID feedback) {
+        jdbc.update("""
+                UPDATE feedback_copy SET chat_last_error='The upgrade left this write unconfirmed.'
+                WHERE workspace_id=? AND feedback_id=?
+                """, workspace, feedback);
+    }
+
     /** The feedback's state, and its conversation copy's state and the Hephaestus answer the copy names. */
     public static String settled(JdbcTemplate jdbc, UUID feedbackId) {
         return Objects.requireNonNull(jdbc.queryForObject(

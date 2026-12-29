@@ -170,6 +170,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID feedback = claimed(asked.turn());
         turns.stop(workspace.getId(), asked.turn().getId());
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         var preview = personData.preview(administrator, developer, List.of());
@@ -191,6 +192,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID feedback = claimed(asked.turn());
         turns.stop(workspace.getId(), asked.turn().getId());
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
@@ -207,6 +209,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.FAILED, showing(feedback));
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
@@ -1301,6 +1304,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 tx -> turns.requeueRunning(workspace.getId(), main.getId()).orElseThrow());
         assertThat(Objects.requireNonNull(lost).attempt())
                 .isEqualTo(asked.turn().getAttempt());
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
         ConversationTurn retry = claims.claimNext().orElseThrow();
         admit(retry);
