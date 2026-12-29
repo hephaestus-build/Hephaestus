@@ -74,8 +74,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(FeedbackRepository.class),
             feedback,
             JSON,
-            Clock.fixed(NOW, ZoneOffset.UTC),
-            new ReviewFeedbackWriting(meters));
+            new ReviewFeedbackWriting(meters, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @BeforeEach
     void setup() {

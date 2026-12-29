@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -58,7 +57,6 @@ public class WorkflowFeedback implements AfterReview {
     private final FeedbackRepository feedbackRows;
     private final WorkflowFeedbackStore feedback;
     private final JsonMapper json;
-    private final Clock clock;
     private final ReviewFeedbackWriting writing;
 
     @Override
@@ -131,7 +129,7 @@ public class WorkflowFeedback implements AfterReview {
         if (!open(review)) return;
         var submitted = submission.get();
         if (submitted instanceof Failure) {
-            writing.record(review, FeedbackWriting.FAILED);
+            writing.record(review, FeedbackWriting.FAILED, false);
             forgetReaders(job);
             return;
         }
@@ -163,8 +161,8 @@ public class WorkflowFeedback implements AfterReview {
         }
         requireAuthority.run();
         if (!drafts.isEmpty()) feedback.write(job.getWorkspaceId(), job.getReviewId(), drafts);
-        if (workAnswered && review.getWorkFeedbackAt() == null) review.setWorkFeedbackAt(clock.instant());
-        writing.record(review, drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN);
+        writing.record(
+                review, drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN, workAnswered);
         forgetReaders(job);
     }
 

@@ -83,7 +83,7 @@ public class ReviewTermination {
                 && !new ItemKind(review.getItemKind()).isCapturedWork()
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
-            feedback.record(review, FeedbackWriting.FAILED);
+            feedback.record(review, FeedbackWriting.FAILED, false);
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 
