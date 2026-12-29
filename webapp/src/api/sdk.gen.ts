@@ -169,6 +169,7 @@ export { getActivityPersonWorkList } from "./sdk/getActivityPersonWorkList.gen.j
 export { getActivityWork } from "./sdk/getActivityWork.gen.js";
 export { getActivityWorkList } from "./sdk/getActivityWorkList.gen.js";
 export { getAllTeams } from "./sdk/getAllTeams.gen.js";
+export { getBoardEvidence } from "./sdk/getBoardEvidence.gen.js";
 export { getCatalogGroup } from "./sdk/getCatalogGroup.gen.js";
 export { getCatalogPractice } from "./sdk/getCatalogPractice.gen.js";
 export { getCatalogPracticeRelease } from "./sdk/getCatalogPracticeRelease.gen.js";
@@ -210,6 +211,7 @@ export { getOwnActivity } from "./sdk/getOwnActivity.gen.js";
 export { getOwnActivityWork } from "./sdk/getOwnActivityWork.gen.js";
 export { getOwnActivityWorkList } from "./sdk/getOwnActivityWorkList.gen.js";
 export { getOwnDeliveredWorkFeedback } from "./sdk/getOwnDeliveredWorkFeedback.gen.js";
+export { getOwnEvidence } from "./sdk/getOwnEvidence.gen.js";
 export { getOwnFeedbackResponse } from "./sdk/getOwnFeedbackResponse.gen.js";
 export { getOwnGroupStandings } from "./sdk/getOwnGroupStandings.gen.js";
 export { getOwnItemTrace } from "./sdk/getOwnItemTrace.gen.js";

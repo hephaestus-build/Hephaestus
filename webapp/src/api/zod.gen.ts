@@ -103,39 +103,9 @@ export const zActivityAction = z.object({
 	kind: zActivityKind,
 });
 
-/**
- * The full provider path avoids collisions between repositories with the same name.
- */
-export const zActivityRepository = z.object({
-	id: z.int(),
-	key: z.string(),
-	name: z.string(),
-});
-
-export const zActivityRepositoryCounts = z.object({
-	breakdown: zActivityBreakdown,
-	counts: zActivityCounts,
-	repository: zActivityRepository,
-});
-
 export const zActivitySparklineWeek = z.object({
 	contributions: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zActivityTeam = z.object({
-	id: z.int(),
-	key: z.string(),
-	name: z.string(),
-	parentId: z.int().optional(),
-});
-
-/**
- * The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.
- */
-export const zActivityFacets = z.object({
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
 });
 
 export const zActivityWeek = z.object({
@@ -1163,6 +1133,16 @@ export const zEvidencePlace = z.object({
 		.nullable(),
 });
 
+export const zEvidenceQuote = z.object({
+	kind: z.enum(["QUOTE"]),
+	omissions: z.array(z.string()),
+	quote: z.string(),
+});
+
+export const zEvidenceUnavailable = z.object({
+	kind: z.enum(["UNAVAILABLE"]),
+});
+
 /**
  * Acknowledgement returned when a data export is requested.
  */
@@ -1799,18 +1779,6 @@ export const zGroupRef = z.object({
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
-/**
- * A contributor hidden from workspace activity
- */
-export const zHiddenContributor = z.object({
-	avatarUrl: z.string(),
-	email: z.string().optional(),
-	htmlUrl: z.string(),
-	id: z.int(),
-	login: z.string(),
-	name: z.string(),
-});
-
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
 	liftedAt: z.string().optional(),
@@ -1849,17 +1817,6 @@ export const zHostBoardReviewRequest = z.object({
  */
 export const zHostBoardReviewStarted = z.object({
 	reviewId: z.uuid(),
-});
-
-/**
- * One review of a board, with the feedback that the Mentor wrote from it.
- */
-export const zHostBoardReviewSummary = z.object({
-	closed: z.boolean(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedback: zHostBoardFeedback.optional(),
-	reviewId: z.uuid(),
-	statusText: z.string(),
 });
 
 /**
@@ -1995,16 +1952,6 @@ export const zHostBoardObservation = z.object({
 });
 
 /**
- * A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
- * severity codes to style the server's text. It shows the text even when it does not recognize a code.
- */
-export const zHostBoardReview = z.object({
-	observations: z.array(zHostBoardObservation),
-	observationsText: z.string().optional(),
-	review: zHostBoardReviewSummary,
-});
-
-/**
  * The session of a paired editor host. The tokens travel only in this body.
  */
 export const zHostSession = z.object({
@@ -2070,19 +2017,6 @@ export const zIdentityProviderView = z.object({
 	use: zIdentityProviderUse,
 });
 
-export const zIdentityView = z.object({
-	avatarUrl: z.string().optional(),
-	displayName: z.string().optional(),
-	id: z.int(),
-	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	linkConfirmation: z.string().optional(),
-	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	providerType: z.string(),
-	subject: z.string(),
-	use: zIdentityProviderUse.optional(),
-	username: z.string().optional(),
-});
-
 export const zInapplicabilityWarrant = z.object({
 	consulted: z.array(z.string()).optional(),
 	hits: z.string().optional(),
@@ -2138,47 +2072,6 @@ export const zIntegrationKind = z.string();
 export const zAvailableWorkspaceProvider = z.object({
 	kind: zIntegrationKind,
 	setupUrl: z.string(),
-});
-
-/**
- * A connection, with what is known about its token and what is wrong with it
- */
-export const zConnectionDetail = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	displayName: z.string().optional(),
-	etag: z.string(),
-	family: zIntegrationFamily,
-	id: z.int(),
-	kind: zIntegrationKind,
-	problem: zConnectionProblem.optional(),
-	state: zConnectionState,
-	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
-	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * A connection between a workspace and an integration
- */
-export const zConnectionSummary = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	displayName: z.string().optional(),
-	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	etag: z.string(),
-	family: zIntegrationFamily,
-	id: z.int(),
-	kind: zIntegrationKind,
-	problem: zConnectionProblem.optional(),
-	state: zConnectionState,
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * The active connection, or what an admin must do first. Exactly one of the two is present.
- */
-export const zCreateConnectionResult = z.object({
-	connection: zConnectionSummary.optional(),
-	nextAction: zConnectionNextAction.optional(),
 });
 
 /**
@@ -2242,27 +2135,6 @@ export const zItemFact = z.object({
 	name: z.string(),
 	url: z.string().nullable(),
 	value: z.string().nullable(),
-});
-
-export const zItemRef = z.object({
-	container: z.string().optional(),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	kind: z.string(),
-	label: z.string(),
-	parentId: z
-		.string()
-		.regex(/^[1-9][0-9]*$/)
-		.optional(),
-	path: z.string().optional(),
-	provider: zIntegrationKind.optional(),
-	removedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	title: z.string().optional(),
-	url: z.string().optional(),
-});
-
-export const zItemFacts = z.object({
-	facts: z.array(zItemFact),
-	item: zItemRef,
 });
 
 export const zItemVersionScheme = z.enum(["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"]);
@@ -2379,11 +2251,6 @@ export const zDeliveredWorkFeedbackItem = z.object({
 	practices: z.array(zDeliveredFeedbackPractice),
 });
 
-export const zDeliveredWorkFeedback = z.object({
-	feedback: z.array(zDeliveredWorkFeedbackItem),
-	item: zItemRef.optional(),
-});
-
 export const zLastEmailResult = z.enum(["SENT", "UNCONFIRMED", "NOT_SENT"]);
 
 export const zLastEmail = z.object({
@@ -2439,15 +2306,6 @@ export const zCopyNote = z.discriminatedUnion("kind", [
 export const zCopyWords = z.object({
 	notes: z.array(zCopyNote),
 	summary: z.string().optional(),
-});
-
-/**
- * A composed copy whose first write did not start by its deadline; its words are kept.
- */
-export const zDeadlinePassedCard = z.object({
-	copyState: z.enum(["DEADLINE_PASSED"]),
-	item: zItemRef,
-	words: zCopyWords,
 });
 
 export const zLineageKind = z.enum(["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"]);
@@ -2939,14 +2797,6 @@ export const zNewWorkspaceBudget = z.object({
 	monthlyBudgetUsd: z.number().optional(),
 });
 
-/**
- * The review put no copy on the work.
- */
-export const zNoCopyCard = z.object({
-	copyState: z.enum(["NONE"]),
-	item: zItemRef,
-});
-
 export const zNotificationPreferences = z.object({
 	deliveryConfigured: z.boolean(),
 	emailAvailable: z.boolean(),
@@ -2976,25 +2826,14 @@ export const zOffsetPageDtoAdminAccountView = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoItemRef = z.object({
-	content: z.array(zItemRef),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
+export const zOpenEvidencePiece = z.enum([
+	"CITATION",
+	"PROBLEM",
+	"QUESTION",
+	"EXAMPLE",
+	"HEADER",
+	"COMMENT",
+]);
 
 export const zOpenQuestion = z.object({
 	citation: zEvidenceCitation.nullable(),
@@ -3068,35 +2907,6 @@ export const zOutlineCollectionCandidate = z.object({
 export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED", "DELETED"]);
 
 export const zOutlineCollectionSyncStatus = z.enum(["PENDING", "COMPLETE"]);
-
-/**
- * A mirrored Outline collection with its sync state and live document count
- */
-export const zOutlineCollection = z.object({
-	collectionId: z.string(),
-	color: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	description: z.string().nullable(),
-	documentCount: z.int(),
-	documentsUpstream: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	exportsSkippedForBudget: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	icon: z.string().nullable(),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	lastSyncError: z.string().nullable(),
-	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	name: z.string().nullable(),
-	state: zOutlineCollectionMirrorState,
-	syncStatus: zOutlineCollectionSyncStatus,
-	urlId: z.string().nullable(),
-});
 
 export const zOverviewWindow = z.object({
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -3412,18 +3222,6 @@ export const zMentoringPlanPreview = z.object({
 	timelines: z.array(zPlanPreviewTimeline),
 });
 
-/**
- * The copy is on the work.
- */
-export const zPostedCard = z.object({
-	copies: z.array(zOwnFeedbackCopyRef),
-	copyState: z.enum(["POSTED"]),
-	edit: zCopyEditState.optional(),
-	item: zItemRef,
-	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	problems: z.array(zCardProblem),
-});
-
 export const zPracticeDefinitionField = z.enum([
 	"NAME",
 	"REVIEW_ON",
@@ -3554,78 +3352,6 @@ export const zPracticePackageChanges = z.object({
 	changed: z.array(z.string()),
 	removed: z.array(z.string()),
 });
-
-export const zPracticePageCleanWork = z.object({
-	item: zItemRef,
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultId: z.uuid(),
-	reviewId: z.uuid(),
-});
-
-/**
- * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
- * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
- * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
- * never new and records no answer of its own: a disagreement answers the feedback on the work.
- */
-export const zPracticePageCopyOnly = z.object({
-	copy: zFeedbackCopySummary,
-	disagreeWith: z.uuid().nullable(),
-	id: z.uuid(),
-	item: zItemRef,
-	kind: z.enum(["COPY_ONLY"]),
-	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zPracticePageEvidence = z.object({
-	item: zItemRef,
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultId: z.uuid(),
-	reviewId: z.uuid(),
-	summary: z.string().nullable(),
-});
-
-/**
- * A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
- * card shows its words and that answer, and offers no answer controls.
- */
-export const zPracticePageFeedback = z.object({
-	body: z.string().nullable(),
-	cleanNeeded: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	cleanWork: z.array(zPracticePageCleanWork),
-	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	closedBy: zFeedbackClosedBy.nullable(),
-	copy: zFeedbackCopySummary.nullable(),
-	evidence: z.array(zPracticePageEvidence),
-	groupName: z.string().nullable(),
-	groupSlug: z.string().nullable(),
-	headline: z.string(),
-	id: z.uuid(),
-	kind: z.enum(["FEEDBACK", "REPLACED"]),
-	nextStep: z.string().nullable(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	readAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	response: zFeedbackResponse.nullable(),
-	unverifiedHistory: z.boolean(),
-	whatGoodLooksLike: z.string().nullable(),
-	whyItMatters: z.string().nullable(),
-	withdrawn: z.boolean(),
-});
-
-/**
- * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
- * the work and the copy on it, when the page cannot show the words but the copy is still live.
- */
-export const zPracticePageCard = z.discriminatedUnion("kind", [
-	zPracticePageFeedback.extend({ kind: z.literal("FEEDBACK") }),
-	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
-	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
-]);
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 
@@ -4075,26 +3801,6 @@ export const zProfileChangeType = z.enum([
 	"FIRST_RECORDED",
 ]);
 
-export const zProfileChange = z.object({
-	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	cleanNeeded: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	direction: zProfileChangeDirection.optional(),
-	evidence: z.array(zItemRef),
-	feedbackId: z.uuid().optional(),
-	from: z.string().optional(),
-	groupName: z.string().optional(),
-	groupSlug: z.string().optional(),
-	practiceName: z.string().optional(),
-	practiceSlug: z.string().optional(),
-	resolvedBy: zProfileChangeResolvedBy.optional(),
-	to: z.string().optional(),
-	type: zProfileChangeType,
-});
-
 export const zProviderChangesState = z.enum([
 	"ALLOWED",
 	"ADDRESS_CHANGED",
@@ -4102,104 +3808,21 @@ export const zProviderChangesState = z.enum([
 	"HELD",
 ]);
 
-export const zProviderIdentityRef = z.object({
-	avatarUrl: z.string().optional(),
-	displayName: z.string().optional(),
-	login: z.string().optional(),
+export const zProviderFact = z.object({
+	code: z.string(),
+	name: z.string(),
+});
+
+export const zProviderNoun = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+export const zProviderOrigin = z.object({
+	host: z.string().optional(),
+	name: z.string(),
 	provider: z.string(),
-});
-
-export const zAccountRef = z.object({
-	avatarUrl: z.string().optional(),
-	displayName: z.string().optional(),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	identities: z.array(zProviderIdentityRef),
-	status: zAccountStatus,
-});
-
-export const zFeedbackDecision = z.object({
-	action: zFeedbackDecisionAction,
-	actor: zAccountRef.nullable(),
-	contentDigest: z.string().nullable(),
-	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedbackId: z.uuid(),
-	id: z.uuid(),
-	note: z.string().nullable(),
-	reasonCode: zFeedbackDecisionReason.nullable(),
-});
-
-/**
- * One active MCP client grant of a workspace, as its admins see it (ADR 0110).
- */
-export const zMcpClientGrant = z.object({
-	approvedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	approvedBy: zAccountRef,
-	clientHost: z.string(),
-	clientName: z.string(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	lastUsedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	passkeyBacked: z.boolean(),
-	scopes: z.array(z.string()),
-});
-
-/**
- * A practice that changed after the client read it
- */
-export const zPracticeConflict = z.object({
-	by: zAccountRef.optional(),
-	changed: z.array(zPracticeFieldChange).optional(),
-	currentVersionId: z.string(),
-	expectedVersionId: z.string(),
-	practiceSlug: z.string(),
-});
-
-export const zProblemDetail = z.object({
-	activeReviewId: z.uuid().optional(),
-	callbackError: z.string().optional(),
-	conflicts: z.array(zPracticeConflict).optional(),
-	currentVersion: z.string().optional(),
-	currentVersionId: z.string().optional(),
-	declaredTier: z.string().optional(),
-	detail: z.string().optional(),
-	errors: z.record(z.string(), z.array(z.string())).optional(),
-	instance: z.string().optional(),
-	label: zLabel.optional(),
-	largestFiles: z.array(zPracticeFileSize).optional(),
-	limitBytes: z.int().optional(),
-	maxAgeSeconds: z.int().optional(),
-	minPeople: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	people: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	practiceSlug: z.string().optional(),
-	problems: z.array(zPracticeFileProblem).optional(),
-	reason: z.string().optional(),
-	refusal: z.string().optional(),
-	requestId: z
-		.string()
-		.regex(/^[0-9a-f]{32}$/)
-		.optional(),
-	retryAfterSeconds: z.int().optional(),
-	reviewId: z.uuid().optional(),
-	sizeBytes: z.int().optional(),
-	slackError: z.string().optional(),
-	status: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	stop: z.string().optional(),
-	supportedRef: z.string().optional(),
-	title: z.string(),
-	type: zProblemType.optional(),
-	what: z.string().optional(),
-	withheldReason: z.string().optional(),
+	sourceKey: z.string(),
 });
 
 export const zProviderResourceAdapterResourceType = z.enum([
@@ -4267,6 +3890,12 @@ export const zOffsetPageDtoProviderResourceCleanup = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zProviderState = z.object({
+	code: z.string(),
+	name: z.string(),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zPublicActivityAnswer = z.enum(["NOT_ANSWERED", "SHOWN", "HIDDEN"]);
 
 export const zPublicActivityChoice = z.object({
@@ -4296,55 +3925,12 @@ export const zPublicActivityOnboardingRequest = z.object({
 	visible: z.boolean(),
 });
 
-export const zPublicActivityPerson = z.object({
-	avatarUrl: z.string(),
-	counts: zPublicActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	login: z.string(),
-	name: z.string(),
-	profileUrl: z.string(),
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zPublicActivityPersonIdentity = z.object({
-	avatarUrl: z.string(),
-	htmlUrl: z.string(),
-	login: z.string(),
-	name: z.string(),
-});
-
 /**
  * The policy with the revision that a change must name in <code>If-Match</code>.
  */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
 	etag: z.string(),
-});
-
-export const zPublicActivityRepository = z.object({
-	key: z.string(),
-	name: z.string(),
-});
-
-/**
- * The public contract excludes account details, teams, automation and private activity.
- */
-export const zPublicActivity = z.object({
-	allowSearchEngines: z.boolean(),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zPublicActivityHighlights,
-	people: z.array(zPublicActivityPerson),
-	providerType: zIdentityProviderType.optional(),
-	repositories: z.array(zPublicActivityRepository),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	workspaceName: z.string(),
-});
-
-export const zPublicActivityPersonRepository = z.object({
-	counts: zPublicActivityCounts,
-	repository: zPublicActivityRepository,
-	rowKey: z.string(),
 });
 
 export const zPublicActivityReviewBreakdown = z.object({
@@ -4357,21 +3943,6 @@ export const zPublicActivityPersonWeek = z.object({
 	breakdown: zPublicActivityReviewBreakdown,
 	counts: zPublicActivityCounts,
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * One published person's public contributions. Excludes account details, teams, automation and private activity.
- */
-export const zPublicActivityPersonDetail = z.object({
-	breakdown: zPublicActivityReviewBreakdown,
-	counts: zPublicActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	person: zPublicActivityPersonIdentity,
-	repositories: z.array(zPublicActivityPersonRepository),
-	supportedKinds: z.array(zActivityKind),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	weeks: z.array(zPublicActivityPersonWeek),
 });
 
 export const zPublicActivityWorkspaceSettings = z.object({
@@ -4731,14 +4302,6 @@ export const zReleaseStart = z.object({
 	version: z.string(),
 });
 
-/**
- * The person asked to remove the comment with a Disagree. It never comes back.
- */
-export const zRemovalCard = z.object({
-	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
-	item: zItemRef,
-});
-
 export const zRemovalGuardState = z.enum([
 	"APPLIED",
 	"NOT_NEEDED",
@@ -5021,18 +4584,6 @@ export const zCreateResultMarkRequest = z.object({
 	reason: z.string(),
 });
 
-export const zResultMark = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	createdBy: zAccountRef.nullable(),
-	id: z.uuid(),
-	kind: zResultMarkKind,
-	reason: z.string(),
-	removalReason: z.string().nullable(),
-	removedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	removedBy: zAccountRef.nullable(),
-	resultId: z.uuid(),
-});
-
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
 
 export const zExpectedAnswer = z.object({
@@ -5088,65 +4639,6 @@ export const zReviewBatchStatus = z.enum([
 	"CANCELLED",
 	"BUDGET_EXHAUSTED",
 ]);
-
-export const zReviewBatch = z.object({
-	budgetUsd: z.string().nullable(),
-	confirmedBy: zAccountRef.nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	estimatedCostUsd: z.string().nullable(),
-	estimatedItems: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	etag: z.string(),
-	failedCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	id: z.uuid(),
-	itemKind: z.string(),
-	origin: zReviewBatchOrigin,
-	pauseReason: zReviewBatchPauseReason.nullable(),
-	requestedBy: zAccountRef.nullable(),
-	reviewIds: z.array(z.uuid()),
-	scheduleId: z.uuid().nullable(),
-	skipReasonCounts: z.array(zReviewBatchSkipCount),
-	skippedCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	status: zReviewBatchStatus,
-	submittedCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	targetItemIds: z.string().regex(/^[1-9][0-9]*$/),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	version: z.string(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewBatch = z.object({
-	content: z.array(zReviewBatch),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
 
 export const zReviewBoundFeedback = z.object({
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
@@ -5210,16 +4702,6 @@ export const zReviewCallState = z.enum(["RUNNING", "SUCCEEDED", "FAILED", "STOPP
  * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
  */
 export const zReviewContentState = z.string();
-
-export const zReviewContext = z.object({
-	canInspectReviewDetails: z.boolean(),
-	item: zItemRef.optional(),
-	reasonDescription: z.string().optional(),
-	reasonLabel: zLabel.optional(),
-	requestAllowed: z.boolean(),
-	workspaceId: z.string().regex(/^[1-9][0-9]*$/),
-	workspaceSlug: z.string(),
-});
 
 /**
  * What a whole review cost.
@@ -5520,57 +5002,6 @@ export const zReviewCoveragePractice = z.object({
 	practiceSlug: z.string(),
 });
 
-export const zReviewPerson = z.object({
-	accountId: z.string().regex(/^[1-9][0-9]*$/),
-	avatarUrl: z.string().nullable(),
-	displayName: z.string().nullable(),
-	providerLogin: z.string().nullable(),
-});
-
-export const zReviewFeedback = z.object({
-	bodyPreview: z.string().nullable(),
-	bodyTruncated: z.boolean(),
-	copyCounts: zFeedbackCopyCounts,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	destination: zFeedbackDestination,
-	id: z.uuid(),
-	item: zItemRef.nullable(),
-	location: zFeedbackLocation,
-	person: zReviewPerson.nullable(),
-	replacesId: z.uuid().nullable(),
-	resultCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	reviewId: z.uuid(),
-	state: zFeedbackState,
-	stopReason: zFeedbackStopReason.nullable(),
-	textHidden: z.boolean(),
-	unverifiedHistory: z.boolean(),
-	withdrawn: z.boolean(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewFeedback = z.object({
-	content: z.array(zReviewFeedback),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
 /**
  * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
@@ -5733,25 +5164,6 @@ export const zReviewRuntime = z.object({
 	jobs: z.array(zReviewJob),
 });
 
-export const zReviewSchedule = z.object({
-	budgetUsd: z.string().nullable(),
-	cadence: zReviewCadence,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	createdBy: zAccountRef.nullable(),
-	enabled: z.boolean(),
-	id: z.uuid(),
-	itemKind: z.string(),
-	lastRunAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	lookbackDays: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	nextRunAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	version: z.string(),
-});
-
 export const zReviewScheduleInput = z.object({
 	budgetUsd: z.string().nullable(),
 	cadence: zReviewCadence,
@@ -5802,70 +5214,10 @@ export const zReviewProgress = z.object({
 	stage: zReviewStage,
 });
 
-export const zReviewQueueItem = z.object({
-	heldForBudget: z.boolean(),
-	item: zItemRef,
-	jobId: z.uuid(),
-	progress: zReviewProgress.nullable(),
-	reviewId: z.uuid(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	status: zReviewJobStatus,
-});
-
-export const zReviewQueue = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	finishedLastDay: z.int(),
-	finishedLastHour: z.int(),
-	finishedPerHourLastDay: z.number(),
-	head: z.array(zReviewQueueItem),
-	heldForBudget: z.int(),
-	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	running: z.int(),
-	waiting: z.int(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name. Where the review stands.
  */
 export const zReviewStatus = z.string();
-
-/**
- * One link to the reader's trace. A scan can have one link per file.
- */
-export const zMyReview = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	itemId: z.string(),
-	label: z.string(),
-	reviewId: z.uuid(),
-	status: zReviewStatus,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoMyReview = z.object({
-	content: z.array(zMyReview),
-	nextCursor: z.string().optional(),
-});
-
-export const zProfileReviewRef = z.object({
-	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedbackAfterReview: zFeedbackAfterReview.nullable(),
-	item: zItemRef,
-	progress: zReviewProgress.nullable(),
-	reviewId: z.uuid(),
-	status: zReviewStatus.nullable(),
-});
-
-export const zPracticeProfileOverview = z.object({
-	activeReview: zProfileReviewRef.nullable(),
-	changes: z.array(zProfileChange),
-	finishedWithoutObservations: zProfileReviewRef.nullable(),
-	latestReview: zProfileReviewRef.nullable(),
-	reviewReadiness: zMemberReviewReadiness.nullable(),
-	reviewedItems: z.array(zItemRef),
-	window: zOverviewWindow,
-});
 
 /**
  * Which files a review covered, practice by practice. Files and excluded files
@@ -5888,37 +5240,6 @@ export const zReviewFileCoverage = z.object({
 	reviewId: z.uuid(),
 	status: zReviewStatus,
 	truncated: z.boolean(),
-});
-
-export const zReviewRef = z.object({
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedbackAfterReview: zFeedbackAfterReview.optional(),
-	id: z.uuid(),
-	item: zItemRef,
-	itemVersion: z.string().optional(),
-	kind: zReviewKind,
-	origin: zReviewOrigin,
-	originLabel: zLabel.optional(),
-	status: zReviewStatus,
-	statusLabel: zLabel.optional(),
-});
-
-export const zPracticeTraceEntry = z.object({
-	about: zAboutRole.nullable(),
-	feedbackMode: zFeedbackMode,
-	practiceSlug: z.string(),
-	results: zReviewResultCounts.nullable(),
-	review: zReviewRef.nullable(),
-	reviewOn: zReviewOn,
-	withheldReasons: z.array(zReasonCount),
-});
-
-export const zItemTrace = z.object({
-	events: z.array(zItemEvent),
-	item: zItemRef,
-	practices: z.array(zPracticeTraceEntry),
-	reviews: z.array(zReviewRef),
 });
 
 /**
@@ -5995,36 +5316,6 @@ export const zReviewCall = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zReviewStopReason = z.string();
-
-export const zReview = z.object({
-	activeJobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	batchId: z.uuid().nullable(),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	contentState: zReviewContentState,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedback: zReviewFeedbackCounts,
-	feedbackAfterReview: zFeedbackAfterReview.nullable(),
-	id: z.uuid(),
-	item: zItemRef,
-	itemVersion: z.string().nullable(),
-	jobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	kind: zReviewKind,
-	model: z.string().nullable(),
-	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	origin: zReviewOrigin,
-	practices: z.array(zReviewPractice),
-	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts.nullable(),
-	startedBy: zItemEvent.nullable(),
-	status: zReviewStatus,
-	stopReason: zReviewStopReason.nullable(),
-});
 
 /**
  * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
@@ -6127,61 +5418,6 @@ export const zReviewVersionKind = z.enum([
 	"SUBMITTED_VERSION",
 	"ITEM_REVISION",
 ]);
-
-export const zReviewSummary = z.object({
-	activeJobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	audience: zReviewAudience,
-	batchId: z.uuid().nullable(),
-	change: zReviewChange.nullable(),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	contentState: zReviewContentState,
-	coverage: z.array(zReviewCoverage),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedback: zReviewFeedbackCounts,
-	feedbackAfterReview: zFeedbackAfterReview.nullable(),
-	id: z.uuid(),
-	item: zItemRef,
-	itemVersion: z.string().nullable(),
-	jobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	kind: zReviewKind,
-	model: z.string().nullable(),
-	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	origin: zReviewOrigin,
-	practices: z.array(zReviewPractice),
-	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts.nullable(),
-	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	startedBy: zItemEvent.nullable(),
-	status: zReviewStatus,
-	stopReason: zReviewStopReason.nullable(),
-	versionKind: zReviewVersionKind,
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewSummary = z.object({
-	content: z.array(zReviewSummary),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
 
 export const zReviewedByKind = z.enum(["HEPHAESTUS", "PEOPLE", "NOBODY"]);
 
@@ -6491,26 +5727,6 @@ export const zScanPracticeReport = z.object({
 	status: zReviewPracticeStatus,
 });
 
-export const zScanReport = z.object({
-	availability: zScanAvailability,
-	baselineScanId: z.uuid().nullable(),
-	budgetUsd: z.string(),
-	comparison: zComparison,
-	counts: zScanCounts,
-	exclusions: z.array(zScanExcludedFile).nullable(),
-	listingComplete: z.boolean(),
-	notReviewedReasons: z.array(zReasonCount),
-	practices: z.array(zScanPracticeReport),
-	problemChanges: zProblemChanges,
-	recordedCounts: zScanCounts.nullable(),
-	ref: z.string(),
-	removalGuard: zRemovalGuard,
-	requestedBy: zAccountRef.nullable(),
-	reviewId: z.uuid(),
-	status: zReviewStatus,
-	withheldReasons: z.array(zReasonCount),
-});
-
 export const zScopeEvidence = z.object({
 	selectedPeople: z
 		.int()
@@ -6525,25 +5741,6 @@ export const zScopeEvidence = z.object({
 export const zScopeWords = z.object({
 	many: z.string(),
 	one: z.string(),
-});
-
-/**
- * Integration kind availability + connection status for this workspace
- */
-export const zIntegrationCatalogEntry = z.object({
-	connectionEtag: z.string().optional(),
-	connectionId: z.int().optional(),
-	connectionState: zConnectionState.optional(),
-	credentialsStored: z.boolean(),
-	disconnectEffects: zDisconnectEffects.optional(),
-	displayName: z.string(),
-	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zIntegrationKind,
-	managedAtProvider: z.boolean(),
-	nextAction: zIntegrationNextAction,
-	noActionReason: zIntegrationNoActionReason.optional(),
-	problem: zConnectionProblem.optional(),
-	scope: zScopeWords.optional(),
 });
 
 export const zSearchWarrant = z.object({
@@ -6627,58 +5824,11 @@ export const zSetReviewScheduleEnabledRequest = z.object({
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
 
-export const zJudgedScanReportItem = z.object({
-	currentness: zCurrentness,
-	item: zItemRef,
-	itemVersion: z.string(),
-	outcome: zResultOutcome,
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	problemCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultId: z.uuid(),
-	severity: zSeverity.nullable(),
-	sourceReviewId: z.uuid(),
-	status: z.enum(["JUDGED"]),
-	summary: z.string().nullable(),
-});
-
-export const zPracticeStandingResult = z.object({
-	deliveredFeedback: z.string().nullable(),
-	item: zItemRef,
-	origin: zReviewOrigin,
-	outcome: zResultOutcome,
-	resultId: z.uuid(),
-	severity: zSeverity.nullable(),
-	title: z.string(),
-});
-
 export const zProblemSummary = z.object({
 	id: z.uuid(),
 	severity: zSeverity,
 	severityLabel: zLabel.optional(),
 	summary: z.string(),
-});
-
-export const zReviewTraceResult = z.object({
-	evidenceHidden: z.boolean(),
-	id: z.uuid(),
-	item: zItemRef,
-	outcome: zResultOutcome,
-	places: z.array(zEvidencePlace),
-	practiceSlug: z.string(),
-	problems: z.array(zProblemSummary),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	severity: zSeverity.nullable(),
-	summary: z.string().nullable(),
-});
-
-export const zReviewTraceResults = z.object({
-	shown: z.array(zReviewTraceResult),
-	total: z.int(),
 });
 
 /**
@@ -6746,19 +5896,6 @@ export const zSlackChannelConsentEvent = z.object({
 });
 
 /**
- * An allow-listed Slack channel with its consent state
- */
-export const zSlackMonitoredChannel = z.object({
-	channelName: z.string().nullable(),
-	consentAnnouncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	consentState: zSlackMonitoredChannelConsentState,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	slackChannelId: z.string(),
-	slackTeamId: z.string(),
-});
-
-/**
  * A person whose Slack messages Hephaestus does not read, because they opted out
  */
 export const zSlackOptOut = z.object({
@@ -6784,17 +5921,6 @@ export const zSlackPersonalContext = z.object({
  */
 export const zSlackScopes = z.object({
 	missingScopes: z.array(z.string()),
-});
-
-/**
- * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
- */
-export const zStagedCard = z.object({
-	copyState: z.enum(["STAGED"]),
-	deadlineAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	item: zItemRef,
-	problems: z.array(zCardProblem),
-	words: zCopyWords,
 });
 
 export const zStanding = z.enum([
@@ -6953,27 +6079,6 @@ export const zSyncJob = z.object({
 });
 
 /**
- * Unified sync-observability status for one connection
- */
-export const zConnectionSyncStatus = z.object({
-	activeJob: zSyncJob.optional(),
-	backfill: zBackfillSummary.optional(),
-	backfillSupported: z.boolean(),
-	connectionId: z.int(),
-	connectionState: zConnectionState,
-	freshness: zSyncFreshness,
-	health: zConnectionHealth,
-	kind: zIntegrationKind,
-	lastEventProcessedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	lastJob: zSyncJob.optional(),
-	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	nextScheduledSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	rateLimit: zRateLimitSnapshot.optional(),
-	resourceCounts: zResourceCounts,
-	webhookRegistered: z.boolean().optional(),
-});
-
-/**
  * One numbered page of a list
  */
 export const zOffsetPageDtoSyncJob = z.object({
@@ -7015,52 +6120,7 @@ export const zSyncResourceCount = z.object({
 
 export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
 
-/**
- * One synced resource (repository / channel / collection) — unified read-model row
- */
-export const zSyncResourceState = z.object({
-	backfillCompletedThrough: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	backfillPercent: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	counts: z.array(zSyncResourceCount),
-	externalId: z.string(),
-	freshness: zSyncFreshness,
-	id: z.int(),
-	itemCount: z.int().optional(),
-	lastError: z.string().optional(),
-	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	name: z.string(),
-	state: z.string(),
-	type: zSyncResourceStateType,
-	upstreamCount: z.int().optional(),
-});
-
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
-
-/**
- * A team, by name
- */
-export const zTeamRef = z.object({
-	id: z.int(),
-	name: z.string(),
-});
-
-/**
- * Lightweight summary of a team without member/repository details
- */
-export const zTeamSummary = z.object({
-	description: z.string().optional(),
-	hidden: z.boolean(),
-	htmlUrl: z.string().optional(),
-	id: z.int(),
-	name: z.string(),
-	organization: z.string().optional(),
-	parentId: z.int().optional(),
-	privacy: zTeamPrivacy.optional(),
-});
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
@@ -7256,44 +6316,6 @@ export const zTrendSupport = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zPracticeGroupStanding = z.object({
-	basis: zStandingBasis.nullable(),
-	direction: zTrendDirection.nullable(),
-	feedbackSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	feedbackSpanDays: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	groupColor: z.string().nullable(),
-	groupDescription: z.string().nullable(),
-	groupIcon: z.string().nullable(),
-	groupName: z.string(),
-	groupSlug: z.string(),
-	guidance: z.string().nullable(),
-	guidanceSource: zGuidanceSource.nullable(),
-	results: z.array(zPracticeStandingResult),
-	sources: z.array(zFeedbackSourceCount),
-	standing: zStanding,
-	trendSupport: zTrendSupport.nullable(),
-});
-
-export const zPracticeStanding = z.object({
-	basis: zStandingBasis.nullable(),
-	direction: zTrendDirection.nullable(),
-	doesNotApplyOnly: z.boolean(),
-	groupName: z.string().nullable(),
-	groupSlug: z.string().nullable(),
-	name: z.string(),
-	slug: z.string(),
-	standing: zStanding,
-	strengths: z.array(zPracticeStandingResult),
-	toWorkOn: z.array(zPracticeStandingResult),
-	trendSupport: zTrendSupport.nullable(),
-	whatGoodLooksLike: z.string().nullable(),
-	whyItMatters: z.string().nullable(),
-});
-
 /**
  * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
  */
@@ -7388,308 +6410,14 @@ export const zTriggerSyncJobRequest = z.object({
 	type: z.enum(["INITIAL", "RECONCILIATION", "BACKFILL"]),
 });
 
+export const zUnavailableReference = z.object({
+	availability: z.string(),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zUnverifiableReason = z.string();
-
-export const zResultList = z.object({
-	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	currentness: zCurrentness,
-	currentnessLabel: zLabel.optional(),
-	id: z.uuid(),
-	item: zItemRef,
-	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	origin: zReviewOrigin,
-	originLabel: zLabel.optional(),
-	outcome: zResultOutcome,
-	outcomeLabel: zLabel.optional(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	problems: z.array(zProblemSummary),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-	severity: zSeverity.optional(),
-	severityLabel: zLabel.optional(),
-	summary: z.string().optional(),
-	unverifiableReason: zUnverifiableReason.optional(),
-	unverifiableReasonLabel: zLabel.optional(),
-});
-
-/**
- * The trace of a review of your work and its progress
- */
-export const zFollowedItemTrace = z.object({
-	events: z.array(zOwnItemEvent),
-	item: zItemRef,
-	live: zReviewLive,
-	results: z.array(zResultList),
-	review: zReviewRef,
-});
-
-export const zListedScanReportItem = z.object({
-	item: zItemRef,
-	itemVersion: z.string(),
-	lastResult: zResultList.nullable(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	reason: z.string().nullable(),
-	status: z.enum(["LISTED"]),
-});
-
-export const zNotReviewedScanReportItem = z.object({
-	item: zItemRef,
-	itemVersion: z.string(),
-	lastResult: zResultList.nullable(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	reason: z.string().nullable(),
-	status: z.enum(["NOT_REVIEWED"]),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoResultList = z.object({
-	content: z.array(zResultList),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zOwnItemTrace = z.object({
-	events: z.array(zOwnItemEvent),
-	item: zItemRef,
-	results: z.array(zResultList),
-	review: zReviewRef,
-});
-
-export const zProfileReview = z.object({
-	feedback: z.array(zOwnFeedbackRef),
-	positionOnWork: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	results: z.array(zResultList),
-	review: zReviewRef,
-	totalOnWork: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoProfileReview = z.object({
-	content: z.array(zProfileReview),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zProfileReviewDetail = z.object({
-	feedback: z.array(zOwnFeedbackRef),
-	practiceOutcomes: zOutcomeVector,
-	results: z.array(zResultList),
-	review: zReviewRef,
-	trace: zOwnItemTrace,
-});
-
-export const zReviewBoundResult = z.object({
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	currentness: zCurrentness,
-	id: z.uuid(),
-	item: zItemRef,
-	outcome: zResultOutcome,
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-	severity: zSeverity.nullable(),
-	summary: z.string().nullable(),
-	unverifiableReason: zUnverifiableReason.nullable(),
-});
-
-export const zFeedbackBasis = z.object({
-	ordinal: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	problemId: z.uuid().nullable(),
-	result: zReviewBoundResult,
-	resultId: z.uuid(),
-});
-
-export const zReviewFeedbackDetail = z.object({
-	basis: z.array(zFeedbackBasis),
-	body: z.string().nullable(),
-	bodyPreview: z.string().nullable(),
-	bodyTruncated: z.boolean(),
-	checks: z.array(zFeedbackCheck),
-	copies: z.array(zFeedbackCopy),
-	copyCounts: zFeedbackCopyCounts,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	decisions: z.array(zFeedbackDecision),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	destination: zFeedbackDestination,
-	id: z.uuid(),
-	item: zItemRef.nullable(),
-	location: zFeedbackLocation,
-	markedComment: zMarkedCommentState.nullable(),
-	person: zReviewPerson.nullable(),
-	replacesId: z.uuid().nullable(),
-	response: zFeedbackResponse.nullable(),
-	resultCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	reviewId: z.uuid(),
-	sends: z.array(zFeedbackSend),
-	state: zFeedbackState,
-	stopReason: zFeedbackStopReason.nullable(),
-	textHidden: z.boolean(),
-	unverifiedHistory: z.boolean(),
-	withdrawn: z.boolean(),
-});
-
-export const zReviewLineageNode = z.object({
-	feedback: zReviewBoundFeedback.nullable(),
-	id: z.string(),
-	item: zItemRef.nullable(),
-	kind: zLineageKind,
-	problem: zProblemSummary.nullable(),
-	result: zReviewBoundResult.nullable(),
-	review: zReviewRef.nullable(),
-});
-
-export const zReviewLineage = z.object({
-	edges: z.array(zReviewLineageEdge),
-	nodes: z.array(zReviewLineageNode),
-	rootId: z.string(),
-});
-
-export const zReviewProblem = z.object({
-	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	currentness: zCurrentness,
-	endLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	evidenceHidden: z.boolean(),
-	group: zGroupRef.nullable(),
-	id: z.uuid(),
-	item: zItemRef,
-	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	path: z.string().nullable(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultId: z.uuid(),
-	reviewId: z.uuid(),
-	severity: zSeverity,
-	side: zCitationSide.nullable(),
-	sourceKind: z.string().nullable(),
-	startLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	summary: z.string(),
-	unverifiableReason: zUnverifiableReason.nullable(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewProblem = z.object({
-	content: z.array(zReviewProblem),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * An observation on a review list.
- */
-export const zReviewResult = z.object({
-	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	currentness: zCurrentness,
-	feedback: zReviewFeedbackCounts,
-	id: z.uuid(),
-	item: zItemRef,
-	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	notRead: z.string().nullable(),
-	origin: zReviewOrigin,
-	outcome: zResultOutcome,
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	problemCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	problems: z.array(zProblemSummary),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-	severity: zSeverity.nullable(),
-	summary: z.string().nullable(),
-	unverifiableReason: zUnverifiableReason.nullable(),
-	withheld: z.boolean(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewResult = z.object({
-	content: z.array(zReviewResult),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
 
 export const zUpdateAccountRequest = z.object({
 	appRole: z.string().optional(),
@@ -7998,15 +6726,6 @@ export const zUpdateWorkspacePublicActivityRequest = z.object({
 });
 
 /**
- * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
- * copy has one card.
- */
-export const zUpdatedLaterCard = z.object({
-	copyState: z.enum(["UPDATED_LATER"]),
-	item: zItemRef,
-});
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zUsageFundingSource = z.string();
@@ -8053,6 +6772,1063 @@ export const zReviewUsage = z.object({
 	outputTokens: z.int(),
 });
 
+/**
+ * The versions to use. Either all of them come into use, or none
+ */
+export const zUsePracticeVersionsRequest = z.object({
+	targets: z.array(zPracticeTarget).min(1).max(100),
+});
+
+/**
+ * One workspace of the account, by its address and its name.
+ */
+export const zUsedIn = z.object({
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * The goal in the signed-in account's own words, with the revision of the goal slot.
+ */
+export const zPersonalGoal = z.object({
+	revision: z.int(),
+	usedIn: zUsedIn.optional(),
+	words: z.string().optional(),
+});
+
+/**
+ * User preferences and settings
+ */
+export const zUserSettings = z.object({
+	practiceFeedbackDeliveryEnabled: z.boolean(),
+	timeZone: z.string().min(0).max(64).nullable(),
+});
+
+export const zValue = z.object({
+	label: z.string().optional(),
+	value: z.string().optional(),
+});
+
+export const zStateDimension = z.object({
+	label: z.string(),
+	name: z.string(),
+	values: z.array(zValue),
+});
+
+export const zPracticeItemTypeOption = z.object({
+	aboutRoles: z.array(zAboutRole),
+	applicabilityClauses: z.array(zApplicabilityClauseKind),
+	applicabilitySources: z.array(zReadSourceOption),
+	events: z.array(zItemEventOption),
+	feedbackOnWork: z.boolean(),
+	kind: z.string(),
+	label: z.string(),
+	readSources: z.array(zReadSourceOption),
+	reviewOnStateDimensions: z.array(zStateDimension),
+	scanItemKinds: z.array(z.string()),
+	scanSupported: z.boolean(),
+});
+
+export const zPracticeDefinitionOptions = z.object({
+	itemTypes: z.array(zPracticeItemTypeOption),
+});
+
+export const zVerifyPasskeyRequest = z.object({
+	challengeId: z.uuid(),
+	credentialJson: z.string().min(0).max(65536),
+});
+
+/**
+ * Whether a team or repository is hidden from workspace activity.
+ */
+export const zVisibilityUpdate = z.object({
+	hidden: z.boolean(),
+});
+
+/**
+ * A place cannot have a place of its own.
+ */
+export const zVisibleProviderPlace = z.object({
+	availability: z.string(),
+	avatarUrl: z.string().optional(),
+	id: z.string(),
+	kind: z.string(),
+	nativeLabel: z.string().optional(),
+	noun: zProviderNoun,
+	origin: zProviderOrigin,
+	path: z.string().optional(),
+	state: zProviderState.optional(),
+	title: z.string().optional(),
+	traits: z.array(zProviderFact).optional(),
+	url: z.string().optional(),
+});
+
+export const zProviderPlace = z.intersection(
+	z.union([zVisibleProviderPlace, zUnavailableReference]),
+	z.object({
+		availability: z.string(),
+	}),
+);
+
+export const zVisibleReference = z.object({
+	availability: z.string(),
+	avatarUrl: z.string().optional(),
+	id: z.string(),
+	kind: z.string(),
+	nativeLabel: z.string().optional(),
+	noun: zProviderNoun,
+	origin: zProviderOrigin,
+	path: z.string().optional(),
+	place: zProviderPlace.optional(),
+	state: zProviderState.optional(),
+	title: z.string().optional(),
+	traits: z.array(zProviderFact).optional(),
+	url: z.string().optional(),
+});
+
+export const zProviderReference = z.intersection(
+	z.union([zVisibleReference, zUnavailableReference]),
+	z.object({
+		availability: z.string(),
+	}),
+);
+
+/**
+ * The full provider path avoids collisions between repositories with the same name.
+ */
+export const zActivityRepository = z.object({
+	id: z.int(),
+	key: z.string(),
+	reference: zProviderReference,
+});
+
+export const zActivityRepositoryCounts = z.object({
+	breakdown: zActivityBreakdown,
+	counts: zActivityCounts,
+	repository: zActivityRepository,
+});
+
+export const zActivityTeam = z.object({
+	id: z.int(),
+	key: z.string(),
+	parentId: z.int().optional(),
+	reference: zProviderReference,
+});
+
+/**
+ * The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.
+ */
+export const zActivityFacets = z.object({
+	repositories: z.array(zActivityRepository),
+	teams: z.array(zActivityTeam),
+});
+
+/**
+ * A connection, with what is known about its token and what is wrong with it
+ */
+export const zConnectionDetail = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	displayName: z.string().optional(),
+	etag: z.string(),
+	family: zIntegrationFamily,
+	id: z.int(),
+	kind: zIntegrationKind,
+	problem: zConnectionProblem.optional(),
+	reference: zProviderReference,
+	state: zConnectionState,
+	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
+	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * A connection between a workspace and an integration
+ */
+export const zConnectionSummary = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	displayName: z.string().optional(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	etag: z.string(),
+	family: zIntegrationFamily,
+	id: z.int(),
+	kind: zIntegrationKind,
+	problem: zConnectionProblem.optional(),
+	reference: zProviderReference,
+	state: zConnectionState,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Unified sync-observability status for one connection
+ */
+export const zConnectionSyncStatus = z.object({
+	activeJob: zSyncJob.optional(),
+	backfill: zBackfillSummary.optional(),
+	backfillSupported: z.boolean(),
+	connectionId: z.int(),
+	connectionState: zConnectionState,
+	freshness: zSyncFreshness,
+	health: zConnectionHealth,
+	kind: zIntegrationKind,
+	lastEventProcessedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastJob: zSyncJob.optional(),
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	nextScheduledSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	rateLimit: zRateLimitSnapshot.optional(),
+	reference: zProviderReference,
+	resourceCounts: zResourceCounts,
+	webhookRegistered: z.boolean().optional(),
+});
+
+/**
+ * The active connection, or what an admin must do first. Exactly one of the two is present.
+ */
+export const zCreateConnectionResult = z.object({
+	connection: zConnectionSummary.optional(),
+	nextAction: zConnectionNextAction.optional(),
+});
+
+export const zEvidenceComment = z.object({
+	kind: z.enum(["COMMENT"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	sentAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	source: zProviderReference,
+	text: z.string(),
+	version: z.string().optional(),
+});
+
+export const zEvidenceHeader = z.object({
+	base: zProviderReference.optional(),
+	checks: z.array(zProviderReference),
+	head: zProviderReference.optional(),
+	kind: z.enum(["HEADER"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	source: zProviderReference,
+	version: z.string().optional(),
+});
+
+export const zEvidenceNode = z.object({
+	element: zProviderReference,
+	fromId: z.string().optional(),
+	parentId: z.string().optional(),
+	text: z.string().optional(),
+	toId: z.string().optional(),
+});
+
+export const zEvidencePassage = z.object({
+	headings: z.array(z.string()),
+	kind: z.enum(["PASSAGE"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	quote: z.string(),
+	source: zProviderReference,
+	text: z.string(),
+	version: z.string().optional(),
+});
+
+export const zEvidenceSection = z.object({
+	kind: z.enum(["SECTION"]),
+	nodes: z.array(zEvidenceNode),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	selectedId: z.string(),
+	source: zProviderReference,
+	version: z.string().optional(),
+});
+
+export const zEvidenceTurn = z.object({
+	author: zProviderReference,
+	message: zProviderReference,
+	sentAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	text: z.string(),
+});
+
+export const zEvidenceDiff = z.object({
+	comment: zEvidenceTurn.optional(),
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	hunk: z.string(),
+	kind: z.enum(["DIFF"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	path: z.string(),
+	side: zCitationSide,
+	source: zProviderReference,
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	suggestion: z.string().optional(),
+	version: z.string().optional(),
+});
+
+export const zEvidenceMessage = z.object({
+	kind: z.enum(["MESSAGE"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	selected: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	source: zProviderReference,
+	turns: z.array(zEvidenceTurn),
+	version: z.string().optional(),
+});
+
+export const zEvidenceThread = z.object({
+	kind: z.enum(["THREAD"]),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	resolved: z.boolean().optional(),
+	selected: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	source: zProviderReference,
+	turns: z.array(zEvidenceTurn),
+	version: z.string().optional(),
+});
+
+/**
+ * One opened occurrence. The renderer treats every string as text.
+ */
+export const zEvidencePiece = z.discriminatedUnion("kind", [
+	zEvidenceUnavailable.extend({ kind: z.literal("UNAVAILABLE") }),
+	zEvidenceQuote.extend({ kind: z.literal("QUOTE") }),
+	zEvidenceDiff.extend({ kind: z.literal("DIFF") }),
+	zEvidenceMessage.extend({ kind: z.literal("MESSAGE") }),
+	zEvidenceThread.extend({ kind: z.literal("THREAD") }),
+	zEvidencePassage.extend({ kind: z.literal("PASSAGE") }),
+	zEvidenceSection.extend({ kind: z.literal("SECTION") }),
+	zEvidenceHeader.extend({ kind: z.literal("HEADER") }),
+	zEvidenceComment.extend({ kind: z.literal("COMMENT") }),
+]);
+
+/**
+ * A contributor hidden from workspace activity
+ */
+export const zHiddenContributor = z.object({
+	email: z.string().optional(),
+	id: z.int(),
+	login: z.string(),
+	reference: zProviderReference,
+});
+
+/**
+ * One review of a board, with the feedback that the Mentor wrote from it.
+ */
+export const zHostBoardReviewSummary = z.object({
+	closed: z.boolean(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zHostBoardFeedback.optional(),
+	reference: zProviderReference,
+	reviewId: z.uuid(),
+	statusText: z.string(),
+});
+
+/**
+ * A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
+ * severity codes to style the server's text. It shows the text even when it does not recognize a code.
+ */
+export const zHostBoardReview = z.object({
+	observations: z.array(zHostBoardObservation),
+	observationsText: z.string().optional(),
+	review: zHostBoardReviewSummary,
+});
+
+export const zIdentityView = z.object({
+	avatarUrl: z.string().optional(),
+	displayName: z.string().optional(),
+	id: z.int(),
+	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	linkConfirmation: z.string().optional(),
+	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	providerType: z.string(),
+	reference: zProviderReference,
+	subject: z.string(),
+	use: zIdentityProviderUse.optional(),
+	username: z.string().optional(),
+});
+
+/**
+ * Integration kind availability + connection status for this workspace
+ */
+export const zIntegrationCatalogEntry = z.object({
+	connectionEtag: z.string().optional(),
+	connectionId: z.int().optional(),
+	connectionState: zConnectionState.optional(),
+	credentialsStored: z.boolean(),
+	disconnectEffects: zDisconnectEffects.optional(),
+	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
+	problem: zConnectionProblem.optional(),
+	reference: zProviderReference,
+	scope: zScopeWords.optional(),
+});
+
+export const zItemRef = z.object({
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	kind: z.string(),
+	parentId: z
+		.string()
+		.regex(/^[1-9][0-9]*$/)
+		.optional(),
+	reference: zProviderReference,
+	removedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * A composed copy whose first write did not start by its deadline; its words are kept.
+ */
+export const zDeadlinePassedCard = z.object({
+	copyState: z.enum(["DEADLINE_PASSED"]),
+	item: zItemRef,
+	words: zCopyWords,
+});
+
+export const zDeliveredWorkFeedback = z.object({
+	feedback: z.array(zDeliveredWorkFeedbackItem),
+	item: zItemRef.optional(),
+});
+
+export const zItemFacts = z.object({
+	facts: z.array(zItemFact),
+	item: zItemRef,
+});
+
+export const zJudgedScanReportItem = z.object({
+	currentness: zCurrentness,
+	item: zItemRef,
+	itemVersion: z.string(),
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	problemCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultId: z.uuid(),
+	severity: zSeverity.nullable(),
+	sourceReviewId: z.uuid(),
+	status: z.enum(["JUDGED"]),
+	summary: z.string().nullable(),
+});
+
+/**
+ * One link to the reader's trace. A scan can have one link per file.
+ */
+export const zMyReview = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	itemId: z.string(),
+	reference: zProviderReference,
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoMyReview = z.object({
+	content: z.array(zMyReview),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * The review put no copy on the work.
+ */
+export const zNoCopyCard = z.object({
+	copyState: z.enum(["NONE"]),
+	item: zItemRef,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoItemRef = z.object({
+	content: z.array(zItemRef),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * A mirrored Outline collection with its sync state and live document count
+ */
+export const zOutlineCollection = z.object({
+	collectionId: z.string(),
+	color: z.string().nullable(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	description: z.string().nullable(),
+	documentCount: z.int(),
+	documentsUpstream: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	exportsSkippedForBudget: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	icon: z.string().nullable(),
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	lastSyncError: z.string().nullable(),
+	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	reference: zProviderReference,
+	state: zOutlineCollectionMirrorState,
+	syncStatus: zOutlineCollectionSyncStatus,
+	urlId: z.string().nullable(),
+});
+
+/**
+ * The copy is on the work.
+ */
+export const zPostedCard = z.object({
+	copies: z.array(zOwnFeedbackCopyRef),
+	copyState: z.enum(["POSTED"]),
+	edit: zCopyEditState.optional(),
+	item: zItemRef,
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	problems: z.array(zCardProblem),
+});
+
+export const zPracticePageCleanWork = z.object({
+	item: zItemRef,
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultId: z.uuid(),
+	reviewId: z.uuid(),
+});
+
+/**
+ * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
+ * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
+ * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
+ * never new and records no answer of its own: a disagreement answers the feedback on the work.
+ */
+export const zPracticePageCopyOnly = z.object({
+	copy: zFeedbackCopySummary,
+	disagreeWith: z.uuid().nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	kind: z.enum(["COPY_ONLY"]),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zPracticePageEvidence = z.object({
+	item: zItemRef,
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultId: z.uuid(),
+	reviewId: z.uuid(),
+	summary: z.string().nullable(),
+});
+
+/**
+ * A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
+export const zPracticePageFeedback = z.object({
+	body: z.string().nullable(),
+	cleanNeeded: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	cleanWork: z.array(zPracticePageCleanWork),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	closedBy: zFeedbackClosedBy.nullable(),
+	copy: zFeedbackCopySummary.nullable(),
+	evidence: z.array(zPracticePageEvidence),
+	groupName: z.string().nullable(),
+	groupSlug: z.string().nullable(),
+	headline: z.string(),
+	id: z.uuid(),
+	kind: z.enum(["FEEDBACK", "REPLACED"]),
+	nextStep: z.string().nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	readAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	response: zFeedbackResponse.nullable(),
+	unverifiedHistory: z.boolean(),
+	whatGoodLooksLike: z.string().nullable(),
+	whyItMatters: z.string().nullable(),
+	withdrawn: z.boolean(),
+});
+
+/**
+ * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+ * the work and the copy on it, when the page cannot show the words but the copy is still live.
+ */
+export const zPracticePageCard = z.discriminatedUnion("kind", [
+	zPracticePageFeedback.extend({ kind: z.literal("FEEDBACK") }),
+	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
+	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
+]);
+
+export const zPracticeStandingResult = z.object({
+	deliveredFeedback: z.string().nullable(),
+	item: zItemRef,
+	origin: zReviewOrigin,
+	outcome: zResultOutcome,
+	resultId: z.uuid(),
+	severity: zSeverity.nullable(),
+	title: z.string(),
+});
+
+export const zPracticeGroupStanding = z.object({
+	basis: zStandingBasis.nullable(),
+	direction: zTrendDirection.nullable(),
+	feedbackSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	feedbackSpanDays: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	groupColor: z.string().nullable(),
+	groupDescription: z.string().nullable(),
+	groupIcon: z.string().nullable(),
+	groupName: z.string(),
+	groupSlug: z.string(),
+	guidance: z.string().nullable(),
+	guidanceSource: zGuidanceSource.nullable(),
+	results: z.array(zPracticeStandingResult),
+	sources: z.array(zFeedbackSourceCount),
+	standing: zStanding,
+	trendSupport: zTrendSupport.nullable(),
+});
+
+export const zPracticeStanding = z.object({
+	basis: zStandingBasis.nullable(),
+	direction: zTrendDirection.nullable(),
+	doesNotApplyOnly: z.boolean(),
+	groupName: z.string().nullable(),
+	groupSlug: z.string().nullable(),
+	name: z.string(),
+	slug: z.string(),
+	standing: zStanding,
+	strengths: z.array(zPracticeStandingResult),
+	toWorkOn: z.array(zPracticeStandingResult),
+	trendSupport: zTrendSupport.nullable(),
+	whatGoodLooksLike: z.string().nullable(),
+	whyItMatters: z.string().nullable(),
+});
+
+export const zProfileChange = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	cleanNeeded: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	direction: zProfileChangeDirection.optional(),
+	evidence: z.array(zItemRef),
+	feedbackId: z.uuid().optional(),
+	from: z.string().optional(),
+	groupName: z.string().optional(),
+	groupSlug: z.string().optional(),
+	practiceName: z.string().optional(),
+	practiceSlug: z.string().optional(),
+	resolvedBy: zProfileChangeResolvedBy.optional(),
+	to: z.string().optional(),
+	type: zProfileChangeType,
+});
+
+export const zProfileReviewRef = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
+	item: zItemRef,
+	progress: zReviewProgress.nullable(),
+	reviewId: z.uuid(),
+	status: zReviewStatus.nullable(),
+});
+
+export const zPracticeProfileOverview = z.object({
+	activeReview: zProfileReviewRef.nullable(),
+	changes: z.array(zProfileChange),
+	finishedWithoutObservations: zProfileReviewRef.nullable(),
+	latestReview: zProfileReviewRef.nullable(),
+	reviewReadiness: zMemberReviewReadiness.nullable(),
+	reviewedItems: z.array(zItemRef),
+	window: zOverviewWindow,
+});
+
+export const zProviderIdentityRef = z.object({
+	reference: zProviderReference,
+});
+
+export const zAccountRef = z.object({
+	avatarUrl: z.string().optional(),
+	displayName: z.string().optional(),
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	identities: z.array(zProviderIdentityRef),
+	status: zAccountStatus,
+});
+
+export const zFeedbackDecision = z.object({
+	action: zFeedbackDecisionAction,
+	actor: zAccountRef.nullable(),
+	contentDigest: z.string().nullable(),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackId: z.uuid(),
+	id: z.uuid(),
+	note: z.string().nullable(),
+	reasonCode: zFeedbackDecisionReason.nullable(),
+});
+
+/**
+ * One active MCP client grant of a workspace, as its admins see it (ADR 0110).
+ */
+export const zMcpClientGrant = z.object({
+	approvedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	approvedBy: zAccountRef,
+	clientHost: z.string(),
+	clientName: z.string(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	lastUsedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	passkeyBacked: z.boolean(),
+	scopes: z.array(z.string()),
+});
+
+/**
+ * A practice that changed after the client read it
+ */
+export const zPracticeConflict = z.object({
+	by: zAccountRef.optional(),
+	changed: z.array(zPracticeFieldChange).optional(),
+	currentVersionId: z.string(),
+	expectedVersionId: z.string(),
+	practiceSlug: z.string(),
+});
+
+export const zProblemDetail = z.object({
+	activeReviewId: z.uuid().optional(),
+	callbackError: z.string().optional(),
+	conflicts: z.array(zPracticeConflict).optional(),
+	currentVersion: z.string().optional(),
+	currentVersionId: z.string().optional(),
+	declaredTier: z.string().optional(),
+	detail: z.string().optional(),
+	errors: z.record(z.string(), z.array(z.string())).optional(),
+	instance: z.string().optional(),
+	label: zLabel.optional(),
+	largestFiles: z.array(zPracticeFileSize).optional(),
+	limitBytes: z.int().optional(),
+	maxAgeSeconds: z.int().optional(),
+	minPeople: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	people: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	practiceSlug: z.string().optional(),
+	problems: z.array(zPracticeFileProblem).optional(),
+	reason: z.string().optional(),
+	refusal: z.string().optional(),
+	requestId: z
+		.string()
+		.regex(/^[0-9a-f]{32}$/)
+		.optional(),
+	retryAfterSeconds: z.int().optional(),
+	reviewId: z.uuid().optional(),
+	sizeBytes: z.int().optional(),
+	slackError: z.string().optional(),
+	status: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	stop: z.string().optional(),
+	supportedRef: z.string().optional(),
+	title: z.string(),
+	type: zProblemType.optional(),
+	what: z.string().optional(),
+	withheldReason: z.string().optional(),
+});
+
+export const zPublicActivityPerson = z.object({
+	counts: zPublicActivityCounts,
+	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	login: z.string(),
+	reference: zProviderReference,
+	weeks: z.array(zActivitySparklineWeek),
+});
+
+export const zPublicActivityPersonIdentity = z.object({
+	login: z.string(),
+	reference: zProviderReference,
+});
+
+export const zPublicActivityRepository = z.object({
+	key: z.string(),
+	reference: zProviderReference,
+});
+
+/**
+ * The public contract excludes account details, teams, automation and private activity.
+ */
+export const zPublicActivity = z.object({
+	allowSearchEngines: z.boolean(),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	highlights: zPublicActivityHighlights,
+	people: z.array(zPublicActivityPerson),
+	providerType: zIdentityProviderType.optional(),
+	repositories: z.array(zPublicActivityRepository),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceName: z.string(),
+});
+
+export const zPublicActivityPersonRepository = z.object({
+	counts: zPublicActivityCounts,
+	repository: zPublicActivityRepository,
+	rowKey: z.string(),
+});
+
+/**
+ * One published person's public contributions. Excludes account details, teams, automation and private activity.
+ */
+export const zPublicActivityPersonDetail = z.object({
+	breakdown: zPublicActivityReviewBreakdown,
+	counts: zPublicActivityCounts,
+	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	person: zPublicActivityPersonIdentity,
+	repositories: z.array(zPublicActivityPersonRepository),
+	supportedKinds: z.array(zActivityKind),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	weeks: z.array(zPublicActivityPersonWeek),
+});
+
+/**
+ * The person asked to remove the comment with a Disagree. It never comes back.
+ */
+export const zRemovalCard = z.object({
+	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
+	item: zItemRef,
+});
+
+export const zResultList = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	currentness: zCurrentness,
+	currentnessLabel: zLabel.optional(),
+	id: z.uuid(),
+	item: zItemRef,
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	origin: zReviewOrigin,
+	originLabel: zLabel.optional(),
+	outcome: zResultOutcome,
+	outcomeLabel: zLabel.optional(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	problems: z.array(zProblemSummary),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	severity: zSeverity.optional(),
+	severityLabel: zLabel.optional(),
+	summary: z.string().optional(),
+	unverifiableReason: zUnverifiableReason.optional(),
+	unverifiableReasonLabel: zLabel.optional(),
+});
+
+export const zListedScanReportItem = z.object({
+	item: zItemRef,
+	itemVersion: z.string(),
+	lastResult: zResultList.nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	reason: z.string().nullable(),
+	status: z.enum(["LISTED"]),
+});
+
+export const zNotReviewedScanReportItem = z.object({
+	item: zItemRef,
+	itemVersion: z.string(),
+	lastResult: zResultList.nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	reason: z.string().nullable(),
+	status: z.enum(["NOT_REVIEWED"]),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoResultList = z.object({
+	content: z.array(zResultList),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zResultMark = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	createdBy: zAccountRef.nullable(),
+	id: z.uuid(),
+	kind: zResultMarkKind,
+	reason: z.string(),
+	removalReason: z.string().nullable(),
+	removedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	removedBy: zAccountRef.nullable(),
+	resultId: z.uuid(),
+});
+
+export const zReview = z.object({
+	activeJobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	batchId: z.uuid().nullable(),
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	jobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	kind: zReviewKind,
+	model: z.string().nullable(),
+	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	origin: zReviewOrigin,
+	practices: z.array(zReviewPractice),
+	progress: zReviewProgress.nullable(),
+	results: zReviewResultCounts.nullable(),
+	startedBy: zItemEvent.nullable(),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.nullable(),
+});
+
+export const zReviewBatch = z.object({
+	budgetUsd: z.string().nullable(),
+	confirmedBy: zAccountRef.nullable(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	estimatedCostUsd: z.string().nullable(),
+	estimatedItems: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	etag: z.string(),
+	failedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	id: z.uuid(),
+	itemKind: z.string(),
+	origin: zReviewBatchOrigin,
+	pauseReason: zReviewBatchPauseReason.nullable(),
+	requestedBy: zAccountRef.nullable(),
+	reviewIds: z.array(z.uuid()),
+	scheduleId: z.uuid().nullable(),
+	skipReasonCounts: z.array(zReviewBatchSkipCount),
+	skippedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	status: zReviewBatchStatus,
+	submittedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	targetItemIds: z.string().regex(/^[1-9][0-9]*$/),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	version: z.string(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewBatch = z.object({
+	content: z.array(zReviewBatch),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewBoundResult = z.object({
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	id: z.uuid(),
+	item: zItemRef,
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+export const zFeedbackBasis = z.object({
+	ordinal: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	problemId: z.uuid().nullable(),
+	result: zReviewBoundResult,
+	resultId: z.uuid(),
+});
+
+export const zReviewContext = z.object({
+	canInspectReviewDetails: z.boolean(),
+	item: zItemRef.optional(),
+	reasonDescription: z.string().optional(),
+	reasonLabel: zLabel.optional(),
+	requestAllowed: z.boolean(),
+	workspaceId: z.string().regex(/^[1-9][0-9]*$/),
+	workspaceSlug: z.string(),
+});
+
 export const zReviewDetail = z.object({
 	activeJobCount: z
 		.int()
@@ -8095,6 +7871,411 @@ export const zReviewDetail = z.object({
 	versionKind: zReviewVersionKind,
 });
 
+export const zReviewPerson = z.object({
+	accountId: z.string().regex(/^[1-9][0-9]*$/),
+	avatarUrl: z.string().nullable(),
+	displayName: z.string().nullable(),
+	identities: z.array(zProviderReference),
+});
+
+export const zReviewFeedback = z.object({
+	bodyPreview: z.string().nullable(),
+	bodyTruncated: z.boolean(),
+	copyCounts: zFeedbackCopyCounts,
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	destination: zFeedbackDestination,
+	id: z.uuid(),
+	item: zItemRef.nullable(),
+	location: zFeedbackLocation,
+	person: zReviewPerson.nullable(),
+	replacesId: z.uuid().nullable(),
+	resultCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reviewId: z.uuid(),
+	state: zFeedbackState,
+	stopReason: zFeedbackStopReason.nullable(),
+	textHidden: z.boolean(),
+	unverifiedHistory: z.boolean(),
+	withdrawn: z.boolean(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewFeedback = z.object({
+	content: z.array(zReviewFeedback),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewFeedbackDetail = z.object({
+	basis: z.array(zFeedbackBasis),
+	body: z.string().nullable(),
+	bodyPreview: z.string().nullable(),
+	bodyTruncated: z.boolean(),
+	checks: z.array(zFeedbackCheck),
+	copies: z.array(zFeedbackCopy),
+	copyCounts: zFeedbackCopyCounts,
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	decisions: z.array(zFeedbackDecision),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	destination: zFeedbackDestination,
+	id: z.uuid(),
+	item: zItemRef.nullable(),
+	location: zFeedbackLocation,
+	markedComment: zMarkedCommentState.nullable(),
+	person: zReviewPerson.nullable(),
+	replacesId: z.uuid().nullable(),
+	response: zFeedbackResponse.nullable(),
+	resultCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reviewId: z.uuid(),
+	sends: z.array(zFeedbackSend),
+	state: zFeedbackState,
+	stopReason: zFeedbackStopReason.nullable(),
+	textHidden: z.boolean(),
+	unverifiedHistory: z.boolean(),
+	withdrawn: z.boolean(),
+});
+
+export const zReviewProblem = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	evidenceHidden: z.boolean(),
+	group: zGroupRef.nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	path: z.string().nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultId: z.uuid(),
+	reviewId: z.uuid(),
+	severity: zSeverity,
+	side: zCitationSide.nullable(),
+	sourceKind: z.string().nullable(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	summary: z.string(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewProblem = z.object({
+	content: z.array(zReviewProblem),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewQueueItem = z.object({
+	heldForBudget: z.boolean(),
+	item: zItemRef,
+	jobId: z.uuid(),
+	progress: zReviewProgress.nullable(),
+	reviewId: z.uuid(),
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	status: zReviewJobStatus,
+});
+
+export const zReviewQueue = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	finishedLastDay: z.int(),
+	finishedLastHour: z.int(),
+	finishedPerHourLastDay: z.number(),
+	head: z.array(zReviewQueueItem),
+	heldForBudget: z.int(),
+	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	running: z.int(),
+	waiting: z.int(),
+});
+
+export const zReviewRef = z.object({
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.optional(),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().optional(),
+	kind: zReviewKind,
+	origin: zReviewOrigin,
+	originLabel: zLabel.optional(),
+	status: zReviewStatus,
+	statusLabel: zLabel.optional(),
+});
+
+/**
+ * The trace of a review of your work and its progress
+ */
+export const zFollowedItemTrace = z.object({
+	events: z.array(zOwnItemEvent),
+	item: zItemRef,
+	live: zReviewLive,
+	results: z.array(zResultList),
+	review: zReviewRef,
+});
+
+export const zOwnItemTrace = z.object({
+	events: z.array(zOwnItemEvent),
+	item: zItemRef,
+	results: z.array(zResultList),
+	review: zReviewRef,
+});
+
+export const zPracticeTraceEntry = z.object({
+	about: zAboutRole.nullable(),
+	feedbackMode: zFeedbackMode,
+	practiceSlug: z.string(),
+	results: zReviewResultCounts.nullable(),
+	review: zReviewRef.nullable(),
+	reviewOn: zReviewOn,
+	withheldReasons: z.array(zReasonCount),
+});
+
+export const zItemTrace = z.object({
+	events: z.array(zItemEvent),
+	item: zItemRef,
+	practices: z.array(zPracticeTraceEntry),
+	reviews: z.array(zReviewRef),
+});
+
+export const zProfileReview = z.object({
+	feedback: z.array(zOwnFeedbackRef),
+	positionOnWork: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	results: z.array(zResultList),
+	review: zReviewRef,
+	totalOnWork: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoProfileReview = z.object({
+	content: z.array(zProfileReview),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zProfileReviewDetail = z.object({
+	feedback: z.array(zOwnFeedbackRef),
+	practiceOutcomes: zOutcomeVector,
+	results: z.array(zResultList),
+	review: zReviewRef,
+	trace: zOwnItemTrace,
+});
+
+export const zReviewLineageNode = z.object({
+	feedback: zReviewBoundFeedback.nullable(),
+	id: z.string(),
+	item: zItemRef.nullable(),
+	kind: zLineageKind,
+	problem: zProblemSummary.nullable(),
+	result: zReviewBoundResult.nullable(),
+	review: zReviewRef.nullable(),
+});
+
+export const zReviewLineage = z.object({
+	edges: z.array(zReviewLineageEdge),
+	nodes: z.array(zReviewLineageNode),
+	rootId: z.string(),
+});
+
+/**
+ * An observation on a review list.
+ */
+export const zReviewResult = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	feedback: zReviewFeedbackCounts,
+	id: z.uuid(),
+	item: zItemRef,
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	notRead: z.string().nullable(),
+	origin: zReviewOrigin,
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	problemCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	problems: z.array(zProblemSummary),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+	withheld: z.boolean(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewResult = z.object({
+	content: z.array(zReviewResult),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewSchedule = z.object({
+	budgetUsd: z.string().nullable(),
+	cadence: zReviewCadence,
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	createdBy: zAccountRef.nullable(),
+	enabled: z.boolean(),
+	id: z.uuid(),
+	itemKind: z.string(),
+	lastRunAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	lookbackDays: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	nextRunAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	version: z.string(),
+});
+
+export const zReviewSummary = z.object({
+	activeJobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	audience: zReviewAudience,
+	batchId: z.uuid().nullable(),
+	change: zReviewChange.nullable(),
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
+	coverage: z.array(zReviewCoverage),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	jobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	kind: zReviewKind,
+	model: z.string().nullable(),
+	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	origin: zReviewOrigin,
+	practices: z.array(zReviewPractice),
+	progress: zReviewProgress.nullable(),
+	results: zReviewResultCounts.nullable(),
+	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	startedBy: zItemEvent.nullable(),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.nullable(),
+	versionKind: zReviewVersionKind,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewSummary = z.object({
+	content: z.array(zReviewSummary),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewTraceResult = z.object({
+	evidenceHidden: z.boolean(),
+	id: z.uuid(),
+	item: zItemRef,
+	outcome: zResultOutcome,
+	places: z.array(zEvidencePlace),
+	practiceSlug: z.string(),
+	problems: z.array(zProblemSummary),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+});
+
+export const zReviewTraceResults = z.object({
+	shown: z.array(zReviewTraceResult),
+	total: z.int(),
+});
+
 export const zReviewTraceContent = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	cost: zReviewCost,
@@ -8125,39 +8306,110 @@ export const zReviewTrace = z.object({
 	status: zReviewStatus,
 });
 
-/**
- * The versions to use. Either all of them come into use, or none
- */
-export const zUsePracticeVersionsRequest = z.object({
-	targets: z.array(zPracticeTarget).min(1).max(100),
+export const zScanReport = z.object({
+	availability: zScanAvailability,
+	baselineScanId: z.uuid().nullable(),
+	budgetUsd: z.string(),
+	comparison: zComparison,
+	counts: zScanCounts,
+	exclusions: z.array(zScanExcludedFile).nullable(),
+	listingComplete: z.boolean(),
+	notReviewedReasons: z.array(zReasonCount),
+	practices: z.array(zScanPracticeReport),
+	problemChanges: zProblemChanges,
+	recordedCounts: zScanCounts.nullable(),
+	ref: z.string(),
+	removalGuard: zRemovalGuard,
+	requestedBy: zAccountRef.nullable(),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+	withheldReasons: z.array(zReasonCount),
 });
 
 /**
- * One workspace of the account, by its address and its name.
+ * An allow-listed Slack channel with its consent state
  */
-export const zUsedIn = z.object({
-	workspaceName: z.string(),
-	workspaceSlug: z.string(),
+export const zSlackMonitoredChannel = z.object({
+	consentAnnouncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	consentState: zSlackMonitoredChannelConsentState,
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	reference: zProviderReference,
+	slackChannelId: z.string(),
+	slackTeamId: z.string(),
 });
 
 /**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
+ * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
-export const zPersonalGoal = z.object({
-	revision: z.int(),
-	usedIn: zUsedIn.optional(),
-	words: z.string().optional(),
+export const zStagedCard = z.object({
+	copyState: z.enum(["STAGED"]),
+	deadlineAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	item: zItemRef,
+	problems: z.array(zCardProblem),
+	words: zCopyWords,
+});
+
+/**
+ * One synced resource (repository / channel / collection) — unified read-model row
+ */
+export const zSyncResourceState = z.object({
+	backfillCompletedThrough: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	backfillPercent: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	counts: z.array(zSyncResourceCount),
+	externalId: z.string(),
+	freshness: zSyncFreshness,
+	id: z.int(),
+	itemCount: z.int().optional(),
+	lastError: z.string().optional(),
+	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reference: zProviderReference,
+	state: z.string(),
+	type: zSyncResourceStateType,
+	upstreamCount: z.int().optional(),
+});
+
+/**
+ * A team, by name
+ */
+export const zTeamRef = z.object({
+	id: z.int(),
+	reference: zProviderReference,
+});
+
+/**
+ * Lightweight summary of a team without member/repository details
+ */
+export const zTeamSummary = z.object({
+	description: z.string().optional(),
+	hidden: z.boolean(),
+	id: z.int(),
+	organization: z.string().optional(),
+	parentId: z.int().optional(),
+	privacy: zTeamPrivacy.optional(),
+	reference: zProviderReference,
+});
+
+/**
+ * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
+ * copy has one card.
+ */
+export const zUpdatedLaterCard = z.object({
+	copyState: z.enum(["UPDATED_LATER"]),
+	item: zItemRef,
 });
 
 /**
  * Information about a user from the git provider
  */
 export const zUserInfo = z.object({
-	avatarUrl: z.string(),
-	htmlUrl: z.string(),
 	id: z.int(),
 	login: z.string(),
-	name: z.string(),
+	reference: zProviderReference,
 });
 
 export const zActivityPersonDetail = z.object({
@@ -8180,63 +8432,13 @@ export const zReviewer = z.object({
 	user: zUserInfo,
 });
 
-/**
- * User preferences and settings
- */
-export const zUserSettings = z.object({
-	practiceFeedbackDeliveryEnabled: z.boolean(),
-	timeZone: z.string().min(0).max(64).nullable(),
-});
-
 export const zUserTeams = z.object({
 	email: z.string().optional(),
 	hidden: z.boolean().optional(),
 	id: z.int(),
 	login: z.string(),
-	name: z.string(),
+	reference: zProviderReference,
 	teams: z.array(zTeamSummary),
-	url: z.string(),
-});
-
-export const zValue = z.object({
-	label: z.string().optional(),
-	value: z.string().optional(),
-});
-
-export const zStateDimension = z.object({
-	label: z.string(),
-	name: z.string(),
-	values: z.array(zValue),
-});
-
-export const zPracticeItemTypeOption = z.object({
-	aboutRoles: z.array(zAboutRole),
-	applicabilityClauses: z.array(zApplicabilityClauseKind),
-	applicabilitySources: z.array(zReadSourceOption),
-	events: z.array(zItemEventOption),
-	feedbackOnWork: z.boolean(),
-	kind: z.string(),
-	label: z.string(),
-	readSources: z.array(zReadSourceOption),
-	reviewOnStateDimensions: z.array(zStateDimension),
-	scanItemKinds: z.array(z.string()),
-	scanSupported: z.boolean(),
-});
-
-export const zPracticeDefinitionOptions = z.object({
-	itemTypes: z.array(zPracticeItemTypeOption),
-});
-
-export const zVerifyPasskeyRequest = z.object({
-	challengeId: z.uuid(),
-	credentialJson: z.string().min(0).max(65536),
-});
-
-/**
- * Whether a team or repository is hidden from workspace activity.
- */
-export const zVisibilityUpdate = z.object({
-	hidden: z.boolean(),
 });
 
 export const zWebVitalsNavigation = z.enum(["LOAD", "ROUTE"]);
@@ -8440,19 +8642,11 @@ export const zWorkEvent = z.object({
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
 
-/**
- * A pull request or issue, with what a link to it shows
- */
 export const zActivityWorkReference = z.object({
-	htmlUrl: z.string().optional(),
 	isDraft: z.boolean(),
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reference: zProviderReference,
 	repository: zActivityRepository,
 	state: zIssueState,
-	title: z.string(),
 	type: zWorkItemType,
 });
 
@@ -8485,15 +8679,10 @@ export const zActivityPeople = z.object({
 });
 
 export const zPublicActivityWorkSummary = z.object({
-	htmlUrl: z.string(),
 	isDraft: z.boolean(),
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reference: zProviderReference,
 	repository: zPublicActivityRepository,
 	state: zIssueState,
-	title: z.string(),
 	type: zWorkItemType,
 });
 
@@ -8522,12 +8711,15 @@ export const zWorkNoun = z.object({
 
 export const zWorkOption = z.object({
 	events: z.array(zWorkEvent),
+	group: z.string(),
 	kind: z.string(),
 	name: zWorkNoun,
 	onWork: z.array(zCopyCapability),
 	part: zWorkNoun,
+	peopleRoles: z.array(z.string()),
 	provider: zIntegrationKind,
 	roles: z.array(zAboutRole),
+	sources: z.array(zProviderReference),
 });
 
 export const zWorkOptions = z.object({
@@ -8538,8 +8730,8 @@ export const zWorkSource = z.object({
 	active: z.boolean(),
 	failed: z.boolean(),
 	firstRead: z.boolean().optional(),
-	provider: zIntegrationKind,
 	ready: z.boolean(),
+	reference: zProviderReference,
 	selected: z.boolean(),
 	usable: z.boolean(),
 });
@@ -9029,6 +9221,7 @@ export const zWorkspaceOnboardingLink = z.object({
 	displayName: z.string(),
 	linked: z.boolean(),
 	providerType: z.string(),
+	reference: zProviderReference,
 	registrationId: z.string().optional(),
 	required: z.boolean(),
 	teamName: z.string().optional(),
@@ -9255,6 +9448,8 @@ export const zWorkspace = z.object({
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	hasRoster: z.boolean(),
+	hasScmIdentity: z.boolean(),
 	id: z.int(),
 	kind: z.string().optional(),
 	practiceReviewEventEnabled: z.boolean(),
@@ -9283,8 +9478,8 @@ export const zWorkspaceListItem = z.object({
 	linkHosts: z.array(z.string()),
 	onlyOwner: z.boolean(),
 	practicesEnabled: z.boolean(),
-	providerType: zIdentityProviderType.optional(),
 	publishesPublicActivity: z.boolean(),
+	sites: z.array(zProviderReference),
 	status: zWorkspaceStatus,
 	workspaceAddress: z.string(),
 	workspaceSlug: z.string(),
@@ -9563,7 +9758,7 @@ export const zCursorPageDtoActivityWork = z.object({
 export const zLabelInfo = z.object({
 	color: z.string(),
 	id: z.int(),
-	name: z.string(),
+	reference: zProviderReference,
 	repository: z.lazy((): any => zRepositoryInfo).optional(),
 });
 
@@ -9575,6 +9770,7 @@ export const zOpenWork = z.object({
 	pullRequests: z.lazy((): any => zWorkItemList),
 	reviewRequests: z.lazy((): any => zWorkItemList),
 	teamReviewRequests: z.lazy((): any => zWorkItemList),
+	viewerId: z.int(),
 });
 
 /**
@@ -9583,11 +9779,9 @@ export const zOpenWork = z.object({
 export const zRepositoryInfo = z.object({
 	description: z.string().optional(),
 	hiddenFromContributions: z.boolean(),
-	htmlUrl: z.string(),
 	id: z.int(),
 	labels: z.array(zLabelInfo).optional(),
-	name: z.string(),
-	nameWithOwner: z.string(),
+	reference: zProviderReference,
 });
 
 /**
@@ -9596,7 +9790,6 @@ export const zRepositoryInfo = z.object({
 export const zTeamInfo = z.object({
 	description: z.string().optional(),
 	hidden: z.boolean(),
-	htmlUrl: z.string().optional(),
 	id: z.int(),
 	labels: z.array(zLabelInfo),
 	members: z.array(zUserInfo),
@@ -9604,10 +9797,10 @@ export const zTeamInfo = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	name: z.string(),
 	organization: z.string().optional(),
 	parentId: z.int().optional(),
 	privacy: zTeamPrivacy.optional(),
+	reference: zProviderReference,
 	repoPermissionCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -9623,19 +9816,14 @@ export const zWorkItem = z.object({
 	author: zUserInfo.optional(),
 	checks: zCheckState.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	htmlUrl: z.string().optional(),
 	id: z.int(),
 	isDraft: z.boolean(),
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reference: zProviderReference,
 	repository: zRepositoryInfo.optional(),
 	requestedTeams: z.array(zTeamRef).optional(),
 	reviewDecision: zReviewDecision.optional(),
 	reviewers: z.array(zReviewer).optional(),
 	state: zIssueState,
-	title: z.string(),
 	type: zWorkItemType,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });

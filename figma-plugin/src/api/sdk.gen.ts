@@ -15,6 +15,9 @@ import type {
 	DeleteHostCaptureData,
 	DeleteHostCaptureErrors,
 	DeleteHostCaptureResponses,
+	GetBoardEvidenceData,
+	GetBoardEvidenceErrors,
+	GetBoardEvidenceResponses,
 	GetHostBoardReviewData,
 	GetHostBoardReviewErrors,
 	GetHostBoardReviewResponses,
@@ -242,6 +245,24 @@ export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Open a cited section of the board in the editor
+ */
+export const getBoardEvidence = <ThrowOnError extends boolean = false>(
+	options: Options<GetBoardEvidenceData, ThrowOnError>,
+): RequestResult<GetBoardEvidenceResponses, GetBoardEvidenceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetBoardEvidenceResponses, GetBoardEvidenceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
 		...options,
 	});
 

@@ -455,6 +455,9 @@ import type {
 	GetAllTeamsData,
 	GetAllTeamsErrors,
 	GetAllTeamsResponses,
+	GetBoardEvidenceData,
+	GetBoardEvidenceErrors,
+	GetBoardEvidenceResponses,
 	GetCatalogGroupData,
 	GetCatalogGroupErrors,
 	GetCatalogGroupResponses,
@@ -578,6 +581,9 @@ import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
+	GetOwnEvidenceData,
+	GetOwnEvidenceErrors,
+	GetOwnEvidenceResponses,
 	GetOwnFeedbackResponseData,
 	GetOwnFeedbackResponseErrors,
 	GetOwnFeedbackResponseResponses,
@@ -7846,6 +7852,24 @@ export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Open a cited section of the board in the editor
+ */
+export const getBoardEvidence = <ThrowOnError extends boolean = false>(
+	options: Options<GetBoardEvidenceData, ThrowOnError>,
+): RequestResult<GetBoardEvidenceResponses, GetBoardEvidenceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetBoardEvidenceResponses, GetBoardEvidenceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
+		...options,
+	});
+
+/**
  * List the practices for a review of a board
  *
  * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
@@ -10491,6 +10515,24 @@ export const getOwnResult = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}",
+		...options,
+	});
+
+/**
+ * Open one piece of evidence from your result
+ */
+export const getOwnEvidence = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnEvidenceData, ThrowOnError>,
+): RequestResult<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}",
 		...options,
 	});
 

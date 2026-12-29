@@ -371,6 +371,10 @@ export {
 } from "./react-query/getActivityWorkList.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
 export {
+	getBoardEvidenceOptions,
+	getBoardEvidenceQueryKey,
+} from "./react-query/getBoardEvidence.gen.js";
+export {
 	getCatalogGroupOptions,
 	getCatalogGroupQueryKey,
 } from "./react-query/getCatalogGroup.gen.js";
@@ -514,6 +518,7 @@ export {
 	getOwnDeliveredWorkFeedbackOptions,
 	getOwnDeliveredWorkFeedbackQueryKey,
 } from "./react-query/getOwnDeliveredWorkFeedback.gen.js";
+export { getOwnEvidenceOptions, getOwnEvidenceQueryKey } from "./react-query/getOwnEvidence.gen.js";
 export {
 	getOwnFeedbackResponseOptions,
 	getOwnFeedbackResponseQueryKey,

@@ -481,11 +481,11 @@ export const ActivityRepositorySchema = {
 		key: {
 			type: "string",
 		},
-		name: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["id", "key", "name"],
+	required: ["id", "key", "reference"],
 } as const;
 
 export const ActivityRepositoryCountsSchema = {
@@ -529,15 +529,15 @@ export const ActivityTeamSchema = {
 		key: {
 			type: "string",
 		},
-		name: {
-			type: "string",
-		},
 		parentId: {
 			type: "integer",
 			format: "int64",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 	},
-	required: ["id", "key", "name"],
+	required: ["id", "key", "reference"],
 } as const;
 
 export const ActivityWeekSchema = {
@@ -632,17 +632,12 @@ export const ActivityWorkListSchema = {
 
 export const ActivityWorkReferenceSchema = {
 	type: "object",
-	description: "A pull request or issue, with what a link to it shows",
 	properties: {
-		htmlUrl: {
-			type: "string",
-		},
 		isDraft: {
 			type: "boolean",
 		},
-		number: {
-			type: "integer",
-			format: "int32",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		repository: {
 			$ref: "#/components/schemas/ActivityRepository",
@@ -650,14 +645,11 @@ export const ActivityWorkReferenceSchema = {
 		state: {
 			$ref: "#/components/schemas/IssueState",
 		},
-		title: {
-			type: "string",
-		},
 		type: {
 			$ref: "#/components/schemas/WorkItemType",
 		},
 	},
-	required: ["isDraft", "number", "repository", "state", "title", "type"],
+	required: ["isDraft", "reference", "repository", "state", "type"],
 } as const;
 
 export const AdminAccountViewSchema = {
@@ -2768,6 +2760,9 @@ export const ConnectionDetailSchema = {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		state: {
 			$ref: "#/components/schemas/ConnectionState",
 		},
@@ -2784,7 +2779,7 @@ export const ConnectionDetailSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
+	required: ["createdAt", "etag", "family", "id", "kind", "reference", "state", "updatedAt"],
 } as const;
 
 export const ConnectionHealthSchema = {
@@ -2921,6 +2916,9 @@ export const ConnectionSummarySchema = {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		state: {
 			$ref: "#/components/schemas/ConnectionState",
 		},
@@ -2929,7 +2927,7 @@ export const ConnectionSummarySchema = {
 			format: "date-time",
 		},
 	},
-	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
+	required: ["createdAt", "etag", "family", "id", "kind", "reference", "state", "updatedAt"],
 } as const;
 
 export const ConnectionSyncStatusSchema = {
@@ -2993,6 +2991,9 @@ export const ConnectionSyncStatusSchema = {
 			$ref: "#/components/schemas/RateLimitSnapshot",
 			description: "Current rate-limit budget, if known",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		resourceCounts: {
 			$ref: "#/components/schemas/ResourceCounts",
 			description: "Resource-level rollup",
@@ -3010,6 +3011,7 @@ export const ConnectionSyncStatusSchema = {
 		"freshness",
 		"health",
 		"kind",
+		"reference",
 		"resourceCounts",
 	],
 } as const;
@@ -5103,6 +5105,274 @@ export const EvidenceCitationSchema = {
 	],
 } as const;
 
+export const EvidenceCommentSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["COMMENT"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		sentAt: {
+			type: "string",
+			format: "date-time",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		text: {
+			type: "string",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["kind", "omissions", "source", "text"],
+} as const;
+
+export const EvidenceDiffSchema = {
+	type: "object",
+	properties: {
+		comment: {
+			$ref: "#/components/schemas/EvidenceTurn",
+		},
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		hunk: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["DIFF"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		path: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/CitationSide",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+		suggestion: {
+			type: "string",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["endLine", "hunk", "kind", "omissions", "path", "side", "source", "startLine"],
+} as const;
+
+export const EvidenceHeaderSchema = {
+	type: "object",
+	properties: {
+		base: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
+		},
+		head: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		kind: {
+			type: "string",
+			enum: ["HEADER"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["checks", "kind", "omissions", "source"],
+} as const;
+
+export const EvidenceMessageSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["MESSAGE"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		selected: {
+			type: "integer",
+			format: "int32",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		turns: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceTurn",
+			},
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["kind", "omissions", "selected", "source", "turns"],
+} as const;
+
+export const EvidenceNodeSchema = {
+	type: "object",
+	properties: {
+		element: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		fromId: {
+			type: "string",
+		},
+		parentId: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+		toId: {
+			type: "string",
+		},
+	},
+	required: ["element"],
+} as const;
+
+export const EvidencePassageSchema = {
+	type: "object",
+	properties: {
+		headings: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		kind: {
+			type: "string",
+			enum: ["PASSAGE"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		quote: {
+			type: "string",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		text: {
+			type: "string",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["headings", "kind", "omissions", "quote", "source", "text"],
+} as const;
+
+export const EvidencePieceSchema = {
+	description: "One opened occurrence. The renderer treats every string as text.",
+	discriminator: {
+		mapping: {
+			COMMENT: "#/components/schemas/EvidenceComment",
+			DIFF: "#/components/schemas/EvidenceDiff",
+			HEADER: "#/components/schemas/EvidenceHeader",
+			MESSAGE: "#/components/schemas/EvidenceMessage",
+			PASSAGE: "#/components/schemas/EvidencePassage",
+			QUOTE: "#/components/schemas/EvidenceQuote",
+			SECTION: "#/components/schemas/EvidenceSection",
+			THREAD: "#/components/schemas/EvidenceThread",
+			UNAVAILABLE: "#/components/schemas/EvidenceUnavailable",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/EvidenceUnavailable",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceQuote",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceDiff",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceMessage",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceThread",
+		},
+		{
+			$ref: "#/components/schemas/EvidencePassage",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceSection",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceHeader",
+		},
+		{
+			$ref: "#/components/schemas/EvidenceComment",
+		},
+	],
+} as const;
+
 export const EvidencePlaceSchema = {
 	type: "object",
 	description: "Where a piece of evidence is, without its words.",
@@ -5133,6 +5403,133 @@ export const EvidencePlaceSchema = {
 		},
 	},
 	required: ["endLine", "path", "side", "sourceKind", "startLine"],
+} as const;
+
+export const EvidenceQuoteSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["QUOTE"],
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		quote: {
+			type: "string",
+		},
+	},
+	required: ["kind", "omissions", "quote"],
+} as const;
+
+export const EvidenceSectionSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["SECTION"],
+		},
+		nodes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceNode",
+			},
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		selectedId: {
+			type: "string",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["kind", "nodes", "omissions", "selectedId", "source"],
+} as const;
+
+export const EvidenceThreadSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["THREAD"],
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		omissions: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		resolved: {
+			type: "boolean",
+		},
+		selected: {
+			type: "integer",
+			format: "int32",
+		},
+		source: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		turns: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceTurn",
+			},
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["kind", "omissions", "selected", "source", "turns"],
+} as const;
+
+export const EvidenceTurnSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		message: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		sentAt: {
+			type: "string",
+			format: "date-time",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["author", "message", "text"],
+} as const;
+
+export const EvidenceUnavailableSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["UNAVAILABLE"],
+		},
+	},
+	required: ["kind"],
 } as const;
 
 export const ExpectedAnswerSchema = {
@@ -6875,17 +7272,9 @@ export const HiddenContributorSchema = {
 	type: "object",
 	description: "A contributor hidden from workspace activity",
 	properties: {
-		avatarUrl: {
-			type: "string",
-			description: "URL to the user's avatar image",
-		},
 		email: {
 			type: "string",
 			description: "Always empty",
-		},
-		htmlUrl: {
-			type: "string",
-			description: "URL to the user's profile on the git provider",
 		},
 		id: {
 			type: "integer",
@@ -6896,12 +7285,11 @@ export const HiddenContributorSchema = {
 			type: "string",
 			description: "Login/username of the user",
 		},
-		name: {
-			type: "string",
-			description: "Display name of the user",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["avatarUrl", "htmlUrl", "id", "login", "name"],
+	required: ["id", "login", "reference"],
 } as const;
 
 export const HoldRestoreSendsRequestSchema = {
@@ -7112,6 +7500,9 @@ export const HostBoardReviewSummarySchema = {
 			description:
 				"Absent while there is none. A closed review without it has only its observations.",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -7120,7 +7511,7 @@ export const HostBoardReviewSummarySchema = {
 			type: "string",
 		},
 	},
-	required: ["closed", "createdAt", "reviewId", "statusText"],
+	required: ["closed", "createdAt", "reference", "reviewId", "statusText"],
 } as const;
 
 export const HostCaptureDraftSchema = {
@@ -7570,6 +7961,9 @@ export const IdentityViewSchema = {
 		providerType: {
 			type: "string",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		subject: {
 			type: "string",
 		},
@@ -7580,7 +7974,7 @@ export const IdentityViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["id", "providerType", "subject"],
+	required: ["id", "providerType", "reference", "subject"],
 } as const;
 
 export const InapplicabilityWarrantSchema = {
@@ -7722,11 +8116,21 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		scope: {
 			$ref: "#/components/schemas/ScopeWords",
 		},
 	},
-	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
+	required: [
+		"credentialsStored",
+		"displayName",
+		"kind",
+		"managedAtProvider",
+		"nextAction",
+		"reference",
+	],
 } as const;
 
 export const IntegrationFamilySchema = {
@@ -7910,9 +8314,6 @@ export const ItemFactsSchema = {
 export const ItemRefSchema = {
 	type: "object",
 	properties: {
-		container: {
-			type: "string",
-		},
 		id: {
 			type: "string",
 			pattern: "^[1-9][0-9]*$",
@@ -7920,31 +8321,19 @@ export const ItemRefSchema = {
 		kind: {
 			type: "string",
 		},
-		label: {
-			type: "string",
-		},
 		parentId: {
 			type: "string",
 			pattern: "^[1-9][0-9]*$",
 		},
-		path: {
-			type: "string",
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		removedAt: {
 			type: "string",
 			format: "date-time",
 		},
-		title: {
-			type: "string",
-		},
-		url: {
-			type: "string",
-		},
 	},
-	required: ["id", "kind", "label"],
+	required: ["id", "kind", "reference"],
 } as const;
 
 export const ItemTraceSchema = {
@@ -8080,24 +8469,20 @@ export const LabelInfoSchema = {
 	properties: {
 		color: {
 			type: "string",
-			description: "Hex color code of the label (without #)",
-			example: "d73a4a",
 		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the label",
 		},
-		name: {
-			type: "string",
-			description: "Name of the label",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		repository: {
 			$ref: "#/components/schemas/RepositoryInfo",
-			description: "Repository the label belongs to",
 		},
 	},
-	required: ["color", "id", "name"],
+	required: ["color", "id", "reference"],
 } as const;
 
 export const LabelParamSchema = {
@@ -9753,8 +10138,8 @@ export const MyReviewSchema = {
 		itemId: {
 			type: "string",
 		},
-		label: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		reviewId: {
 			type: "string",
@@ -9764,7 +10149,7 @@ export const MyReviewSchema = {
 			$ref: "#/components/schemas/ReviewStatus",
 		},
 	},
-	required: ["createdAt", "itemId", "label", "reviewId", "status"],
+	required: ["createdAt", "itemId", "reference", "reviewId", "status"],
 } as const;
 
 export const NarrowResearchReservedDaysSchema = {
@@ -10380,6 +10765,11 @@ export const OffsetPageDTOWorkspaceMembershipSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OpenEvidencePieceSchema = {
+	type: "string",
+	enum: ["CITATION", "PROBLEM", "QUESTION", "EXAMPLE", "HEADER", "COMMENT"],
+} as const;
+
 export const OpenQuestionSchema = {
 	type: "object",
 	properties: {
@@ -10425,8 +10815,12 @@ export const OpenWorkSchema = {
 			description:
 				"Open pull requests by other people that ask one of this member's teams for a review, and not this member: not asking them directly, and not yet approved or sent back by them. Drafts are excluded. GitHub only; GitLab has no team reviewers, so a GitLab workspace lists none.",
 		},
+		viewerId: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["issues", "pullRequests", "reviewRequests", "teamReviewRequests"],
+	required: ["issues", "pullRequests", "reviewRequests", "teamReviewRequests", "viewerId"],
 } as const;
 
 export const OperatorStatementSchema = {
@@ -10580,9 +10974,8 @@ export const OutlineCollectionSchema = {
 			format: "date-time",
 			description: "When this collection last completed a full reconcile pass, if any",
 		},
-		name: {
-			type: ["string", "null"],
-			description: "Collection name as shown in Outline, if known",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		state: {
 			$ref: "#/components/schemas/OutlineCollectionMirrorState",
@@ -10610,7 +11003,7 @@ export const OutlineCollectionSchema = {
 		"id",
 		"lastSyncError",
 		"lastSyncedAt",
-		"name",
+		"reference",
 		"state",
 		"syncStatus",
 		"urlId",
@@ -14483,25 +14876,113 @@ export const ProviderChangesStateSchema = {
 	enum: ["ALLOWED", "ADDRESS_CHANGED", "ADDRESS_UNKNOWN", "HELD"],
 } as const;
 
+export const ProviderFactSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["code", "name"],
+} as const;
+
 export const ProviderIdentityRefSchema = {
 	type: "object",
 	properties: {
-		avatarUrl: {
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+	},
+	required: ["reference"],
+} as const;
+
+export const ProviderNounSchema = {
+	type: "object",
+	properties: {
+		many: {
 			type: "string",
 		},
-		displayName: {
+		one: {
 			type: "string",
 		},
-		login: {
+	},
+	required: ["many", "one"],
+} as const;
+
+export const ProviderOriginSchema = {
+	type: "object",
+	properties: {
+		host: {
+			type: "string",
+		},
+		name: {
 			type: "string",
 		},
 		provider: {
 			type: "string",
 			description: "Extensible enum: a client accepts a value that the examples do not name.",
-			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
+			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
+		},
+		sourceKey: {
+			type: "string",
 		},
 	},
-	required: ["provider"],
+	required: ["name", "provider", "sourceKey"],
+} as const;
+
+export const ProviderPlaceSchema = {
+	discriminator: {
+		mapping: {
+			AVAILABLE: "#/components/schemas/VisibleProviderPlace",
+			REMOVED: "#/components/schemas/VisibleProviderPlace",
+			UNAVAILABLE: "#/components/schemas/UnavailableReference",
+		},
+		propertyName: "availability",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/VisibleProviderPlace",
+		},
+		{
+			$ref: "#/components/schemas/UnavailableReference",
+		},
+	],
+	properties: {
+		availability: {
+			type: "string",
+		},
+	},
+	required: ["availability"],
+} as const;
+
+export const ProviderReferenceSchema = {
+	description:
+		"A reference is local to a workspace. A visible object is identified by its source, kind and opaque id.",
+	discriminator: {
+		mapping: {
+			AVAILABLE: "#/components/schemas/VisibleReference",
+			REMOVED: "#/components/schemas/VisibleReference",
+			UNAVAILABLE: "#/components/schemas/UnavailableReference",
+		},
+		propertyName: "availability",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		{
+			$ref: "#/components/schemas/UnavailableReference",
+		},
+	],
+	properties: {
+		availability: {
+			type: "string",
+		},
+	},
+	required: ["availability"],
 } as const;
 
 export const ProviderResourceAdapterResourceTypeSchema = {
@@ -14596,6 +15077,23 @@ export const ProviderResourceOperationStateSchema = {
 		"NEEDS_AUTHORIZATION",
 		"CONFIRMATION_REQUIRED",
 	],
+} as const;
+
+export const ProviderStateSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["code", "name"],
 } as const;
 
 export const PublicActivitySchema = {
@@ -14749,9 +15247,6 @@ export const PublicActivityOnboardingRequestSchema = {
 export const PublicActivityPersonSchema = {
 	type: "object",
 	properties: {
-		avatarUrl: {
-			type: "string",
-		},
 		counts: {
 			$ref: "#/components/schemas/PublicActivityCounts",
 		},
@@ -14762,11 +15257,8 @@ export const PublicActivityPersonSchema = {
 		login: {
 			type: "string",
 		},
-		name: {
-			type: "string",
-		},
-		profileUrl: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		weeks: {
 			type: "array",
@@ -14775,7 +15267,7 @@ export const PublicActivityPersonSchema = {
 			},
 		},
 	},
-	required: ["avatarUrl", "counts", "login", "name", "profileUrl", "weeks"],
+	required: ["counts", "login", "reference", "weeks"],
 } as const;
 
 export const PublicActivityPersonDetailSchema = {
@@ -14838,20 +15330,14 @@ export const PublicActivityPersonDetailSchema = {
 export const PublicActivityPersonIdentitySchema = {
 	type: "object",
 	properties: {
-		avatarUrl: {
-			type: "string",
-		},
-		htmlUrl: {
-			type: "string",
-		},
 		login: {
 			type: "string",
 		},
-		name: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["avatarUrl", "htmlUrl", "login", "name"],
+	required: ["login", "reference"],
 } as const;
 
 export const PublicActivityPersonRepositorySchema = {
@@ -14907,11 +15393,11 @@ export const PublicActivityRepositorySchema = {
 		key: {
 			type: "string",
 		},
-		name: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["key", "name"],
+	required: ["key", "reference"],
 } as const;
 
 export const PublicActivityReviewBreakdownSchema = {
@@ -14961,15 +15447,11 @@ export const PublicActivityWorkSchema = {
 export const PublicActivityWorkSummarySchema = {
 	type: "object",
 	properties: {
-		htmlUrl: {
-			type: "string",
-		},
 		isDraft: {
 			type: "boolean",
 		},
-		number: {
-			type: "integer",
-			format: "int32",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		repository: {
 			$ref: "#/components/schemas/PublicActivityRepository",
@@ -14977,14 +15459,11 @@ export const PublicActivityWorkSummarySchema = {
 		state: {
 			$ref: "#/components/schemas/IssueState",
 		},
-		title: {
-			type: "string",
-		},
 		type: {
 			$ref: "#/components/schemas/WorkItemType",
 		},
 	},
-	required: ["htmlUrl", "isDraft", "number", "repository", "state", "title", "type"],
+	required: ["isDraft", "reference", "repository", "state", "type"],
 } as const;
 
 export const PublicActivityWorkspaceSettingsSchema = {
@@ -15723,15 +16202,9 @@ export const RepositoryInfoSchema = {
 	properties: {
 		description: {
 			type: "string",
-			description: "Description of the repository",
 		},
 		hiddenFromContributions: {
 			type: "boolean",
-			description: "Whether activity in this repository is left out of a team's activity",
-		},
-		htmlUrl: {
-			type: "string",
-			description: "URL to the repository on the git provider",
 		},
 		id: {
 			type: "integer",
@@ -15740,21 +16213,15 @@ export const RepositoryInfoSchema = {
 		},
 		labels: {
 			type: "array",
-			description: "Labels defined in the repository",
 			items: {
 				$ref: "#/components/schemas/LabelInfo",
 			},
 		},
-		name: {
-			type: "string",
-			description: "Name of the repository",
-		},
-		nameWithOwner: {
-			type: "string",
-			description: "Full name including owner (e.g., 'owner/repo')",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["hiddenFromContributions", "htmlUrl", "id", "name", "nameWithOwner"],
+	required: ["hiddenFromContributions", "id", "reference"],
 } as const;
 
 export const RepositoryReviewRequestSchema = {
@@ -18872,11 +19339,14 @@ export const ReviewPersonSchema = {
 		displayName: {
 			type: ["string", "null"],
 		},
-		providerLogin: {
-			type: ["string", "null"],
+		identities: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
 		},
 	},
-	required: ["accountId", "avatarUrl", "displayName", "providerLogin"],
+	required: ["accountId", "avatarUrl", "displayName", "identities"],
 } as const;
 
 export const ReviewPracticeSchema = {
@@ -22084,10 +22554,6 @@ export const SlackMonitoredChannelSchema = {
 	type: "object",
 	description: "An allow-listed Slack channel with its consent state",
 	properties: {
-		channelName: {
-			type: ["string", "null"],
-			description: "Human-readable channel name, if known",
-		},
 		consentAnnouncedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -22108,6 +22574,9 @@ export const SlackMonitoredChannelSchema = {
 			description: "Internal allow-list row id",
 			pattern: "^[1-9][0-9]*$",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		slackChannelId: {
 			type: "string",
 			description: "Slack channel id (stable C…/G… id; the natural key)",
@@ -22118,11 +22587,11 @@ export const SlackMonitoredChannelSchema = {
 		},
 	},
 	required: [
-		"channelName",
 		"consentAnnouncedAt",
 		"consentState",
 		"createdAt",
 		"id",
+		"reference",
 		"slackChannelId",
 		"slackTeamId",
 	],
@@ -22576,9 +23045,8 @@ export const SyncResourceStateSchema = {
 			format: "date-time",
 			description: "Last successful sync timestamp across all entity classes",
 		},
-		name: {
-			type: "string",
-			description: "Display name",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		state: {
 			type: "string",
@@ -22594,7 +23062,7 @@ export const SyncResourceStateSchema = {
 			description: "Vendor-reported upstream count, if cheaply available",
 		},
 	},
-	required: ["counts", "externalId", "freshness", "id", "name", "state", "type"],
+	required: ["counts", "externalId", "freshness", "id", "reference", "state", "type"],
 } as const;
 
 export const SyncResourceStateTypeSchema = {
@@ -22613,10 +23081,6 @@ export const TeamInfoSchema = {
 		hidden: {
 			type: "boolean",
 			description: "Whether the team is hidden from workspace activity",
-		},
-		htmlUrl: {
-			type: "string",
-			description: "URL to the team's page on the git provider",
 		},
 		id: {
 			type: "integer",
@@ -22643,10 +23107,6 @@ export const TeamInfoSchema = {
 			description:
 				"Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction",
 		},
-		name: {
-			type: "string",
-			description: "Name of the team",
-		},
 		organization: {
 			type: "string",
 			description: "Organization the team belongs to",
@@ -22659,6 +23119,9 @@ export const TeamInfoSchema = {
 		privacy: {
 			$ref: "#/components/schemas/TeamPrivacy",
 			description: "Privacy level of the team (SECRET or VISIBLE)",
+		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		repoPermissionCount: {
 			type: "integer",
@@ -22683,7 +23146,7 @@ export const TeamInfoSchema = {
 		"labels",
 		"members",
 		"membershipCount",
-		"name",
+		"reference",
 		"repoPermissionCount",
 		"repositories",
 		"slug",
@@ -22704,13 +23167,11 @@ export const TeamRefSchema = {
 			format: "int64",
 			description: "Identifier of the team",
 		},
-		name: {
-			type: "string",
-			description: "Name of the team",
-			example: "Platform",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["id", "name"],
+	required: ["id", "reference"],
 } as const;
 
 export const TeamSummarySchema = {
@@ -22725,18 +23186,10 @@ export const TeamSummarySchema = {
 			type: "boolean",
 			description: "Whether the team is hidden from workspace activity",
 		},
-		htmlUrl: {
-			type: "string",
-			description: "URL to the team's page on the git provider",
-		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the team",
-		},
-		name: {
-			type: "string",
-			description: "Name of the team",
 		},
 		organization: {
 			type: "string",
@@ -22751,8 +23204,11 @@ export const TeamSummarySchema = {
 			$ref: "#/components/schemas/TeamPrivacy",
 			description: "Privacy level of the team (SECRET or VISIBLE)",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 	},
-	required: ["hidden", "id", "name"],
+	required: ["hidden", "id", "reference"],
 } as const;
 
 export const TimeBucketSizeSchema = {
@@ -23055,6 +23511,18 @@ export const TriggerSyncJobRequestSchema = {
 		},
 	},
 	required: ["type"],
+} as const;
+
+export const UnavailableReferenceSchema = {
+	type: "object",
+	properties: {
+		availability: {
+			type: "string",
+			description: "Extensible enum: a client accepts a value that the examples do not name.",
+			examples: ["UNAVAILABLE"],
+		},
+	},
+	required: ["availability"],
 } as const;
 
 export const UnverifiableReasonSchema = {
@@ -23951,14 +24419,6 @@ export const UserInfoSchema = {
 	type: "object",
 	description: "Information about a user from the git provider",
 	properties: {
-		avatarUrl: {
-			type: "string",
-			description: "URL to the user's avatar image",
-		},
-		htmlUrl: {
-			type: "string",
-			description: "URL to the user's profile on the git provider",
-		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -23968,12 +24428,11 @@ export const UserInfoSchema = {
 			type: "string",
 			description: "Login/username of the user",
 		},
-		name: {
-			type: "string",
-			description: "Display name of the user",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["avatarUrl", "htmlUrl", "id", "login", "name"],
+	required: ["id", "login", "reference"],
 } as const;
 
 export const UserSettingsSchema = {
@@ -24012,8 +24471,8 @@ export const UserTeamsSchema = {
 		login: {
 			type: "string",
 		},
-		name: {
-			type: "string",
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		teams: {
 			type: "array",
@@ -24022,11 +24481,8 @@ export const UserTeamsSchema = {
 			},
 			uniqueItems: true,
 		},
-		url: {
-			type: "string",
-		},
 	},
-	required: ["id", "login", "name", "teams", "url"],
+	required: ["id", "login", "reference", "teams"],
 } as const;
 
 export const ValueSchema = {
@@ -24092,6 +24548,106 @@ export const VisibilityUpdateSchema = {
 		},
 	},
 	required: ["hidden"],
+} as const;
+
+export const VisibleProviderPlaceSchema = {
+	type: "object",
+	description: "A place cannot have a place of its own.",
+	properties: {
+		availability: {
+			type: "string",
+			description: "Extensible enum: a client accepts a value that the examples do not name.",
+			examples: ["AVAILABLE", "REMOVED"],
+		},
+		avatarUrl: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		nativeLabel: {
+			type: "string",
+		},
+		noun: {
+			$ref: "#/components/schemas/ProviderNoun",
+		},
+		origin: {
+			$ref: "#/components/schemas/ProviderOrigin",
+		},
+		path: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/ProviderState",
+		},
+		title: {
+			type: "string",
+		},
+		traits: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderFact",
+			},
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["availability", "id", "kind", "noun", "origin"],
+} as const;
+
+export const VisibleReferenceSchema = {
+	type: "object",
+	properties: {
+		availability: {
+			type: "string",
+			description: "Extensible enum: a client accepts a value that the examples do not name.",
+			examples: ["AVAILABLE", "REMOVED"],
+		},
+		avatarUrl: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		nativeLabel: {
+			type: "string",
+		},
+		noun: {
+			$ref: "#/components/schemas/ProviderNoun",
+		},
+		origin: {
+			$ref: "#/components/schemas/ProviderOrigin",
+		},
+		path: {
+			type: "string",
+		},
+		place: {
+			$ref: "#/components/schemas/ProviderPlace",
+		},
+		state: {
+			$ref: "#/components/schemas/ProviderState",
+		},
+		title: {
+			type: "string",
+		},
+		traits: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderFact",
+			},
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["availability", "id", "kind", "noun", "origin"],
 } as const;
 
 export const WebVitalSchema = {
@@ -24348,10 +24904,6 @@ export const WorkItemSchema = {
 			format: "date-time",
 			description: "When it was created",
 		},
-		htmlUrl: {
-			type: "string",
-			description: "Link to the pull request or issue on the provider",
-		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -24361,11 +24913,8 @@ export const WorkItemSchema = {
 			type: "boolean",
 			description: "Whether the pull request is a draft; false for issues",
 		},
-		number: {
-			type: "integer",
-			format: "int32",
-			description: "Number within the repository",
-			example: 42,
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		repository: {
 			$ref: "#/components/schemas/RepositoryInfo",
@@ -24395,10 +24944,6 @@ export const WorkItemSchema = {
 			$ref: "#/components/schemas/IssueState",
 			description: "Current state",
 		},
-		title: {
-			type: "string",
-			description: "Title",
-		},
 		type: {
 			$ref: "#/components/schemas/WorkItemType",
 			description: "Whether this is a pull request or an issue",
@@ -24409,7 +24954,7 @@ export const WorkItemSchema = {
 			description: "When it was last updated",
 		},
 	},
-	required: ["id", "isDraft", "number", "state", "title", "type"],
+	required: ["id", "isDraft", "reference", "state", "type"],
 } as const;
 
 export const WorkItemListSchema = {
@@ -24458,6 +25003,9 @@ export const WorkOptionSchema = {
 				$ref: "#/components/schemas/WorkEvent",
 			},
 		},
+		group: {
+			type: "string",
+		},
 		kind: {
 			type: "string",
 		},
@@ -24473,6 +25021,12 @@ export const WorkOptionSchema = {
 		part: {
 			$ref: "#/components/schemas/WorkNoun",
 		},
+		peopleRoles: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
 		provider: {
 			$ref: "#/components/schemas/IntegrationKind",
 		},
@@ -24482,8 +25036,25 @@ export const WorkOptionSchema = {
 				$ref: "#/components/schemas/AboutRole",
 			},
 		},
+		sources: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
+		},
 	},
-	required: ["events", "kind", "name", "onWork", "part", "provider", "roles"],
+	required: [
+		"events",
+		"group",
+		"kind",
+		"name",
+		"onWork",
+		"part",
+		"peopleRoles",
+		"provider",
+		"roles",
+		"sources",
+	],
 } as const;
 
 export const WorkOptionsSchema = {
@@ -24511,11 +25082,11 @@ export const WorkSourceSchema = {
 		firstRead: {
 			type: "boolean",
 		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
 		ready: {
 			type: "boolean",
+		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
 		},
 		selected: {
 			type: "boolean",
@@ -24524,7 +25095,7 @@ export const WorkSourceSchema = {
 			type: "boolean",
 		},
 	},
-	required: ["active", "failed", "provider", "ready", "selected", "usable"],
+	required: ["active", "failed", "ready", "reference", "selected", "usable"],
 } as const;
 
 export const WorkflowSchema = {
@@ -24715,6 +25286,12 @@ export const WorkspaceSchema = {
 			description:
 				"When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
 		},
+		hasRoster: {
+			type: "boolean",
+		},
+		hasScmIdentity: {
+			type: "boolean",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -24772,6 +25349,8 @@ export const WorkspaceSchema = {
 		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
+		"hasRoster",
+		"hasScmIdentity",
 		"id",
 		"practiceReviewEventEnabled",
 		"practiceReviewRequestEnabled",
@@ -24997,15 +25576,16 @@ export const WorkspaceListItemSchema = {
 			type: "boolean",
 			description: "Whether practice reviews are on",
 		},
-		providerType: {
-			$ref: "#/components/schemas/IdentityProviderType",
-			description:
-				"High-level git provider type (GITHUB or GITLAB), or null if no SCM connection bound",
-		},
 		publishesPublicActivity: {
 			type: "boolean",
 			description:
 				"Whether the public activity page is live: the instance allows it and the workspace turned it on",
+		},
+		sites: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
 		},
 		status: {
 			$ref: "#/components/schemas/WorkspaceStatus",
@@ -25029,6 +25609,7 @@ export const WorkspaceListItemSchema = {
 		"onlyOwner",
 		"practicesEnabled",
 		"publishesPublicActivity",
+		"sites",
 		"status",
 		"workspaceAddress",
 		"workspaceSlug",
@@ -25569,6 +26150,9 @@ export const WorkspaceOnboardingLinkSchema = {
 		providerType: {
 			type: "string",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		registrationId: {
 			type: "string",
 		},
@@ -25579,7 +26163,15 @@ export const WorkspaceOnboardingLinkSchema = {
 			type: "string",
 		},
 	},
-	required: ["available", "connectionId", "displayName", "linked", "providerType", "required"],
+	required: [
+		"available",
+		"connectionId",
+		"displayName",
+		"linked",
+		"providerType",
+		"reference",
+		"required",
+	],
 } as const;
 
 export const WorkspaceOnboardingSettingsSchema = {

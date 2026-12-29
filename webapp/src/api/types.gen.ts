@@ -190,7 +190,7 @@ export type ActivityPersonDetail = {
 export type ActivityRepository = {
 	id: number;
 	key: string;
-	name: string;
+	reference: ProviderReference;
 };
 
 export type ActivityRepositoryCounts = {
@@ -207,8 +207,8 @@ export type ActivitySparklineWeek = {
 export type ActivityTeam = {
 	id: number;
 	key: string;
-	name: string;
 	parentId?: number;
+	reference: ProviderReference;
 };
 
 export type ActivityWeek = {
@@ -269,16 +269,11 @@ export type ActivityWorkList = {
 	tooLong: boolean;
 };
 
-/**
- * A pull request or issue, with what a link to it shows
- */
 export type ActivityWorkReference = {
-	htmlUrl?: string;
 	isDraft: boolean;
-	number: number;
+	reference: ProviderReference;
 	repository: ActivityRepository;
 	state: IssueState;
-	title: string;
 	type: WorkItemType;
 };
 
@@ -1268,6 +1263,7 @@ export type ConnectionDetail = {
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	reference: ProviderReference;
 	state: ConnectionState;
 	tokenExpiresAt?: Date;
 	tokenExpiryCheckedAt?: Date;
@@ -1352,6 +1348,7 @@ export type ConnectionSummary = {
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	reference: ProviderReference;
 	state: ConnectionState;
 	updatedAt: Date;
 };
@@ -1412,6 +1409,7 @@ export type ConnectionSyncStatus = {
 	 * Current rate-limit budget, if known
 	 */
 	rateLimit?: RateLimitSnapshot;
+	reference: ProviderReference;
 	/**
 	 * Resource-level rollup
 	 */
@@ -2631,6 +2629,103 @@ export type EvidenceCitation = {
 	verification: CitationProof | null;
 };
 
+export type EvidenceComment = {
+	kind: "COMMENT";
+	observedAt?: Date;
+	omissions: Array<string>;
+	sentAt?: Date;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
+export type EvidenceDiff = {
+	comment?: EvidenceTurn;
+	endLine: number;
+	hunk: string;
+	kind: "DIFF";
+	observedAt?: Date;
+	omissions: Array<string>;
+	path: string;
+	side: CitationSide;
+	source: ProviderReference;
+	startLine: number;
+	suggestion?: string;
+	version?: string;
+};
+
+export type EvidenceHeader = {
+	base?: ProviderReference;
+	checks: Array<ProviderReference>;
+	head?: ProviderReference;
+	kind: "HEADER";
+	observedAt?: Date;
+	omissions: Array<string>;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceMessage = {
+	kind: "MESSAGE";
+	observedAt?: Date;
+	omissions: Array<string>;
+	selected: number;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceNode = {
+	element: ProviderReference;
+	fromId?: string;
+	parentId?: string;
+	text?: string;
+	toId?: string;
+};
+
+export type EvidencePassage = {
+	headings: Array<string>;
+	kind: "PASSAGE";
+	observedAt?: Date;
+	omissions: Array<string>;
+	quote: string;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
+/**
+ * One opened occurrence. The renderer treats every string as text.
+ */
+export type EvidencePiece =
+	| ({
+			kind: "UNAVAILABLE";
+	  } & EvidenceUnavailable)
+	| ({
+			kind: "QUOTE";
+	  } & EvidenceQuote)
+	| ({
+			kind: "DIFF";
+	  } & EvidenceDiff)
+	| ({
+			kind: "MESSAGE";
+	  } & EvidenceMessage)
+	| ({
+			kind: "THREAD";
+	  } & EvidenceThread)
+	| ({
+			kind: "PASSAGE";
+	  } & EvidencePassage)
+	| ({
+			kind: "SECTION";
+	  } & EvidenceSection)
+	| ({
+			kind: "HEADER";
+	  } & EvidenceHeader)
+	| ({
+			kind: "COMMENT";
+	  } & EvidenceComment);
+
 /**
  * Where a piece of evidence is, without its words.
  */
@@ -2640,6 +2735,44 @@ export type EvidencePlace = {
 	side: CitationSide | null;
 	sourceKind: string;
 	startLine: null | number;
+};
+
+export type EvidenceQuote = {
+	kind: "QUOTE";
+	omissions: Array<string>;
+	quote: string;
+};
+
+export type EvidenceSection = {
+	kind: "SECTION";
+	nodes: Array<EvidenceNode>;
+	observedAt?: Date;
+	omissions: Array<string>;
+	selectedId: string;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceThread = {
+	kind: "THREAD";
+	observedAt?: Date;
+	omissions: Array<string>;
+	resolved?: boolean;
+	selected: number;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceTurn = {
+	author: ProviderReference;
+	message: ProviderReference;
+	sentAt?: Date;
+	text: string;
+};
+
+export type EvidenceUnavailable = {
+	kind: "UNAVAILABLE";
 };
 
 export type ExpectedAnswer = {
@@ -3511,17 +3644,9 @@ export type GuidanceSource = "RULE_BASED";
  */
 export type HiddenContributor = {
 	/**
-	 * URL to the user's avatar image
-	 */
-	avatarUrl: string;
-	/**
 	 * Always empty
 	 */
 	email?: string;
-	/**
-	 * URL to the user's profile on the git provider
-	 */
-	htmlUrl: string;
 	/**
 	 * Unique identifier of the user
 	 */
@@ -3530,10 +3655,7 @@ export type HiddenContributor = {
 	 * Login/username of the user
 	 */
 	login: string;
-	/**
-	 * Display name of the user
-	 */
-	name: string;
+	reference: ProviderReference;
 };
 
 export type HoldRestoreSendsRequest = {
@@ -3639,6 +3761,7 @@ export type HostBoardReviewSummary = {
 	 * Absent while there is none. A closed review without it has only its observations.
 	 */
 	feedback?: HostBoardFeedback;
+	reference: ProviderReference;
 	reviewId: string;
 	statusText: string;
 };
@@ -3887,6 +4010,7 @@ export type IdentityView = {
 	linkConfirmation?: string;
 	linkedAt?: Date;
 	providerType: string;
+	reference: ProviderReference;
 	subject: string;
 	use?: IdentityProviderUse;
 	username?: string;
@@ -3997,6 +4121,7 @@ export type IntegrationCatalogEntry = {
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	reference: ProviderReference;
 	scope?: ScopeWords;
 };
 
@@ -4064,16 +4189,11 @@ export type ItemFacts = {
 };
 
 export type ItemRef = {
-	container?: string;
 	id: string;
 	kind: string;
-	label: string;
 	parentId?: string;
-	path?: string;
-	provider?: IntegrationKind;
+	reference: ProviderReference;
 	removedAt?: Date;
-	title?: string;
-	url?: string;
 };
 
 export type ItemTrace = {
@@ -4122,21 +4242,12 @@ export type Label = {
  * Information about a label from a repository
  */
 export type LabelInfo = {
-	/**
-	 * Hex color code of the label (without #)
-	 */
 	color: string;
 	/**
 	 * Unique identifier of the label
 	 */
 	id: number;
-	/**
-	 * Name of the label
-	 */
-	name: string;
-	/**
-	 * Repository the label belongs to
-	 */
+	reference: ProviderReference;
 	repository?: RepositoryInfo;
 };
 
@@ -5096,7 +5207,7 @@ export type MyProductFeedback = {
 export type MyReview = {
 	createdAt: Date;
 	itemId: string;
-	label: string;
+	reference: ProviderReference;
 	reviewId: string;
 	status: ReviewStatus;
 };
@@ -5479,6 +5590,14 @@ export type OffsetPageDtoWorkspaceMembership = {
 	totalPages: number;
 };
 
+export type OpenEvidencePiece =
+	| "CITATION"
+	| "PROBLEM"
+	| "QUESTION"
+	| "EXAMPLE"
+	| "HEADER"
+	| "COMMENT";
+
 export type OpenQuestion = {
 	citation: EvidenceCitation | null;
 	openQuestion: string;
@@ -5505,6 +5624,7 @@ export type OpenWork = {
 	 * Open pull requests by other people that ask one of this member's teams for a review, and not this member: not asking them directly, and not yet approved or sent back by them. Drafts are excluded. GitHub only; GitLab has no team reviewers, so a GitLab workspace lists none.
 	 */
 	teamReviewRequests: WorkItemList;
+	viewerId: number;
 };
 
 /**
@@ -5611,10 +5731,7 @@ export type OutlineCollection = {
 	 * When this collection last completed a full reconcile pass, if any
 	 */
 	lastSyncedAt: Date | null;
-	/**
-	 * Collection name as shown in Outline, if known
-	 */
-	name: string | null;
+	reference: ProviderReference;
 	/**
 	 * Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)
 	 */
@@ -7146,14 +7263,36 @@ export type ProfileReviewRef = {
 
 export type ProviderChangesState = "ALLOWED" | "ADDRESS_CHANGED" | "ADDRESS_UNKNOWN" | "HELD";
 
+export type ProviderFact = {
+	code: string;
+	name: string;
+};
+
 export type ProviderIdentityRef = {
-	avatarUrl?: string;
-	displayName?: string;
-	login?: string;
+	reference: ProviderReference;
+};
+
+export type ProviderNoun = {
+	many: string;
+	one: string;
+};
+
+export type ProviderOrigin = {
+	host?: string;
+	name: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name.
 	 */
 	provider: string;
+	sourceKey: string;
+};
+
+export type ProviderPlace = (VisibleProviderPlace | UnavailableReference) & {
+	availability: string;
+};
+
+export type ProviderReference = (VisibleReference | UnavailableReference) & {
+	availability: string;
 };
 
 export type ProviderResourceAdapterResourceType =
@@ -7200,6 +7339,12 @@ export type ProviderResourceOperationState =
 	| "AWAITING_CONFIRMATION"
 	| "NEEDS_AUTHORIZATION"
 	| "CONFIRMATION_REQUIRED";
+
+export type ProviderState = {
+	code: string;
+	name: string;
+	observedAt?: Date;
+};
 
 /**
  * The public contract excludes account details, teams, automation and private activity.
@@ -7249,12 +7394,10 @@ export type PublicActivityOnboardingRequest = {
 };
 
 export type PublicActivityPerson = {
-	avatarUrl: string;
 	counts: PublicActivityCounts;
 	firstContributionAt?: Date;
 	login: string;
-	name: string;
-	profileUrl: string;
+	reference: ProviderReference;
 	weeks: Array<ActivitySparklineWeek>;
 };
 
@@ -7274,10 +7417,8 @@ export type PublicActivityPersonDetail = {
 };
 
 export type PublicActivityPersonIdentity = {
-	avatarUrl: string;
-	htmlUrl: string;
 	login: string;
-	name: string;
+	reference: ProviderReference;
 };
 
 export type PublicActivityPersonRepository = {
@@ -7302,7 +7443,7 @@ export type PublicActivityPolicy = {
 
 export type PublicActivityRepository = {
 	key: string;
-	name: string;
+	reference: ProviderReference;
 };
 
 export type PublicActivityReviewBreakdown = {
@@ -7322,12 +7463,10 @@ export type PublicActivityWork = {
 };
 
 export type PublicActivityWorkSummary = {
-	htmlUrl: string;
 	isDraft: boolean;
-	number: number;
+	reference: ProviderReference;
 	repository: PublicActivityRepository;
 	state: IssueState;
-	title: string;
 	type: WorkItemType;
 };
 
@@ -7719,34 +7858,14 @@ export type ReplaceConnectionTokenRequest = {
  * Information about a git repository
  */
 export type RepositoryInfo = {
-	/**
-	 * Description of the repository
-	 */
 	description?: string;
-	/**
-	 * Whether activity in this repository is left out of a team's activity
-	 */
 	hiddenFromContributions: boolean;
-	/**
-	 * URL to the repository on the git provider
-	 */
-	htmlUrl: string;
 	/**
 	 * Unique identifier of the repository
 	 */
 	id: number;
-	/**
-	 * Labels defined in the repository
-	 */
 	labels?: Array<LabelInfo>;
-	/**
-	 * Name of the repository
-	 */
-	name: string;
-	/**
-	 * Full name including owner (e.g., 'owner/repo')
-	 */
-	nameWithOwner: string;
+	reference: ProviderReference;
 };
 
 export type RepositoryReviewRequest = {
@@ -8757,7 +8876,7 @@ export type ReviewPerson = {
 	accountId: string;
 	avatarUrl: string | null;
 	displayName: string | null;
-	providerLogin: string | null;
+	identities: Array<ProviderReference>;
 };
 
 export type ReviewPractice = {
@@ -9860,10 +9979,6 @@ export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
  */
 export type SlackMonitoredChannel = {
 	/**
-	 * Human-readable channel name, if known
-	 */
-	channelName: string | null;
-	/**
 	 * When the in-channel consent announcement was posted (stamped on first activation)
 	 */
 	consentAnnouncedAt: Date | null;
@@ -9879,6 +9994,7 @@ export type SlackMonitoredChannel = {
 	 * Internal allow-list row id
 	 */
 	id: string;
+	reference: ProviderReference;
 	/**
 	 * Slack channel id (stable C…/G… id; the natural key)
 	 */
@@ -10201,10 +10317,7 @@ export type SyncResourceState = {
 	 * Last successful sync timestamp across all entity classes
 	 */
 	lastSyncedAt?: Date;
-	/**
-	 * Display name
-	 */
-	name: string;
+	reference: ProviderReference;
 	/**
 	 * Integration-defined status string
 	 */
@@ -10234,10 +10347,6 @@ export type TeamInfo = {
 	 */
 	hidden: boolean;
 	/**
-	 * URL to the team's page on the git provider
-	 */
-	htmlUrl?: string;
-	/**
 	 * Unique identifier of the team
 	 */
 	id: number;
@@ -10254,10 +10363,6 @@ export type TeamInfo = {
 	 */
 	membershipCount: number;
 	/**
-	 * Name of the team
-	 */
-	name: string;
-	/**
 	 * Organization the team belongs to
 	 */
 	organization?: string;
@@ -10269,6 +10374,7 @@ export type TeamInfo = {
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+	reference: ProviderReference;
 	/**
 	 * Count of repository permissions
 	 */
@@ -10293,10 +10399,7 @@ export type TeamRef = {
 	 * Identifier of the team
 	 */
 	id: number;
-	/**
-	 * Name of the team
-	 */
-	name: string;
+	reference: ProviderReference;
 };
 
 /**
@@ -10312,17 +10415,9 @@ export type TeamSummary = {
 	 */
 	hidden: boolean;
 	/**
-	 * URL to the team's page on the git provider
-	 */
-	htmlUrl?: string;
-	/**
 	 * Unique identifier of the team
 	 */
 	id: number;
-	/**
-	 * Name of the team
-	 */
-	name: string;
 	/**
 	 * Organization the team belongs to
 	 */
@@ -10335,6 +10430,7 @@ export type TeamSummary = {
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+	reference: ProviderReference;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -10453,6 +10549,13 @@ export type TriggerSyncJobRequest = {
 	 * Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.
 	 */
 	type: "INITIAL" | "RECONCILIATION" | "BACKFILL";
+};
+
+export type UnavailableReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
 };
 
 /**
@@ -11030,14 +11133,6 @@ export type UsedIn = {
  */
 export type UserInfo = {
 	/**
-	 * URL to the user's avatar image
-	 */
-	avatarUrl: string;
-	/**
-	 * URL to the user's profile on the git provider
-	 */
-	htmlUrl: string;
-	/**
 	 * Unique identifier of the user
 	 */
 	id: number;
@@ -11045,10 +11140,7 @@ export type UserInfo = {
 	 * Login/username of the user
 	 */
 	login: string;
-	/**
-	 * Display name of the user
-	 */
-	name: string;
+	reference: ProviderReference;
 };
 
 /**
@@ -11070,9 +11162,8 @@ export type UserTeams = {
 	hidden?: boolean;
 	id: number;
 	login: string;
-	name: string;
+	reference: ProviderReference;
 	teams: Array<TeamSummary>;
-	url: string;
 };
 
 export type Value = {
@@ -11110,6 +11201,46 @@ export type VersionWorkflow = {
  */
 export type VisibilityUpdate = {
 	hidden: boolean;
+};
+
+/**
+ * A place cannot have a place of its own.
+ */
+export type VisibleProviderPlace = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
+};
+
+export type VisibleReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	place?: ProviderPlace;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
 };
 
 /**
@@ -11240,10 +11371,6 @@ export type WorkItem = {
 	 */
 	createdAt?: Date;
 	/**
-	 * Link to the pull request or issue on the provider
-	 */
-	htmlUrl?: string;
-	/**
 	 * Identifier of the pull request or issue
 	 */
 	id: number;
@@ -11251,10 +11378,7 @@ export type WorkItem = {
 	 * Whether the pull request is a draft; false for issues
 	 */
 	isDraft: boolean;
-	/**
-	 * Number within the repository
-	 */
-	number: number;
+	reference: ProviderReference;
 	/**
 	 * The repository
 	 */
@@ -11275,10 +11399,6 @@ export type WorkItem = {
 	 * Current state
 	 */
 	state: IssueState;
-	/**
-	 * Title
-	 */
-	title: string;
 	/**
 	 * Whether this is a pull request or an issue
 	 */
@@ -11312,12 +11432,15 @@ export type WorkNoun = {
 
 export type WorkOption = {
 	events: Array<WorkEvent>;
+	group: string;
 	kind: string;
 	name: WorkNoun;
 	onWork: Array<CopyCapability>;
 	part: WorkNoun;
+	peopleRoles: Array<string>;
 	provider: IntegrationKind;
 	roles: Array<AboutRole>;
+	sources: Array<ProviderReference>;
 };
 
 export type WorkOptions = {
@@ -11328,8 +11451,8 @@ export type WorkSource = {
 	active: boolean;
 	failed: boolean;
 	firstRead?: boolean;
-	provider: IntegrationKind;
 	ready: boolean;
+	reference: ProviderReference;
 	selected: boolean;
 	usable: boolean;
 };
@@ -11433,6 +11556,8 @@ export type Workspace = {
 	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
 	 */
 	eraseAfter?: Date;
+	hasRoster: boolean;
+	hasScmIdentity: boolean;
 	/**
 	 * Unique identifier of the workspace
 	 */
@@ -11598,13 +11723,10 @@ export type WorkspaceListItem = {
 	 */
 	practicesEnabled: boolean;
 	/**
-	 * High-level git provider type (GITHUB or GITLAB), or null if no SCM connection bound
-	 */
-	providerType?: IdentityProviderType;
-	/**
 	 * Whether the public activity page is live: the instance allows it and the workspace turned it on
 	 */
 	publishesPublicActivity: boolean;
+	sites: Array<ProviderReference>;
 	/**
 	 * Current lifecycle status of the workspace
 	 */
@@ -11966,6 +12088,7 @@ export type WorkspaceOnboardingLink = {
 	displayName: string;
 	linked: boolean;
 	providerType: string;
+	reference: ProviderReference;
 	registrationId?: string;
 	required: boolean;
 	teamName?: string;
@@ -22489,6 +22612,44 @@ export type GetHostBoardReviewResponses = {
 export type GetHostBoardReviewResponse =
 	GetHostBoardReviewResponses[keyof GetHostBoardReviewResponses];
 
+export type GetBoardEvidenceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		boardKey: string;
+		reviewId: string;
+		resultId: string;
+		index: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+};
+
+export type GetBoardEvidenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetBoardEvidenceError = GetBoardEvidenceErrors[keyof GetBoardEvidenceErrors];
+
+export type GetBoardEvidenceResponses = {
+	/**
+	 * OK
+	 */
+	200: EvidencePiece;
+};
+
+export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
+
 export type ListHostPracticesData = {
 	body?: never;
 	path: {
@@ -27144,6 +27305,46 @@ export type GetOwnResultResponses = {
 };
 
 export type GetOwnResultResponse = GetOwnResultResponses[keyof GetOwnResultResponses];
+
+export type GetOwnEvidenceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		resultId: string;
+		piece: OpenEvidencePiece;
+	};
+	query?: {
+		index?: number;
+		problemId?: string;
+		discussion?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}";
+};
+
+export type GetOwnEvidenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnEvidenceError = GetOwnEvidenceErrors[keyof GetOwnEvidenceErrors];
+
+export type GetOwnEvidenceResponses = {
+	/**
+	 * OK
+	 */
+	200: EvidencePiece;
+};
+
+export type GetOwnEvidenceResponse = GetOwnEvidenceResponses[keyof GetOwnEvidenceResponses];
 
 export type ListReviewBatchesData = {
 	body?: never;

@@ -62,6 +62,15 @@ import type {
 	DismissRestoreNoticeResponse,
 	EditMyProductFeedbackDraftResponse,
 	EditPracticeCaseNoteResponse,
+	EvidenceComment,
+	EvidenceDiff,
+	EvidenceHeader,
+	EvidenceMessage,
+	EvidencePassage,
+	EvidenceQuote,
+	EvidenceSection,
+	EvidenceThread,
+	EvidenceUnavailable,
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
@@ -72,6 +81,7 @@ import type {
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetAllTeamsResponse,
+	GetBoardEvidenceResponse,
 	GetConnectionSyncStatusResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
@@ -93,6 +103,7 @@ import type {
 	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
+	GetOwnEvidenceResponse,
 	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
@@ -2125,6 +2136,566 @@ export const getHostBoardReviewResponseTransformer = async (
 	return data;
 };
 
+const evidencePieceSchemaResponseTransformer = (data: any) => {
+	data = ((
+		value:
+			| ({
+					kind: "UNAVAILABLE";
+			  } & EvidenceUnavailable)
+			| ({
+					kind: "QUOTE";
+			  } & EvidenceQuote)
+			| ({
+					kind: "DIFF";
+			  } & EvidenceDiff)
+			| ({
+					kind: "MESSAGE";
+			  } & EvidenceMessage)
+			| ({
+					kind: "THREAD";
+			  } & EvidenceThread)
+			| ({
+					kind: "PASSAGE";
+			  } & EvidencePassage)
+			| ({
+					kind: "SECTION";
+			  } & EvidenceSection)
+			| ({
+					kind: "HEADER";
+			  } & EvidenceHeader)
+			| ({
+					kind: "COMMENT";
+			  } & EvidenceComment),
+	) => {
+		if (value.kind === "DIFF") {
+			if (value) {
+				if (value.comment) {
+					if (value.comment.author) {
+						if (value.comment.author.place) {
+							if (value.comment.author.place.state) {
+								if (value.comment.author.place.state.observedAt) {
+									value.comment.author.place.state.observedAt = new Date(
+										value.comment.author.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.author) {
+						if (value.comment.author.state) {
+							if (value.comment.author.state.observedAt) {
+								value.comment.author.state.observedAt = new Date(
+									value.comment.author.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.message) {
+						if (value.comment.message.place) {
+							if (value.comment.message.place.state) {
+								if (value.comment.message.place.state.observedAt) {
+									value.comment.message.place.state.observedAt = new Date(
+										value.comment.message.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.message) {
+						if (value.comment.message.state) {
+							if (value.comment.message.state.observedAt) {
+								value.comment.message.state.observedAt = new Date(
+									value.comment.message.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.sentAt) {
+						value.comment.sentAt = new Date(value.comment.sentAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "MESSAGE") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if (entry1.author.place) {
+									if (entry1.author.place.state) {
+										if (entry1.author.place.state.observedAt) {
+											entry1.author.place.state.observedAt = new Date(
+												entry1.author.place.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if (entry1.author.state) {
+									if (entry1.author.state.observedAt) {
+										entry1.author.state.observedAt = new Date(entry1.author.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if (entry1.message.place) {
+									if (entry1.message.place.state) {
+										if (entry1.message.place.state.observedAt) {
+											entry1.message.place.state.observedAt = new Date(
+												entry1.message.place.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if (entry1.message.state) {
+									if (entry1.message.state.observedAt) {
+										entry1.message.state.observedAt = new Date(entry1.message.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.sentAt) {
+								entry1.sentAt = new Date(entry1.sentAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "THREAD") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if (entry1.author.place) {
+									if (entry1.author.place.state) {
+										if (entry1.author.place.state.observedAt) {
+											entry1.author.place.state.observedAt = new Date(
+												entry1.author.place.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if (entry1.author.state) {
+									if (entry1.author.state.observedAt) {
+										entry1.author.state.observedAt = new Date(entry1.author.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if (entry1.message.place) {
+									if (entry1.message.place.state) {
+										if (entry1.message.place.state.observedAt) {
+											entry1.message.place.state.observedAt = new Date(
+												entry1.message.place.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if (entry1.message.state) {
+									if (entry1.message.state.observedAt) {
+										entry1.message.state.observedAt = new Date(entry1.message.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.sentAt) {
+								entry1.sentAt = new Date(entry1.sentAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "PASSAGE") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "SECTION") {
+			if (value) {
+				if (value.nodes) {
+					for (const entry1 of value.nodes) {
+						if (entry1) {
+							if (entry1.element) {
+								if (entry1.element.place) {
+									if (entry1.element.place.state) {
+										if (entry1.element.place.state.observedAt) {
+											entry1.element.place.state.observedAt = new Date(
+												entry1.element.place.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.nodes) {
+					for (const entry1 of value.nodes) {
+						if (entry1) {
+							if (entry1.element) {
+								if (entry1.element.state) {
+									if (entry1.element.state.observedAt) {
+										entry1.element.state.observedAt = new Date(entry1.element.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "HEADER") {
+			if (value) {
+				if (value.base) {
+					if (value.base.place) {
+						if (value.base.place.state) {
+							if (value.base.place.state.observedAt) {
+								value.base.place.state.observedAt = new Date(value.base.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.base) {
+					if (value.base.state) {
+						if (value.base.state.observedAt) {
+							value.base.state.observedAt = new Date(value.base.state.observedAt);
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.checks) {
+					for (const entry1 of value.checks) {
+						if (entry1) {
+							if (entry1.place) {
+								if (entry1.place.state) {
+									if (entry1.place.state.observedAt) {
+										entry1.place.state.observedAt = new Date(entry1.place.state.observedAt);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.checks) {
+					for (const entry1 of value.checks) {
+						if (entry1) {
+							if (entry1.state) {
+								if (entry1.state.observedAt) {
+									entry1.state.observedAt = new Date(entry1.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.head) {
+					if (value.head.place) {
+						if (value.head.place.state) {
+							if (value.head.place.state.observedAt) {
+								value.head.place.state.observedAt = new Date(value.head.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.head) {
+					if (value.head.state) {
+						if (value.head.state.observedAt) {
+							value.head.state.observedAt = new Date(value.head.state.observedAt);
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "COMMENT") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.sentAt) {
+					value.sentAt = new Date(value.sentAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.place) {
+						if (value.source.place.state) {
+							if (value.source.place.state.observedAt) {
+								value.source.place.state.observedAt = new Date(value.source.place.state.observedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if (value.source.state) {
+						if (value.source.state.observedAt) {
+							value.source.state.observedAt = new Date(value.source.state.observedAt);
+						}
+					}
+				}
+			}
+		}
+		return value;
+	})(data);
+	return data;
+};
+
+export const getBoardEvidenceResponseTransformer = async (
+	data: any,
+): Promise<GetBoardEvidenceResponse> => {
+	data = evidencePieceSchemaResponseTransformer(data);
+	return data;
+};
+
 const hostCapturedVersionSchemaResponseTransformer = (data: any) => {
 	data.capturedAt = new Date(data.capturedAt);
 	data.expiresAt = new Date(data.expiresAt);
@@ -2834,6 +3405,46 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 					for (const entry1 of value.cleanWork) {
 						if (entry1) {
 							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.place) {
+										if (entry1.item.reference.place.state) {
+											if (entry1.item.reference.place.state.observedAt) {
+												entry1.item.reference.place.state.observedAt = new Date(
+													entry1.item.reference.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.state) {
+										if (entry1.item.reference.state.observedAt) {
+											entry1.item.reference.state.observedAt = new Date(
+												entry1.item.reference.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
 								if (entry1.item.removedAt) {
 									entry1.item.removedAt = new Date(entry1.item.removedAt);
 								}
@@ -2862,6 +3473,46 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				if (value.copy) {
 					if (value.copy.deadline) {
 						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.place) {
+										if (entry1.item.reference.place.state) {
+											if (entry1.item.reference.place.state.observedAt) {
+												entry1.item.reference.place.state.observedAt = new Date(
+													entry1.item.reference.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.state) {
+										if (entry1.item.reference.state.observedAt) {
+											entry1.item.reference.state.observedAt = new Date(
+												entry1.item.reference.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -2913,6 +3564,46 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 					for (const entry1 of value.cleanWork) {
 						if (entry1) {
 							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.place) {
+										if (entry1.item.reference.place.state) {
+											if (entry1.item.reference.place.state.observedAt) {
+												entry1.item.reference.place.state.observedAt = new Date(
+													entry1.item.reference.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.state) {
+										if (entry1.item.reference.state.observedAt) {
+											entry1.item.reference.state.observedAt = new Date(
+												entry1.item.reference.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
 								if (entry1.item.removedAt) {
 									entry1.item.removedAt = new Date(entry1.item.removedAt);
 								}
@@ -2941,6 +3632,46 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				if (value.copy) {
 					if (value.copy.deadline) {
 						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.place) {
+										if (entry1.item.reference.place.state) {
+											if (entry1.item.reference.place.state.observedAt) {
+												entry1.item.reference.place.state.observedAt = new Date(
+													entry1.item.reference.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if (entry1.item.reference.state) {
+										if (entry1.item.reference.state.observedAt) {
+											entry1.item.reference.state.observedAt = new Date(
+												entry1.item.reference.state.observedAt,
+											);
+										}
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -2991,6 +3722,34 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				if (value.copy) {
 					if (value.copy.deadline) {
 						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
 					}
 				}
 			}
@@ -3053,6 +3812,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "NONE") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3067,6 +3854,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3074,6 +3889,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "POSTING") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3088,6 +3931,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "READBACK_FAILED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3115,6 +3986,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3127,6 +4026,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "WITHDRAWN") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3143,6 +4070,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "DEADLINE_PASSED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3150,6 +4105,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "WITHHELD") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3161,6 +4144,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "UPDATED_LATER") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3170,6 +4181,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "REMOVAL_ASKED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3177,6 +4216,34 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "REMOVED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3335,6 +4402,13 @@ const resultDetailSchemaResponseTransformer = (data: any) => {
 
 export const getOwnResultResponseTransformer = async (data: any): Promise<GetOwnResultResponse> => {
 	data = resultDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getOwnEvidenceResponseTransformer = async (
+	data: any,
+): Promise<GetOwnEvidenceResponse> => {
+	data = evidencePieceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3924,6 +4998,34 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "JUDGED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3938,6 +5040,34 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "WITHHELD") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3945,6 +5075,34 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.status === "LISTED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3963,6 +5121,38 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 				if (value.lastResult) {
 					if (value.lastResult.capturedAt) {
 						value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if (value.lastResult.item) {
+						if (value.lastResult.item.reference) {
+							if (value.lastResult.item.reference.place) {
+								if (value.lastResult.item.reference.place.state) {
+									if (value.lastResult.item.reference.place.state.observedAt) {
+										value.lastResult.item.reference.place.state.observedAt = new Date(
+											value.lastResult.item.reference.place.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if (value.lastResult.item) {
+						if (value.lastResult.item.reference) {
+							if (value.lastResult.item.reference.state) {
+								if (value.lastResult.item.reference.state.observedAt) {
+									value.lastResult.item.reference.state.observedAt = new Date(
+										value.lastResult.item.reference.state.observedAt,
+									);
+								}
+							}
+						}
 					}
 				}
 			}
@@ -3993,6 +5183,34 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "NOT_REVIEWED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.place) {
+							if (value.item.reference.place.state) {
+								if (value.item.reference.place.state.observedAt) {
+									value.item.reference.place.state.observedAt = new Date(
+										value.item.reference.place.state.observedAt,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if (value.item.reference.state) {
+							if (value.item.reference.state.observedAt) {
+								value.item.reference.state.observedAt = new Date(
+									value.item.reference.state.observedAt,
+								);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -4009,6 +5227,38 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 				if (value.lastResult) {
 					if (value.lastResult.capturedAt) {
 						value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if (value.lastResult.item) {
+						if (value.lastResult.item.reference) {
+							if (value.lastResult.item.reference.place) {
+								if (value.lastResult.item.reference.place.state) {
+									if (value.lastResult.item.reference.place.state.observedAt) {
+										value.lastResult.item.reference.place.state.observedAt = new Date(
+											value.lastResult.item.reference.place.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if (value.lastResult.item) {
+						if (value.lastResult.item.reference) {
+							if (value.lastResult.item.reference.state) {
+								if (value.lastResult.item.reference.state.observedAt) {
+									value.lastResult.item.reference.state.observedAt = new Date(
+										value.lastResult.item.reference.state.observedAt,
+									);
+								}
+							}
+						}
 					}
 				}
 			}

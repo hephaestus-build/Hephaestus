@@ -12322,6 +12322,67 @@ paths:
       summary: Read a review of a board
       tags:
       - Host
+  /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}:
+    get:
+      operationId: getBoardEvidence
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: boardKey
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: resultId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: index
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidencePiece"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Open a cited section of the board in the editor
+      tags:
+      - Host
   /workspaces/{workspaceSlug}/host/practices:
     get:
       description: The practices of the workspace that Hephaestus can review a captured
@@ -17994,6 +18055,71 @@ paths:
       summary: Get result detail
       tags:
       - Practice Results
+  /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}:
+    get:
+      operationId: getOwnEvidence
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: resultId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: piece
+        required: true
+        schema:
+          $ref: "#/components/schemas/OpenEvidencePiece"
+      - in: query
+        name: index
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: problemId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: discussion
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidencePiece"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open one piece of evidence from your result
+      tags:
+      - Practice Results
   /workspaces/{workspaceSlug}/practices/review-batches:
     get:
       operationId: listReviewBatches
@@ -23500,12 +23626,12 @@ components:
           format: int64
         key:
           type: string
-        name:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - id
       - key
-      - name
+      - reference
     ActivityRepositoryCounts:
       type: object
       properties:
@@ -23539,15 +23665,15 @@ components:
           format: int64
         key:
           type: string
-        name:
-          type: string
         parentId:
           type: integer
           format: int64
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - id
       - key
-      - name
+      - reference
     ActivityWeek:
       type: object
       properties:
@@ -23629,29 +23755,22 @@ components:
       - tooLong
     ActivityWorkReference:
       type: object
-      description: "A pull request or issue, with what a link to it shows"
       properties:
-        htmlUrl:
-          type: string
         isDraft:
           type: boolean
-        number:
-          type: integer
-          format: int32
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         repository:
           $ref: "#/components/schemas/ActivityRepository"
         state:
           $ref: "#/components/schemas/IssueState"
-        title:
-          type: string
         type:
           $ref: "#/components/schemas/WorkItemType"
       required:
       - isDraft
-      - number
+      - reference
       - repository
       - state
-      - title
       - type
     AdminAccountView:
       type: object
@@ -25402,6 +25521,8 @@ components:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         state:
           $ref: "#/components/schemas/ConnectionState"
         tokenExpiresAt:
@@ -25419,6 +25540,7 @@ components:
       - family
       - id
       - kind
+      - reference
       - state
       - updatedAt
     ConnectionHealth:
@@ -25543,6 +25665,8 @@ components:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         state:
           $ref: "#/components/schemas/ConnectionState"
         updatedAt:
@@ -25554,6 +25678,7 @@ components:
       - family
       - id
       - kind
+      - reference
       - state
       - updatedAt
     ConnectionSyncStatus:
@@ -25607,6 +25732,8 @@ components:
         rateLimit:
           $ref: "#/components/schemas/RateLimitSnapshot"
           description: "Current rate-limit budget, if known"
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         resourceCounts:
           $ref: "#/components/schemas/ResourceCounts"
           description: Resource-level rollup
@@ -25621,6 +25748,7 @@ components:
       - freshness
       - health
       - kind
+      - reference
       - resourceCounts
     ConsentStatus:
       type: object
@@ -27406,6 +27534,211 @@ components:
       - sourcePath
       - startLine
       - verification
+    EvidenceComment:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - COMMENT
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        sentAt:
+          type: string
+          format: date-time
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        text:
+          type: string
+        version:
+          type: string
+      required:
+      - kind
+      - omissions
+      - source
+      - text
+    EvidenceDiff:
+      type: object
+      properties:
+        comment:
+          $ref: "#/components/schemas/EvidenceTurn"
+        endLine:
+          type: integer
+          format: int32
+        hunk:
+          type: string
+        kind:
+          type: string
+          enum:
+          - DIFF
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/CitationSide"
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        startLine:
+          type: integer
+          format: int32
+        suggestion:
+          type: string
+        version:
+          type: string
+      required:
+      - endLine
+      - hunk
+      - kind
+      - omissions
+      - path
+      - side
+      - source
+      - startLine
+    EvidenceHeader:
+      type: object
+      properties:
+        base:
+          $ref: "#/components/schemas/ProviderReference"
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderReference"
+        head:
+          $ref: "#/components/schemas/ProviderReference"
+        kind:
+          type: string
+          enum:
+          - HEADER
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        version:
+          type: string
+      required:
+      - checks
+      - kind
+      - omissions
+      - source
+    EvidenceMessage:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - MESSAGE
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        selected:
+          type: integer
+          format: int32
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceTurn"
+        version:
+          type: string
+      required:
+      - kind
+      - omissions
+      - selected
+      - source
+      - turns
+    EvidenceNode:
+      type: object
+      properties:
+        element:
+          $ref: "#/components/schemas/ProviderReference"
+        fromId:
+          type: string
+        parentId:
+          type: string
+        text:
+          type: string
+        toId:
+          type: string
+      required:
+      - element
+    EvidencePassage:
+      type: object
+      properties:
+        headings:
+          type: array
+          items:
+            type: string
+        kind:
+          type: string
+          enum:
+          - PASSAGE
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        quote:
+          type: string
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        text:
+          type: string
+        version:
+          type: string
+      required:
+      - headings
+      - kind
+      - omissions
+      - quote
+      - source
+      - text
+    EvidencePiece:
+      description: One opened occurrence. The renderer treats every string as text.
+      discriminator:
+        mapping:
+          COMMENT: "#/components/schemas/EvidenceComment"
+          DIFF: "#/components/schemas/EvidenceDiff"
+          HEADER: "#/components/schemas/EvidenceHeader"
+          MESSAGE: "#/components/schemas/EvidenceMessage"
+          PASSAGE: "#/components/schemas/EvidencePassage"
+          QUOTE: "#/components/schemas/EvidenceQuote"
+          SECTION: "#/components/schemas/EvidenceSection"
+          THREAD: "#/components/schemas/EvidenceThread"
+          UNAVAILABLE: "#/components/schemas/EvidenceUnavailable"
+        propertyName: kind
+      oneOf:
+      - $ref: "#/components/schemas/EvidenceUnavailable"
+      - $ref: "#/components/schemas/EvidenceQuote"
+      - $ref: "#/components/schemas/EvidenceDiff"
+      - $ref: "#/components/schemas/EvidenceMessage"
+      - $ref: "#/components/schemas/EvidenceThread"
+      - $ref: "#/components/schemas/EvidencePassage"
+      - $ref: "#/components/schemas/EvidenceSection"
+      - $ref: "#/components/schemas/EvidenceHeader"
+      - $ref: "#/components/schemas/EvidenceComment"
     EvidencePlace:
       type: object
       description: "Where a piece of evidence is, without its words."
@@ -27436,6 +27769,111 @@ components:
       - side
       - sourceKind
       - startLine
+    EvidenceQuote:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - QUOTE
+        omissions:
+          type: array
+          items:
+            type: string
+        quote:
+          type: string
+      required:
+      - kind
+      - omissions
+      - quote
+    EvidenceSection:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - SECTION
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceNode"
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        selectedId:
+          type: string
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        version:
+          type: string
+      required:
+      - kind
+      - nodes
+      - omissions
+      - selectedId
+      - source
+    EvidenceThread:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - THREAD
+        observedAt:
+          type: string
+          format: date-time
+        omissions:
+          type: array
+          items:
+            type: string
+        resolved:
+          type: boolean
+        selected:
+          type: integer
+          format: int32
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceTurn"
+        version:
+          type: string
+      required:
+      - kind
+      - omissions
+      - selected
+      - source
+      - turns
+    EvidenceTurn:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/ProviderReference"
+        message:
+          $ref: "#/components/schemas/ProviderReference"
+        sentAt:
+          type: string
+          format: date-time
+        text:
+          type: string
+      required:
+      - author
+      - message
+      - text
+    EvidenceUnavailable:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - UNAVAILABLE
+      required:
+      - kind
     ExpectedAnswer:
       type: object
       properties:
@@ -28927,15 +29365,9 @@ components:
       type: object
       description: A contributor hidden from workspace activity
       properties:
-        avatarUrl:
-          type: string
-          description: URL to the user's avatar image
         email:
           type: string
           description: Always empty
-        htmlUrl:
-          type: string
-          description: URL to the user's profile on the git provider
         id:
           type: integer
           format: int64
@@ -28943,15 +29375,12 @@ components:
         login:
           type: string
           description: Login/username of the user
-        name:
-          type: string
-          description: Display name of the user
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
-      - avatarUrl
-      - htmlUrl
       - id
       - login
-      - name
+      - reference
     HoldRestoreSendsRequest:
       type: object
       properties:
@@ -29122,6 +29551,8 @@ components:
           $ref: "#/components/schemas/HostBoardFeedback"
           description: Absent while there is none. A closed review without it has
             only its observations.
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         reviewId:
           type: string
           format: uuid
@@ -29130,6 +29561,7 @@ components:
       required:
       - closed
       - createdAt
+      - reference
       - reviewId
       - statusText
     HostCaptureDraft:
@@ -29548,6 +29980,8 @@ components:
           format: date-time
         providerType:
           type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         subject:
           type: string
         use:
@@ -29557,6 +29991,7 @@ components:
       required:
       - id
       - providerType
+      - reference
       - subject
     InapplicabilityWarrant:
       type: object
@@ -29678,6 +30113,8 @@ components:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         scope:
           $ref: "#/components/schemas/ScopeWords"
       required:
@@ -29686,6 +30123,7 @@ components:
       - kind
       - managedAtProvider
       - nextAction
+      - reference
     IntegrationFamily:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -29853,33 +30291,23 @@ components:
     ItemRef:
       type: object
       properties:
-        container:
-          type: string
         id:
           type: string
           pattern: "^[1-9][0-9]*$"
         kind:
           type: string
-        label:
-          type: string
         parentId:
           type: string
           pattern: "^[1-9][0-9]*$"
-        path:
-          type: string
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         removedAt:
           type: string
           format: date-time
-        title:
-          type: string
-        url:
-          type: string
       required:
       - id
       - kind
-      - label
+      - reference
     ItemTrace:
       type: object
       properties:
@@ -29986,22 +30414,18 @@ components:
       properties:
         color:
           type: string
-          description: "Hex color code of the label (without #)"
-          example: d73a4a
         id:
           type: integer
           format: int64
           description: Unique identifier of the label
-        name:
-          type: string
-          description: Name of the label
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         repository:
           $ref: "#/components/schemas/RepositoryInfo"
-          description: Repository the label belongs to
       required:
       - color
       - id
-      - name
+      - reference
     LabelParam:
       type: object
       description: One named value for a label template
@@ -31378,8 +31802,8 @@ components:
           format: date-time
         itemId:
           type: string
-        label:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         reviewId:
           type: string
           format: uuid
@@ -31388,7 +31812,7 @@ components:
       required:
       - createdAt
       - itemId
-      - label
+      - reference
       - reviewId
       - status
     NarrowResearchReservedDays:
@@ -31918,6 +32342,15 @@ components:
       - size
       - totalElements
       - totalPages
+    OpenEvidencePiece:
+      type: string
+      enum:
+      - CITATION
+      - PROBLEM
+      - QUESTION
+      - EXAMPLE
+      - HEADER
+      - COMMENT
     OpenQuestion:
       type: object
       properties:
@@ -31953,11 +32386,15 @@ components:
             \ teams for a review, and not this member: not asking them directly, and\
             \ not yet approved or sent back by them. Drafts are excluded. GitHub only;\
             \ GitLab has no team reviewers, so a GitLab workspace lists none."
+        viewerId:
+          type: integer
+          format: int64
       required:
       - issues
       - pullRequests
       - reviewRequests
       - teamReviewRequests
+      - viewerId
     OperatorStatement:
       type: object
       description: |-
@@ -32095,11 +32532,8 @@ components:
           format: date-time
           description: "When this collection last completed a full reconcile pass,\
             \ if any"
-        name:
-          type:
-          - string
-          - "null"
-          description: "Collection name as shown in Outline, if known"
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         state:
           $ref: "#/components/schemas/OutlineCollectionMirrorState"
           description: "Mirror lifecycle state (PAUSED freezes sync but keeps documents;\
@@ -32125,7 +32559,7 @@ components:
       - id
       - lastSyncError
       - lastSyncedAt
-      - name
+      - reference
       - state
       - syncStatus
       - urlId
@@ -35200,14 +35634,39 @@ components:
       - ADDRESS_CHANGED
       - ADDRESS_UNKNOWN
       - HELD
+    ProviderFact:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
     ProviderIdentityRef:
       type: object
       properties:
-        avatarUrl:
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
+      required:
+      - reference
+    ProviderNoun:
+      type: object
+      properties:
+        many:
           type: string
-        displayName:
+        one:
           type: string
-        login:
+      required:
+      - many
+      - one
+    ProviderOrigin:
+      type: object
+      properties:
+        host:
+          type: string
+        name:
           type: string
         provider:
           type: string
@@ -35219,8 +35678,45 @@ components:
           - SLACK
           - OUTLINE
           - FIGMA
+          - OIDC
+        sourceKey:
+          type: string
       required:
+      - name
       - provider
+      - sourceKey
+    ProviderPlace:
+      discriminator:
+        mapping:
+          AVAILABLE: "#/components/schemas/VisibleProviderPlace"
+          REMOVED: "#/components/schemas/VisibleProviderPlace"
+          UNAVAILABLE: "#/components/schemas/UnavailableReference"
+        propertyName: availability
+      oneOf:
+      - $ref: "#/components/schemas/VisibleProviderPlace"
+      - $ref: "#/components/schemas/UnavailableReference"
+      properties:
+        availability:
+          type: string
+      required:
+      - availability
+    ProviderReference:
+      description: "A reference is local to a workspace. A visible object is identified\
+        \ by its source, kind and opaque id."
+      discriminator:
+        mapping:
+          AVAILABLE: "#/components/schemas/VisibleReference"
+          REMOVED: "#/components/schemas/VisibleReference"
+          UNAVAILABLE: "#/components/schemas/UnavailableReference"
+        propertyName: availability
+      oneOf:
+      - $ref: "#/components/schemas/VisibleReference"
+      - $ref: "#/components/schemas/UnavailableReference"
+      properties:
+        availability:
+          type: string
+      required:
+      - availability
     ProviderResourceAdapterResourceType:
       type: string
       enum:
@@ -35294,6 +35790,19 @@ components:
       - AWAITING_CONFIRMATION
       - NEEDS_AUTHORIZATION
       - CONFIRMATION_REQUIRED
+    ProviderState:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        observedAt:
+          type: string
+          format: date-time
+      required:
+      - code
+      - name
     PublicActivity:
       type: object
       description: "The public contract excludes account details, teams, automation\
@@ -35408,8 +35917,6 @@ components:
     PublicActivityPerson:
       type: object
       properties:
-        avatarUrl:
-          type: string
         counts:
           $ref: "#/components/schemas/PublicActivityCounts"
         firstContributionAt:
@@ -35417,20 +35924,16 @@ components:
           format: date-time
         login:
           type: string
-        name:
-          type: string
-        profileUrl:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         weeks:
           type: array
           items:
             $ref: "#/components/schemas/ActivitySparklineWeek"
       required:
-      - avatarUrl
       - counts
       - login
-      - name
-      - profileUrl
+      - reference
       - weeks
     PublicActivityPersonDetail:
       type: object
@@ -35476,19 +35979,13 @@ components:
     PublicActivityPersonIdentity:
       type: object
       properties:
-        avatarUrl:
-          type: string
-        htmlUrl:
-          type: string
         login:
           type: string
-        name:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
-      - avatarUrl
-      - htmlUrl
       - login
-      - name
+      - reference
     PublicActivityPersonRepository:
       type: object
       properties:
@@ -35532,11 +36029,11 @@ components:
       properties:
         key:
           type: string
-        name:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - key
-      - name
+      - reference
     PublicActivityReviewBreakdown:
       type: object
       properties:
@@ -35577,28 +36074,21 @@ components:
     PublicActivityWorkSummary:
       type: object
       properties:
-        htmlUrl:
-          type: string
         isDraft:
           type: boolean
-        number:
-          type: integer
-          format: int32
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         repository:
           $ref: "#/components/schemas/PublicActivityRepository"
         state:
           $ref: "#/components/schemas/IssueState"
-        title:
-          type: string
         type:
           $ref: "#/components/schemas/WorkItemType"
       required:
-      - htmlUrl
       - isDraft
-      - number
+      - reference
       - repository
       - state
-      - title
       - type
     PublicActivityWorkspaceSettings:
       type: object
@@ -36243,35 +36733,22 @@ components:
       properties:
         description:
           type: string
-          description: Description of the repository
         hiddenFromContributions:
           type: boolean
-          description: Whether activity in this repository is left out of a team's
-            activity
-        htmlUrl:
-          type: string
-          description: URL to the repository on the git provider
         id:
           type: integer
           format: int64
           description: Unique identifier of the repository
         labels:
           type: array
-          description: Labels defined in the repository
           items:
             $ref: "#/components/schemas/LabelInfo"
-        name:
-          type: string
-          description: Name of the repository
-        nameWithOwner:
-          type: string
-          description: "Full name including owner (e.g., 'owner/repo')"
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - hiddenFromContributions
-      - htmlUrl
       - id
-      - name
-      - nameWithOwner
+      - reference
     RepositoryReviewRequest:
       type: object
       properties:
@@ -38806,15 +39283,15 @@ components:
           type:
           - string
           - "null"
-        providerLogin:
-          type:
-          - string
-          - "null"
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderReference"
       required:
       - accountId
       - avatarUrl
       - displayName
-      - providerLogin
+      - identities
     ReviewPractice:
       type: object
       properties:
@@ -41403,11 +41880,6 @@ components:
       type: object
       description: An allow-listed Slack channel with its consent state
       properties:
-        channelName:
-          type:
-          - string
-          - "null"
-          description: "Human-readable channel name, if known"
         consentAnnouncedAt:
           type:
           - string
@@ -41426,6 +41898,8 @@ components:
           type: string
           description: Internal allow-list row id
           pattern: "^[1-9][0-9]*$"
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         slackChannelId:
           type: string
           description: Slack channel id (stable C…/G… id; the natural key)
@@ -41433,11 +41907,11 @@ components:
           type: string
           description: ID of the Slack workspace that the channel belongs to
       required:
-      - channelName
       - consentAnnouncedAt
       - consentState
       - createdAt
       - id
+      - reference
       - slackChannelId
       - slackTeamId
     SlackMonitoredChannelConsentState:
@@ -41842,9 +42316,8 @@ components:
           type: string
           format: date-time
           description: Last successful sync timestamp across all entity classes
-        name:
-          type: string
-          description: Display name
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         state:
           type: string
           description: Integration-defined status string
@@ -41860,7 +42333,7 @@ components:
       - externalId
       - freshness
       - id
-      - name
+      - reference
       - state
       - type
     SyncResourceStateType:
@@ -41880,9 +42353,6 @@ components:
         hidden:
           type: boolean
           description: Whether the team is hidden from workspace activity
-        htmlUrl:
-          type: string
-          description: URL to the team's page on the git provider
         id:
           type: integer
           format: int64
@@ -41902,9 +42372,6 @@ components:
           format: int32
           description: "Members listed in `members`. Hidden members and bots are neither\
             \ listed nor counted, so the count gives no unnamed person back by subtraction"
-        name:
-          type: string
-          description: Name of the team
         organization:
           type: string
           description: Organization the team belongs to
@@ -41915,6 +42382,8 @@ components:
         privacy:
           $ref: "#/components/schemas/TeamPrivacy"
           description: Privacy level of the team (SECRET or VISIBLE)
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         repoPermissionCount:
           type: integer
           format: int32
@@ -41933,7 +42402,7 @@ components:
       - labels
       - members
       - membershipCount
-      - name
+      - reference
       - repoPermissionCount
       - repositories
       - slug
@@ -41950,13 +42419,11 @@ components:
           type: integer
           format: int64
           description: Identifier of the team
-        name:
-          type: string
-          description: Name of the team
-          example: Platform
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - id
-      - name
+      - reference
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details
@@ -41967,16 +42434,10 @@ components:
         hidden:
           type: boolean
           description: Whether the team is hidden from workspace activity
-        htmlUrl:
-          type: string
-          description: URL to the team's page on the git provider
         id:
           type: integer
           format: int64
           description: Unique identifier of the team
-        name:
-          type: string
-          description: Name of the team
         organization:
           type: string
           description: Organization the team belongs to
@@ -41987,10 +42448,12 @@ components:
         privacy:
           $ref: "#/components/schemas/TeamPrivacy"
           description: Privacy level of the team (SECRET or VISIBLE)
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - hidden
       - id
-      - name
+      - reference
     TimeBucketSize:
       type: string
       enum:
@@ -42254,6 +42717,17 @@ components:
           - BACKFILL
       required:
       - type
+    UnavailableReference:
+      type: object
+      properties:
+        availability:
+          type: string
+          description: "Extensible enum: a client accepts a value that the examples\
+            \ do not name."
+          examples:
+          - UNAVAILABLE
+      required:
+      - availability
     UnverifiableReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -43010,12 +43484,6 @@ components:
       type: object
       description: Information about a user from the git provider
       properties:
-        avatarUrl:
-          type: string
-          description: URL to the user's avatar image
-        htmlUrl:
-          type: string
-          description: URL to the user's profile on the git provider
         id:
           type: integer
           format: int64
@@ -43023,15 +43491,12 @@ components:
         login:
           type: string
           description: Login/username of the user
-        name:
-          type: string
-          description: Display name of the user
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
-      - avatarUrl
-      - htmlUrl
       - id
       - login
-      - name
+      - reference
     UserSettings:
       type: object
       description: User preferences and settings
@@ -43065,21 +43530,18 @@ components:
           format: int64
         login:
           type: string
-        name:
-          type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         teams:
           type: array
           items:
             $ref: "#/components/schemas/TeamSummary"
           uniqueItems: true
-        url:
-          type: string
       required:
       - id
       - login
-      - name
+      - reference
       - teams
-      - url
     Value:
       type: object
       properties:
@@ -43129,6 +43591,89 @@ components:
           type: boolean
       required:
       - hidden
+    VisibleProviderPlace:
+      type: object
+      description: A place cannot have a place of its own.
+      properties:
+        availability:
+          type: string
+          description: "Extensible enum: a client accepts a value that the examples\
+            \ do not name."
+          examples:
+          - AVAILABLE
+          - REMOVED
+        avatarUrl:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        nativeLabel:
+          type: string
+        noun:
+          $ref: "#/components/schemas/ProviderNoun"
+        origin:
+          $ref: "#/components/schemas/ProviderOrigin"
+        path:
+          type: string
+        state:
+          $ref: "#/components/schemas/ProviderState"
+        title:
+          type: string
+        traits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderFact"
+        url:
+          type: string
+      required:
+      - availability
+      - id
+      - kind
+      - noun
+      - origin
+    VisibleReference:
+      type: object
+      properties:
+        availability:
+          type: string
+          description: "Extensible enum: a client accepts a value that the examples\
+            \ do not name."
+          examples:
+          - AVAILABLE
+          - REMOVED
+        avatarUrl:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        nativeLabel:
+          type: string
+        noun:
+          $ref: "#/components/schemas/ProviderNoun"
+        origin:
+          $ref: "#/components/schemas/ProviderOrigin"
+        path:
+          type: string
+        place:
+          $ref: "#/components/schemas/ProviderPlace"
+        state:
+          $ref: "#/components/schemas/ProviderState"
+        title:
+          type: string
+        traits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderFact"
+        url:
+          type: string
+      required:
+      - availability
+      - id
+      - kind
+      - noun
+      - origin
     WebVital:
       type: object
       description: One measurement of a page visit
@@ -43357,9 +43902,6 @@ components:
           type: string
           format: date-time
           description: When it was created
-        htmlUrl:
-          type: string
-          description: Link to the pull request or issue on the provider
         id:
           type: integer
           format: int64
@@ -43367,11 +43909,8 @@ components:
         isDraft:
           type: boolean
           description: Whether the pull request is a draft; false for issues
-        number:
-          type: integer
-          format: int32
-          description: Number within the repository
-          example: 42
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         repository:
           $ref: "#/components/schemas/RepositoryInfo"
           description: The repository
@@ -43394,9 +43933,6 @@ components:
         state:
           $ref: "#/components/schemas/IssueState"
           description: Current state
-        title:
-          type: string
-          description: Title
         type:
           $ref: "#/components/schemas/WorkItemType"
           description: Whether this is a pull request or an issue
@@ -43407,9 +43943,8 @@ components:
       required:
       - id
       - isDraft
-      - number
+      - reference
       - state
-      - title
       - type
     WorkItemList:
       type: object
@@ -43449,6 +43984,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkEvent"
+        group:
+          type: string
         kind:
           type: string
         name:
@@ -43459,20 +43996,31 @@ components:
             $ref: "#/components/schemas/CopyCapability"
         part:
           $ref: "#/components/schemas/WorkNoun"
+        peopleRoles:
+          type: array
+          items:
+            type: string
         provider:
           $ref: "#/components/schemas/IntegrationKind"
         roles:
           type: array
           items:
             $ref: "#/components/schemas/AboutRole"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderReference"
       required:
       - events
+      - group
       - kind
       - name
       - onWork
       - part
+      - peopleRoles
       - provider
       - roles
+      - sources
     WorkOptions:
       type: object
       properties:
@@ -43491,10 +44039,10 @@ components:
           type: boolean
         firstRead:
           type: boolean
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
         ready:
           type: boolean
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         selected:
           type: boolean
         usable:
@@ -43502,8 +44050,8 @@ components:
       required:
       - active
       - failed
-      - provider
       - ready
+      - reference
       - selected
       - usable
     Workflow:
@@ -43662,6 +44210,10 @@ components:
           description: When the closed workspace is erased unless the app is installed
             again first. An owner sets it 30 days ahead and can cancel it. Null while
             no erasure is set
+        hasRoster:
+          type: boolean
+        hasScmIdentity:
+          type: boolean
         id:
           type: integer
           format: int64
@@ -43710,6 +44262,8 @@ components:
       - boardReviewsEnabled
       - createdAt
       - displayName
+      - hasRoster
+      - hasScmIdentity
       - id
       - practiceReviewEventEnabled
       - practiceReviewRequestEnabled
@@ -43888,14 +44442,14 @@ components:
         practicesEnabled:
           type: boolean
           description: Whether practice reviews are on
-        providerType:
-          $ref: "#/components/schemas/IdentityProviderType"
-          description: "High-level git provider type (GITHUB or GITLAB), or null if\
-            \ no SCM connection bound"
         publishesPublicActivity:
           type: boolean
           description: "Whether the public activity page is live: the instance allows\
             \ it and the workspace turned it on"
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderReference"
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
           description: Current lifecycle status of the workspace
@@ -43915,6 +44469,7 @@ components:
       - onlyOwner
       - practicesEnabled
       - publishesPublicActivity
+      - sites
       - status
       - workspaceAddress
       - workspaceSlug
@@ -44373,6 +44928,8 @@ components:
           type: boolean
         providerType:
           type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         registrationId:
           type: string
         required:
@@ -44385,6 +44942,7 @@ components:
       - displayName
       - linked
       - providerType
+      - reference
       - required
     WorkspaceOnboardingSettings:
       type: object
