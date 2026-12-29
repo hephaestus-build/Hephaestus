@@ -358,7 +358,8 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:14Z");
 
-            issueCommentProcessor.processFromSync(note, savedPr, savedPr.getProviderId(), workspaceId);
+            issueCommentProcessor.processFromSync(
+                    note, savedPr, savedPr.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED);
 
             assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, savedPr.getProviderId()))
                     .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
