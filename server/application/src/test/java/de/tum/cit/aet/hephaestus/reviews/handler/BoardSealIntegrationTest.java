@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -257,6 +258,37 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
 
         assertThat(pin(sealing)).isNull();
         assertThat(boardRecord(sealing)).containsExactly("SILENT:X");
+    }
+
+    @Test
+    void shouldHoldOnlyTheBoardOfTheStoredReviewInTheSealTransaction() {
+        var first = review(ReviewOrigin.REQUEST);
+        var otherBoard = BoardRows.board(workspaceId);
+        var otherWork = data.onOtherWork(course, new ItemKind("design.board"), otherBoard);
+        var otherVersion = boards.version(workspace, otherBoard, student);
+        var pending = admissions.pending(
+                otherWork,
+                otherVersion.toString(),
+                ReviewOrigin.REQUEST,
+                ReviewVersionKind.SUBMITTED_VERSION,
+                ReviewAudience.BOARD);
+        var other = new Sealing(pending.review().getId(), pending.jobId());
+        boards.takesBoardReviews(workspace, false);
+        assertWithheld(other, FeedbackProducerReason.BOARD_REVIEWS_OFF);
+        boards.takesBoardReviews(workspace, true);
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    copies.holdForCapture();
+                    assertThat(selection.holdBoard(workspaceId, first.review()))
+                            .isEqualTo(new BoardReviewSeal.BoardHold.Locked(board));
+                    steps(other);
+                }))
+                .withMessage("Board owner scope could not be set.");
+
+        assertThat(boardRecord(other)).containsExactly("SILENT:BOARD_REVIEWS_OFF");
+        assertThat(events(other)).isZero();
+        assertThat(seal(first)).isTrue();
     }
 
     /**

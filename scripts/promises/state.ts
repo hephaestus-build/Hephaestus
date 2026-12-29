@@ -504,8 +504,22 @@ export async function finishedWorkReview(
 	};
 }
 
-/** The one call, with its contents, of a workflow that reviewed a team's work. No agent runs here that could store it. */
-export async function storedCall(reviewId: string): Promise<string> {
+/** A stored call of a review. A feedback call holds the result that the developer can read. */
+export async function storedCall(
+	reviewId: string,
+	privateCall?: { reader: string; result: string; text: string },
+): Promise<string> {
+	const content = privateCall
+		? {
+				answer: privateCall.text,
+				feedbackReader: {
+					person: privateCall.reader,
+					place: "PAGE",
+					results: [privateCall.result],
+					history: [],
+				},
+			}
+		: { answer: "The plan has no owner." };
 	return insert(
 		`WITH run AS (
 			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
@@ -523,11 +537,13 @@ export async function storedCall(reviewId: string): Promise<string> {
 			RETURNING id, workspace_id, run_id, attempt
 		)
 		INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
-			status, asked_at, started_at, ended_at, content, content_bytes)
-		SELECT gen_random_uuid(), workspace_id, id, $2, 'WORKFLOW', gen_random_uuid(), attempt, run_id, 1,
-			'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text)
+			status, asked_at, started_at, ended_at, content, content_bytes, reader_id, reader_key, model)
+		SELECT gen_random_uuid(), workspace_id, id, $2, CASE WHEN $4::bigint IS NULL THEN 'WORKFLOW' ELSE 'AGENT' END,
+			gen_random_uuid(), attempt, run_id, 1, 'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text),
+			$4::bigint, CASE WHEN $4::bigint IS NOT NULL THEN gen_random_uuid() END,
+			CASE WHEN $4::bigint IS NOT NULL THEN 'STRONG' END
 		FROM job`,
-		[reviewId, sha256("check"), JSON.stringify({ answer: "The plan has no owner." })],
+		[reviewId, sha256("check"), JSON.stringify(content), privateCall?.reader ?? null],
 	);
 }
 
