@@ -11,7 +11,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class UnfinishedWorkspaceModelIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private ActiveWorkspaceIds activeWorkspaces;
+    private Workspaces activeWorkspaces;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;
@@ -59,7 +60,12 @@ class UnfinishedWorkspaceModelIntegrationTest extends AbstractWorkspaceIntegrati
 
     private List<Long> unforcedWorkspaceReviewModels() {
         return assignments
-                .findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW, activeWorkspaces.activeTeamWorkspaceIds())
+                .findUnforcedWorkspaceModels(
+                        ModelPurpose.PRACTICE_REVIEW,
+                        activeWorkspaces.active().stream()
+                                .filter(workspace -> !workspace.personal())
+                                .map(WorkspaceFacts::id)
+                                .toList())
                 .stream()
                 .map(WorkspaceModelAssignmentRepository.UnforcedModel::getId)
                 .toList();

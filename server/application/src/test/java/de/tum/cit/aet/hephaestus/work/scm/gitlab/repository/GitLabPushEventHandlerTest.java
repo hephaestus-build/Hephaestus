@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -42,7 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequest
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
@@ -53,7 +53,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -74,8 +73,8 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     private static final Long PROVIDER_ID = 2L;
     private static final String DEFAULT_SERVER_URL = "https://gitlab.lrz.de";
-    private static final GitLabEventInterceptor.AdmittedRoute ROUTE =
-            new GitLabEventInterceptor.AdmittedRoute(1L, 7L, PROVIDER_ID, 42L, "org", new Proof(UUID.randomUUID(), 0));
+    private static final GitLabEventPreparation.AdmittedRoute ROUTE =
+            new GitLabEventPreparation.AdmittedRoute(1L, 7L, PROVIDER_ID, 42L, "org", new Event.Connection() {});
 
     @Mock
     private RepositoryRepository repositoryRepository;

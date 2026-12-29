@@ -22,7 +22,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) Installed clients sign in with a PKCE handoff to their own revocable session.
 - [0049](0049-browser-extension-report-in-the-page.md) The browser extension shows its report in the page and confirms changes in its own window.
 - [0054](0054-practice-visuals-and-guides.md) Practice visuals and guides are themeable inline SVG and Markdown.
-- [0055](0055-practice-scripts-use-one-result-contract.md) Practice scripts use one result contract.
 - [0064](0064-one-evidence-contract-for-every-producer.md) One evidence contract for every result producer.
 - [0067](0067-the-server-image-builds-with-buildpacks-and-cds.md) Test the server image with its startup cache under the deployment JVM options.
 - [0071](0071-every-user-visible-failure-is-observable.md) Every user-visible failure is observable, through one first-party pipeline.
@@ -112,6 +111,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) A workspace is a path on the instance host and has no host of its own.
 - [0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) The overview shows the work first and gives nobody a position.
 - [0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) Admins see what Hephaestus does, and only a conversation with the Mentor is private.
+- [0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md) A review is one workflow file, and the server refuses only rights, identity, shape and false quotes.
 
 ### Not built yet
 
@@ -141,6 +141,7 @@ Later decisions replaced these designs. Check the point below before you remove 
 - [0022](0022-observation-presence-assessment-and-schema-cleanup.md) A committed secret and the effect of a person’s answer on later feedback.
 - [0044](0044-email-is-a-notification-transport.md) Redaction of unsubscribe links in reverse proxy logs.
 - [0052](0052-activity-sorts-by-contributions-and-can-be-public.md) Notice and privacy assessment for a public audience.
+- [0055](0055-practice-scripts-use-one-result-contract.md) Why an invalid script never falls back to the built-in one, and why a script has no model credential.
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
 - [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
 

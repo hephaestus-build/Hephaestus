@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Acceptance } from "./bundle-budget";
-import { acceptanceFile, ownAcceptances, recordAcceptances } from "./compare";
+import { acceptanceFile, ownAcceptances, proposeAcceptances, recordAcceptances } from "./compare";
 
 const directories: string[] = [];
 
@@ -84,6 +84,29 @@ describe("ownAcceptances", () => {
 		writeFileSync(path.join(directory, "pr-3.json"), JSON.stringify({ accepted: [{ load: "" }] }));
 		expect(() => ownAcceptances(directory, ledger())).toThrow(
 			/pr-3\.json is not an accepted-growth file[\s\S]*Delete it, then run/u,
+		);
+	});
+});
+
+describe("proposeAcceptances", () => {
+	it("keeps the reason of a load that this change accepted before", () => {
+		const directory = path.join(ledger(), "bundle-record");
+		const grown = { ...accept("src/a.tsx", 9500, pr(3)), reason: "" };
+
+		const file = proposeAcceptances(directory, pr(3), [grown], [accept("src/a.tsx", 9000, pr(3))]);
+
+		expect(path.basename(file)).toBe("pr-3.json");
+		expect(ownAcceptances(directory, ledger())).toStrictEqual([accept("src/a.tsx", 9500, pr(3))]);
+	});
+
+	it("leaves the reason of a new load empty, which the check refuses", () => {
+		const directory = path.join(ledger(), "bundle-record");
+		const grown = { ...accept("src/b.tsx", 7000, pr(3)), reason: "" };
+
+		proposeAcceptances(directory, pr(3), [grown], []);
+
+		expect(() => ownAcceptances(directory, ledger())).toThrow(
+			/pr-3\.json is not an accepted-growth/u,
 		);
 	});
 });

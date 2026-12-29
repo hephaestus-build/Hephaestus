@@ -40,8 +40,8 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event_id\":\"Ev2\",\"event\":{\"type\":\"tokens_revoked\",\"tokens\":{\"bot\":[\"U9\"]}}}"));
 
-        verify(botTokenRevocationService).onUninstall(eq("T1"), eq("app_uninstalled"), eq("Ev1"), any());
-        verify(botTokenRevocationService).onUninstall(eq("T1"), eq("tokens_revoked"), eq("Ev2"), any());
+        verify(botTokenRevocationService).onUninstall(any(), eq("T1"), eq("app_uninstalled"), eq("Ev1"), any());
+        verify(botTokenRevocationService).onUninstall(any(), eq("T1"), eq("tokens_revoked"), eq("Ev2"), any());
     }
 
     @Test
@@ -53,7 +53,7 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event_id\":\"Ev3\",\"event\":{\"type\":\"tokens_revoked\",\"tokens\":{\"oauth\":[\"U1\"],\"bot\":[]}}}"));
 
-        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString(), any());
+        verify(botTokenRevocationService, never()).onUninstall(any(), anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -63,7 +63,7 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"authorizations\":[{\"team_id\":\"T2\"}],\"event_id\":\"Ev4\",\"event\":{\"type\":\"app_uninstalled\"}}"));
 
-        verify(botTokenRevocationService).onUninstall(eq("T2"), eq("app_uninstalled"), eq("Ev4"), any());
+        verify(botTokenRevocationService).onUninstall(any(), eq("T2"), eq("app_uninstalled"), eq("Ev4"), any());
     }
 
     private static ProviderEvent inbox(String body) {

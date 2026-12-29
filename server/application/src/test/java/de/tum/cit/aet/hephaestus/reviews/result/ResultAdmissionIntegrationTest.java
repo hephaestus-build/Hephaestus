@@ -19,7 +19,11 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -62,8 +66,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -79,7 +81,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -95,6 +96,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -120,6 +122,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -197,9 +200,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ResultStore store;
 
     @Autowired
-    PracticeStagingStore staging;
-
-    @Autowired
     ProblemLineageRepository lineage;
 
     @Autowired
@@ -213,9 +213,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultCurrentness currentness;
-
-    @Autowired
-    ReviewFreshness reviewFreshness;
 
     @Autowired
     PracticeRepository practices;
@@ -294,8 +291,174 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
+    }
+
+    @Autowired
+    List<PersonDataCatalog> catalogs;
+
+    @Autowired
+    OwnerScope owners;
+
+    @Test
+    void shouldRefuseThePeopleOfAReviewFromATransactionWithoutAnOwner() {
+        long ws = scenario.workspace().getId();
+        var review = admissions
+                .pending(scenario, Instant.now(), scenarioAccountId)
+                .review()
+                .getId();
+        long person = Objects.requireNonNull(data.member(ws).getId());
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(:ws,:review,:person,'AUTHOR')
+                """)
+                        .param("ws", ws)
+                        .param("review", review)
+                        .param("person", person)
+                        .update())
+                .rootCause()
+                .hasMessageContaining("row-level security");
+    }
+
+    @Test
+    void shouldExportOnlyOnePersonsResultsAndEraseTheirSharedJournalAndCopyWithoutDeletingOtherAuthors() {
+        long ws = scenario.workspace().getId();
+        long bob = Objects.requireNonNull(data.member(ws).getId());
+        long clara = Objects.requireNonNull(data.member(ws).getId());
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        for (long person : List.of(bob, clara)) data.freeze(pending.review(), person, scenario.practice());
+        running(pending, 1);
+        var answers = List.of(scenarioAccountId, bob, clara).stream()
+                .map(person -> admissions.candidate(
+                        new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), person),
+                        ResultOutcome.MET))
+                .toList();
+        var review = pending.review().getId();
+        var job = pending.jobId();
+        store.admit(ws, review, job, 1, answers);
+        var bobsResult = results
+                .ofAssignment(
+                        ws, review, scenario.practice().getId(), scenario.item().getId())
+                .stream()
+                .filter(r -> Objects.equals(r.getDeveloperId(), bob))
+                .findFirst()
+                .orElseThrow();
+        assertThat(bobsResult.getFacts()).isNotNull();
+        var copy = UUID.randomUUID();
+        ReviewStepFixtures.store(ws, job, copy);
+        jdbc.sql("""
+            INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,basis_version,basis_digest,
+              copy_id,expires_at,copies,tools,payload) VALUES(:job,:ws,1,2,:digest,:copy,
+              now()+interval '1 day','[]'::jsonb,'[]'::jsonb,'{"files":{"work":"shared words"}}'::jsonb)
+            """)
+                .param("job", job)
+                .param("ws", ws)
+                .param("digest", "b".repeat(64))
+                .param("copy", copy)
+                .update();
+        assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
+        var scope = new PersonScope(bob, List.of(), List.of());
+        var stores = catalogs.stream()
+                .flatMap(c -> c.contributors().stream())
+                .filter(s -> Set.of("review_person", "result", "review_item", "review_composition_basis", "review_job")
+                        .contains(s.store()))
+                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .toList();
+        assertThat(stores)
+                .extracting(PersonDataContributor::store)
+                .containsExactlyInAnyOrder(
+                        "review_person", "result", "review_item", "review_composition_basis", "review_job");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            owners.ofJob(bob);
+            var frozen = stores.stream().map(s -> s.select(scope)).toList();
+            for (int i = 0; i < stores.size(); i++) {
+                var contributor = (PersonDataCatalog.Store) stores.get(i);
+                var selection = frozen.get(i);
+                var rows = contributor.export(selection, scope);
+                if (contributor.store().equals("review_person")) {
+                    assertThat(rows).singleElement().satisfies(row -> {
+                        assertThat(row.path("account_id").asLong()).isEqualTo(bob);
+                        assertThat(row.path("role").asString()).isEqualTo("AUTHOR");
+                    });
+                }
+                if (contributor.store().equals("result")) {
+                    assertThat(rows)
+                            .singleElement()
+                            .satisfies(row -> assertThat(
+                                            row.path("person_account_id").asLong())
+                                    .isEqualTo(bob));
+                }
+                assertThat(rows.toString()).doesNotContain("shared words");
+                contributor.erase(selection, scope);
+            }
+        });
+        assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
+        assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
+        assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
+        assertThat(jdbc.sql("SELECT count(*) FROM review_composition_basis WHERE workspace_id=:ws AND job_id=:job")
+                        .param("ws", ws)
+                        .param("job", job)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(results.ofAssignment(
+                        ws, review, scenario.practice().getId(), scenario.item().getId()))
+                .extracting(Result::getDeveloperId)
+                .containsExactlyInAnyOrder(scenarioAccountId, clara);
+    }
+
+    @Test
+    void shouldSaveBothAuthorsOfTwoPracticesOnOneThreadAndReadEachAuthorsOwnAnswers() {
+        var kind = new ItemKind("chat.thread");
+        var definition = DefinitionTestFixtures.definition(kind, "Discuss the decision", "Explain the decision.", null);
+        var thread = data.scenario(kind, definition);
+        long ws = thread.workspace().getId();
+        long alice = Objects.requireNonNull(thread.account().getId());
+        long bob = Objects.requireNonNull(data.member(ws).getId());
+        var pending = admissions.pending(thread, Instant.now(), alice);
+        var review = pending.review().getId();
+        var other = practiceVersions.create(
+                new PracticeVersionService.NewPractice(ws, "keep-context", kind, definition, null, 0, alice));
+        var second = practices.findById(other.getId()).orElseThrow();
+        admissions.assigned(pending, second);
+        data.freeze(pending.review(), bob, thread.practice());
+        running(pending, 1);
+        var foreign = admissions.candidate(
+                new ReviewAdmissionData.Pending(thread, pending.review(), pending.jobId(), scenarioAccountId),
+                ResultOutcome.MET);
+        assertThatThrownBy(() -> store.admit(
+                        ws,
+                        review,
+                        pending.jobId(),
+                        1,
+                        List.of(admissions.candidate(pending, ResultOutcome.MET), foreign)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(results.ofAssignment(
+                        ws, review, thread.practice().getId(), thread.item().getId()))
+                .isEmpty();
+        for (var practice : List.of(thread.practice(), second)) {
+            var subject =
+                    new ReviewIntegrationData.Scenario(thread.workspace(), thread.account(), practice, thread.item());
+            var answers = List.of(alice, bob).stream()
+                    .map(person -> admissions.candidate(
+                            new ReviewAdmissionData.Pending(subject, pending.review(), pending.jobId(), person),
+                            ResultOutcome.MET))
+                    .toList();
+            var receipt = store.admit(ws, review, pending.jobId(), 1, answers);
+            assertThat(store.admit(ws, review, pending.jobId(), 1, answers)).isEqualTo(receipt);
+            assertThat(results.ofAssignment(
+                            ws, review, practice.getId(), thread.item().getId()))
+                    .extracting(Result::getDeveloperId)
+                    .containsExactlyInAnyOrder(alice, bob);
+        }
+        assertThat(memberRows.multiplePeople(ws, review)).isTrue();
+        var enabled = new Long[] {thread.practice().getId(), second.getId()};
+        for (long reader : List.of(alice, bob)) {
+            assertThat(results.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))
+                    .hasSize(2)
+                    .extracting(Result::getDeveloperId)
+                    .containsOnly(reader);
+        }
     }
 
     AdmissionReceipt admit(ReviewAdmissionData.Pending p, ResultOutcome outcome) {
@@ -354,30 +517,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(resultsOf(pending)).isZero();
     }
 
-    /** A practice of a board review that the workspace does not take is staged without its candidate. */
-    @Test
-    void shouldStageAPracticeOfABoardReviewWithoutItsCandidateWhileBoardReviewsAreOff() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        boardReview(pending);
-        running(pending, 1);
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-
-        stageCandidate(pending, candidate);
-
-        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD BOARD_REVIEWS_OFF");
-        assertThat(staging.receipt(
-                                pending.review().getWorkspaceId(),
-                                pending.review().getId(),
-                                pending.jobId(),
-                                new ReviewAssignmentId(
-                                        pending.review().getId(), candidate.practiceId(), candidate.itemId()))
-                        .orElseThrow()
-                        .candidate())
-                .isNull();
-        assertThat(resultsOf(pending)).isZero();
-    }
-
-    /** The same seal of a personal review admits its result: the switch answers for board reviews only. */
+    /** The same save of a personal review admits its result: the switch answers for board reviews only. */
     @Test
     void shouldAdmitAPersonalReviewsCandidateWhileBoardReviewsAreOff() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
@@ -424,7 +564,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void recordsOneResultAndAllocatedChildProofForItsExactAttempt() {
+    void recordsOneResultAndAllocatedChildProofForItsAttemptAndLaterOnes() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var receipt = admit(pending, ResultOutcome.NOT_MET);
         assertThat(receipt.resultIds()).hasSize(1);
@@ -436,6 +576,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(snapshots.getFirst().problems().getFirst().id()).isNotNull();
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 2))
+                .as("a later attempt goes on with what an earlier one saved")
+                .isEqualTo(snapshots);
+        assertThat(proof.forAttempt(
+                        pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 0))
                 .isEmpty();
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId(), pending.review().getId(), UUID.randomUUID(), 1))
@@ -599,7 +743,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 c.explanation(),
                 c.evidence(),
                 c.example(),
-                c.coverage(),
+                c.facts(),
                 c.problems().stream().map(change).toList());
     }
 
@@ -630,27 +774,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     private static final CapturedTextProbe GONE = cited -> CapturedTextProbe.Presence.GONE;
 
     /** The candidate of a review that did not read the work whole. */
-    private static ResultCandidate readInPart(ResultCandidate c) {
-        return new ResultCandidate(
-                c.practiceId(),
-                c.practiceVersionId(),
-                c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
-                c.outcome(),
-                c.summary(),
-                c.explanation(),
-                c.evidence(),
-                c.example(),
-                incomplete((HostCoverage) c.coverage()),
-                c.problems());
-    }
-
-    private static HostCoverage incomplete(HostCoverage host) {
-        return new HostCoverage(
-                false, host.omitted(), host.reads(), host.truncatedReads(), host.failedReads(), host.receipts());
-    }
-
     @Test
     void shouldKeepProblemHistoryAcrossADeliveryEditAndEndItWhenCriteriaChange() {
         var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
@@ -722,14 +845,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         method, "b2", 45, ResultOutcome.MET, UnaryOperator.identity(), CapturedTextProbe.NONE)))
                 .as("the capture cannot say whether the quoted text is there")
                 .isEmpty();
-        var unread = sealed("c1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealedWith(
-                        method, "c2", 35, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
-                .as("the quoted text is gone, but the review did not read the work whole")
-                .isEmpty();
-        assertThat(standings.findStanding(scenario.workspace().getId(), List.of(problemOf(unread))))
-                .as("no result says how the problem stands now")
-                .noneMatch(standing -> !standing.getUnchained());
         practiceVersions.append(
                 scenario.practice(),
                 DefinitionTestFixtures.withCriteria(
@@ -1001,10 +1116,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // The same version again: nothing changed that could repair it.
         sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         assertThat(lineageOf(sealed("d1", 25, ResultOutcome.MET, GONE))).isEmpty();
-        // A review that did not read the work whole.
-        sealed("e1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("e2", 15, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
-                .isEmpty();
         // A person accepted the earlier result: a marked result proves no repair.
         var accepted = sealed("f1", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         store.mark(scenario.workspace().getId(), accepted, ResultMarkKind.ACCEPTED, scenarioAccountId, "Accepted");
@@ -1048,7 +1159,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                             c.explanation(),
                             c.evidence(),
                             c.example(),
-                            c.coverage(),
+                            c.facts(),
                             List.of(keyed, keyless.getFirst()));
                 },
                 CapturedTextProbe.NONE);
@@ -1219,35 +1330,17 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
-    private void stageCandidate(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
-        staging.stage(
-                pending.review().getWorkspaceId(),
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        json.createObjectNode(),
-                        null,
-                        null));
-    }
-
     /** How a trial's run ends its one membership, through the production path that ends it that way. */
     enum TrialEnd {
         KEPT_AT_ADMISSION("DONE", null),
         REFUSED_AT_ADMISSION("DONE", null),
         POLICY_AT_ADMISSION("WITHHELD", "BOARD_REVIEWS_OFF"),
-        REFUSED_AT_STAGING("DONE", null),
-        POLICY_AT_STAGING("WITHHELD", "BOARD_REVIEWS_OFF"),
         // The port that ReviewOutputService.prepareStage records a verification refusal through.
         REFUSED_AT_VERIFICATION("DONE", null),
-        COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
         VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
         // An ended version seals the review before capture decides the practice, so the practice is still queued.
         VERSION_ENDED_WHILE_QUEUED("WITHHELD", "VERSION_UNAVAILABLE"),
         LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
-        STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
         CAPTURE_FAILED("FAILED", "PREPARATION_FAILED");
 
@@ -1269,7 +1362,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        boolean board = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        boolean board = end == TrialEnd.POLICY_AT_ADMISSION;
         if (board) boardReview(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
@@ -1289,20 +1382,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 kept.explanation(),
                 kept.evidence(),
                 kept.example(),
-                kept.coverage(),
+                kept.facts(),
                 kept.problems());
         switch (end) {
             case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
                 store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
             case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
-            case REFUSED_AT_STAGING -> stageCandidate(pending, malformed);
-            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageCandidate(pending, kept);
             case REFUSED_AT_VERIFICATION ->
                 assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
-            case COPY_REFUSED -> {
-                stageCandidate(pending, kept);
-                staging.refuseCopy(ws, pending.jobId(), 1, id);
-            }
             case VERSION_ENDED ->
                 new TransactionTemplate(transactions)
                         .executeWithoutResult(
@@ -1503,7 +1590,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate.explanation(),
                 candidate.evidence(),
                 candidate.example(),
-                candidate.coverage(),
+                candidate.facts(),
                 problems);
         var receipt = store.admit(
                 scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, List.of(invalid));
@@ -1786,7 +1873,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 finished.explanation(),
                                 finished.evidence(),
                                 finished.example(),
-                                finished.coverage(),
+                                finished.facts(),
                                 finished.problems())));
 
         assertThat(jdbcTemplate
@@ -1990,7 +2077,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 List.of(scenario.practice().getId()),
-                false,
                 Set.of(),
                 Set.of(),
                 null,
@@ -2066,112 +2152,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .query(String.class)
                         .single())
                 .isEqualTo(mode.name());
-    }
-
-    @Test
-    void shouldStopAChangedPracticeBeforeMeasurementAndPreserveOtherMemberships() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "a".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isTrue();
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var other = admissions.pending(data.scenario(), Instant.now(), null);
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        var stopped = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        assertThat(stopped.getState()).isEqualTo(ReviewItemState.WITHHELD);
-        assertThat(stopped.getReason())
-                .as("no newer review of the item exists, so its own sources moved and it runs again")
-                .isEqualTo("SOURCES_MOVED");
-        var unrelated = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        other.review().getWorkspaceId(),
-                        other.review().getId(),
-                        other.scenario().practice().getId(),
-                        other.scenario().item().getId())
-                .orElseThrow();
-        assertThat(unrelated.getState()).isEqualTo(ReviewItemState.LISTED);
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ref.workspaceId(), id.reviewId()))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldRecordAnUnverifiableStartWithoutCallingTheWorkChanged() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        ref.workspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put("scm.pull-request.core", "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        // The read failed as an expired occasion record does: the start must say so.
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "OCCASION_EVIDENCE_UNAVAILABLE"))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        var stopped = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        assertThat(stopped.getState()).isEqualTo(ReviewItemState.WITHHELD);
-        assertThat(stopped.getReason()).isEqualTo("READINESS_REFUSED");
-        assertThat(Objects.requireNonNull(stopped.getDetail())
-                        .path("withholdingMessage")
-                        .asString())
-                .as("an unverifiable start always names why")
-                .contains("OCCASION_EVIDENCE_UNAVAILABLE");
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ref.workspaceId(), id.reviewId()))
-                .isEmpty();
     }
 
     private ItemEventInput eventInput() {
@@ -2486,7 +2466,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .requestKey(UUID.randomUUID())
                 .requestDigest("b".repeat(64))
                 .practiceIds(List.of())
-                .reuse(true)
                 .build();
         assertThatThrownBy(() -> service.request(request))
                 .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
@@ -2603,98 +2582,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .orElseThrow();
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
-    }
-
-    @Test
-    void shouldCallAStalePracticeReplacedOnlyWhenANewerReviewMeasuredIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A push ordered a newer review of the same work, which judged the practice.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        admit(newer, ResultOutcome.MET);
-
-        assertThat(staleStartReason(pending)).isEqualTo("REPLACED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeReplacedWhileANewerOpenReviewCanStillMeasureIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A push ordered a newer review of the same work, which selected the practice and is still queued. If it ends
-        // without measuring the practice, the last review of the version asks for its follow-up.
-        admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-
-        assertThat(staleStartReason(pending)).isEqualTo("REPLACED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWasCancelled() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A newer review of the same work was ordered, then cancelled: it measures nothing.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        jdbcTemplate.update(
-                "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED', completed_at=now() WHERE id=?",
-                newer.review().getId());
-
-        assertThat(staleStartReason(pending)).isEqualTo("SOURCES_MOVED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWithheldIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A newer review of the same work selected the practice, then withheld it: it measures nothing.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        long workspace = newer.review().getWorkspaceId();
-        jdbcTemplate.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='CHECKS_PENDING' WHERE workspace_id=? AND review_id=?",
-                workspace,
-                newer.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_item SET state='WITHHELD', reason='CHECKS_PENDING', job_id=NULL"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspace,
-                newer.review().getId());
-
-        assertThat(staleStartReason(pending))
-                .as("the newer review still selects the practice but never measures it")
-                .isEqualTo("SOURCES_MOVED");
-    }
-
-    /** Starts the review's practice after its pinned source moved and returns the reason that withholds it. */
-    private @Nullable String staleStartReason(ReviewAdmissionData.Pending pending) {
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        return memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow()
-                .getReason();
     }
 
     /**
@@ -2960,52 +2847,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         newer.review().getId()))
                 .isOne();
         assertThat(followUps(version)).hasSize(1);
-    }
-
-    /** A newer review that ended without measuring the practice takes nothing over, so the stale start owes it. */
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewEndedWithoutMeasuringIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        // A newer review of the same work reached its deadline before it ran the practice.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        withholdEveryPractice(newer, "NOT_RUN");
-        jdbcTemplate.update(
-                "UPDATE review SET status='PARTIAL', stop_reason='DEADLINE', completed_at=now() WHERE id=?",
-                newer.review().getId());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-
-        assertThat(memberRows
-                        .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                                ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                        .orElseThrow()
-                        .getReason())
-                .isEqualTo("SOURCES_MOVED");
     }
 
     /**

@@ -32,7 +32,6 @@
             "itemCounts": {
               "listed": 40,
               "reviewed": 40,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -54,7 +53,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -95,7 +93,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -105,7 +102,6 @@
             "counts": {
               "listed": 40,
               "reviewed": 40,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -144,7 +140,6 @@
             "itemCounts": {
               "listed": 40,
               "reviewed": 40,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -166,7 +161,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -220,7 +214,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -230,7 +223,6 @@
             "counts": {
               "listed": 40,
               "reviewed": 40,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -293,7 +285,6 @@
             "itemCounts": {
               "listed": 40,
               "reviewed": 37,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 3
             },
@@ -315,7 +306,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -356,7 +346,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -366,7 +355,6 @@
             "counts": {
               "listed": 40,
               "reviewed": 37,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 3
             }
@@ -409,7 +397,6 @@
             "itemCounts": {
               "listed": 40,
               "reviewed": 37,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 3
             },
@@ -431,7 +418,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -485,7 +471,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -495,7 +480,6 @@
             "counts": {
               "listed": 40,
               "reviewed": 37,
-              "reused": 6,
               "withheld": 0,
               "notReviewed": 3
             }
@@ -564,7 +548,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -600,7 +583,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -640,7 +622,6 @@
             "itemCounts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             },
@@ -684,7 +665,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -755,7 +735,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -824,7 +803,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 1,
-              "reused": 0,
               "withheld": 0,
               "notReviewed": 0
             }
@@ -889,7 +867,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 0,
-              "reused": 0,
               "withheld": 1,
               "notReviewed": 0
             }
@@ -958,7 +935,6 @@
             "counts": {
               "listed": 1,
               "reviewed": 0,
-              "reused": 0,
               "withheld": 1,
               "notReviewed": 0
             }

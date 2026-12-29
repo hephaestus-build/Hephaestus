@@ -7,8 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -57,7 +57,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
             mock(CurrentAccountUsers.class),
             history,
             JsonMapper.builder().build(),
-            mock(WorkspaceElevationAudit.class),
+            mock(AuditLog.class),
             mock(WorkspaceActorSelector.class),
             mock(AdminPasskeyAccess.class),
             mock(ElevationRefusingRoutes.class));

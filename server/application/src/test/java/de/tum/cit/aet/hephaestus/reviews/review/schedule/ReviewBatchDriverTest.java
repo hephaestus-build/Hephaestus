@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SavedCaseExpiryRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetentionFixtures;
@@ -303,18 +303,18 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(caseRuns.reports).containsExactly("failed: 0 deleted");
     }
 
-    private static final class RecordedExpiryRuns implements SavedCaseExpiryRuns {
+    private static final class RecordedExpiryRuns implements CleanupRuns.Cleanup {
         final List<String> reports = new ArrayList<>();
         boolean refusesTheEnd;
 
         @Override
-        public void savedCaseExpiryEnded(long deleted, boolean complete) {
+        public void ended(long deleted, boolean complete) {
             if (refusesTheEnd) throw new IllegalStateException("cases");
             reports.add("ended: %d deleted, %s".formatted(deleted, complete ? "complete" : "incomplete"));
         }
 
         @Override
-        public void savedCaseExpiryFailed(long deleted) {
+        public void failed(long deleted) {
             reports.add("failed: %d deleted".formatted(deleted));
         }
     }

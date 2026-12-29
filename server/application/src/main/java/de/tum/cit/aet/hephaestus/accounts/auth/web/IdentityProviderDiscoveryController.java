@@ -15,20 +15,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Public discovery of the identity providers a user can sign in with. The SPA login
- * page renders one button per entry; each button targets
- * {@code /auth/login?provider={registrationId}}.
- *
- * <p>Lists every enabled instance-scoped {@code login_provider} (GitHub, GitLab.com, self-hosted
- * GitLab, and link-only Slack) — one shared registration per provider, reused across all workspaces.
- */
+/** Public discovery of registered providers and the optional development sign-in form. */
 @ConditionalOnServerRole
 @RestController
 @Tag(name = "Auth discovery")
@@ -53,7 +47,7 @@ public class IdentityProviderDiscoveryController {
     }
 
     /**
-     * One row per sign-in option. {@code providerType} drives the SPA's icon choice. {@code baseUrl} is the OAuth
+     * One row per provider. {@code use} distinguishes sign-in from account linking. {@code providerType} drives the SPA's icon choice. {@code baseUrl} is the OAuth
      * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
      * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
      * accounts can match it to a linked identity's provider.
@@ -64,7 +58,11 @@ public class IdentityProviderDiscoveryController {
      * relies on the GitHub value. Do not treat this as an SCM API base URL.
      */
     public record IdentityProviderViewDTO(
-            String registrationId, String displayName, String providerType, String baseUrl) {}
+            String registrationId,
+            String displayName,
+            String providerType,
+            String baseUrl,
+            @NonNull IdentityProviderUse use) {}
 
     @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/identity-providers")
@@ -86,13 +84,12 @@ public class IdentityProviderDiscoveryController {
                     reg.getRegistrationId(),
                     reg.getClientName() != null ? reg.getClientName() : reg.getRegistrationId(),
                     type.name(),
-                    type == LoginProvider.ProviderType.OIDC ? issuerOf(reg) : baseUrlOf(reg)));
+                    type == LoginProvider.ProviderType.OIDC ? issuerOf(reg) : baseUrlOf(reg),
+                    IdentityProviderUse.of(type)));
         }
-        // Optional passwordless dev sign-in. Advertised ONLY when enabled (never in prod), so the SPA
-        // login page renders a "Dev sign-in" affordance (username field → POST /auth/dev-login) instead
-        // of an OAuth redirect. The SPA routes on providerType === "DEV" / registrationId === "dev".
         if (devLoginService.isEnabled()) {
-            views.add(new IdentityProviderViewDTO(DEV_REGISTRATION_ID, "Dev sign-in", DEV_PROVIDER_TYPE, ""));
+            views.add(new IdentityProviderViewDTO(
+                    DEV_REGISTRATION_ID, "Dev sign-in", DEV_PROVIDER_TYPE, "", IdentityProviderUse.DEV_SIGN_IN));
         }
         return ResponseEntity.ok(views);
     }

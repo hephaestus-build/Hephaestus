@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -1465,7 +1465,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                     complete,
                     result.getWorkspaceId(),
                     result.getId());
@@ -1651,13 +1651,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
         // The receipt of the capture is emptied before the result goes.
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 resultData.job(result),
                 result.getWorkspaceId(),
                 result.getId());
         jdbc.update(
                 "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE result_id=?",
+                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
@@ -1757,11 +1757,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         citeOnly(titleOnly, PullRequestContentSource.CORE);
         var known = resultOn(fixture, pullRef, person(fixture, "fourth"));
         retainCustody(known, copy(fixture, fixture.author()).withMadeChange(false));
-        var reused = reusedResultOn(
-                fixture,
-                pullRef,
-                copy(fixture, fixture.author()).withMadeChange(false),
-                copy(fixture, fixture.author()));
         var unnamedSource = resultOn(fixture, pullRef, person(fixture, "eighth"));
         var migrated = resultOn(fixture, pullRef, person(fixture, "fifth"));
         transactions.executeWithoutResult(status -> {
@@ -1779,13 +1774,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                                 earlier.getId(),
                                 withoutRecord.getId(),
                                 onSubmittedReview.getId(),
-                                reused.getId(),
                                 unnamedSource.getId()));
         assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
 
         erase(fixture, coAuthor);
 
-        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, reused, unnamedSource))
+        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, unnamedSource))
                 .allSatisfy(result -> assertThat(stored(result)).isFalse());
         assertThat(List.of(titleOnly, known, migrated, ofOthers))
                 .allSatisfy(result -> assertThat(stored(result)).isTrue());
@@ -1824,31 +1818,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 commit.getId(),
                 pullRef.sourceId());
         return resultOn(fixture, pullRef, person(fixture, "developer-" + digit));
-    }
-
-    /** A result that a later review reused: each review keeps its own record of the copied people. */
-    private Result reusedResultOn(
-            Fixture fixture, ItemRef pullRef, PersonCopyIdentity recorded, PersonCopyIdentity recordedLater) {
-        var scenario = parentScenario(fixture, pullRef);
-        var result =
-                resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
-        retainCustody(result, recorded);
-        var later = resultData.result(
-                new ReviewIntegrationData.Scenario(
-                        scenario.workspace(),
-                        resultData.member(pullRef.workspaceId()),
-                        scenario.practice(),
-                        scenario.item()),
-                ResultOutcome.MET,
-                Instant.now());
-        citeOnly(later, PullRequestContentSource.CORE);
-        retainCustody(later, recordedLater);
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE workspace_id=? AND result_id=?",
-                result.getId(),
-                result.getWorkspaceId(),
-                later.getId());
-        return result;
     }
 
     private boolean stored(Result result) {

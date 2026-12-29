@@ -53,10 +53,10 @@ public class GitHubSubIssuesEventHandler extends WorkEventHandling<GitHubSubIssu
 
     @Override
     protected void handlePayload(Event delivery, GitHubSubIssuesEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubSubIssuesEventDTO event) {
+    private void handleEvent(Event delivery, GitHubSubIssuesEventDTO event) {
         var subIssueDto = event.subIssue();
         var parentIssueDto = event.parentIssue();
 
@@ -72,7 +72,8 @@ public class GitHubSubIssuesEventHandler extends WorkEventHandling<GitHubSubIssu
                 subIssueDto.number(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

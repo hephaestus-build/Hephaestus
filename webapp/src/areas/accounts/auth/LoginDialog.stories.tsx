@@ -16,8 +16,8 @@ const meta = preview.meta({
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
 			],
 		},
 	},
@@ -72,6 +72,7 @@ export const LongProviderName = meta.story({
 					registrationId: "university-gitlab",
 					displayName: "Technical University of Munich — Research GitLab",
 					providerType: "GITLAB",
+					use: "SIGN_IN",
 				},
 			],
 		},

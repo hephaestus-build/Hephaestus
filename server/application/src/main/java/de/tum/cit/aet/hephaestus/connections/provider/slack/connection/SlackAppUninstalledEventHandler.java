@@ -39,6 +39,7 @@ public class SlackAppUninstalledEventHandler extends ProviderEventHandling<JsonN
     @Override
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
         String teamId = SlackSubjectKeyDeriver.teamId(root);
-        removals.onUninstall(teamId, eventName(), root.path("event_id").asString(""), attempt);
+        removals.onUninstall(
+                delivery, teamId, eventName(), root.path("event_id").asString(""), attempt);
     }
 }

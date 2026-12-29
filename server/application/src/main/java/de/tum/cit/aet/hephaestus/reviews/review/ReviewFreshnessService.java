@@ -9,14 +9,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Clock;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -34,10 +31,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     private static final Logger log = LoggerFactory.getLogger(ReviewFreshnessService.class);
 
     private final ReviewRepository reviews;
-    private final ReviewItemRepository items;
     private final ReviewPracticeRepository practices;
-    private final ReviewInvocationFence fence;
-    private final Clock clock;
     private final JsonMapper json;
     private final ResultFreshness freshness;
     private final ResultRepository results;
@@ -93,46 +87,6 @@ public class ReviewFreshnessService implements ReviewFreshness {
             throw new CheckoutUnverifiedException(
                     CheckoutUnverifiedException.Reason.UNAVAILABLE, "The provider paused access to the tool");
         return new PracticeStartCheck(check.currentness(), check.unreadReason());
-    }
-
-    @Override
-    @Transactional
-    public boolean start(long workspaceId, ReviewAssignmentId id, UUID jobId, int attempt, PracticeStartCheck checked) {
-        var review = fence.lock(workspaceId, id.reviewId(), jobId, attempt);
-        var assignment = practices.lockAssignments(workspaceId, id.reviewId()).stream()
-                .filter(row -> row.getPracticeId() == id.practiceId())
-                .findFirst()
-                .orElseThrow();
-        var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        if (!jobId.equals(member.getJobId()))
-            throw new IllegalArgumentException("The invocation does not own this practice");
-        if (member.getState() != ReviewItemState.LISTED) return false;
-        if (review.getKind() == ReviewKind.SCAN) return true;
-        var state = checked.currentness();
-        if (state == Currentness.CURRENT) {
-            assignment.start();
-            return true;
-        }
-        // REPLACED only when a newer review measured this practice or can still measure it; otherwise its own sources
-        // moved. Either way the last review of the version to end asks for its follow-up: see ReviewFollowUp.
-        var reason = state != Currentness.STALE
-                ? ReviewStopReason.READINESS_REFUSED
-                : reviews.existsNewerReviewTakingOverPractice(workspaceId, review.getId(), id.practiceId())
-                        ? ReviewStopReason.REPLACED
-                        : ReviewStopReason.SOURCES_MOVED;
-        member.withhold(
-                reason.name(),
-                switch (reason) {
-                    case REPLACED -> "A newer review of the work replaces this practice.";
-                    case SOURCES_MOVED -> "A source that this practice reads changed before it started.";
-                    default ->
-                        "The current sources could not be verified before this practice started: "
-                                + checked.unreadReason() + ".";
-                },
-                clock.instant());
-        assignment.withhold(reason.name());
-        return false;
     }
 
     @Override

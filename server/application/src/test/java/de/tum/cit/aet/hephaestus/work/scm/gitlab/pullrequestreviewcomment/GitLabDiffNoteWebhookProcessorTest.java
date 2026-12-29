@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -226,7 +227,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
         verify(reviewCommentProcessor, mergeRequestStored ? times(1) : never())
                 .withholdErasedNote(NOTE_ID, PROVIDER_ID, pullRequest, SCOPE_ID);
-        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any());
+        verify(reviewCommentProcessor, never()).findOrCreateComment(any(), any(), eq(CommentRead.UNCONFIRMED));
         verify(pullRequestRepository, never()).save(any());
         verifyNoInteractions(threadProcessor, reviewReconciler);
     }
@@ -263,7 +264,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     private GitLabPullRequestReviewCommentProcessor.CommentContext handedOver() {
         ArgumentCaptor<GitLabPullRequestReviewCommentProcessor.CommentContext> captured =
                 ArgumentCaptor.forClass(GitLabPullRequestReviewCommentProcessor.CommentContext.class);
-        verify(reviewCommentProcessor).findOrCreateComment(any(), captured.capture());
+        verify(reviewCommentProcessor).findOrCreateComment(any(), captured.capture(), eq(CommentRead.UNCONFIRMED));
         return captured.getValue();
     }
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -18,18 +17,17 @@ class CopyAssignmentsService implements CopyAssignments {
 
     @Override
     public List<CopyAssignment> own(long workspaceId, UUID reviewId) {
-        return assignments(items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId));
+        return assignments(items.ownCopies(workspaceId, reviewId));
     }
 
     @Override
     public List<CopyAssignment> cited(long workspaceId, Collection<UUID> resultIds) {
-        return assignments(
-                items.findByWorkspaceIdAndResultIdInOrderByReviewIdAscPracticeIdAscItemIdAsc(workspaceId, resultIds));
+        return assignments(items.citedCopies(workspaceId, resultIds));
     }
 
-    private static List<CopyAssignment> assignments(List<ReviewItem> items) {
-        return items.stream()
-                .map(item -> new CopyAssignment(item.getJobId(), item.getResultId()))
+    private static List<CopyAssignment> assignments(List<ReviewItemRepository.HeldCopy> copies) {
+        return copies.stream()
+                .map(copy -> new CopyAssignment(copy.getJobId(), copy.getResultId()))
                 .toList();
     }
 

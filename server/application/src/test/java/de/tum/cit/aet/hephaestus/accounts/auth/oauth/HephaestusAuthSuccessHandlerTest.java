@@ -100,7 +100,7 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
                 jwtIssuer,
                 authIntentCookie,
                 authProperties,
-                new AuthEventLogger(authEventWriter),
+                new AuthEventLogger(authEventWriter, _ -> false),
                 identityLinkAuthentication,
                 clientSessionService,
                 new InstalledClientRegistry(AuthPropertiesFixture.withBrowserExtensionIds(registeredExtensionIds)),
