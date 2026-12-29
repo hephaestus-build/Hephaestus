@@ -85,7 +85,7 @@ export function ReviewSummaryRow({
 	const record = { kind: "review", id: review.id } as const;
 	const selection = recordSelection(record);
 	const label = itemName(review.item);
-	const title = review.item.title ?? label;
+	const title = review.item.title ?? (label.endsWith(name) ? label : name);
 	const render = <DetailStackLink entry={reviewLevel(review.id)} single />;
 	return (
 		<PracticeTableRow

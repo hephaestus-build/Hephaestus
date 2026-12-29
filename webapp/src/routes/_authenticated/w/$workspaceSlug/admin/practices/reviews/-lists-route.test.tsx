@@ -118,8 +118,9 @@ function twoCompleteReviews(): [ReviewSummary, ReviewSummary] {
 	return [first, second];
 }
 
-function reviewLinkName(review: ReviewSummary): RegExp {
-	return new RegExp(`${review.item.label},`, "u");
+function reviewLinkName(review: ReviewSummary) {
+	const title = review.item.title ?? review.item.label;
+	return (name: string) => name.startsWith(`${title},`);
 }
 
 /**
@@ -266,8 +267,7 @@ describe("practice review list routes", () => {
 		expect(router.state.location.search.order).toBeUndefined();
 	});
 
-	/** "Most actionable first" is the results list's own: no other list has it, so no link carries it. */
-	it("keeps the results list's own ordering on that list alone", async () => {
+	it("keeps the result order independent of the review order", async () => {
 		const { resultUrls, reviewUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
@@ -294,7 +294,10 @@ describe("practice review list routes", () => {
 				name: "Sort",
 			}),
 		);
-		expect(screen.queryByRole("option", { name: "Most actionable first" })).toBeNull();
+		expect(reviewUrls.at(-1)?.searchParams.has("mostActionable")).toBe(false);
+		await userEvent.click(screen.getByRole("option", { name: "Most actionable first" }));
+		await waitFor(() => expect(reviewUrls.at(-1)?.searchParams.get("mostActionable")).toBe("true"));
+		expect(reviewUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
 
 	/** The default ordering is the server's, so nothing is sent rather than a guess at its name. */

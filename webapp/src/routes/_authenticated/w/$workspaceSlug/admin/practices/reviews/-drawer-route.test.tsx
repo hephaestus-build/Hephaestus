@@ -852,7 +852,7 @@ describe("the way to a review an accepted ask created", () => {
 		expect(
 			within(note).getByRole("link", { name: "View requested review" }).getAttribute("href"),
 		).toBe(`/w/acme/reviews/${NEW_ID}`);
-		expect(router.state.location.search).toMatchObject({ status: ["PARTIAL"] });
+		expect(router.state.location.search).toMatchObject({ status: "PARTIAL" });
 		expect(bodies).toHaveLength(2);
 	});
 
