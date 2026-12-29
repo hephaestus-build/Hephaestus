@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -190,6 +192,20 @@ public class GitHubDataSyncService {
         this.sourceWrites = sourceWrites;
     }
 
+    /** Only the repository whose pass was open has a readers proof for this loss. */
+    private void stopRepositoryIfNeeded(Exception failure, ReadersRead readersRead) {
+        try {
+            rethrowIfStopped(failure);
+        } catch (InstallationNotFoundException missing) {
+            syncTargetProvider.recordRepositoryLoss(readersRead);
+            throw missing;
+        } catch (InstallationRefusedException refused) {
+            syncTargetProvider.retryUnavailableRepository(
+                    readersRead.scopeId(), Objects.requireNonNull(readersRead.syncTargetId()));
+            throw refused;
+        }
+    }
+
     private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long providerId, ReadersRead read) {
         if (syncTargetProvider.isRepositoryUnavailable(target.scopeId(), target.id())) {
             return fetchRepositoryMetadataById(providerId, read);
@@ -281,10 +297,8 @@ public class GitHubDataSyncService {
                     return null;
                 });
                 return false;
-            } catch (InstallationNotFoundException e) {
-                syncTargetProvider.recordRepositoryLoss(readersRead);
-                throw e;
             } catch (Exception e) {
+                stopRepositoryIfNeeded(e, readersRead);
                 if (Thread.currentThread().isInterrupted()) return false;
                 exceptionClassifier.recordFailure(e);
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
@@ -349,10 +363,12 @@ public class GitHubDataSyncService {
             } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (RepositoryFetchException e) {
+                rethrowIfStopped(e);
                 commitBackfillError = GitFetchError.text(e, "GitHub", "the permission \"Contents: read\"");
                 if (GitFetchError.needsAttention(e)) gitAccessError = commitBackfillError;
                 log.warn("Commit fetch failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
             } catch (RuntimeException e) {
+                rethrowIfStopped(e);
                 commitBackfillError = "Commit backfill failed (" + e.getClass().getSimpleName() + ")";
                 log.warn("Commit backfill failed: scopeId={}, repoId={}", scopeId, repositoryId, e);
             }
@@ -489,10 +505,8 @@ public class GitHubDataSyncService {
         } catch (ConnectionEndedException | SyncRunLostException e) {
             // The answer was not stored, so it says nothing about the repository.
             throw e;
-        } catch (InstallationNotFoundException e) {
-            syncTargetProvider.recordRepositoryLoss(readersRead);
-            throw e;
         } catch (Exception e) {
+            stopRepositoryIfNeeded(e, readersRead);
             if (Thread.currentThread().isInterrupted()) return false;
             ClassificationResult classification = e instanceof RepositoryNotFoundOnGitProviderException
                     ? ClassificationResult.of(Category.NOT_FOUND, "Repository not found or not accessible")
@@ -705,11 +719,6 @@ public class GitHubDataSyncService {
 
             syncScopeLevelRelationships(scopeId);
             if (Thread.interrupted()) handle.reportCancelled();
-        } catch (InstallationNotFoundException e) {
-            log.warn(
-                    "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
-                    scopeId,
-                    e.getInstallationId());
         } catch (ConnectionEndedException e) {
             log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scopeId);
             handle.reportCancelled();
@@ -764,9 +773,8 @@ public class GitHubDataSyncService {
                         () -> tokenAccounts.recordAccount(
                                 scopeId, synced.organization().getNativeId()));
             }
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
             switch (classification.category()) {
                 case AUTH_ERROR, FORBIDDEN ->
@@ -803,9 +811,8 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue types sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync issue types: scopeId={}, category={}, error={}",
@@ -845,9 +852,8 @@ public class GitHubDataSyncService {
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
             if (teams.isPresent() && !Thread.currentThread().isInterrupted())
                 syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
             switch (classification.category()) {
                 case AUTH_ERROR, FORBIDDEN ->
@@ -895,9 +901,8 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped issue dependencies sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync issue dependencies: scopeId={}, category={}, error={}",
@@ -914,9 +919,8 @@ public class GitHubDataSyncService {
             } else {
                 log.debug("Skipped sub-issues sync: reason=cooldownActive, scopeId={}", scopeId);
             }
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync sub-issues: scopeId={}, category={}, error={}",
@@ -963,8 +967,22 @@ public class GitHubDataSyncService {
         ReadersRead readersRead =
                 syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), repositoryNativeId, providerId);
 
-        CollaboratorListing listing =
-                collaboratorSyncService.listCollaborators(scopeId, repositoryId, repositoryNativeId);
+        var grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        CollaboratorListing listing;
+        try {
+            listing = collaboratorSyncService.listCollaborators(grant, repositoryId, repositoryNativeId);
+        } catch (InstallationNotFoundException | InstallationRefusedException stop) {
+            if (readersDue)
+                syncTargetProvider.recordRepositoryReaders(
+                        readersRead, new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+            try {
+                collaboratorSyncService.clearReadersListing(grant, repositoryId);
+            } catch (RuntimeException failure) {
+                rethrowIfStopped(failure);
+                stop.addSuppressed(failure);
+            }
+            throw stop;
+        }
 
         if (readersDue) {
             switch (listing.outcome()) {
@@ -1077,9 +1095,8 @@ public class GitHubDataSyncService {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId);
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.warn(
                     "Commit author enrichment failed: repoId={}, error={}",
                     repository.getId(),
@@ -1103,9 +1120,8 @@ public class GitHubDataSyncService {
         try {
             return commitMetadataEnrichmentService.enrichCommitMetadata(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId());
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.warn(
                     "Commit metadata enrichment failed: repoId={}, error={}",
                     repository.getId(),
@@ -1119,9 +1135,8 @@ public class GitHubDataSyncService {
         try {
             pullRequestCommitSyncService.readCommits(
                     syncTarget.scopeId(), repository, syncTarget.lastPullRequestsSyncedAt());
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             log.warn(
                     "Failed to read the commits of pull requests: repoId={}, error={}",
                     repository.getId(),

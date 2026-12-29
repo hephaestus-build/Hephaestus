@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
@@ -96,9 +96,8 @@ public class GitHubBackfillRepair {
                 return restarted.get();
             }
             if (manual) throw new IllegalStateException("Historical repair restart was not admitted");
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             if (manual) throw e;
             log.warn(
                     "Historical coverage check failed: workspaceId={}, syncTargetId={}",

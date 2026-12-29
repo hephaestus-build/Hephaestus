@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
@@ -8,8 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentCon
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -140,8 +139,8 @@ public class GitHubIssueCommentSyncService {
      * {@code repository.pullRequest} (GetPullRequestComments) because {@code repository.issue} does not
      * resolve pull requests. Both roots yield the same IssueComment nodes and share the persistence path.
      * <p>
-     * GitHub is asked with no transaction open. The comments it returned before any stop are then stored in one short
-     * transaction, whose database errors reach the caller's retry.
+     * GitHub is asked with no transaction open. A token refusal still lets the original grant admit the comments
+     * already read. A missing installation, an ended connection or a lost job stops the read before that write.
      *
      * @param scopeId the scope ID for authentication
      * @param issue the issue or pull request to fetch remaining comments for
@@ -197,6 +196,7 @@ public class GitHubIssueCommentSyncService {
                 isPullRequest,
                 startCursor != null ? startCursor.substring(0, Math.min(20, startCursor.length())) + "..." : "null");
 
+        InstallationRefusedException refusal = null;
         boolean rateLimited = false;
         while (hasMore) {
             pageCount++;
@@ -287,8 +287,6 @@ public class GitHubIssueCommentSyncService {
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (FieldAccessException e) {
                 if (isNotFoundError(e.getResponse(), parentPath)) {
                     log.debug(
@@ -305,6 +303,12 @@ public class GitHubIssueCommentSyncService {
                         e);
                 break;
             } catch (Exception e) {
+                try {
+                    rethrowIfStopped(e);
+                } catch (InstallationRefusedException refused) {
+                    refusal = refused;
+                    break;
+                }
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -330,6 +334,7 @@ public class GitHubIssueCommentSyncService {
         int totalSynced = fetched.isEmpty()
                 ? 0
                 : sourceWrites.write(grant, () -> storeComments(fetched, repositoryId, issue.getNumber(), scopeId));
+        if (refusal != null) throw refusal;
         log.debug(
                 "Completed remaining comment sync: repoName={}, issueNumber={}, additionalComments={}",
                 safeNameWithOwner,

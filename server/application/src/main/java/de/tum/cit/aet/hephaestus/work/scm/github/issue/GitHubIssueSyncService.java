@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.ISSUE_SYNC_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -307,10 +305,8 @@ public class GitHubIssueSyncService {
 
                 // Reset retry counter after successful page
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-                // Re-throw to abort the entire sync operation
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 Category category = classification.category();
 
@@ -545,6 +541,7 @@ public class GitHubIssueSyncService {
 
             return totalCount;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             // Fail-open: if the probe itself fails, read the issue pages with the same time bound
             log.warn(
                     "Issue count probe failed, continuing with the issue page query: repoName={}, error={}",

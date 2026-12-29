@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
@@ -134,6 +136,7 @@ public class InstallationRepositoryListing {
 
             return List.copyOf(repositoriesById.values());
         } catch (Exception e) {
+            rethrowIfStopped(e);
             var failure = failures.recordFailure(e);
             log.warn(
                     "Failed to enumerate installation repositories: installationId={}, category={}, error={}",

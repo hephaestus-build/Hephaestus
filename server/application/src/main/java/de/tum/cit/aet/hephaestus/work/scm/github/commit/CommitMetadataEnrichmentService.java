@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -322,9 +324,8 @@ public class CommitMetadataEnrichmentService {
                     var prs = fetchRemainingPullRequests(
                             batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
                     state = stored.result(authors, prs);
-                } catch (ConnectionEndedException | SyncRunLostException e) {
-                    throw e;
                 } catch (RuntimeException e) {
+                    rethrowIfStopped(e);
                     log.warn(
                             "Failed to store a commit page, retrying next run: sha={}, error={}",
                             stored.sha(),
@@ -393,9 +394,8 @@ public class CommitMetadataEnrichmentService {
                 }
 
                 return response;
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -812,6 +812,7 @@ public class CommitMetadataEnrichmentService {
                 if (field.getValue() == null) break;
                 return Page.read(field.toEntity(MAP_TYPE_REF), offset, response, "object", connection);
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification, retryAttempt, MAX_RETRY_ATTEMPTS, description, "repo", nameWithOwner, log))) {
