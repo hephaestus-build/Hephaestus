@@ -267,39 +267,13 @@ The server logs an admission refusal at `INFO`.
 The reaper on the server role logs a lost second attempt at `INFO`.
 [Metrics](/admin/metrics#conversation-turn-metrics) names the log lines.
 
-### Delivery of shown feedback
+### Feedback in a conversation [#delivery-of-shown-feedback]
 
-[Practice feedback language § Destinations](./practice-feedback-language.mdx#destinations) owns the delivery rule for feedback in conversation.
-This section tells how a turn applies it.
+A conversation reads the developer's observations and delivered feedback at the time of the question.
+An earlier answer can still link feedback that it showed.
+The receipt of that feedback stays with the answer for export and erasure.
 
-Three tools put Hephaestus's words about practice feedback into the answer.
-Each takes an id and Hephaestus's own `text`.
-The `text` appears in the answer where Hephaestus calls the tool.
-
-| Tool | Endpoint | The server admits | Effect on delivery |
-| --- | --- | --- | --- |
-| `link_result` | `POST link-result` | A result of the developer that Hephaestus may read in a conversation (`ResultHistoryQuery`). | None. |
-| `link_problem` | `POST link-problem` | A problem of such a result. The result decides for the problem. | None. |
-| `show_feedback` | `POST show-feedback` | Prepared conversation feedback of the developer. The call claims its copy. | The server settles the copy when the attempt ends. |
-
-Each endpoint answers `200` with the id, or `422` with a `detail`.
-After a `422`, the loop fails the tool call, and the answer shows nothing for it.
-A link alone never delivers feedback.
-
-Each read of a message checks the row of each link again, as the reader can read it now.
-A link whose row is gone, or that the reader can no longer read, has `available: false`.
-It keeps only its `kind` and `id`: no `text`, `practiceSlug` or `itemId`.
-Thus a revoked source shows no former words or path, in the app or in a Slack reply.
-A Slack reply quotes nothing of an unavailable link, and does not count it as shown.
-
-Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
-`prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
-It lists and counts only pieces that pass the delivery policy now, with the check that `show_feedback` makes.
-The read records no answer.
-The system prompt tells Hephaestus to raise at most one piece in each turn.
-The code sets no limit for each turn.
-
-#### The claim
+### The claim
 
 `show-feedback` calls `ConversationClaims.claimConversationCopy` in the tool call's transaction.
 That transaction already holds the person-data write fence of the developer ([Personal data](#personal-data)) and the turn.
@@ -453,43 +427,6 @@ The factory adds nothing that the descriptor does not name:
 - It reads no settings file. The review runner gives it the settings that the server staged.
 - The system prompt is the descriptor's alone.
 - Cache warming is off.
-
-`pi-session-dispatch.spec.ts` checks by behaviour that every run kind opens its sessions through `openRunSession`.
-It observes two things:
-
-- **Pi sessions.** The spec counts each Pi session where the SDK constructs it, whichever SDK function or caller builds it.
-  A factory session is a session that a call to the factory returned. A failed factory call opens none.
-  Every other session counts as built past the factory, also one built while a factory call is still open.
-- **The composer's model client.** The spec counts each construction of `ModelSession` from `review-composer-model.ts`, also from an import at run time.
-  It does not detect a model client of another type.
-
-It runs these cases:
-
-- Each in-process runner of the registry (`TURN`, `DRAFT_REPORT`, `REVIEW_COMPOSE`), with the real factory and the real SDK.
-  The model refuses each call, so a turn ends after its first request.
-  `TURN` and `DRAFT_REPORT` must open a factory session and ask the model. They must build no Pi session past the factory and no `ModelSession`.
-  If an SDK update stops the construction count, these run kinds fail, because they then open no factory session.
-- `REVIEW`'s runner, which is the measurement that starts the staged review runner.
-  The spec runs the measurement's whole path in a temporary image layout, with stand-in programs.
-  The measurement must build no session at all, through the factory or past it.
-- The staged review runner, through the harness of the review specs, on the real SDK.
-  The harness stands in for the proxy's practice, staging and admission endpoints.
-  The spec runs it with two models, and the same session rule applies to both:
-  - A model that submits a result. The runner must stage its result, reach admission and exit successfully.
-  - A model that refuses each call. The runner must exit as it does when the model is unreachable, before admission.
-  The runner must open its sessions through the factory, and it must build no other Pi session and no `ModelSession`.
-- `REVIEW_COMPOSE` is the one exemption, named by its kind. It keeps its own model client until the publication cutover (CF-18). The proxy's composer fence (`ComposerTranscript`) checks each request against that client's conversation.
-- Nine fixtures break the rule and must fail it:
-  - A draft calls the proxy outside its Pi session.
-  - A runner imports `ModelSession` at run time and builds one.
-  - A turn builds a second Pi session while its factory call is open.
-  - A turn constructs a Pi session itself after its factory session.
-  - A turn's factory call fails.
-  - A runner opens no session.
-  - Three staged review runners build a second Pi session beside their factory session.
-    Then they go on with the factory's session.
-    One constructs it with an agent of its own, and one uses the SDK's services.
-    One continues a stored session through `SessionManager.continueRecent`, and the fixture checks that the SDK selected it.
 
 A report draft opens a tool-free session in the sandbox.
 The filing and model call use the same run and lease.

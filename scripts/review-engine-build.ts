@@ -20,7 +20,7 @@ function engineInput(file: string): boolean {
 		return false;
 	}
 	const name = file.slice(runtime.length);
-	if (name === "feedback-style.md") {
+	if (name === "feedback-style.md" || name === "workflows/feedback.ts") {
 		return true;
 	}
 	return /^(?:pi-|review-|gateway-|driver|sandbox-paths)[^/]*\.(?:ts|json|md)$/u.test(name);

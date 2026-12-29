@@ -234,7 +234,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(compaction("Friday", kept), searchResult(asked.question(), "Deploy on Friday")),
-                        null,
                         null));
 
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId()))
@@ -271,7 +270,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         new ConversationTurnService.Ending(
                                 ConversationTurn.Status.DONE,
                                 List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine")),
-                                null,
                                 null)));
                 Awaitility.await()
                         .atMost(10, TimeUnit.SECONDS)
@@ -1208,7 +1206,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                                         "link_problem",
                                         "No such problem",
                                         true)),
-                        null,
                         null));
         List<ConversationEntry> answers = entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                 workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER);
@@ -1266,7 +1263,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null));
         return ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId())
                 .getLast();
     }

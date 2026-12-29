@@ -5,13 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewComposeRunKind;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -30,11 +24,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -44,7 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("Agent runs over PostgreSQL Integration")
@@ -74,9 +62,6 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     private LlmUsageRecorder usage;
 
     @Autowired
-    private ReviewComposeRunKind composeKind;
-
-    @Autowired
     private DataSource dataSource;
 
     @Autowired
@@ -101,19 +86,18 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     void shouldCountOnlyInFlightReviewWorkForTheServerDrain() {
         var measuring = enqueue(workspace, AgentRunBand.BATCH, "review:drain");
         var queued = enqueue(other, AgentRunBand.BATCH, "review:waiting");
-        var composition = Objects.requireNonNull(transactions.execute(status ->
-                runs.enqueue(other, AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BATCH, "review:composing", null)));
+        var writing = enqueue(other, AgentRunBand.BATCH, "review:writing");
         enqueueTurn(workspace, "conversation:drain");
         var measureLease = claimSubject(workspace, "review:drain").orElseThrow();
         transactions.executeWithoutResult(status -> {
-            assertThat(runs.claimSubject(other, "review:composing", Set.of(AgentRunKind.REVIEW_COMPOSE)))
+            assertThat(runs.claimSubject(other, "review:writing", Set.of(AgentRunKind.REVIEW)))
                     .isPresent();
             assertThat(runs.claimSubject(workspace, "conversation:drain", Set.of(AgentRunKind.TURN)))
                     .isPresent();
         });
         assertThat(runs.leasedReviews()).isEqualTo(2);
         assertThat(state(queued.id())).isEqualTo("QUEUED");
-        assertThat(state(composition.id())).isEqualTo("LEASED");
+        assertThat(state(writing.id())).isEqualTo("LEASED");
         transactions.executeWithoutResult(status -> {
             assertThat(runs.renew(measureLease.fence())).isPresent();
             assertThat(runs.end(measureLease.fence(), AgentRunStopReason.COMPLETED))
@@ -465,290 +449,6 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldContinueTheEpochsAndSpentAttemptsOfAnEndedRunOnTheRunThatGoesOn() {
-        AgentRunRef run = enqueue(workspace, AgentRunBand.BATCH, "review:continued");
-        AgentRunLease lease = claim().orElseThrow();
-        transactions.executeWithoutResult(status -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
-
-        Duration window = Duration.ofMinutes(11);
-        AgentRunRef next = Objects.requireNonNull(transactions.execute(status -> {
-            AgentRunRef continued =
-                    runs.continueAfter(run, lease.epoch(), AgentRuns.Charge.SPEND, Duration.ZERO, window, null);
-            runs.retire(run);
-            return continued;
-        }));
-
-        AgentRunLease continued = claim().orElseThrow();
-        assertThat(continued.deadline())
-                .isEqualTo(runs.find(next).orElseThrow().getAvailableAt().plus(window));
-        assertThat(continued.epoch()).isEqualTo(lease.epoch() + 1);
-        assertThat(continued.attempt())
-                .as("the continuation spends one attempt")
-                .isEqualTo(lease.attempt() + 1);
-        assertThat(state(run.id())).as("the ended run is retired").isNull();
-        assertThat(state(next.id())).isEqualTo("LEASED");
-    }
-
-    @Test
-    void shouldKeepTheStampOnAContinuation() {
-        AgentRunRef run = enqueue(workspace, AgentRunBand.BATCH, "review:continued-stamp");
-        AgentRunLease lease = claim().orElseThrow();
-        transactions.executeWithoutResult(status -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
-        long requested = Objects.requireNonNull(
-                runs.find(run).orElseThrow().getAuthorizationStamp().workspace());
-        jdbc.update("UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?", workspace);
-
-        Duration window = Duration.ofMinutes(11);
-        AgentRunRef continued = Objects.requireNonNull(transactions.execute(
-                status -> runs.continueAs(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
-
-        assertThat(runs.find(continued).orElseThrow().getAuthorizationStamp().workspace())
-                .as("a continuation is the same work, under the access it was requested with")
-                .isEqualTo(requested);
-    }
-
-    @Test
-    void shouldContinueAnEndedRunAsTheNextStepOfItsWorkWithoutSpendingAnAttempt() {
-        AgentRunRef run = enqueue(workspace, AgentRunBand.INTERACTIVE, "review:composed");
-        AgentRunLease measured = claim().orElseThrow();
-        transactions.executeWithoutResult(status -> runs.end(measured.fence(), AgentRunStopReason.COMPLETED));
-
-        Duration window = Duration.ofMinutes(11);
-        Objects.requireNonNull(transactions.execute(
-                status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
-
-        assertThat(claim())
-                .as("the measuring kind's claim does not offer the composition")
-                .isEmpty();
-        AgentRunLease composing = Objects.requireNonNull(transactions.execute(
-                        status -> runs.claimSubject(workspace, "review:composed", Set.of(AgentRunKind.REVIEW_COMPOSE))))
-                .orElseThrow();
-        assertThat(composing.deadline())
-                .isEqualTo(runs.find(composing.fence().run())
-                        .orElseThrow()
-                        .getAvailableAt()
-                        .plus(window));
-        assertThat(composing.kind()).isEqualTo(AgentRunKind.REVIEW_COMPOSE);
-        assertThat(composing.epoch()).isEqualTo(measured.epoch() + 1);
-        assertThat(composing.attempt()).as("the next step is no retry").isEqualTo(measured.attempt());
-        assertThat(jdbc.queryForObject("SELECT band FROM agent_run WHERE id = ?", String.class, composing.runId()))
-                .isEqualTo("INTERACTIVE");
-        assertThatThrownBy(() -> transactions.executeWithoutResult(
-                        status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW, window, null)))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldKeepTheComposeDeadlineWhenAFreeRequeueRestoresALostLocalDecision() {
-        AgentRunRef measured = enqueue(workspace, AgentRunBand.BATCH, "review:compose-reclaimed");
-        var first = claim().orElseThrow();
-        AgentRunRef composing = Objects.requireNonNull(transactions.execute(tx -> {
-            runs.end(first.fence(), AgentRunStopReason.COMPLETED);
-            return runs.continueAs(measured, first.epoch(), AgentRunKind.REVIEW_COMPOSE, Duration.ofMinutes(11), null);
-        }));
-        var leased = Objects.requireNonNull(transactions.execute(tx ->
-                        runs.claimSubject(workspace, "review:compose-reclaimed", Set.of(AgentRunKind.REVIEW_COMPOSE))))
-                .orElseThrow();
-        var deadline = leased.deadline();
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.requeue(leased.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null))
-                        .isTrue());
-        var reclaimed = Objects.requireNonNull(transactions.execute(tx ->
-                        runs.claimSubject(workspace, "review:compose-reclaimed", Set.of(AgentRunKind.REVIEW_COMPOSE))))
-                .orElseThrow();
-        assertThat(reclaimed.runId()).isEqualTo(composing.id());
-        assertThat(reclaimed.deadline()).isNotNull().isEqualTo(deadline);
-        assertThat(reclaimed.attempt()).isEqualTo(leased.attempt());
-        assertThat(reclaimed.epoch()).isEqualTo(leased.epoch() + 1);
-    }
-
-    @Test
-    void shouldContinueAnExpiredRunOnceWhenTwoReapersCompete() throws Exception {
-        AgentRunRef old = enqueue(workspace, AgentRunBand.BATCH, "review:competing-continuation");
-        AgentRunLease lease = claim().orElseThrow();
-        Instant originalDeadline = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.limit(lease.fence(), originalDeadline)).isTrue());
-        UUID call = openCall(lease);
-        expire(old.id());
-        var ready = new CountDownLatch(2);
-        var start = new CountDownLatch(1);
-        var window = Duration.ofMinutes(11);
-        var delay = Duration.ofMinutes(12);
-        var outcomes = new ConcurrentLinkedQueue<AgentRunRef>();
-        var meters = new SimpleMeterRegistry();
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<?>> futures = new ArrayList<>();
-            for (int i = 0; i < 2; i++)
-                futures.add(workers.submit(() -> {
-                    var handler = new RecordingHandler(5) {
-                        @Override
-                        public void lock(AgentRunRef run) {
-                            ready.countDown();
-                            try {
-                                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                            } catch (InterruptedException interrupted) {
-                                Thread.currentThread().interrupt();
-                                throw new IllegalStateException(interrupted);
-                            }
-                        }
-
-                        @Override
-                        public LossOutcome lost(AgentRunFence fence) {
-                            var next = runs.continueExpired(fence, delay, window, null);
-                            outcomes.add(next);
-                            return new Continued(next);
-                        }
-                    };
-                    new AgentRunReaper(repository, transactions, List.of(handler), meters, timing).reap();
-                }));
-            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-            start.countDown();
-            for (var future : futures) future.get(10, TimeUnit.SECONDS);
-        }
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).count())
-                .isZero();
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPED, "kind", "review", "outcome", "continued")
-                        .count())
-                .isEqualTo(1);
-        assertThat(outcomes).singleElement().satisfies(next -> {
-            var successor = runs.find(next).orElseThrow();
-            assertThat(successor.getAttempt()).isEqualTo(lease.attempt() + 1);
-            assertThat(successor.getLeaseEpoch()).isEqualTo(lease.epoch());
-            assertThat(successor.getAvailableAt())
-                    .isEqualTo(successor.getCreatedAt().plus(delay));
-            assertThat(successor.getDeadline())
-                    .isEqualTo(successor.getAvailableAt().plus(window));
-            assertThat(successor.getKind()).isEqualTo(lease.kind());
-            assertThat(successor.getBand()).isEqualTo(AgentRunBand.BATCH);
-            assertThat(successor.getConcurrencyKey()).isEqualTo("review:competing-continuation");
-        });
-        assertThat(state(old.id())).isEqualTo("ENDED");
-        assertThat(stopReason(old.id())).isEqualTo("CANCELLED");
-        assertThat(deadline(old.id())).isEqualTo(originalDeadline);
-        assertThat(attempt(old.id())).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_run WHERE workspace_id = ? AND state = 'QUEUED'",
-                        Long.class,
-                        workspace))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForMap("SELECT call_state, unreported_calls FROM llm_usage_event WHERE id = ?", call))
-                .containsEntry("call_state", "SETTLED")
-                .containsEntry("unreported_calls", 1);
-        assertThat(runs.isCurrent(old, lease.epoch())).isFalse();
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.renew(lease.fence())).isEmpty());
-        assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> runs.requireCurrent(lease.fence())))
-                .isInstanceOf(StaleRunException.class);
-    }
-
-    @Test
-    void shouldTreatARenewalThatWinsAContinuationAsANoopWithoutAReaperFailure() {
-        AgentRunRef old = enqueue(workspace, AgentRunBand.BATCH, "review:continued-renewal");
-        AgentRunLease lease = claim().orElseThrow();
-        UUID call = openCall(lease);
-        expire(old.id());
-        var renewal = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        renewal.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        var handler = new RecordingHandler(5) {
-            @Override
-            public LossOutcome lost(AgentRunFence fence) {
-                renewal.executeWithoutResult(tx -> jdbc.update(
-                        "UPDATE agent_run SET leased_until = now() + interval '1 minute' WHERE id = ?", fence.runId()));
-                return new Continued(runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null));
-            }
-        };
-        var meters = new SimpleMeterRegistry();
-        try (var logs = new LogCapture(AgentRunReaper.class)) {
-            new AgentRunReaper(repository, transactions, List.of(handler), meters, timing).reap();
-            assertThat(logs.events("agent.run.reaper.failed")).isEmpty();
-            assertThat(logs.events("agent.run.continued")).isEmpty();
-        }
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).count())
-                .isZero();
-        assertThat(state(old.id())).isEqualTo("LEASED");
-        assertThat(attempt(old.id())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE workspace_id = ?", Long.class, workspace))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call))
-                .isEqualTo("OPEN");
-    }
-
-    @Test
-    void shouldRollBackTheSuccessorAndSettlementWhenDomainRelinkFailsAndKeepTheFailureSignal() {
-        AgentRunRef old = enqueue(workspace, AgentRunBand.BATCH, "review:continued-rollback");
-        AgentRunLease lease = claim().orElseThrow();
-        UUID call = openCall(lease);
-        expire(old.id());
-        var handler = new RecordingHandler(5) {
-            @Override
-            public LossOutcome lost(AgentRunFence fence) {
-                runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null);
-                throw new IllegalStateException("domain relink refused");
-            }
-        };
-        var meters = new SimpleMeterRegistry();
-        new AgentRunReaper(repository, transactions, List.of(handler), meters, timing).reap();
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).count())
-                .isEqualTo(1);
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPED, "kind", "review", "outcome", "continued")
-                        .count())
-                .isZero();
-        assertThat(state(old.id())).isEqualTo("LEASED");
-        assertThat(attempt(old.id())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE workspace_id = ?", Long.class, workspace))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call))
-                .isEqualTo("OPEN");
-    }
-
-    @Test
-    void shouldSignalAnExpiredCompositionWithNoDomainInsteadOfHidingItAsAStaleFence() {
-        AgentRunRef orphan = Objects.requireNonNull(transactions.execute(tx -> runs.enqueue(
-                workspace, AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BATCH, "review:missing-domain", null)));
-        var lease = Objects.requireNonNull(transactions.execute(tx ->
-                        runs.claimSubject(workspace, "review:missing-domain", Set.of(AgentRunKind.REVIEW_COMPOSE))))
-                .orElseThrow();
-        UUID call = openCall(lease);
-        expire(orphan.id());
-        var meters = new SimpleMeterRegistry();
-        try (var logs = new LogCapture(AgentRunReaper.class)) {
-            new AgentRunReaper(repository, transactions, List.of(composeKind), meters, timing).reap();
-            assertThat(logs.events("agent.run.reaper.failed"))
-                    .singleElement()
-                    .satisfies(fields -> assertThat(fields)
-                            .containsEntry("run.id", orphan.id().toString())
-                            .containsEntry("error.type", IllegalStateException.class.getName()));
-        }
-        assertThat(meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).count())
-                .isEqualTo(1);
-        assertThat(state(orphan.id())).isEqualTo("LEASED");
-        assertThat(attempt(orphan.id())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE workspace_id = ?", Long.class, workspace))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call))
-                .isEqualTo("OPEN");
-    }
-
-    private UUID openCall(AgentRunLease lease) {
-        return Objects.requireNonNull(transactions.execute(tx -> usage.open(new LlmUsageRecorder.OpenCall(
-                workspace,
-                lease.runId(),
-                lease.epoch(),
-                "PRACTICE_REVIEW",
-                UsageSourceType.REVIEW_JOB,
-                UUID.randomUUID(),
-                lease.epoch() - 1,
-                null,
-                ModelKind.CHAT,
-                null,
-                "compose-test",
-                new LlmPriceSnapshot(
-                        UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED, null, null, null, null, null, null),
-                null))));
-    }
-
-    @Test
     void shouldListTheRunsThatTheClaimOffersNextInItsOrderWithoutLeasingThem() {
         AgentRunRef batch = enqueue(workspace, AgentRunBand.BATCH, "review:due-batch");
         AgentRunRef interactive = enqueue(workspace, AgentRunBand.INTERACTIVE, "review:due-interactive");
@@ -760,7 +460,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
                 .extracting(AgentRuns.DueRun::run)
                 .as("the interactive run first, and a subject's younger run not at all")
                 .containsExactly(interactive, batch);
-        assertThat(runs.due(Set.of(AgentRunKind.REVIEW_COMPOSE), 0, 10)).isEmpty();
+        assertThat(runs.due(Set.of(AgentRunKind.DRAFT_REPORT), 0, 10)).isEmpty();
         assertThat(runs.due(Set.of(AgentRunKind.REVIEW), 0, 1)).hasSize(1);
         assertThat(runs.due(Set.of(AgentRunKind.REVIEW), 1, 10))
                 .extracting(AgentRuns.DueRun::run)
@@ -1167,8 +867,6 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     void shouldChangeEachRunInTheDatabaseAsTheRuleSays() {
         inARolledBackTransaction(() -> {
             for (var line : AgentRunCases.life()) assertChangesAsTheRuleSays(line.run(), null, line.change(), null);
-            for (var line : AgentRunCases.lifeOfAComposition())
-                assertChangesAsTheRuleSays(line.run(), null, line.change(), null);
         });
     }
 
@@ -1210,7 +908,6 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     void shouldOfferEachQueueInTheDatabaseAsTheRuleSays() {
         var places = places();
         var lines = new ArrayList<>(AgentRunCases.order());
-        lines.addAll(AgentRunCases.orderOfAComposition());
         for (var line : lines)
             inARolledBackTransaction(() -> {
                 insert(line.queue(repository.databaseClock(), places), "{}");

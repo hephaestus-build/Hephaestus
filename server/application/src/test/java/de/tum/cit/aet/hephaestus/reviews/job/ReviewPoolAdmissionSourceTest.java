@@ -34,7 +34,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The dispatch asks the source of a due review before it starts a sandbox for it. */
@@ -78,11 +77,9 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
                 .thenReturn(SourceWait.REFUSED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = AgentRunKind.class,
-            names = {"REVIEW", "REVIEW_COMPOSE"})
-    void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
+    @Test
+    void shouldHoldTheRunForItsSourceAndStartNoSandbox() {
+        var kind = AgentRunKind.REVIEW;
         when(runs.hold(run, AgentRunHold.SOURCE, Duration.ofHours(1))).thenReturn(true);
         var pass = admission.pass(EnumSet.of(kind));
 

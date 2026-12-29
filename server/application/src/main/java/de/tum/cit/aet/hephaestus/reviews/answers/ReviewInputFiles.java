@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import java.time.Instant;
 import java.util.Base64;
@@ -133,9 +135,10 @@ public class ReviewInputFiles {
                                 .asString(
                                         record.path("name").asString(item.kind().value()))));
         root.set("item", record);
-        root.put("scope", assignments.review(job).kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
+        var review = assignments.review(job);
+        root.put("scope", review.kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
         root.put("deadline", deadline.toEpochMilli());
-        root.put("trial", assignments.review(job).kind() == ReviewKind.TRIAL);
+        root.put("trial", review.kind() == ReviewKind.TRIAL);
         var strong = root.putObject("models").putNull("quick").putObject("strong");
         strong.put("id", model == null ? "program" : model.upstreamModelId());
         int contextTokens = model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
@@ -156,13 +159,37 @@ public class ReviewInputFiles {
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
                 .put("answerBytes", limit.answerBytes());
         root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
-        root.set(
-                "feedback",
-                earlier != null && earlier.hasNonNull("feedback")
-                        ? earlier.path("feedback")
-                        : mapper.valueToTree(shipped.feedback()));
+        root.set("feedback", feedback(earlier, model != null && feedbackEligible(review)));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
+    }
+
+    public Map<String, byte[]> feedbackOnly(ReviewJob job, Instant deadline, int sessions) {
+        var saved = fromCapture(mapper, job.getCapture());
+        if (!(saved instanceof ObjectNode earlier))
+            throw new IllegalStateException("The saved results have no recorded workflow inputs");
+        var input = earlier.deepCopy();
+        input.putNull("item").putArray("practices");
+        input.putArray("people");
+        input.putObject("workflows");
+        input.set("feedback", feedback(earlier, sessions > 0 && feedbackEligible(assignments.review(job))));
+        input.put("deadline", deadline.toEpochMilli());
+        input.withObject("limits")
+                .put("agentsAtOnce", Math.max(1, Math.min(sessions, ReviewCallLimits.STANDARD.agentsAtOnce())));
+        return Map.of(FILE, mapper.writeValueAsBytes(input));
+    }
+
+    private ObjectNode feedback(@Nullable JsonNode earlier, boolean enabled) {
+        ObjectNode source = earlier != null && earlier.path("feedback") instanceof ObjectNode frozen
+                ? frozen.deepCopy()
+                : mapper.valueToTree(shipped.feedback());
+        return source.put("enabled", enabled);
+    }
+
+    private static boolean feedbackEligible(ReviewSnapshot review) {
+        return review.kind() == ReviewKind.ITEM
+                && review.origin() != ReviewOrigin.BACKFILL
+                && !review.item().kind().isCapturedWork();
     }
 
     private record Person(String name, List<String> identities) {}

@@ -148,7 +148,7 @@ final class WorkflowFeedbackAnswers {
                     List.of(new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.SUMMARY, 0, support)),
                     support,
                     primary,
-                    new FeedbackDraft.Page(title, body, next, Set.copyOf(results))));
+                    new FeedbackDraft.Page(title, body, next)));
         }
         return List.copyOf(drafts);
     }
@@ -263,13 +263,15 @@ final class WorkflowFeedbackAnswers {
     }
 
     private static UUID uuid(JsonNode value, String field) {
+        String correction = "Give a result id in " + field + ".";
+        UUID id;
         try {
-            var id = UUID.fromString(value.asString(""));
-            if (id.toString().equals(value.asString())) return id;
+            id = UUID.fromString(value.asString(""));
         } catch (IllegalArgumentException invalid) {
-            // The correction gives the field and the expected value.
+            throw refused(correction);
         }
-        throw refused("Give a result id in " + field + ".");
+        if (!id.toString().equals(value.asString())) throw refused(correction);
+        return id;
     }
 
     private static JsonNode array(JsonNode value, String field, int max) {

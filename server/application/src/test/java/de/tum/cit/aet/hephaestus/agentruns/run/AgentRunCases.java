@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.ANSWER;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.DRAFT_REPORT;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.FEEDBACK;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.REVIEW;
-import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.REVIEW_COMPOSE;
 import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind.TURN;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLife.Time;
@@ -37,7 +36,7 @@ final class AgentRunCases {
     static final AgentRunLife.Leases LEASES = new AgentRunLife.Leases(Duration.ofMinutes(5), Duration.ofMinutes(1));
 
     /** The kinds that a sandbox claims. */
-    static final Set<AgentRunKind> SANDBOX = EnumSet.of(REVIEW, REVIEW_COMPOSE, TURN, DRAFT_REPORT);
+    static final Set<AgentRunKind> SANDBOX = EnumSet.of(REVIEW, TURN, DRAFT_REPORT);
 
     private static final Set<AgentRunKind> KINDS = EnumSet.allOf(AgentRunKind.class);
 
@@ -210,15 +209,6 @@ final class AgentRunCases {
                         == 1);
     }
 
-    static Change replace() {
-        return change(
-                "replace",
-                (run, time) -> run.life().replace(run.claim(), time),
-                (runs, run, time) ->
-                        runs.endExpiredForContinuation(run.ref().id(), run.ref().workspaceId(), run.claim(), time)
-                                == 1);
-    }
-
     static Change endLate(AgentRunStopReason reason) {
         return change(
                 "end late " + reason,
@@ -249,8 +239,6 @@ final class AgentRunCases {
                 limit(DELAY).ofAnotherClaim(),
                 takeBack(),
                 takeBack().ofAnotherClaim(),
-                replace(),
-                replace().ofAnotherClaim(),
                 endLate(AgentRunStopReason.DEADLINE),
                 endLate(AgentRunStopReason.DEADLINE).ofAnotherClaim());
     }
@@ -505,12 +493,6 @@ final class AgentRunCases {
                         takeBack().ofAnotherClaim(),
                         "refused"),
                 row(
-                        "a new run replaces a lost one",
-                        leased(REVIEW).lease(minutes(-1)),
-                        replace(),
-                        "state=ENDED attempt=1 leasedUntil=none stopReason=CANCELLED"),
-                row("nothing replaces a live lease", leased(REVIEW), replace(), "refused"),
-                row(
                         "nothing replaces another claim",
                         leased(REVIEW).lease(minutes(-1)),
                         replace().ofAnotherClaim(),
@@ -551,26 +533,6 @@ final class AgentRunCases {
                         late.ofAnotherClaim(),
                         "refused"),
                 row("an ended run is final", ended(REVIEW), late, "refused"));
-    }
-
-    /** How a composition's own run differs from every other kind. */
-    static List<LifeCase> lifeOfAComposition() {
-        return List.of(
-                row(
-                        "a requeue keeps the deadline of a composition",
-                        leased(REVIEW_COMPOSE).deadline(minutes(20)),
-                        requeue(AgentRuns.Charge.FREE, null),
-                        "state=QUEUED availableAt=+30s leasedUntil=none"),
-                row(
-                        "a deferral keeps the deadline of a composition",
-                        leased(REVIEW_COMPOSE).deadline(minutes(20)),
-                        defer(null),
-                        "state=QUEUED leasedUntil=none deferredUntil=+5s"),
-                row(
-                        "a composition that is taken back loses its deadline",
-                        leased(REVIEW_COMPOSE).deadline(minutes(20)).lease(minutes(-1)),
-                        takeBack(),
-                        "state=QUEUED attempt=1 availableAt=+30s deadline=none leasedUntil=none"));
     }
 
     /** The values of a run by name, in the order of the record. */
@@ -773,14 +735,6 @@ final class AgentRunCases {
                                 question().due(minutes(-5)).within(minutes(4))));
     }
 
-    /** The composition of a review counts as work of the batch band that is no review. */
-    static List<OrderCase> orderOfAComposition() {
-        return List.of(order(
-                "a composition goes before an event review",
-                queued(REVIEW_COMPOSE).created(minutes(-1)),
-                eventReview()));
-    }
-
     /** The leased retry of a review, a first try of another review, and whether the first try is ahead of the retry. */
     record RetryCase(String name, Run retry, Run first, boolean ahead) {}
 
@@ -815,18 +769,8 @@ final class AgentRunCases {
         int size = 4 + random.nextInt(12);
         for (int i = 0; i < size; i++) {
             AgentRunKind kind = List.of(
-                            REVIEW,
-                            REVIEW,
-                            REVIEW,
-                            REVIEW,
-                            REVIEW,
-                            REVIEW_COMPOSE,
-                            TURN,
-                            TURN,
-                            DRAFT_REPORT,
-                            ANSWER,
-                            FEEDBACK)
-                    .get(random.nextInt(11));
+                            REVIEW, REVIEW, REVIEW, REVIEW, REVIEW, TURN, TURN, DRAFT_REPORT, ANSWER, FEEDBACK)
+                    .get(random.nextInt(10));
             Run run = queued(kind).id(new UUID(random.nextLong(), random.nextLong()).toString());
             run.band = List.of(INTERACTIVE, BATCH, BACKGROUND).get(random.nextInt(3));
             run.workspace = kind == DRAFT_REPORT ? 0 : random.nextInt(8) == 0 ? 3 : 1 + random.nextInt(2);

@@ -28,6 +28,9 @@ import { agentQueue } from "./queue.ts";
 
 type Scope = ReturnType<Capture["scope"]>;
 
+// The server accepts at most one answer for each of 100 readers in one submission.
+const MAX_FEEDBACK_READERS = 100;
+
 export const runReview: RunReview = async (input, outside) => {
 	const controller = new AbortController();
 	const { signal } = controller;
@@ -135,9 +138,11 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 		const phase = phaseOf(message, request.phase);
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
-		calls += 1;
-		if (calls > Math.min(1000, input.limits.calls)) {
-			throw errorWith({ reason: "LIMIT", message: "The review reached its agent limit." });
+		if (reader === undefined) {
+			calls += 1;
+			if (calls > Math.min(1000, input.limits.calls)) {
+				throw errorWith({ reason: "LIMIT", message: "The review reached its agent limit." });
+			}
 		}
 		const effort =
 			request.effort === undefined
@@ -572,7 +577,13 @@ export const runReview: RunReview = async (input, outside) => {
 
 	async function writeFeedback(feedbackSignal: AbortSignal) {
 		try {
-			const readers = await server.readers();
+			const readers = input.feedback.enabled ? await server.readers() : [];
+			if (readers.length > MAX_FEEDBACK_READERS) {
+				await server.feedback({
+					failure: { reason: "LIMIT", message: "The review has too many feedback readers." },
+				});
+				return;
+			}
 			if (readers.length === 0) {
 				await server.feedback({ pieces: [] });
 				return;
@@ -670,7 +681,7 @@ export const runReview: RunReview = async (input, outside) => {
 		signal.throwIfAborted();
 		const remaining = Math.max(0, Math.min(2_147_483_647, input.deadline - Date.now()));
 		// Reserve the last quarter, up to three minutes, for feedback. Keep up to 30 seconds to store it and end.
-		const reserve = Math.min(180_000, Math.floor(remaining / 4));
+		const reserve = input.feedback.enabled ? Math.min(180_000, Math.floor(remaining / 4)) : 0;
 		if (open.size > 0) {
 			const measure = AbortSignal.timeout(remaining - reserve);
 			const reviewSignal = AbortSignal.any([signal, measure]);

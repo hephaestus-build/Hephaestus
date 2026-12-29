@@ -33,9 +33,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /** A review waits for a tool that refuses this server for now, before its claim starts or composes anything. */
 class ReviewJobSourceHoldTest extends BaseUnitTest {
@@ -85,14 +82,10 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
         lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
-        lenient().when(reviewRuns.composes(job)).thenReturn(true);
     }
 
-    /** Measuring again would find no source, and composing now would withhold the feedback for good. */
-    @ParameterizedTest(name = "composing: {0}")
-    @ValueSource(booleans = {false, true})
-    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
-        if (composing) admittedByAnEarlierAttempt();
+    @Test
+    void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork() {
         when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
@@ -104,13 +97,10 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(starts, never()).start(anyLong(), any());
     }
 
-    @ParameterizedTest(name = "composing: {0}")
-    @ValueSource(booleans = {false, true})
-    void shouldStartTheReviewWhenTheToolAcceptsTheServerAgain(boolean composing) {
-        if (composing) admittedByAnEarlierAttempt();
+    @Test
+    void shouldStartTheReviewWhenTheToolAcceptsTheServerAgain() {
 
-        assertThat(claims.claimLeased(fence))
-                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
+        assertThat(claims.claimLeased(fence)).isPresent();
 
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
@@ -137,20 +127,5 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(jobs, never()).deleteCapturedWork(anyLong(), any());
         verify(jobs, never()).clearStepsWithoutResult(anyLong(), any());
         verify(starts, never()).start(anyLong(), any());
-    }
-
-    @Test
-    void shouldComposeFromTheStoredResultsWhileTheToolIsPaused() {
-        admittedByAnEarlierAttempt();
-        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
-
-        assertThat(claims.claimLeased(fence))
-                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
-    }
-
-    private void admittedByAnEarlierAttempt() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("a".repeat(64));
-        ReflectionTestUtils.setField(job, "attempt", 1);
     }
 }

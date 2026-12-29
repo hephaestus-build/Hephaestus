@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -1145,7 +1144,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     private ResultAdmissionService admission(AttemptCopyReceipts receipts) {
         return new ResultAdmissionService(
                 jobs,
-                context.getBean(AdmittedResultQuery.class),
                 context.getBean(ReviewJobAssignments.class),
                 receipts,
                 mapper,

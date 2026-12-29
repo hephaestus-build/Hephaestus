@@ -390,7 +390,6 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Alex merges.")),
-                        null,
                         null));
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId()))
                 .noneSatisfy(entry -> assertThat(entry.getKind()).isEqualTo(ConversationEntry.Kind.ANSWER));
@@ -418,7 +417,6 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Alex merges.")),
-                        null,
                         null));
 
         run(erasure);
@@ -751,7 +749,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
     }
 
     @ParameterizedTest

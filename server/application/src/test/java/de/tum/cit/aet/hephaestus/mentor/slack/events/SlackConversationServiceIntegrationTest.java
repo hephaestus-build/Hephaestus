@@ -421,7 +421,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(pi), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(pi), null));
         UUID answerId = Objects.requireNonNull(turns.findAnswer(workspace.getId(), running.getId())
                 .orElseThrow()
                 .answerEntryId());

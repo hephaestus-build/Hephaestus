@@ -42,7 +42,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** What the claim of a queued review does with each answer to whether the review may start. */
 class ReviewJobClaimServiceTest extends BaseUnitTest {
@@ -91,7 +90,6 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
         lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
-        lenient().when(reviewRuns.composes(job)).thenReturn(true);
         lenient().when(permission.askBeforeClaim(job.run())).thenReturn(MAY);
         lenient().when(permission.askHeld(job.run())).thenReturn(MAY);
     }
@@ -128,11 +126,9 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertWaits();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldStartProgramsWithoutAPoolEvenWhenAModelIsNowAssigned(boolean feedbackModel) {
-        var frozen = feedbackModel ? job.getConfigSnapshot() : null;
-        job.setConfigSnapshot(ReviewJob.programConfig(frozen));
+    @Test
+    void shouldStartProgramsWithoutAPoolEvenWhenAModelIsNowAssigned() {
+        job.setConfigSnapshot(ReviewJob.programConfig());
         when(assignments.load(job))
                 .thenReturn(List.of(
                         RuntimeReviewTestData.assignment(null, null, new ReviewMethod(1, "b".repeat(64), List.of()))));
@@ -144,7 +140,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertThat(job.getConfigSnapshot().path("reviewSessionLimit").asInt(-1)).isZero();
         verify(permission).askHeld(job.run());
         assertThat(ReviewJob.withoutModel(job.getConfigSnapshot())).isTrue();
-        assertThat(ReviewJob.feedbackConfig(job.getConfigSnapshot())).isEqualTo(frozen);
+        assertThat(ReviewJob.withoutModel(job.getConfigSnapshot())).isTrue();
     }
 
     @Test

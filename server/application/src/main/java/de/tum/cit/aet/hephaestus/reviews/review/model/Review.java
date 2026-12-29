@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -116,15 +115,10 @@ public class Review {
     @Column(name = "engine_build", length = 64)
     private @Nullable String engineBuild;
 
-    /**
-     * The producer of the review's outcomes, which its first seal pins (ADR 0160). A new review starts without one. A
-     * review that a server before the pin wrote takes the column default, LEGACY. Only the pin writes it.
-     */
-    @Enumerated(EnumType.STRING)
-    @ColumnDefault("'LEGACY'")
-    @Column(name = "feedback_producer", length = 16, updatable = false)
+    /** The board writer's pin or a value from a release that chose between feedback writers. */
+    @Column(name = "feedback_producer", length = 16, insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
-    private @Nullable FeedbackProducer feedbackProducer;
+    private @Nullable String feedbackProducer;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 48)

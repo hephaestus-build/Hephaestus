@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The stored quote of the work stays exact, because it is compared with the work, and it can hold a key that was
- * committed. So only the named classes read it: they compare it, or they give it to the composer. A class that shows a
+ * committed. So only the named classes read it: they compare it with the captured work. A class that shows a
  * quote to people takes {@link EvidenceCitation#shownQuote()} or an {@code EvidenceCitationDTO}.
  *
  * <p>The second test finds the name of the JSON field in the source. A class that hands on the whole stored JSON of a
@@ -25,7 +25,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
 
     @Test
-    void shouldLetOnlyWhatComparesOrComposesReadTheExactQuote() {
+    void shouldLetOnlyTheNamedReadersReadTheExactQuote() {
         var quote = classes.get(EvidenceCitation.class).getMethod("quote");
         var readers = Stream.concat(quote.getCallsOfSelf().stream(), quote.getReferencesToSelf().stream())
                 .map(access -> access.getOriginOwner())
@@ -37,13 +37,11 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         BASE + "reviews.answers.ReviewAnswers$Capture",
                         BASE + "reviews.review.admission.CapturedQuoteProbe",
-                        BASE + "reviews.review.report.ProblemComparison",
-                        BASE + "mentor.feedback.text.FeedbackTextPolicy",
-                        BASE + "mentor.handler.AdmittedResultProjectionService");
+                        BASE + "reviews.review.report.ProblemComparison");
     }
 
     @Test
-    void shouldLetOnlyWhatComparesOrComposesNameTheQuoteInJson() throws IOException {
+    void shouldLetOnlyTheNamedReadersNameTheQuoteInJson() throws IOException {
         try (Stream<Path> files = Files.walk(PRODUCTION_SOURCES)) {
             var naming = files.filter(path -> path.toString().endsWith(".java"))
                     .filter(path -> read(path).contains("\"quote\""))
@@ -55,9 +53,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             base + "reviews/review/admission/CitationVerification.java",
                             // The journal names the shown quote of a place, which is not the exact one.
                             base + "reviews/step/ReviewStepContent.java",
-                            base + "reviews/trace/ReviewStepsService.java",
-                            base + "mentor/composer/CompositionSessions.java",
-                            base + "mentor/composer/PrivateFeedback.java");
+                            base + "reviews/trace/ReviewStepsService.java");
         }
     }
 

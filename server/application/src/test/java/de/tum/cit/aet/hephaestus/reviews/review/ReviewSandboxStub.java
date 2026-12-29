@@ -104,6 +104,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         BEFORE_SEAL,
         /** The sandbox stops after its first staged result, without ending its run, as a crashed replica leaves it. */
         AFTER_FIRST_STAGE,
+        AFTER_FEEDBACK,
         /** The runner reaches its work limit with practices still open and hands the run on. */
         AFTER_FIRST_STAGE_AT_DEADLINE
     }
@@ -125,6 +126,18 @@ final class ReviewSandboxStub implements SandboxClaims {
     final List<Judged> judged = new CopyOnWriteArrayList<>();
     /** The lines of the board version that each judgement cites; empty for the first element's. */
     private volatile List<String> boardLines = List.of();
+
+    private record Comment(String text, @Nullable Consumer<String> afterSaved) {}
+
+    private final Map<UUID, Comment> comments = new ConcurrentHashMap<>();
+
+    void writeComment(UUID review, String text, @Nullable Consumer<String> afterSaved) {
+        comments.put(review, new Comment(text, afterSaved));
+    }
+
+    void clearComment(UUID review) {
+        comments.remove(review);
+    }
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
@@ -258,8 +271,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     /**
-     * Pulls the due run of each sandbox, as its driver does, and measures its review once. The composition that follows
-     * runs on the composer's own kind, which its own test drives; this sandbox pulls no more.
+     * Pulls the due run of each sandbox and measures its review and writes its feedback, as the driver does.
      */
     void drive() throws IOException, InterruptedException {
         drive(null);
@@ -322,7 +334,8 @@ final class ReviewSandboxStub implements SandboxClaims {
             }
             if (lost != null) {
                 measured.remove(claim.name());
-                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE) afterLostAttempt.accept(runId);
+                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE && lost != Loss.AFTER_FEEDBACK)
+                    afterLostAttempt.accept(runId);
             } else if (files != null) measured.remove(claim.name());
         }
     }
@@ -335,7 +348,8 @@ final class ReviewSandboxStub implements SandboxClaims {
         String reviewId =
                 JWT.decode(credential).getClaim("subject_key").asString().substring("review:".length());
         served.put(name, reviewId);
-        JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
+        var manifestBytes = workspace.get(SandboxLayout.MANIFEST_PATH);
+        JsonNode manifest = manifestBytes == null ? mapper.createObjectNode() : mapper.readTree(manifestBytes);
         for (var source : manifest.path("sources")) {
             var extent = source.path("state").path("extent");
             if (extent.isString()) extents.put(reviewId, extent.asString());
@@ -419,8 +433,63 @@ final class ReviewSandboxStub implements SandboxClaims {
             handOn(base, token, "SERVER_UNAVAILABLE");
             return Loss.BEFORE_SEAL;
         }
+        if (feedback(
+                base,
+                token,
+                UUID.fromString(reviewId),
+                input.path("feedback").path("enabled").asBoolean())) return Loss.AFTER_FEEDBACK;
         post(base + "/review/end", token, mapper.createObjectNode());
         return null;
+    }
+
+    private boolean feedback(String base, Map<String, String> token, UUID reviewId, boolean enabled)
+            throws IOException, InterruptedException {
+        var route = base + "/review/feedback";
+        var submission = mapper.createObjectNode();
+        var pieces = submission.putArray("pieces");
+        var comment = comments.get(reviewId);
+        if (enabled) {
+            var response = send(route + "/readers", token, null);
+            if (response.statusCode() == 409) throw new RunEnded(route);
+            if (response.statusCode() != 200)
+                throw new IllegalStateException(route + " readers answered " + response.statusCode());
+            for (var reader : mapper.readTree(response.body())) {
+                String id = reader.path("id").asString();
+                var answer = mapper.createObjectNode();
+                if (comment != null && reader.path("place").asString().equals("WORK")) {
+                    answer.put("text", comment.text());
+                    answer.putArray("results")
+                            .add(reader.path("results").path(0).path("id").asString());
+                    answer.putArray("notes");
+                } else answer.put("nothing", true);
+                var piece = mapper.createObjectNode().put("reader", id);
+                piece.set("answer", answer);
+                String calls = base + "/review/calls";
+                var offer = mapper.createObjectNode()
+                        .put("key", callDigest("feedback:" + id))
+                        .put("kind", "AGENT")
+                        .put("model", "strong")
+                        .put("reader", id);
+                offer.putObject("asked").put("prompt", "Write feedback.").putArray("parts");
+                var started = mapper.readTree(post(calls, token, offer));
+                String callId = started.path("id").asString();
+                if (!started.has("answer")) {
+                    put(calls + "/" + callId + "/start", token, mapper.createObjectNode());
+                    post(route + "/check", token, piece);
+                    var end = mapper.createObjectNode();
+                    end.set("answer", answer);
+                    put(calls + "/" + callId, token, end);
+                }
+                pieces.add(piece);
+            }
+        }
+        put(route, token, submission);
+        if (!pieces.isEmpty() && comment != null && comment.afterSaved() != null) {
+            comments.put(reviewId, new Comment(comment.text(), null));
+            comment.afterSaved().accept(Objects.requireNonNull(token.get("X-Agent-Run")));
+            return true;
+        }
+        return false;
     }
 
     private static String callDigest(String value) {

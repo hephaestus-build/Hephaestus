@@ -90,7 +90,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAProgramCallingTheModelReservedForFeedback() {
-        job.setConfigSnapshot(ReviewJob.programConfig(job.getConfigSnapshot()));
+        job.setConfigSnapshot(ReviewJob.programConfig());
         when(jobs.findCall(job.getId(), run.workspaceId())).thenReturn(Optional.of(RuntimeJobTestData.call(job)));
         assertThat(send()).isEqualTo(Sent.ENDED);
         assertThat(sent).hasValue(0);

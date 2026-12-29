@@ -171,22 +171,6 @@ class LlmProxyService {
             HttpServletResponse response,
             HttpHeaders incomingHeaders,
             byte @Nullable [] body) {
-        return proxy(request, response, incomingHeaders, body, null);
-    }
-
-    /**
-     * Serves a sandbox's streamed model call. A call without streaming stays silent until the whole answer is ready.
-     * The silence limit could cut off a long generation. The capability probe runs within that limit and calls
-     * {@link #serve} directly.
-     *
-     * @param capture receives a copy of each chunk of a streamed answer, before the client does
-     */
-    public @Nullable ResponseEntity<?> proxy(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            HttpHeaders incomingHeaders,
-            byte @Nullable [] body,
-            @Nullable Consumer<byte[]> capture) {
         ProxyRouting routing = authenticatedRouting();
         ResponseEntity<String> rejected = validateSafeSurface(request);
         if (rejected != null) return rejected;
@@ -203,7 +187,7 @@ class LlmProxyService {
             return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.AI_CHOICE, ProxyRefusals.AI_CHOICE_REFUSED);
         if (!requestsStream(body))
             return refusals.of(HttpStatus.BAD_REQUEST, ProxyRefusal.NOT_STREAMED, NOT_STREAMED_MESSAGE);
-        return serve(routing, protocol, response, incomingHeaders, body, capture);
+        return serve(routing, protocol, response, incomingHeaders, body, null);
     }
 
     /**
@@ -1230,12 +1214,6 @@ class LlmProxyService {
             case TIMED_OUT, UPSTREAM_IDLE -> "stalled";
             case STREAM_FAILED -> "error";
         };
-    }
-
-    /** As {@link ProxyRefusals#policy}, for a recorded answer served again: its tool calls could still publish. */
-    @Nullable
-    ResponseEntity<String> replayRefusal() {
-        return refusals.policy(authenticatedRouting());
     }
 
     /** Narrow on purpose: a blanket retry on 4xx would double every bad request the runner makes. */

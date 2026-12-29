@@ -16,7 +16,6 @@ export const CONTEXT_FOLDER_TOOL_NAMES = ["read", "bash", "load_context"] as con
 export const CONVERSATION_TOOL_NAMES = [
 	"link_result",
 	"link_problem",
-	"show_feedback",
 	"search_conversation",
 ] as const;
 
@@ -27,7 +26,6 @@ export const CONVERSATION_TOOL_NAMES = [
 export const LINK_TOOLS = {
 	link_result: { path: "link-result", idKey: "resultId" },
 	link_problem: { path: "link-problem", idKey: "problemId" },
-	show_feedback: { path: "show-feedback", idKey: "feedbackId" },
 } as const;
 
 export type LinkToolName = keyof typeof LINK_TOOLS;
@@ -205,7 +203,7 @@ export interface TurnEnd {
 	/** For the operator: the kind of failure of a failed attempt. */
 	detail: FailureDetail | null;
 	/** The writer's last published snapshot, which may have reached readers on another replica. */
-	lastPartial: PartialSnapshot | null;
+
 }
 
 /** What the worker says of a load's archive, in its `Hephaestus-Load` header: the answer and the summary command. */

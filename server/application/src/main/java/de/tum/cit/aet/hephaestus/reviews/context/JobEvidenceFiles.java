@@ -563,6 +563,14 @@ public class JobEvidenceFiles {
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");
     }
 
+    /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
+    Optional<byte[]> retainedFile(ReviewJob job, String path) {
+        return attemptInputs.list(job).stream()
+                .filter(file -> file.path().equals(path))
+                .findFirst()
+                .map(file -> attemptInputs.content(job, file.path()));
+    }
+
     private boolean live(ReviewJob job) {
         return job.getStatus() == ReviewJobStatus.RUNNING
                 && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt());

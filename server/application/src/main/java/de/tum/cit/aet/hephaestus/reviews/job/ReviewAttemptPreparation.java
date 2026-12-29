@@ -106,12 +106,8 @@ public class ReviewAttemptPreparation {
         return row;
     }
 
-    /**
-     * @param spec null when nothing is left to measure, and the attempt sealed without its sandbox
-     * @param savedResults whether that seal admitted a result that an earlier attempt saved, whose feedback is then
-     *     composed
-     */
-    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean savedResults) {}
+    /** A null spec means the attempt completed without its sandbox. */
+    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs) {}
 
     PreparedSandbox prepare(
             UUID jobId,
@@ -130,32 +126,33 @@ public class ReviewAttemptPreparation {
                     new ResultAdmissionService.AdmissionIdentity(
                             jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
                     ReviewStopReason.valueOf(stop.asString()));
-            boolean saved = admission.admittedResults(owned(jobId, fence));
-            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), saved);
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));
         }
-        // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
-        // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
-        // Staging kept the inputs that a saved result's composition reads.
-        if (handler.endedEveryPractice(owned(jobId, fence))) {
-            boolean saved = completeWithoutExecution(owned(jobId, fence));
-            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), saved);
+        var current = owned(jobId, fence);
+        boolean ended = handler.endedEveryPractice(current);
+        boolean feedbackOnly = ended && admission.hasSavedResults(current);
+        if (ended && !feedbackOnly) {
+            completeWithoutExecution(current);
+            return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));
         }
         int sessionLimit = model == null ? 0 : sessionLimit(job);
         var capture = jobTelemetry.stage(ReviewStageTelemetry.Stage.CAPTURE);
         PreparedJobInputs preparedInputs;
         try {
-            ReviewJob current = owned(jobId, fence);
-            preparedInputs = switch (evidenceFiles.preparation(current)) {
-                case NEW -> handler.prepareInputs(current);
-                // A resume can wait for the folder, then rebuild it from the provider: it rechecks once it holds it.
-                case PUBLISHED ->
-                    evidenceFiles.resume(current, () -> authority.check(fence, AuthorityBoundary.CONTEXT_READ));
-                case INTERRUPTED -> throw new FreshEpochRequired();
-                case UNAVAILABLE ->
-                    throw new CheckoutUnverifiedException(
-                            CheckoutUnverifiedException.Reason.UNAVAILABLE,
-                            "The published review inputs are no longer held");
-            };
+            preparedInputs = feedbackOnly
+                    ? new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null)
+                    : switch (evidenceFiles.preparation(current)) {
+                        case NEW -> handler.prepareInputs(current);
+                        // A resume can wait for the folder, then rebuild it from the provider: it rechecks once it
+                        // holds it.
+                        case PUBLISHED ->
+                            evidenceFiles.resume(current, () -> authority.check(fence, AuthorityBoundary.CONTEXT_READ));
+                        case INTERRUPTED -> throw new FreshEpochRequired();
+                        case UNAVAILABLE ->
+                            throw new CheckoutUnverifiedException(
+                                    CheckoutUnverifiedException.Reason.UNAVAILABLE,
+                                    "The published review inputs are no longer held");
+                    };
         } catch (AuthorityRefusedException refused) {
             capture.end(ReviewStageTelemetry.Outcome.AUTHORITY_CHANGED);
             throw refused;
@@ -171,11 +168,11 @@ public class ReviewAttemptPreparation {
             var report = preparedInputs.automatedReviewReadinessReport();
             if (report == null && !handler.endedEveryPractice(owned(jobId, fence)))
                 throw new IllegalStateException("Inputs without a readiness report leave a practice open");
-            if (report == null || report.decisions().stream().noneMatch(report::runs)) {
+            if (!feedbackOnly && (report == null || report.decisions().stream().noneMatch(report::runs))) {
                 stage.set(PreparationFailure.Stage.PROVENANCE);
                 provenance.recordUnmeasured(owned(jobId, fence), fence, preparedInputs);
-                boolean saved = completeWithoutExecution(owned(jobId, fence));
-                return new PreparedSandbox(null, preparedInputs, saved);
+                completeWithoutExecution(owned(jobId, fence));
+                return new PreparedSandbox(null, preparedInputs);
             }
             stage.set(PreparationFailure.Stage.CREDENTIAL);
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.
@@ -211,8 +208,11 @@ public class ReviewAttemptPreparation {
                             published.promptDigest());
             if (published == null) {
                 var files = new HashMap<>(agentSpec.inputFiles());
+                var held = owned(jobId, fence);
                 files.putAll(
-                        reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit, model));
+                        feedbackOnly
+                                ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit)
+                                : reviewInputs.build(held, preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
                         agentSpec.command(),
@@ -242,21 +242,16 @@ public class ReviewAttemptPreparation {
                                 agentSpec.command(),
                                 agentSpec.environment()),
                         started);
-            return new PreparedSandbox(sandboxSpec, preparedInputs, false);
+            return new PreparedSandbox(sandboxSpec, preparedInputs);
         } catch (RuntimeException exception) {
             preparedInputs.close();
             throw exception;
         }
     }
 
-    /**
-     * Input publication is decided before completion; a failure here is an ordinary preparation stop.
-     *
-     * @return whether the seal admitted a result that an earlier attempt saved
-     */
-    private boolean completeWithoutExecution(ReviewJob job) {
+    private void completeWithoutExecution(ReviewJob job) {
         try {
-            return admission.sealUnmeasured(
+            admission.sealUnmeasured(
                     new ResultAdmissionService.AdmissionIdentity(
                             job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
                     SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));

@@ -104,7 +104,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentor.conversation.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
-| Review pipeline | Selection, capture, admission, composition and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
+| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
 | Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation` |
 | Agent control | The run queue behind `AgentRuns`, the sandbox of each subject and the reapers ([Agent runs](./agent-runs.mdx)). It writes the `SandboxClaim` to the Kubernetes API. | `agentruns.run`, `agentruns.sandbox` |
 | Sandbox gateway | Port 8081, for sandbox tokens only. `/internal/agent` serves the next run, its context, the lease, the proposals and the answer deltas. Each run kind plugs in as a `SandboxRunKind`. `/internal/llm` serves the LLM proxy, which holds the model API keys and the call permits, and the save and end requests of reviews. | `agentruns.gateway`, `aimodels.proxy` |
@@ -538,15 +538,15 @@ Provider events wait in the PostgreSQL inbox. A server leases each event, syncs 
 An eligible review becomes a `REVIEW` run in the run queue ([Agent runs](./agent-runs.mdx)).
 
 A server with `AGENT_ENABLED` starts the review's sandbox.
-The sandbox pulls the `REVIEW` run through the gateway, then the `REVIEW_COMPOSE` run that writes the feedback.
-Admission checks every result before composition and delivery, and missing required capture produces no result.
+The sandbox pulls the `REVIEW` run through the gateway. This run checks the practices and writes their feedback.
+Admission checks every result before feedback and delivery, and missing required capture produces no result.
 [Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox) gives the execution and retry boundaries.
 
 No feedback waits for an approval.
 Delivery checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's Practice profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
 
-The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, composition and delivery.
+The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, feedback and delivery.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) describes the job folder, the capture manifest and the output contract.
 
 ## Conversation

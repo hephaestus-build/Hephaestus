@@ -734,7 +734,6 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var ending = new ConversationTurnService.Ending(
                 ConversationTurn.Status.DONE,
                 List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), secret)),
-                partialAnswer(mapper, secret),
                 null);
         assertThatThrownBy(() -> turns.end(
                         workspaceId,

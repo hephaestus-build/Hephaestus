@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -327,7 +326,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 Map.of("call-1", feedback),
                                 WORDS),
                         shown("call-1")));
-        completion.recordUncertain(workspace.getId(), showing.getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         withdraw(withdrawal, source);
@@ -773,11 +772,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, entries, null, null, null, null));
+                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, entries, null, null, null));
     }
 
     private String settled(UUID feedback) {
-        ConversationReceipts.awaitSettled(jdbc);
         return ConversationFeedbackRows.settled(jdbc, feedback);
     }
 

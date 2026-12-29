@@ -18,7 +18,7 @@ public interface ReviewEnded {
     void reviewEnded(End end);
 
     /** A change of engine stopped any remaining composition. The caller bound its workspace. */
-    void compositionStopped(long workspaceId, UUID reviewId);
+    void stopOpenFeedback(long workspaceId, UUID reviewId);
 
     /** No review exists for this comment. The answer to a comment whose review ran follows from {@link #reviewEnded}. */
     void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason);

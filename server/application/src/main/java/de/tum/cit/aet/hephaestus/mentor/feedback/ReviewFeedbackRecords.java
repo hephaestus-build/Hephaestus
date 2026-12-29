@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -66,25 +65,22 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
     }
 
     @Override
-    public void compositionStopped(long workspaceId, UUID reviewId) {
-        if (records.stopComposition(workspaceId, reviewId) > 0) answers.decidedOnWork(workspaceId, reviewId);
+    public void stopOpenFeedback(long workspaceId, UUID reviewId) {
+        if (records.stopOpenFeedback(workspaceId, reviewId) > 0) answers.decidedOnWork(workspaceId, reviewId);
     }
 
-    /** Adds the records that are missing: open where the mentor still writes, and otherwise the reason. */
+    /** Opens the board record or records why the review ended without feedback. */
     @Override
     public void reviewEnded(End end) {
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
         // Also when every record is there already: feedback that was withheld during the review waits for its end.
         answers.decidedOnWork(workspace, review);
-        // None when the review never sealed.
-        @Nullable
-        FeedbackProducer producer = producers.pinned(workspace, review).orElse(null);
         if (end.forBoard()) {
             // The writer of board feedback ends its own record, also when the review did not complete.
-            if (producer == FeedbackProducer.BOARD)
+            if (producers.boardPinned(workspace, review))
                 write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-            else toBoard(workspace, review, silence(end, producer));
+            else toBoard(workspace, review, silence(end));
             return;
         }
         for (long person : end.people()) {
@@ -94,20 +90,16 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
                     review,
                     ReviewFeedbackAudience.PERSON,
                     person,
-                    end.notMet().contains(person) ? unwritten(end, producer) : silence(end, producer));
+                    end.notMet().contains(person) ? unwritten(end) : silence(end));
         }
-        silent(workspace, review, ReviewFeedbackAudience.WORK, null, silence(end, producer));
+        silent(workspace, review, ReviewFeedbackAudience.WORK, null, silence(end));
     }
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
-    private static SilenceReason unwritten(End end, @Nullable FeedbackProducer producer) {
-        // The review ended before the writer confirmed anything, and a text for this person was due.
+    private static SilenceReason unwritten(End end) {
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
-        // The writer finished, and a text that failed ends its review partial. So this is neither a failure nor a
-        // review with nothing to say.
-        if (end.status() == ReviewStatus.COMPLETE && producer == FeedbackProducer.LEGACY)
-            return SilenceReason.NO_FEEDBACK;
-        return silence(end, producer);
+        if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
+        return silence(end);
     }
 
     /** The answer is a queued reply. There is no record, because there is no review. */
@@ -120,8 +112,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
      * Why a review that ended without a text, and without a producer that still writes, has none. A new stop reason does
      * not compile until this says whether the review failed.
      */
-    private static SilenceReason silence(End end, @Nullable FeedbackProducer producer) {
-        if (producer == FeedbackProducer.OBSERVATIONS) return SilenceReason.OBSERVATIONS_ONLY;
+    private static SilenceReason silence(End end) {
         var fallback = end.completedAndSealed() && end.status() == ReviewStatus.PARTIAL
                 ? SilenceReason.NO_FEEDBACK
                 : SilenceReason.REVIEW_NOT_FINISHED;
@@ -204,6 +195,11 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
     @Override
     public void toBoard(long workspaceId, UUID reviewId, Enum<?> reason) {
         write(workspaceId, reviewId, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.SILENT, reason.name());
+    }
+
+    @Override
+    public boolean wasWithheld(long workspaceId, UUID reviewId) {
+        return records.boardWasWithheld(workspaceId, reviewId);
     }
 
     @Override

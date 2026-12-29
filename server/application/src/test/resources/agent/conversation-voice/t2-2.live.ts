@@ -5,12 +5,11 @@ import {
 	ask,
 	assertNoInternalTerm,
 	assertNoRepeatedLink,
-	PREPARED,
+	REVIEWED,
 	skip,
 	TERMS,
 	TURN_MS,
 	turn,
-	WAITING,
 } from "./harness.ts";
 
 /** A remark about Hephaestus's own answer or the conversation (T2-2). */
@@ -53,13 +52,13 @@ void test(
 	async () => {
 		const reply = await ask(
 			"t2-2-no-self-reference-app",
-			turn(T2_2_QUESTION, "app", WAITING),
-			PREPARED,
+			turn(T2_2_QUESTION, "app"),
+			REVIEWED,
 		);
 		assertNoSelfReference(reply.text);
 		assertNoRepeatedLink(reply.linked);
 		assert.ok(
-			reply.linked.some(([tool]) => tool === "link_result" || tool === "show_feedback"),
+			reply.linked.some(([tool]) => tool === "link_result" || tool === "link_problem"),
 			`does not link the observation or feedback it discusses: ${reply.text}`,
 		);
 		assertNoInternalTerm(TERMS, reply.text);

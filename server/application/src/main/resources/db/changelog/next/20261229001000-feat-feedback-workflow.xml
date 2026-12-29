@@ -94,4 +94,103 @@ CREATE TRIGGER feedback_erases_call_content AFTER DELETE ON public.feedback
         ]]></sql>
         <rollback><stop>Restore the verified backup from before the feedback writer switch.</stop></rollback>
     </changeSet>
+    <changeSet id="1798503000000-2" author="hephaestus">
+        <comment>End the separate feedback runs and remove their inputs. Keep feedback that a person received, unread cards and work copies that can still be sent.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+SET LOCAL row_security = off;
+
+ALTER TABLE public.review ALTER COLUMN feedback_producer DROP DEFAULT;
+
+UPDATE public.review r SET work_feedback_at=c.public_review_at
+FROM public.composition_record c
+WHERE (r.id,r.workspace_id)=(c.review_id,c.workspace_id) AND c.job_id IS NULL AND c.public_review_at IS NOT NULL;
+
+UPDATE public.llm_usage_event e
+SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
+    pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
+FROM public.agent_run a
+WHERE e.run_id=a.id AND e.workspace_id=a.workspace_id AND a.kind='REVIEW_COMPOSE' AND e.call_state='OPEN';
+
+UPDATE public.review r
+SET feedback_writing=CASE WHEN EXISTS (
+    SELECT FROM public.feedback f WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination IN ('ON_WORK','PRACTICE_PAGE')
+      AND f.state IN ('READY','DELIVERED','UNCONFIRMED','REPLACED')
+) THEN 'WRITTEN' WHEN j.status='COMPLETED' THEN 'NOTHING_TO_SAY' ELSE 'FAILED' END
+FROM public.review_job j JOIN public.agent_run a ON (a.id,a.workspace_id)=(j.run_id,j.workspace_id)
+WHERE (r.id,r.workspace_id)=(j.review_id,j.workspace_id) AND a.kind='REVIEW_COMPOSE'
+  AND (j.status IN ('QUEUED','RUNNING') OR j.processing_status IN ('NONE','PENDING'))
+  AND r.feedback_writing IS NULL;
+
+UPDATE public.review_job j
+SET status='COMPLETED', completed_at=now(), processing_status='PENDING', capture=capture-'compositionClaim'
+FROM public.agent_run a
+WHERE (a.id,a.workspace_id)=(j.run_id,j.workspace_id) AND a.kind='REVIEW_COMPOSE'
+  AND j.status IN ('QUEUED','RUNNING');
+
+DROP TRIGGER agent_run_clears_composer_answers ON public.agent_run;
+DROP FUNCTION public.clear_composer_answers();
+UPDATE public.agent_run
+SET state='ENDED', ended_at=now(), stop_reason='CANCELLED',
+    leased_until=NULL, hold_reason=NULL, deferred_until=NULL
+WHERE kind='REVIEW_COMPOSE' AND state IN ('QUEUED','LEASED');
+
+WITH unsettled AS (
+    UPDATE public.feedback_copy c
+    SET chat_state='WRITE_STARTED', stop_reason='DELIVERY_UNCONFIRMED', chat_readback='UNKNOWN',
+        chat_last_error='The upgrade left this write unconfirmed.'
+    FROM public.feedback f
+    WHERE (f.id,f.workspace_id)=(c.feedback_id,c.workspace_id) AND f.destination='CONVERSATION'
+      AND c.kind='CHAT_TURN' AND c.chat_state='WRITE_STARTED'
+      AND c.chat_write_started_at IS NOT NULL AND c.chat_posted_at IS NULL
+      AND c.chat_last_error IS NULL AND c.chat_readback IS DISTINCT FROM 'ABSENT'
+    RETURNING c.feedback_id,c.workspace_id
+)
+UPDATE public.feedback f SET state='UNCONFIRMED', stop_reason='DELIVERY_UNCONFIRMED'
+FROM unsettled c WHERE (f.id,f.workspace_id)=(c.feedback_id,c.workspace_id)
+  AND f.state IN ('READY','UNCONFIRMED');
+
+-- The cutover records the unsettled receipts above and drops the composer inputs below.
+DELETE FROM public.event_publication WHERE completion_date IS NULL AND listener_id IN (
+    'de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion.settle(de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationReceiptsDue)',
+    'de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease.ended(de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded)');
+
+-- A conversation can retain a receipt, a write in doubt, or an earlier link in the same lineage.
+WITH RECURSIVE kept(id,workspace_id,replaces_id) AS (
+    SELECT f.id,f.workspace_id,f.replaces_id FROM public.feedback f
+    WHERE f.destination='CONVERSATION' AND (f.delivered_at IS NOT NULL OR EXISTS (
+        SELECT FROM public.feedback_copy c WHERE (c.feedback_id,c.workspace_id)=(f.id,f.workspace_id)
+          AND (c.conversation_entry_id IS NOT NULL OR c.chat_posted_at IS NOT NULL
+            OR (c.chat_write_started_at IS NOT NULL AND c.chat_readback IS DISTINCT FROM 'ABSENT'))))
+    UNION
+    SELECT prior.id,prior.workspace_id,prior.replaces_id FROM public.feedback prior JOIN kept next
+      ON (prior.id,prior.workspace_id)=(next.replaces_id,next.workspace_id)
+    WHERE prior.destination='CONVERSATION'
+)
+DELETE FROM public.feedback f WHERE f.destination='CONVERSATION'
+  AND NOT EXISTS (SELECT FROM kept WHERE (kept.id,kept.workspace_id)=(f.id,f.workspace_id));
+
+-- Keep ended run ids for usage and retention. There is no separate kind for writing feedback.
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE public.agent_run DISABLE TRIGGER agent_run_transition;
+UPDATE public.agent_run SET kind='REVIEW' WHERE kind='REVIEW_COMPOSE';
+ALTER TABLE public.agent_run ENABLE TRIGGER agent_run_transition;
+ALTER TABLE public.agent_run DROP CONSTRAINT ck_agent_run_kind,
+    ADD CONSTRAINT ck_agent_run_kind CHECK (
+        (holder='SANDBOX' AND kind IN ('REVIEW','TURN','DRAFT_REPORT'))
+        OR (holder='SERVER' AND kind IN ('ANSWER','FEEDBACK')));
+
+DROP TRIGGER agent_run_review_agrees ON public.agent_run;
+CREATE CONSTRAINT TRIGGER agent_run_review_agrees AFTER UPDATE OF state ON public.agent_run
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind='REVIEW')
+    EXECUTE FUNCTION public.enforce_review_job_run();
+
+DROP FUNCTION IF EXISTS diagnosis.review_composition_basis_sizes();
+DROP FUNCTION IF EXISTS diagnosis.review_composition_times();
+DROP TABLE public.composer_transcript_part;
+DROP TABLE public.review_composition_basis;
+DROP TABLE public.composition_record;
+        ]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
 </databaseChangeLog>

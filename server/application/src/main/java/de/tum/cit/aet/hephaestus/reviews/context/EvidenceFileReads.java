@@ -155,7 +155,14 @@ public class EvidenceFileReads {
                 .map(entry -> entry.file())
                 .filter(file -> file.path().equals(path))
                 .findFirst()
-                .flatMap(file -> readText(job, path, file.sha256()));
+                .flatMap(file -> folders.retainedFile(job, path).map(bytes -> {
+                    requireDigest(file.sha256(), ProvenanceDigest.sha256Hex(bytes));
+                    try {
+                        return decoder().decode(ByteBuffer.wrap(bytes)).toString();
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
+                }));
     }
 
     private Path sourceFile(ReviewJob job, String filePath) throws IOException {

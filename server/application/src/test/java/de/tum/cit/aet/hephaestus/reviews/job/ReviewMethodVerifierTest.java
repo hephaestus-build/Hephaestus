@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,7 +33,7 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
             DataHandlingTier.IN_HOUSE,
             new ModelTarget(UsageFundingSource.INSTANCE, 1L, 2L, 3L));
     private final ReviewMethodVerifier verifier =
-            new ReviewMethodVerifier(models, new PracticeReviewProperties(5, 0.5, 12, 16000, Duration.ofMinutes(10)));
+            new ReviewMethodVerifier(models, new PracticeReviewProperties(5, 0.5, 12, 16000));
 
     private ReviewMethod persisted() {
         when(models.pin(binding)).thenReturn(new ModelPin("openai-completions", "model", 32000, 16000, null));

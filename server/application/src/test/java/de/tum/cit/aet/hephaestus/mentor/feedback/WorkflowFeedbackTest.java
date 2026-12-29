@@ -58,7 +58,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final WorkflowFeedbackReaders readers = mock(WorkflowFeedbackReaders.class);
     private final ResultHistoryQuery results = mock(ResultHistoryQuery.class);
-    private final FeedbackPreparationStore feedback = mock(FeedbackPreparationStore.class);
+    private final WorkflowFeedbackStore feedback = mock(WorkflowFeedbackStore.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final WorkflowFeedback service = new WorkflowFeedback(
             mock(OwnerScope.class),
@@ -174,7 +174,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         service.store(attempt, () -> pieces, (id, value) -> true, () -> {});
 
         verify(feedback)
-                .writeWorkflow(
+                .write(
                         eq(attempt.workspaceId()),
                         eq(reviewId),
                         argThat(drafts ->

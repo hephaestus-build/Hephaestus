@@ -82,7 +82,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(result.getItemId()).thenReturn(ITEM);
         lenient().when(result.getItemVersion()).thenReturn(version.toString());
         lenient().when(result.isAdmissibleProof()).thenReturn(true);
-        lenient().when(results.findOfOwnerReview(WORKSPACE, review, ACCOUNT)).thenReturn(List.of(result));
         lenient().when(results.findOfBoardReview(WORKSPACE, ITEM, review)).thenReturn(List.of(result));
         lenient().when(removals.held(eq(Removals.Held.RESULT), any())).thenReturn(Set.of());
         var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null, null);
@@ -102,18 +101,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient()
                 .when(proof.snapshots(eq(WORKSPACE), any()))
                 .thenReturn(Map.of(row, new AdmittedResultSnapshot(row, candidate, List.of())));
-    }
-
-    @Test
-    void shouldReturnTheRowsThatAreStillStored() {
-        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of(row));
-
-        assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT))
-                .extracting(AdmittedResultSnapshot::id)
-                .containsExactly(row);
-        assertThat(reads.forBoard(WORKSPACE, BOARD, review))
-                .extracting(found -> found.result().id())
-                .containsExactly(row);
     }
 
     /** The review keeps the name it was made with; a version from before names gives the practice's slug. */
@@ -148,14 +135,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         when(sources.suppressed(WORKSPACE, ItemKind.CAPTURED_BOARD, Set.of(BOARD)))
                 .thenReturn(Set.of(BOARD));
 
-        assertThat(reads.forBoard(WORKSPACE, BOARD, review)).isEmpty();
-    }
-
-    @Test
-    void shouldReturnNothingWhenAnErasureDeletedARowAndCompletedAfterTheRowsWereRead() {
-        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of());
-
-        assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT)).isEmpty();
         assertThat(reads.forBoard(WORKSPACE, BOARD, review)).isEmpty();
     }
 }

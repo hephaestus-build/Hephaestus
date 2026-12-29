@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
@@ -28,11 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyOutcome;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
-import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -51,13 +46,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,7 +58,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
-import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -129,9 +120,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private ConversationClaims feedback;
-
-    @Autowired
     private FailedEventPublications failedPublications;
 
     @Autowired
@@ -187,49 +175,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
                 new ConversationTurnCompletion.Ending(
-                        outcome, entries, outcome == ConversationTurn.Status.FAILED ? "x" : null, null, null, null));
-    }
-
-    /** The feedback's state, its copy's state, whether a receipt settled the copy, and the answer it names. */
-    private String settled(UUID feedbackId) {
-        ConversationReceipts.awaitSettled(jdbc);
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT f.state||'/'||c.chat_state||'/'||(c.chat_posted_at IS NOT NULL OR c.chat_last_error IS NOT NULL)||'/'"
-                        + "||COALESCE((SELECT e.payload->>'id' FROM conversation_entry e WHERE e.id=c.conversation_entry_id),'-')"
-                        + " FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id WHERE f.id=?",
-                String.class,
-                feedbackId));
-    }
-
-    /**
-     * The database refuses the receipt of this feedback, as a database that is briefly away does, until
-     * {@link #databaseBack} ends the outage.
-     */
-    private void databaseAway(UUID feedbackId) {
-        schemaOwner.execute("CREATE TABLE IF NOT EXISTS test_receipt_outage(feedback_id uuid PRIMARY KEY)");
-        schemaOwner.execute("""
-                CREATE OR REPLACE FUNCTION test_receipt_outage() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN
-                 IF EXISTS(SELECT 1 FROM test_receipt_outage WHERE feedback_id=NEW.feedback_id) THEN
-                  RAISE EXCEPTION 'database away' USING ERRCODE='08006';
-                 END IF;
-                 RETURN NEW;
-                END $$""");
-        schemaOwner.execute("CREATE OR REPLACE TRIGGER test_receipt_outage BEFORE UPDATE ON feedback_copy"
-                + " FOR EACH ROW EXECUTE FUNCTION test_receipt_outage()");
-        jdbc.update("INSERT INTO test_receipt_outage(feedback_id) VALUES (?)", feedbackId);
-    }
-
-    private void databaseBack(UUID feedbackId) {
-        jdbc.update("DELETE FROM test_receipt_outage WHERE feedback_id=?", feedbackId);
-    }
-
-    /** The outage is schema; schema left behind leaks into every later class that reads the catalog. */
-    @AfterEach
-    void removeOutage() {
-        schemaOwner.execute("DROP TRIGGER IF EXISTS test_receipt_outage ON feedback_copy");
-        schemaOwner.execute("DROP FUNCTION IF EXISTS test_receipt_outage()");
-        schemaOwner.execute("DROP TABLE IF EXISTS test_receipt_outage");
+                        outcome, entries, outcome == ConversationTurn.Status.FAILED ? "x" : null, null, null));
     }
 
     @Test
@@ -247,46 +193,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                                 .histogramCounts())
                         .map(bucket -> bucket.bucket(TimeUnit.SECONDS)))
                 .containsExactly(1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0, 600.0);
-    }
-
-    @Test
-    void shouldSettleTheReceiptWhenItsFailedPublicationIsResubmittedAfterATransientFailure() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID shown = claimed(turn);
-        databaseAway(shown);
-
-        end(turn, ConversationTurn.Status.DONE, showing(shown, "m7a1b2c3"));
-
-        assertThat(settled(shown)).as("the receipt failed").isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
-        assertThat(ConversationReceipts.failed(jdbc)).isPositive();
-        databaseBack(shown);
-
-        DuePublications.age(jdbc, ConversationReceiptsDue.class);
-        failedPublications.resubmit(ResubmissionOptions.defaults().withMinAge(Duration.ZERO));
-
-        assertThat(settled(shown)).isEqualTo("DELIVERED/POSTED/true/m7a1b2c3");
-    }
-
-    @Test
-    void shouldSettleTheReceiptAfterARestartWhenTheProcessDiedAfterTheOutcomeCommitted() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID shown = claimed(turn);
-        // The process dies after the end committed and before the receipt was stored.
-        databaseAway(shown);
-        end(turn, ConversationTurn.Status.DONE, showing(shown, "m8a1b2c3"));
-        assertThat(settled(shown)).isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
-        databaseBack(shown);
-
-        // A process that dies leaves its publication in processing. The staleness check marks it failed, and
-        // redelivery takes it.
-        jdbc.update(
-                "UPDATE event_publication SET status = 'PROCESSING' WHERE event_type = ?",
-                ConversationReceiptsDue.class.getName());
-        DuePublications.age(jdbc, ConversationReceiptsDue.class);
-        publicationRegistry.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
-        failedPublications.resubmit(ResubmissionOptions.defaults().withMinAge(Duration.ZERO));
-
-        assertThat(settled(shown)).isEqualTo("DELIVERED/POSTED/true/m8a1b2c3");
     }
 
     @Test
@@ -308,166 +214,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 assertThat(fields).containsEntry("turn.outcome", "done");
             });
         }
-    }
-
-    @Test
-    void shouldMakeNoReceiptDueWhenTheEndRollsBack() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID shown = claimed(turn);
-
-        transactionTemplate.executeWithoutResult(status -> {
-            end(turn, ConversationTurn.Status.DONE, showing(shown, "m9a1b2c3"));
-            status.setRollbackOnly();
-        });
-
-        assertThat(settled(shown)).isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
-        assertThat(turnRepository.findById(turn.getId()).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.RUNNING);
-    }
-
-    @Test
-    void shouldSettleTheClaimsOfAnAttemptTheLedgerTookBackUnconfirmed() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = claimed(turn);
-        ConversationTurn running = turnRepository.findById(turn.getId()).orElseThrow();
-        ConversationTurnService.LostAttempt lost = transactionTemplate.execute(
-                status -> turns.requeueRunning(workspace.getId(), running.getConversationId())
-                        .orElseThrow());
-
-        assertThat(Objects.requireNonNull(lost).attempt()).isEqualTo(running.getAttempt());
-        assertThat(settled(called))
-                .as("its host may have shown the words, so they are never shown again")
-                .isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
-    }
-
-    @Test
-    void shouldDeliverTheFeedbackOnTheMessageThatShowedItWhenAnAppAnswerEndsDone() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID shown = claimed(turn);
-        UUID notShown = claimed(turn);
-
-        end(turn, ConversationTurn.Status.DONE, showing(shown, "m0a1b2c3"));
-
-        assertThat(settled(shown)).isEqualTo("DELIVERED/POSTED/true/m0a1b2c3");
-        assertThat(settled(notShown)).as("the answer never showed it").isEqualTo("FAILED/FAILED/true/-");
-    }
-
-    @Test
-    void shouldLeaveTheFeedbackUnconfirmedWhenTheAttemptFailsAfterItsCallAndFailWhatItNeverShowed() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = claimed(turn);
-        UUID neverCalled = claimed(turn);
-
-        end(turn, ConversationTurn.Status.FAILED, showing(called, "m1a1b2c3"));
-
-        assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
-        assertThat(settled(neverCalled)).isEqualTo("FAILED/FAILED/true/-");
-    }
-
-    /**
-     * #5238: an erasure step that completes during the attempt no longer decides the attempt's end. The step holds the
-     * context fence of the workspaces it selects and revokes their sandboxes, so an attempt there cannot end
-     * ({@code TurnSandboxRunKindIntegrationTest}). An end that arrives comes from a workspace the step did not fence: the
-     * turn ends done, and the feedback it showed is delivered. An erasure receipt alone never fails a turn.
-     */
-    @Test
-    void shouldDeliverTheFeedbackOfATurnThatEndsWhileAnErasureOfAnotherWorkspaceCompletes() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = claimed(turn);
-        UUID erasure = UUID.randomUUID();
-        schemaOwner.update("""
-                INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,version)
-                VALUES (?,'ERASING','{}',CAST(jsonb_build_object(?::text,jsonb_build_object('completedAt',clock_timestamp()))
-                    AS text),now(),now() + interval '2 days',0)
-                """, erasure, ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
-        try {
-            end(turn, ConversationTurn.Status.DONE, showing(called, "m4a1b2c3"));
-
-            assertThat(turnRepository.findById(turn.getId()).orElseThrow().getStatus())
-                    .isEqualTo(ConversationTurn.Status.DONE);
-            assertThat(settled(called)).isEqualTo("DELIVERED/POSTED/true/m4a1b2c3");
-        } finally {
-            schemaOwner.update("DELETE FROM person_data_request WHERE id = ?", erasure);
-        }
-    }
-
-    @Test
-    void shouldLeaveTheFeedbackUnconfirmedWhenTheDeveloperStopsTheAnswerThatShowedIt() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = claimed(turn);
-        turns.stop(workspace.getId(), turn.getId());
-
-        end(turn, ConversationTurn.Status.STOPPED, showing(called, "m2a1b2c3"));
-
-        assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
-    }
-
-    /**
-     * A tool call holds the turn, as a claim's does, while the end waits for the turn. A claim stamped after the end
-     * started commits before the tool call lets the turn go. The end reads its cutoff after it takes the turn, so the
-     * cutoff follows every claim that committed while it waited: a cutoff read before the lock, or the transaction's
-     * start, precedes this claim.
-     */
-    @Test
-    void shouldSettleAClaimThatCommittedWhileTheEndWaitedForTheTurn() throws Exception {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = UUID.randomUUID();
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        var toolCall = CompletableFuture.runAsync(() -> transactionTemplate.executeWithoutResult(status -> {
-            jdbc.queryForList("SELECT id FROM conversation_turn WHERE id = ? FOR SHARE", turn.getId());
-            held.countDown();
-            try {
-                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-        }));
-        assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
-        var ending =
-                CompletableFuture.runAsync(() -> end(turn, ConversationTurn.Status.DONE, showing(called, "m5a1b2c3")));
-        try {
-            awaitALockWaitForTheTurn();
-            ConversationFeedbackRows.claimedBy(jdbc, workspace.getId(), account, turn.getId(), "Pin images.", called);
-        } finally {
-            release.countDown();
-        }
-        toolCall.get(30, TimeUnit.SECONDS);
-        ending.get(30, TimeUnit.SECONDS);
-
-        assertThat(settled(called)).isEqualTo("DELIVERED/POSTED/true/m5a1b2c3");
-    }
-
-    private void awaitALockWaitForTheTurn() throws InterruptedException {
-        for (int i = 0; i < 300; i++) {
-            Integer waiting = jdbc.queryForObject(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                            + " AND wait_event_type = 'Lock' AND query LIKE '%conversation_turn%'",
-                    Integer.class);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(50); // NOPMD - poll interval of a bounded wait
-        }
-        throw new AssertionError("The end never waited for the turn");
-    }
-
-    @Test
-    void shouldSettleALostAttemptsClaimUnconfirmedSoItsRetryCannotClaimItAgain() {
-        ConversationTurn first = admittedTurn(Duration.ofSeconds(-1));
-        UUID called = claimed(first);
-
-        reaper.reap();
-
-        assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
-        ConversationTurn second = claims.claimNext().orElseThrow();
-        assertThat(second.getAttempt()).isEqualTo(2);
-        assertThat(feedback.claimConversationCopy(
-                        workspace.getId(), account, called, second.getId(), second.getAttempt()))
-                .isEmpty();
-        end(second, ConversationTurn.Status.DONE, showing(called, "m3a1b2c3"));
-        assertThat(settled(called))
-                .as("the retry's end settles none of the lost attempt's claims")
-                .isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
     }
 
     @Test
@@ -644,7 +390,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         ConversationTurnService.LostAttempt lost = Objects.requireNonNull(
                 transactionTemplate.execute(status -> turns.requeueRunning(workspace.getId(), first.getConversationId())
                         .orElseThrow()));
-        ConversationReceipts.awaitSettled(jdbc);
         ConversationTurn second = claims.claimNext().orElseThrow();
         admit(second);
         proxyCall(second, 70_000);
@@ -672,7 +417,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, List.of(), null, null, null, null));
+                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, List.of(), null, null, null));
 
         assertThat(ledger(turn)).singleElement().satisfies(row -> {
             assertThat(row.attempt()).isEqualTo(1);
@@ -692,8 +437,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnCompletion.Ending(
-                        ConversationTurn.Status.FAILED, List.of(), "broken", null, null, null));
+                new ConversationTurnCompletion.Ending(ConversationTurn.Status.FAILED, List.of(), "broken", null, null));
 
         assertThat(ledger(turn)).isEmpty();
     }
@@ -713,8 +457,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                         List.of(),
                         "Hephaestus could not finish this reply.",
                         "its Hephaestus host reported ERROR: provider_unavailable",
-                        new ModelCallFailure("upstream_status", 503),
-                        null));
+                        new ModelCallFailure("upstream_status", 503)));
 
         ConversationTurn row = turnRepository.findById(turn.getId()).orElseThrow();
         assertThat(row.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
@@ -742,8 +485,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                         List.of(),
                         "Hephaestus could not finish this reply.",
                         "c".repeat(300),
-                        new ModelCallFailure("k".repeat(100), null),
-                        null));
+                        new ModelCallFailure("k".repeat(100), null)));
 
         ConversationTurn row = turnRepository.findById(turn.getId()).orElseThrow();
         assertThat(row.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
@@ -765,8 +507,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                         List.of(),
                         null,
                         null,
-                        new ModelCallFailure("upstream_idle", 200),
-                        null));
+                        new ModelCallFailure("upstream_idle", 200)));
 
         ConversationTurn row = turnRepository.findById(turn.getId()).orElseThrow();
         assertThat(row.getStatus()).isEqualTo(ConversationTurn.Status.DONE);
@@ -793,7 +534,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                         List.of(),
                         "Hephaestus could not finish this reply. Try again.",
                         ConversationTurn.SANDBOX_REPORTED_CAUSE + "ERROR: output_limit",
-                        null,
                         null));
         end(admittedTurn(Duration.ofMinutes(5)), ConversationTurn.Status.DONE, List.of());
 
@@ -856,7 +596,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     /** Deletes only the turn row: entries and copies that name it are unlinked, its usage rows stay. */
     private void deleteTurnRow(ConversationTurn turn) {
-        ConversationReceipts.awaitSettled(jdbc);
         assertThat(schemaOwner.update("DELETE FROM conversation_turn WHERE id = ?", turn.getId()))
                 .isEqualTo(1);
     }
@@ -873,7 +612,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldBillATakenBackAttemptWhoseTurnIsStillThere() {
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         proxyCall(turn, 30_000);
-        ConversationReceipts.awaitSettled(jdbc);
         Costs before = costs();
 
         completion.billTakenBack(takenBack(turn));
@@ -902,7 +640,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(turnRepository.findById(turn.getId()))
                 .as("the turn is not re-created")
                 .isEmpty();
-        assertThat(ConversationReceipts.failed(jdbc)).isZero();
     }
 
     @Test
@@ -937,38 +674,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 .as("the rows stay, detached from the turn")
                 .isPositive();
         assertThat(turnRepository.findById(turn.getId())).isEmpty();
-        ConversationReceipts.awaitSettled(jdbc);
-        assertThat(ConversationReceipts.failed(jdbc)).isZero();
-    }
-
-    @Test
-    void shouldLeaveTheClaimUnlinkedAndWriteNoReceiptWhenSettlingForAnErasedTurn() {
-        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
-        UUID called = claimed(turn);
-        // No read finds the unlinked claim, so this proves the early return; the unit test covers the answer read.
-        deleteTurnRow(turn);
-        Instant now = Instant.now();
-
-        completion.settle(new ConversationReceiptsDue(
-                turn.getWorkspaceId(),
-                turn.getId(),
-                now.minusSeconds(60),
-                now,
-                Set.of(),
-                Set.of(),
-                ConversationCopyOutcome.UNCONFIRMED,
-                "unconfirmed",
-                "failed"));
-
-        assertThat(settled(called))
-                .as("no receipt names the erased turn")
-                .isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
-        assertThat(jdbc.queryForObject(
-                        "SELECT conversation_turn_id IS NULL FROM feedback_copy WHERE feedback_id = ?",
-                        Boolean.class,
-                        called))
-                .isTrue();
-        assertThat(ConversationReceipts.failed(jdbc)).isZero();
     }
 
     @Test

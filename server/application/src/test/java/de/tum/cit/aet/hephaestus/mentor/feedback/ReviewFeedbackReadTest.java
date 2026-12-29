@@ -15,15 +15,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ReviewFeedbackReadTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldExplainOnlyTheDestinationWithheldForTheMissingModel(boolean personal) {
+    void shouldShowTheHistoricalWritingFailureOnlyToItsReader(boolean personal) {
         var fact = mock(ReviewFeedbackRepository.Fact.class);
         when(fact.getPersonal()).thenReturn(personal);
         when(fact.getTextState()).thenReturn(FeedbackState.WITHHELD);
         when(fact.getStopReason()).thenReturn(FeedbackStopReason.NOT_COMPOSED);
         var facts = List.of(fact);
-        assertThat(ReviewFeedbackRead.outcome(facts, personal, true)).isEqualTo(Outcome.NO_MODEL);
-        assertThat(ReviewFeedbackRead.outcome(facts, !personal, true)).isEqualTo(Outcome.NO_FEEDBACK);
-        assertThat(ReviewFeedbackRead.outcome(facts, personal, false))
+        assertThat(ReviewFeedbackRead.outcome(facts, !personal)).isEqualTo(Outcome.NO_FEEDBACK);
+        assertThat(ReviewFeedbackRead.outcome(facts, personal))
                 .isEqualTo(personal ? Outcome.NOT_WRITTEN : Outcome.NO_FEEDBACK);
     }
 }

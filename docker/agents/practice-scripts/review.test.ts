@@ -135,7 +135,7 @@ async function setup(
 		],
 		workflows: { test: pack(code) },
 		review: pack(review),
-		feedback: { code: feedback, style: "Style", work: "Public comment", page: "Private card" },
+		feedback: { enabled: true, code: feedback, style: "Style", work: "Public comment", page: "Private card" },
 		deadline: Date.now() + 30_000,
 		models: { strong: { id: "test", contextTokens: 128_000, efforts: ["medium"] }, quick: null },
 		limits: {
@@ -1008,6 +1008,54 @@ void test("the review limits the number of agents and how many run together", as
 	const saved = s.local.results.get("P");
 	assert.ok(saved && "failure" in saved);
 	assert.equal(saved.failure.reason, "LIMIT");
+});
+
+void test("feedback readers can each call the model after practices use their agent limit", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode(`await agent("Measure the practice"); return ${JSON.stringify(reviewed)};`),
+		captured,
+		(input) => {
+			input.limits.calls = 1;
+		},
+	);
+	const writes: Parameters<Server["feedback"]>[0][] = [];
+	scenario.local.server.readers = async () => [publicReader, privateReader];
+	scenario.local.server.feedback = async (result) => {
+		writes.push(result);
+	};
+	await scenario.run((task) => {
+		const reader = scenario.calls.get(task.call)?.reader;
+		return accept(task, reader === "work" ? publicAnswer : reader === "page" ? privateAnswer : "Measured");
+	});
+
+	assert.deepEqual(writes, [{
+		pieces: [
+			{ reader: "work", answer: publicAnswer },
+			{ reader: "page", answer: privateAnswer },
+		],
+	}]);
+	assert.equal(scenario.local.finished, true);
+});
+
+void test("a review above the feedback reader limit records a failure before any feedback call", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode(`return ${JSON.stringify(reviewed)};`),
+		captured,
+	);
+	const writes: Parameters<Server["feedback"]>[0][] = [];
+	scenario.local.server.readers = async () =>
+		Array.from({ length: 101 }, (_, index) => ({ ...privateReader, id: `page-${index}` }));
+	scenario.local.server.feedback = async (result) => {
+		writes.push(result);
+	};
+	await scenario.run(never);
+
+	assert.deepEqual(writes, [{
+		failure: { reason: "LIMIT", message: "The review has too many feedback readers." },
+	}]);
+	assert.equal(scenario.local.finished, true);
 });
 
 void test("an answer that exceeds the limit can be corrected before saving", async (t) => {

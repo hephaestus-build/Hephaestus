@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackModels;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -31,7 +30,6 @@ class ReviewFeedbackRead {
     private final OwnerScope owners;
     private final CurrentDeveloperLookup developer;
     private final ReviewFeedbackRepository records;
-    private final ReviewFeedbackModels models;
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Map<UUID, FeedbackAfterReviewDTO> read(long workspaceId, Collection<UUID> reviews, boolean own) {
@@ -40,23 +38,10 @@ class ReviewFeedbackRead {
         owners.ofWorkspaceJob(workspaceId);
         var rows =
                 records.facts(workspaceId, reviews, account).stream().collect(Collectors.groupingBy(Fact::getReviewId));
-        var withheld = rows.values().stream()
-                .flatMap(List::stream)
-                .filter(fact -> fact.getTextState() == FeedbackState.WITHHELD
-                        && fact.getStopReason() == FeedbackStopReason.NOT_COMPOSED)
-                .map(Fact::getReviewId)
-                .distinct()
-                .toList();
-        var withoutModel =
-                withheld.isEmpty() ? List.<UUID>of() : models.reviewsWithoutFeedbackModel(workspaceId, withheld);
         var result = new HashMap<UUID, FeedbackAfterReviewDTO>();
         for (var id : reviews) {
             var facts = rows.getOrDefault(id, List.of());
-            boolean missing = withoutModel.contains(id);
-            result.put(
-                    id,
-                    new FeedbackAfterReviewDTO(
-                            outcome(facts, false, missing), own ? outcome(facts, true, missing) : null));
+            result.put(id, new FeedbackAfterReviewDTO(outcome(facts, false), own ? outcome(facts, true) : null));
         }
         return result;
     }
@@ -65,8 +50,7 @@ class ReviewFeedbackRead {
      * A posted copy wins even after a later stop. For a person, a text that reached READY also wins. After pending delivery,
      * a writing failure takes precedence over other reasons to withhold a personal text.
      */
-    static Outcome outcome(List<Fact> facts, boolean personal, boolean missing) {
-        boolean noModel = false;
+    static Outcome outcome(List<Fact> facts, boolean personal) {
         boolean pending = false;
         boolean notWritten = false;
         String reason = null;
@@ -81,9 +65,6 @@ class ReviewFeedbackRead {
                                         || state == FeedbackState.REPLACED
                                         || state == FeedbackState.FAILED))) return Outcome.FEEDBACK;
                 pending |= state == FeedbackState.UNCONFIRMED;
-                noModel |= missing
-                        && state == FeedbackState.WITHHELD
-                        && fact.getStopReason() == FeedbackStopReason.NOT_COMPOSED;
                 if (personal && state == FeedbackState.WITHHELD) {
                     notWritten |= fact.getStopReason() == FeedbackStopReason.NOT_COMPOSED
                             || fact.getStopReason() == FeedbackStopReason.STEP_LIMIT;
@@ -94,7 +75,6 @@ class ReviewFeedbackRead {
             }
         }
         if (pending) return Outcome.PENDING;
-        if (noModel) return Outcome.NO_MODEL;
         if (notWritten) return Outcome.NOT_WRITTEN;
         return reason(reason, personal);
     }

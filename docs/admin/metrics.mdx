@@ -75,7 +75,7 @@ ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 | `agent_job_total`             | Counter   | `outcome` | Committed terminal transitions                                  |
 | `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
 | `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
-| `agent_job_feedback_producer_total` | Counter | `producer`, `reason` | Seals by the producer that they chose and why |
+| `practice_review_feedback_failed_total` | Counter | None | Reviews whose feedback writing ended in failure |
 
 The `execution` phase measures from the recorded execution start until the sandbox ends the review or hands it on.
 Attempts that lose their holder before they return a result have their own `agent_run_reaped_total` signal.
@@ -85,33 +85,18 @@ Attempts that lose their holder before they return a result have their own `agen
 labels. See [Practice Review Operations](./practice-review-operations.mdx) for queue health and the
 existing execution metric.
 
-`agent_job_feedback_producer_total` counts each seal of an item review once, after the seal commits.
-A seal whose board version ended counts too, even for a scan or a trial: as the review's own producer with `inherited`, or as `observations`.
-New reviews use `legacy`, `board` or `observations`.
-`reason` says why the seal chose it:
-
-- `gate_closed`: the review prepares feedback about a person's work.
-- `board_bound`: the mentor took the board review.
-- `inherited`: an earlier seal of the same review chose the producer.
-- `backfill`: the review fills in earlier work, so it records only its observations.
-- `no_feedback_route`: a file, a repository, a Slack thread or a document takes no feedback, so its review records only its observations.
-- Other reasons name the board rule.
-
-A review job holds no producer before its seal, so its `feedback_producer` column is empty until the seal writes it.
-A job from before this change can hold `LEGACY` with no reason. That job never sealed, or it sealed on a server that did not know the pin.
+The feedback counter advances after the first commit that records a writing failure.
+It also counts a review with saved results whose final attempt ended before it could store feedback.
 
 `agent_job_stage_duration_seconds` measures each stage of one attempt:
 
 | `stage` | From | To |
 | --- | --- | --- |
 | `capture` | The start of the evidence capture | The inputs of every practice are ready |
-| `composition` | The claim of the `review_compose` run in the review's sandbox | The run's end, or its hand-on to another attempt |
 
 Its `outcome` is `ok`, `failed`, `handed_on` or `authority_changed`.
-`handed_on` means that composition stopped for a passing cause, and another attempt continues it.
 `authority_changed` means that access to the workspace narrowed while the stage ran, and a recheck stopped it.
 
-A composition run that loses its lease is not a sample: the run reaper queues it again.
 The stages do not add up to the attempt.
 An attempt that resumes a composition has a `composition` sample, but no `capture` sample.
 The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.

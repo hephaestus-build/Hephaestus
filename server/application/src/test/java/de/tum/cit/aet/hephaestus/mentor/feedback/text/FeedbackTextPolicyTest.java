@@ -27,7 +27,9 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
     private static final String PROBLEM_SUPPLIED = "https://en.wikipedia.org/wiki/Retry_(computing)";
     private static final String SUMMARY_ONLY = "https://summary.example.org/";
 
-    private final FeedbackTextPolicy policy = new FeedbackTextPolicy(List.of(admitted()));
+    private final FeedbackTextPolicy policy = FeedbackTextPolicy.suppliedBy(List.of(
+            "Failures follow the [export guide](" + SUPPLIED + ").",
+            "Retries follow " + PROBLEM_SUPPLIED + "."));
 
     @ParameterizedTest
     @ValueSource(
@@ -157,29 +159,4 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 .isEqualTo(Rule.LINK);
     }
 
-    private static AdmittedResultSnapshot admitted() {
-        var evidence = new ResultEvidence(
-                List.of(quote("Failures follow the [export guide](" + SUPPLIED + ").")), null, null, List.of());
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.summary()).thenReturn("The export handler drops the failure cause, see " + SUMMARY_ONLY);
-        when(candidate.evidence()).thenReturn(evidence);
-        var problem = mock(ProblemCandidate.class);
-        when(problem.citations()).thenReturn(List.of(quote("Retries follow " + PROBLEM_SUPPLIED + ".")));
-        return new AdmittedResultSnapshot(
-                UUID.randomUUID(), candidate, List.of(new AdmittedProblemSnapshot(UUID.randomUUID(), problem)));
-    }
-
-    private static EvidenceCitation quote(String quote) {
-        return new EvidenceCitation(
-                new SourceKind("scm.pull-request.core"),
-                "work/pull-request.md",
-                "work/pull-request.md",
-                null,
-                null,
-                3,
-                3,
-                quote,
-                null,
-                null);
-    }
 }

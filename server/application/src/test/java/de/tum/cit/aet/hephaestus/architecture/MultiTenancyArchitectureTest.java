@@ -31,8 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
@@ -40,6 +38,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewFeedbackController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
@@ -331,7 +330,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // proves a run of another workspace is no route on every run endpoint.
             AgentNextController.class,
             AgentRunController.class,
-            CompositionController.class,
+            ReviewFeedbackController.class,
             ReviewSandboxController.class,
             ReviewStepController.class,
             ReviewAnswersController.class,
@@ -350,7 +349,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
             LlmProxyController.class,
-            ResultAdmissionController.class,
             // Anonymous public pages of a workspace. Each read needs the instance switch on, and one query must
             // find the slug opted in and ACTIVE; every read then binds that workspace's id.
             // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never

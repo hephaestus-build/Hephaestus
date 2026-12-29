@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -66,7 +65,7 @@ class ScanBudgetTest extends BaseUnitTest {
             policy,
             admission,
             monthly,
-            new PracticeReviewProperties(5, null, 12, 16000, Duration.ofMinutes(10)));
+            new PracticeReviewProperties(5, null, 12, 16000));
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
     private final ScanExecutionSnapshot scan = scanFor(assignment);
 

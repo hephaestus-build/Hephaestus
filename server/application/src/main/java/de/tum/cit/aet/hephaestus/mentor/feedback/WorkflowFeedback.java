@@ -56,7 +56,7 @@ public class WorkflowFeedback implements AfterReview {
     private final FeedbackHistoryQuery history;
     private final ResultHistoryQuery results;
     private final FeedbackRepository feedbackRows;
-    private final FeedbackPreparationStore feedback;
+    private final WorkflowFeedbackStore feedback;
     private final JsonMapper json;
     private final Clock clock;
     private final ReviewFeedbackWriting writing;
@@ -162,7 +162,7 @@ public class WorkflowFeedback implements AfterReview {
             workAnswered |= entry.reader().place() == Place.WORK;
         }
         requireAuthority.run();
-        if (!drafts.isEmpty()) feedback.writeWorkflow(job.getWorkspaceId(), job.getReviewId(), drafts);
+        if (!drafts.isEmpty()) feedback.write(job.getWorkspaceId(), job.getReviewId(), drafts);
         if (workAnswered && review.getWorkFeedbackAt() == null) review.setWorkFeedbackAt(clock.instant());
         writing.record(review, drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN);
         forgetReaders(job);

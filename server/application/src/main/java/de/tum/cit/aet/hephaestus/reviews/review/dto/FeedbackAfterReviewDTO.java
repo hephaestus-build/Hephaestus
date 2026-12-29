@@ -20,7 +20,6 @@ public record FeedbackAfterReviewDTO(
         PENDING,
         NO_FEEDBACK,
         NOT_WRITTEN,
-        NO_MODEL,
         REVIEW_NOT_FINISHED,
         NEWER_REVIEW,
         WORK_CHANGED,

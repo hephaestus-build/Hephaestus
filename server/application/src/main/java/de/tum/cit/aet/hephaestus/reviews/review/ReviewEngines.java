@@ -69,7 +69,7 @@ public class ReviewEngines {
         var locked = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (locked.getStatus().isTerminal()) locked.stopResumed();
         else closure.close(locked, ReviewStatus.CANCELLED, ReviewStopReason.ENGINE_CHANGED, clock.instant());
-        closure.stopComposition(locked);
+        closure.stopOpenFeedback(locked);
         return Check.ENDED;
     }
 }

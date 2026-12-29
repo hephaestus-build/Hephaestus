@@ -75,16 +75,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Pins the first producer: the column is never written again, and the entity never writes it. */
+    /** Pins the board writer. The entity never writes the column. */
     @Modifying
     @Query(value = """
-        UPDATE review SET feedback_producer = :producer
+        UPDATE review SET feedback_producer = 'BOARD'
         WHERE workspace_id = :workspaceId AND id = :reviewId AND feedback_producer IS NULL
         """, nativeQuery = true)
-    int pinFeedbackProducer(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("producer") String producer);
+    int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /**
      * Writes the review's first seal once: its earliest result, or {@code at}. A review whose first results the

@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationHistoryRemoval;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
-import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -51,7 +49,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -250,7 +247,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         var preview = personData.preview(administrator, developer, List.of());
@@ -275,7 +272,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         redaction.redact(List.of(asked.question()));
 
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
@@ -296,7 +293,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(thread, ConversationTurn.Surface.SLACK);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
 
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
@@ -315,7 +312,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(), Set.of(feedback));
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
         String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
                 + SlackReplyDeletion.DM_UNRECORDED;
@@ -340,7 +337,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(), Set.of(feedback));
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
@@ -442,7 +439,12 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+        ConversationFeedbackRows.delivered(
+                jdbc,
+                workspace.getId(),
+                asked.turn().getId(),
+                answers(asked.turn()).getFirst(),
+                feedback);
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .extracting(ListedCopy::locator)
@@ -481,7 +483,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID feedback = claimed(unconfirmed.turn());
         sentTo(unconfirmed, CHANNEL);
         end(unconfirmed.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), unconfirmed.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
@@ -510,7 +512,12 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(main, ConversationTurn.Surface.APP);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+        ConversationFeedbackRows.delivered(
+                jdbc,
+                workspace.getId(),
+                asked.turn().getId(),
+                answers(asked.turn()).getFirst(),
+                feedback);
 
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.externalDeliveries()).isEmpty();
@@ -1328,7 +1335,6 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(retry, ConversationTurn.Status.DONE, List.of(answer("The image is pinned.")));
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(retry).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), retry.getId(), Set.of(), Set.of());
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .containsExactly(new ListedCopy(
@@ -2198,7 +2204,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = ask(main, ConversationTurn.Surface.SLACK);
         UUID feedback = claimed(asked.turn());
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
         assertThat(lastError(feedback)).isEqualTo("Slack did not confirm what Hephaestus's answer showed.");
 
@@ -2211,36 +2217,6 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, feedback))
                 .isZero();
         assertThat(copies(feedback)).isZero();
-    }
-
-    /**
-     * #5449: a history removal takes back the running attempt that claimed the feedback. The receipt it makes due settles
-     * every claim written before the removal, by the database clock that wrote the claim. The server's clock here trails
-     * the database's by a minute; a window that ends at the server's time would leave the claim unsettled for good.
-     */
-    @Test
-    void shouldSettleTheClaimOfAnAttemptThatAHistoryRemovalTookBackWhenTheServerClockTrails() {
-        Asked asked = ask(main, ConversationTurn.Surface.APP);
-        UUID feedback = claimed(asked.turn());
-        var trailing = new ConversationHistoryRemoval(
-                conversationRows,
-                scopeFence,
-                entryRows,
-                turnRows,
-                turnRuns,
-                events,
-                Clock.offset(Clock.systemUTC(), Duration.ofMinutes(-1)));
-
-        Boolean fenced = transactions.execute(tx -> {
-            owners.ofJob(developer);
-            return trailing.fence(workspace.getId(), developer, List.of(asked.question()));
-        });
-
-        assertThat(fenced).isTrue();
-        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-        assertThat(lastError(feedback))
-                .as("the receipt of the taken-back attempt")
-                .isEqualTo("Hephaestus's answer was lost while it showed the feedback.");
     }
 
     /**
@@ -2293,7 +2269,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         end(asked.turn(), ConversationTurn.Status.DONE, showingAll(feedback));
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.copyOf(feedback), Set.of());
+        for (UUID piece : feedback)
+            ConversationFeedbackRows.delivered(
+                    jdbc,
+                    workspace.getId(),
+                    asked.turn().getId(),
+                    answers(asked.turn()).getFirst(),
+                    piece);
         // A receipt delivers the copy of the conversation's own person; another person's copy in the same answer
         // settles unconfirmed. Both name the reply by its ts, so the erasure deletes it either way.
         for (UUID shown : feedback) assertThat(settled(shown)).matches("(DELIVERED|UNCONFIRMED)/.*");
@@ -2426,7 +2408,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID feedback = claimed(asked.turn());
         sentTo(asked, CHANNEL);
         end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         return asked;
     }
 
@@ -2609,11 +2591,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
                 new ConversationTurnCompletion.Ending(
-                        outcome, entries, outcome == ConversationTurn.Status.FAILED ? "x" : null, null, null, null));
+                        outcome, entries, outcome == ConversationTurn.Status.FAILED ? "x" : null, null, null));
     }
 
     private String settled(UUID feedback) {
-        ConversationReceipts.awaitSettled(jdbc);
         return ConversationFeedbackRows.settled(jdbc, feedback);
     }
 

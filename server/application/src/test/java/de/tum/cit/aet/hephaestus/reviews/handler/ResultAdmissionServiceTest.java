@@ -3,16 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,80 +18,33 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
-import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery;
-import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.Boards;
-import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
-import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
-import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,16 +52,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -121,8 +66,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
-    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final FeedbackProducerSelection producers = legacyProducer(events);
+    private final BoardReviewSeal boardSeal = mock(BoardReviewSeal.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
 
@@ -131,25 +75,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewJobOutput output = mock(ReviewJobOutput.class);
     private final AdmittedResultQuery proof = mock(AdmittedResultQuery.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
-    private final PublicReviewEligibility publicEligibility = mock(PublicReviewEligibility.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
-    private final FeedbackStore feedback = mock(FeedbackStore.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
-    private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
-    private final CompositionRecords records = mock(CompositionRecords.class);
-    private final FeedbackCompositionService composition = new FeedbackCompositionService(
-            feedback,
-            mock(PreparedReviewQuery.class),
-            records,
-            mock(ResultHistoryQuery.class),
-            mock(HistoryCopies.class),
-            mock(FeedbackHistoryQuery.class),
-            mock(ProductReferenceQuery.class));
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ResultAdmissionService service;
-    private CompositionAdmissions answers;
     private ReviewCompletion completion;
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
     private final ResultRepository results = mock(ResultRepository.class);
@@ -157,35 +88,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @BeforeEach
     void setup() {
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        lenient()
-                .when(receipts.indexLateRead(any(), any(), any()))
-                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-        lenient()
-                .when(feedback.compositionContext(anyLong(), any(), any()))
-                .thenReturn(new FeedbackCompositionContext(null, null));
-        lenient()
-                .when(feedback.privateProgress(anyLong(), any(), anyLong(), any()))
-                .thenReturn(PrivateFeedbackProgress.NONE);
+        lenient().when(boardSeal.holdBoard(anyLong(), any())).thenReturn(BoardReviewSeal.BoardHold.NONE);
         completion = spy(
-                new ReviewCompletion(output, items, results, members, assignments, receipts, mapper, jobs, producers));
-        service = new ResultAdmissionService(
-                jobs, proof, assignments, receipts, mapper, manager, writeGuard, completion, runs);
-        answers = new CompositionAdmissions(
-                service,
-                runs,
-                jobs,
-                manager,
-                proof,
-                assignments,
-                new AdmittedResultProjectionService(
-                        assignments,
-                        publicEligibility,
-                        mock(PinnedInlineAnchorQuery.class),
-                        mock(ProblemIdentityQuery.class),
-                        mapper),
-                receipts,
-                history,
-                composition);
+                new ReviewCompletion(output, items, results, members, assignments, receipts, mapper, jobs, boardSeal));
+        service =
+                new ResultAdmissionService(jobs, assignments, receipts, mapper, manager, writeGuard, completion, runs);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -263,28 +170,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSyncTheBasisSourcesWithNoTransactionBeforeAPackageIsPublished() {
-        var basis = UUID.randomUUID();
-
-        assertThatThrownBy(() -> answers.publishPackage(
-                        identity(), new FeedbackPackage(List.of(basis), List.of(), false, null, null)))
-                .isInstanceOf(AdmissionConflictException.class);
-
-        var order = inOrder(assignments, manager);
-        order.verify(assignments).syncBasis(1L, List.of(basis));
-        order.verify(manager).getTransaction(any());
-    }
-
-    @Test
-    void shouldNotSyncWhenAPackageIsOnlyChecked() {
-        assertThatThrownBy(() -> answers.checkPackage(
-                        identity(), new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), false, null, null)))
-                .isInstanceOf(AdmissionConflictException.class);
-
-        verify(assignments, never()).syncBasis(anyLong(), any());
-    }
-
-    @Test
     void shouldAcceptALiveDatabaseLeaseWhenTheServerClockIsAhead() {
         var databaseNow = Instant.now().minusSeconds(7200);
         when(jobs.databaseClock()).thenReturn(databaseNow);
@@ -304,322 +189,21 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPrepareOneAtomicPackageAndReturnItsCanonicalReceipt() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
-        UUID resultId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(5L);
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0))
-                .thenReturn(List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())));
-        UUID feedbackId = FeedbackIds.onWork(1, job.getReviewId(), 5);
-        Instant preparedAt = Instant.parse("2026-10-14T06:00:00Z");
-        when(feedback.prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull()))
-                .thenReturn(new PreparedPackage(
-                        "package-digest",
-                        preparedAt,
-                        List.of(new PreparedFeedback(feedbackId, "piece-digest", preparedAt))));
-        var request = new FeedbackPackage(
-                List.of(resultId),
-                List.of(new ComposedFeedback(
-                        FeedbackDestination.ON_WORK,
-                        List.of(resultId),
-                        "Use clear names.",
-                        List.of(),
-                        null,
-                        new FeedbackCompositionTrace(
-                                List.of(new FeedbackCompositionTrace.CopySupport(
-                                        FeedbackCopyKind.SUMMARY,
-                                        0,
-                                        List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
-                                List.of(),
-                                null,
-                                null),
-                        null)),
-                true,
-                null,
-                null);
-        var response = answers.publishPackage(identity(), request);
-        assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
-                .containsExactly(feedbackId);
-        assertThat(response.packageDigest()).isEqualTo("package-digest");
-        assertThat(response.preparedAt()).isEqualTo(preparedAt);
-        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
-        verify(feedback, never()).compositionContext(anyLong(), any(), any());
-        verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, preparedAt, "package-digest");
-    }
-
-    @Test
-    void shouldRejectAnOldWorkerAttemptBeforePreparingAnything() {
-        var stale = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
-        assertThatThrownBy(() ->
-                        answers.publishPackage(stale, new FeedbackPackage(List.of(), List.of(), false, null, null)))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        verifyNoInteractions(feedback, proof);
-    }
-
-    @Test
-    void shouldKeepTheSealButReadNoHistoryWhenTheRecheckAfterTheSealRefuses() {
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        var request = new SealResultsRequestDTO(3, job.getReviewId(), job.getId(), 0);
-        var writes = new AtomicInteger();
-        when(completion.receipt(job)).thenAnswer(call -> {
-            writes.incrementAndGet();
-            return new AdmissionReceipt(List.of(), List.of());
-        });
-        var refused = new AuthorityRefusedException(new AuthorityRefusal(
-                AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
-
-        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {
-                    throw refused;
-                }))
-                .isSameAs(refused);
-
-        assertThat(writes.get()).as("the seal committed before the recheck").isEqualTo(1);
-        verify(proof, never()).forAttempt(anyLong(), any(), any(), anyInt());
-    }
-
-    @Test
-    void shouldReadNoPrivateFeedbackWhenTheRecheckUnderThePrivateReadsLocksRefuses() {
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        var admitted = List.of(new AdmittedResultSnapshot(
-                UUID.randomUUID(),
-                new ResultCandidate(
-                        31,
-                        32,
-                        20,
-                        "docs:one",
-                        5L,
-                        ResultOutcome.NOT_MET,
-                        "Names hide intent",
-                        "The names do not say what they hold.",
-                        new ResultEvidence(List.of(), null, null, List.of()),
-                        null,
-                        WorkflowFacts.empty(),
-                        List.of()),
-                List.of()));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(admitted);
-        when(publicEligibility.publicResultIds(job, admitted)).thenReturn(Set.of());
-        when(completion.receipt(job)).thenReturn(new AdmissionReceipt(List.of(), List.of()));
-        var request = new SealResultsRequestDTO(3, job.getReviewId(), job.getId(), 0);
-        var refused = new AuthorityRefusedException(new AuthorityRefusal(
-                AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
-        var rechecks = new AtomicInteger();
-
-        // The first recheck, after the seal, passes; authority narrows while the private read waits for its locks.
-        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {
-                    if (rechecks.incrementAndGet() > 1) throw refused;
-                }))
-                .isSameAs(refused);
-
-        assertThat(rechecks.get())
-                .as("the recheck also refuses the answer without private feedback")
-                .isEqualTo(3);
-        verify(feedback, never()).compositionContext(anyLong(), any(), any());
-    }
-
-    @Test
-    void shouldAnswerWithThePublicResultsWhenThePrivateReadFails() {
-        var admitted = admittedReview();
-        when(feedback.compositionContext(anyLong(), any(), any()))
-                .thenThrow(new IllegalStateException("The earlier feedback cannot be read"));
-
-        var answer = answers.admittedResponse(job);
-
-        assertThat(answer.admitted()).singleElement().satisfies(result -> {
-            assertThat(result.resultId()).isEqualTo(admitted.getFirst().id());
-            assertThat(result.publicEligible()).isTrue();
-        });
-        assertThat(answer.practicePageSupport()).isNull();
-        assertThat(answer.conversationEligibility()).isNull();
-        assertThat(answer.privateHistory()).isNull();
-    }
-
-    @Test
-    void shouldRefuseAnAttemptThatLostItsLeaseWhileThePrivateReadFailed() {
-        admittedReview();
-        when(feedback.compositionContext(anyLong(), any(), any())).thenAnswer(call -> {
-            job.setRunId(UUID.randomUUID());
-            throw new IllegalStateException("The earlier feedback cannot be read");
-        });
-
-        assertThatThrownBy(() -> answers.admittedResponse(job))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-    }
-
-    @Test
-    void shouldTellWhyThePrivateReadOfACompositionFailed() {
-        admittedReview();
-        var failure = new IllegalStateException("The earlier feedback cannot be read");
-        when(feedback.compositionContext(anyLong(), any(), any())).thenThrow(failure);
-
-        assertThat(answers.beforeAnswers(job).privateFailure()).isSameAs(failure);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseALinkOnTheWorkThatOnlyAPrivateResultQuotes(boolean publish) {
-        var admitted = admittedReview("See https://internal.example/run/7");
-        var request = onWork(admitted.getFirst().id(), "See https://internal.example/run/7 for the cause.");
-
-        assertThatThrownBy(() -> {
-                    if (publish) answers.publishPackage(identity(), request);
-                    else answers.checkPackage(identity(), request);
-                })
-                .isInstanceOfSatisfying(
-                        FeedbackTextRefusedException.class,
-                        refused -> assertThat(refused.rule()).isEqualTo("LINK"));
-    }
-
-    private static FeedbackPackage onWork(UUID resultId, String body) {
-        return new FeedbackPackage(
-                List.of(resultId),
-                List.of(new ComposedFeedback(
-                        FeedbackDestination.ON_WORK,
-                        List.of(resultId),
-                        body,
-                        List.of(),
-                        null,
-                        new FeedbackCompositionTrace(
-                                List.of(new FeedbackCompositionTrace.CopySupport(
-                                        FeedbackCopyKind.SUMMARY,
-                                        0,
-                                        List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
-                                List.of(),
-                                null,
-                                null),
-                        null)),
-                true,
-                null,
-                null);
-    }
-
-    private List<AdmittedResultSnapshot> admittedReview() {
-        return admittedReview(null);
-    }
-
-    /**
-     * An admitted item review of the job with one result that may speak on the work, then, when {@code privateQuote} is
-     * given, one that may not and whose evidence quotes it.
-     */
-    private List<AdmittedResultSnapshot> admittedReview(@Nullable String privateQuote) {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        var admitted = new ArrayList<AdmittedResultSnapshot>();
-        admitted.add(notMet(List.of()));
-        if (privateQuote != null)
-            admitted.add(notMet(List.of(new EvidenceCitation(
-                    new SourceKind("docs.document"),
-                    "document.md",
-                    "document.md",
-                    null,
-                    null,
-                    1,
-                    1,
-                    privateQuote,
-                    null,
-                    null))));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(admitted);
-        when(publicEligibility.publicResultIds(job, admitted))
-                .thenReturn(Set.of(admitted.getFirst().id()));
-        return admitted;
-    }
-
-    private static AdmittedResultSnapshot notMet(List<EvidenceCitation> citations) {
-        return new AdmittedResultSnapshot(
-                UUID.randomUUID(),
-                new ResultCandidate(
-                        31,
-                        32,
-                        20,
-                        "docs:one",
-                        5L,
-                        ResultOutcome.NOT_MET,
-                        "Names hide intent",
-                        "The names do not say what they hold.",
-                        new ResultEvidence(citations, null, null, List.of()),
-                        null,
-                        WorkflowFacts.empty(),
-                        List.of()),
-                List.of());
-    }
-
-    @Test
     void shouldKeepAdmissionIdempotentAndRejectChangedPayload() {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(List.of());
-        when(publicEligibility.publicResultIds(job, List.of())).thenReturn(Set.of());
         var request = new SealResultsRequestDTO(3, job.getReviewId(), job.getId(), 0);
         var writes = new AtomicInteger();
         when(completion.receipt(job)).thenAnswer(call -> {
             writes.incrementAndGet();
             return new AdmissionReceipt(List.of(), List.of());
         });
-        answers.admit(identity(), request, () -> {});
-        answers.admit(identity(), request, () -> {});
+        service.seal(identity(), request);
+        service.seal(identity(), request);
         assertThat(writes.get()).isEqualTo(1);
         job.setAdmissionDigest("another-payload");
-        assertThatThrownBy(() -> answers.admit(identity(), request, () -> {}))
-                .isInstanceOf(AdmissionConflictException.class);
-    }
-
-    @Test
-    void completedEmptyPublicCompositionRecordsAcceptanceWithoutInventingFeedback() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        when(assignments.review(job))
-                .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
-        var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
-                .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        var response = answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null, null));
-        assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
-                .isEmpty();
-        verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, acceptedAt, "empty-package");
-    }
-
-    @Test
-    void privateOnlyPreparationDoesNotRecordPublicAcceptance() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        when(assignments.review(job))
-                .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
-        var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
-                .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null, null));
-        verifyNoInteractions(records);
-    }
-
-    @Test
-    void shouldReadPrivateProgressPerDestinationForTheAdmittedResults() {
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        when(assignments.review(job))
-                .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
-        UUID carded = UUID.randomUUID(), pending = UUID.randomUUID();
-        var admitted =
-                List.of(admitted(carded, 11, ResultOutcome.NOT_MET), admitted(pending, 12, ResultOutcome.NOT_MET));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(admitted);
-        var progress = new PrivateFeedbackProgress(
-                Set.of(carded), 1, 0, Map.of(FeedbackDestination.PRACTICE_PAGE, Set.of(carded)));
-        when(feedback.privateProgress(1, job.getReviewId(), 5, List.of(carded, pending)))
-                .thenReturn(progress);
-
-        assertThat(answers.privateProgress(job).decidedByDestination())
-                .as("a page card decides its practice on the page only")
-                .containsExactly(Map.entry(FeedbackDestination.PRACTICE_PAGE, Set.of(carded)));
+        assertThatThrownBy(() -> service.seal(identity(), request)).isInstanceOf(AdmissionConflictException.class);
     }
 
     private void submittedVersionEnded() {
@@ -628,7 +212,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"sealUnmeasured", "sealIfComplete", "finishInterrupted"})
-    void shouldAnnounceOnlyTheObservationsProducerWhenTheSubmittedVersionEnded(String seal) {
+    void shouldRecordTheWithheldPracticesWhenTheSubmittedVersionEnded(String seal) {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.load(job)).thenReturn(List.of(assignment));
         submittedVersionEnded();
@@ -645,20 +229,13 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         }
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-        assertThat(job.getFeedbackProducer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
         var capture = Objects.requireNonNull(job.getCapture());
         assertThat(capture.path("withheld").get(0).path("reason").asString()).isEqualTo("VERSION_UNAVAILABLE");
         var order = inOrder(writeGuard);
         order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
         order.verify(writeGuard).lock(1, job.getReviewId());
         verifyNoInteractions(output);
-        verify(events, only())
-                .publishEvent(new ReviewProducerChosen(
-                        job.getId(),
-                        job.getReviewId(),
-                        job.getWorkspaceId(),
-                        FeedbackProducer.OBSERVATIONS,
-                        FeedbackProducerReason.NO_CURRENT_BOARD));
+        verify(boardSeal, never()).handOff(any());
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 
@@ -680,8 +257,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(List.of());
-        when(publicEligibility.publicResultIds(job, List.of())).thenReturn(Set.of());
         return assignment;
     }
 
@@ -696,7 +271,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         // A seal that ignored the open assignment would succeed, so the test fails as a missing conflict.
         lenient().when(completion.receipt(job)).thenReturn(new AdmissionReceipt(List.of(), List.of()));
 
-        assertThatThrownBy(() -> answers.admit(identity(), sealRequest(), () -> {}))
+        assertThatThrownBy(() -> service.seal(identity(), sealRequest()))
                 .isInstanceOf(AdmissionConflictException.class);
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
@@ -713,37 +288,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest(ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request)));
 
-        assertThatThrownBy(() -> answers.admit(continuing, request, () -> {}))
-                .isInstanceOf(AdmissionConflictException.class);
-    }
-
-    /** A trial never gets a producer. A scan composes nothing, so its job takes only its observations, with no pin. */
-    @ParameterizedTest
-    @CsvSource({"TRIAL, TRIAL, ,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
-    void shouldPublishNoItemSealForATrialOrScan(
-            ReviewKind kind,
-            ReviewOrigin origin,
-            @Nullable FeedbackProducer producer,
-            @Nullable FeedbackProducerReason reason) {
-        var assignment = sealable();
-        when(assignments.review(job))
-                .thenReturn(new ReviewSnapshot(
-                        job.getReviewId(),
-                        job.getWorkspaceId(),
-                        assignment.item(),
-                        kind,
-                        assignment.version(),
-                        origin,
-                        1,
-                        List.of(assignment.practice())));
-        when(completion.receipt(job)).thenReturn(new AdmissionReceipt(List.of(), List.of()));
-
-        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
-
-        assertThat(job.getFeedbackProducer()).isEqualTo(producer);
-        assertThat(job.getFeedbackProducerReason()).isEqualTo(reason);
-        verify(producers, never()).choose(any(), any(), any(), any());
-        verifyNoInteractions(events);
+        assertThatThrownBy(() -> service.seal(continuing, request)).isInstanceOf(AdmissionConflictException.class);
     }
 
     @Test
@@ -752,10 +297,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(completion.receipt(job))
                 .thenReturn(new AdmissionReceipt(List.of(), List.of(new WithheldItem(31, 2, "quote_unverified"))));
 
-        var response = answers.admit(identity(), sealRequest(), () -> {});
+        var sealed = service.seal(identity(), sealRequest());
 
-        assertThat(response.withheld())
-                .containsExactly(new AdmissionResponseDTO.Withheld("clear-names", "2", "quote_unverified"));
+        var withheld = Objects.requireNonNull(sealed.getCapture()).path("withheld");
+        assertThat(withheld.values()).singleElement().satisfies(item -> {
+            assertThat(item.path("practiceSlug").asString()).isEqualTo("clear-names");
+            assertThat(item.path("itemId").asString()).isEqualTo("2");
+            assertThat(item.path("reason").asString()).isEqualTo("quote_unverified");
+        });
     }
 
     @Test
@@ -806,31 +355,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCarryEachReasonInTheResponseWhenTheAdmittedCaptureWithholdsItems() {
-        sealable();
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        var capture = mapper.createObjectNode();
-        capture.putArray("withheld")
-                .addObject()
-                .put("practiceSlug", "clear-names")
-                .put("itemId", "2")
-                .put("reason", "source_unavailable");
-        job.setCapture(capture);
-
-        var response = answers.admittedResponse(job);
-
-        assertThat(response.withheld())
-                .containsExactly(new AdmissionResponseDTO.Withheld("clear-names", "2", "source_unavailable"));
-        assertThat(response.admissionDigest()).isEqualTo("admitted");
-    }
-
-    @Test
-    void shouldRefuseAnAdmissionResponseWhenTheJobIsNotAdmitted() {
-        assertThatThrownBy(() -> answers.admittedResponse(job)).isInstanceOf(AdmissionConflictException.class);
-    }
-
-    @Test
     void shouldNotSealAgainWhenTheRetryFindsTheJobAdmitted() {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("admitted");
@@ -866,35 +390,5 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.sealIfComplete(identity())).isTrue();
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-    }
-
-    private static AdmittedResultSnapshot admitted(UUID id, long practiceId, ResultOutcome outcome) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(5L);
-        lenient().when(candidate.practiceId()).thenReturn(practiceId);
-        lenient().when(candidate.outcome()).thenReturn(outcome);
-        return new AdmittedResultSnapshot(id, candidate, List.of());
-    }
-
-    /**
-     * The real hand-off, with every seal on LEGACY as a route without a cutover takes it. The choice is fixed, so these
-     * tests do not depend on the route table that {@link FeedbackProducerSelectionTest} owns.
-     */
-    static FeedbackProducerSelection legacyProducer(ApplicationEventPublisher events) {
-        var selection = spy(new FeedbackProducerSelection(
-                mock(ReviewProducerPin.class),
-                events,
-                mock(ReviewSnapshotQuery.class),
-                mock(WorkspaceLocks.class),
-                mock(Boards.class),
-                mock(SealedBoardReviewHandoff.class),
-                mock(BoardFeedbackPort.class),
-                mock(SharedWorkAiPermission.class)));
-        lenient()
-                .doReturn(new FeedbackProducerSelection.Choice(
-                        FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE))
-                .when(selection)
-                .choose(any(), any(), any(), any());
-        return selection;
     }
 }

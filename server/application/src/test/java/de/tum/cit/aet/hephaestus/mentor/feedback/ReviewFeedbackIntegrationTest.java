@@ -11,8 +11,6 @@ import static org.mockito.Mockito.doAnswer;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
@@ -24,13 +22,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
@@ -169,24 +167,19 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             long ws = workspace.getId();
             var ids = List.of(reviewId);
             var first = negativeResult();
-            store.prepareAll(ws, reviewId, List.of(withheld(first.getId(), FeedbackStopReason.COMPOSER_WITHHELD)));
+            historicalPrivate(first, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
             assertThat(Objects.requireNonNull(feedbackOfResults
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NO_FEEDBACK);
-            store.prepareAll(
-                    ws, reviewId, List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
+            historicalPrivate(supportingResult, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED);
             assertThat(Objects.requireNonNull(feedbackOfResults
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
-            store.prepareAll(ws, reviewId, List.of(conversation(supportingResult.getId())));
-            assertThat(jdbc.update("""
-                    UPDATE feedback SET state = ? WHERE workspace_id = ? AND review_id = ?
-                    AND state = 'READY' AND destination = 'CONVERSATION' AND delivered_at IS NULL
-                    """, state.name(), ws, reviewId)).isOne();
+            historicalPrivate(supportingResult, state, null);
             assertThat(Objects.requireNonNull(feedbackOfResults
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
@@ -212,7 +205,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             var missing = json.writeValueAsString(
                     feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
             if (reason == null) record(reviewId, developerId, "FEEDBACK", null);
-            else store.prepareAll(ws, reviewId, List.of(withheld(supportingResult.getId(), reason)));
+            else historicalPrivate(supportingResult, FeedbackState.WITHHELD, reason);
             var decision = Objects.requireNonNull(
                     feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
             assertThat(json.writeValueAsString(decision)).isEqualTo(missing);
@@ -259,7 +252,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         "false, LEGACY,       PARTIAL,   EVIDENCE_TOO_LARGE, SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         "true,  LEGACY,       PARTIAL,   REPLACED,             SILENT:NEWER_REVIEW, SILENT:NEWER_REVIEW",
         "true,  LEGACY,       PARTIAL,   SOURCES_MOVED,        SILENT:WORK_CHANGED, SILENT:WORK_CHANGED",
-        "true,  OBSERVATIONS, COMPLETE,  ,                    SILENT:OBSERVATIONS_ONLY,   SILENT:OBSERVATIONS_ONLY",
         "false, LEGACY,       FAILED,    EXECUTION_FAILED,     SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         "false, ,             CANCELLED, REPLACED,             SILENT:NEWER_REVIEW,        SILENT:NEWER_REVIEW",
         "false, ,             CANCELLED, SOURCES_MOVED,        SILENT:WORK_CHANGED,        SILENT:WORK_CHANGED",
@@ -273,7 +265,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     })
     void shouldRecordOnceHowAReviewWithoutFeedbackEnded(
             boolean completedAndSealed,
-            @Nullable FeedbackProducer producer,
+            @Nullable String producer,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             String person,
@@ -290,7 +282,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** The writer that writes while the review runs is done when it ends. */
     @Test
     void shouldRecordTheFeedbackOnTheWorkAndNoneToThePerson() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         prepare(false);
         assertThat(ofWork()).containsExactly("FEEDBACK");
 
@@ -304,11 +296,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldKeepOneRecordForSeveralCardsOfWhichSomeWereWithheld() {
         var other = negativeResult();
-        var withheld = withheld(other.getId(), FeedbackStopReason.COMPOSER_WITHHELD);
-        store.prepareAll(
-                workspace.getId(), reviewId, List.of(conversation(supportingResult.getId()), withheld, draft(false)));
-
-        assertThat(feedback.findById(withheld.id()).orElseThrow().getState()).isEqualTo(FeedbackState.WITHHELD);
+        historicalPrivate(supportingResult, FeedbackState.READY, null);
+        historicalPrivate(other, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
+        prepare(false);
         assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
         assertThat(ofWork()).containsExactly("FEEDBACK");
     }
@@ -321,7 +311,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             silences.onWork(workspace.getId(), reviewId, SilenceReason.NEWER_REVIEW);
         });
 
-        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(), developerId));
+        tell(end("LEGACY", ReviewStatus.COMPLETE, null, Set.of(), developerId));
         inTransaction(() -> silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:PERSON_NOT_ELIGIBLE");
@@ -342,7 +332,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** Nothing is written on an issue, so whoever reads it never learns that a private text failed. */
     @Test
     void shouldEndTheRecordOfAnIssueAtOnce() {
-        pin(reviewId, FeedbackProducer.LEGACY);
+        pin(reviewId, "LEGACY");
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
@@ -360,8 +350,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Test
     void shouldKeepInstanceSilencePrivateWhenASealedReviewHasMissingResults() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
-        store.prepareAll(
+        aboutTheDeveloper("LEGACY");
+        workflowStore.write(
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(
@@ -404,9 +394,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @ParameterizedTest
     @ValueSource(strings = {"by the writer", "by a setting of the person"})
     void shouldLookTheSameToAReaderOfTheWorkWhenAResultIsKeptBackAsWhenEverythingWasMet(String keptBack) {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         if (keptBack.equals("by the writer")) {
-            store.prepareAll(
+            workflowStore.write(
                     workspace.getId(),
                     reviewId,
                     List.of(withheld(
@@ -429,7 +419,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .containsExactly("WITHHELD");
         complete();
         UUID everythingMet = anotherReview();
-        pin(everythingMet, FeedbackProducer.LEGACY);
+        pin(everythingMet, "LEGACY");
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 everythingMet,
@@ -471,7 +461,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         double work = settled("on_work", "not_written");
         double page = settled("practice_page", "not_written");
         tell(end(
-                FeedbackProducer.LEGACY,
+                "LEGACY",
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.COMPOSITION_UNCONFIRMED,
                 Set.of(developerId),
@@ -485,36 +475,17 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(settled("on_work", "not_written")).isEqualTo(work);
     }
 
-    /** The writer that writes while the review runs stores the failed text, which is counted as withheld feedback. */
-    @Test
-    void shouldNotCountAgainATextThatIsStoredAsWithheld() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
-        double withheld = settled("conversation", "not_composed");
-        double notWritten = settled("practice_page", "not_written");
-        store.prepareAll(
-                workspace.getId(),
-                reviewId,
-                List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
-        complete();
-
-        inTransaction(() -> silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.NOT_WRITTEN));
-
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
-        assertThat(settled("conversation", "not_composed")).isEqualTo(withheld + 1);
-        assertThat(settled("practice_page", "not_written")).isEqualTo(notWritten);
-    }
-
     @Test
     void shouldNotCountAgainAFailedTextOnTheWorkWhenTheRestOfTheReviewIsLost() {
         double before = settled("on_work", "not_written");
-        store.prepareAll(
+        workflowStore.write(
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(
                         FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
 
         tell(end(
-                FeedbackProducer.LEGACY,
+                "LEGACY",
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.COMPOSITION_UNCONFIRMED,
                 Set.of(developerId),
@@ -528,14 +499,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldEndWithoutARecordForAnAccountThatIsGoneOrBeingErased() {
         long gone = Long.MAX_VALUE;
-        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(), gone));
+        tell(end("LEGACY", ReviewStatus.COMPLETE, null, Set.of(), gone));
         assertThat(ofPerson(gone)).isEmpty();
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
 
         long erased = anotherMember("Leaving author");
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", erased);
         UUID second = anotherReview();
-        pin(second, FeedbackProducer.OBSERVATIONS);
+        pin(second, "OBSERVATIONS");
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 second,
@@ -555,7 +526,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Test
     void shouldEndAReviewThatNamesNobody() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         owner.update("DELETE FROM review_person WHERE review_id = ?", reviewId);
 
         complete();
@@ -574,7 +545,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
      */
     @Test
     void shouldRollTheEndBackWhenTheRecordCannotBeWrittenAndEndItOnTheNextTry() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         owner.execute("ALTER TABLE review_feedback ADD CONSTRAINT " + REFUSES + " CHECK (review_id <> '" + reviewId
                 + "' OR audience <> 'WORK')");
         try {
@@ -594,7 +565,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Test
     void shouldEndAReviewWithoutAnItemVersion() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         jdbc.update("UPDATE review SET item_version = NULL WHERE id = ?", reviewId);
 
         complete();
@@ -610,7 +581,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLetASendAndTheEndOfAReviewOfTheSameWorkFollowEachOther(boolean sendFirst) throws Exception {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         prepare(false);
         var attempt = claimSend(feedbackId);
         var copy = children().getFirst().getId();
@@ -630,7 +601,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** Holding just the item distinguishes a wait for it from a wait for the same person's write fence. */
     @Test
     void shouldWaitForTheItemBeforeRecordingTheEndOfAReview() throws Exception {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
 
         inOrder(
                 () -> itemLocks.lock(workspace.getId(), itemId),
@@ -642,7 +613,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Test
     void shouldEndTwoReviewsOfTheSameWorkAtOnce() throws Exception {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
+        aboutTheDeveloper("LEGACY");
         UUID second = anotherReview();
 
         inOrder(
@@ -659,7 +630,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @ParameterizedTest
     @CsvSource({"MENTOR, false", "MENTOR, true", "WORK_PLACE, false", "WORK_PLACE, true"})
-    void shouldFinishAnEarlierCommentOnce(FeedbackProducer producer, boolean started) {
+    void shouldFinishAnEarlierCommentOnce(String producer, boolean started) {
         long ws = workspace.getId();
         prepare(false);
         pin(reviewId, producer);
@@ -693,7 +664,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         UUID boardReview = anotherReview();
         var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         rows.asBoardReview(boardReview);
-        pin(boardReview, FeedbackProducer.BOARD);
+        pin(boardReview, "BOARD");
         owner.update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, state)
                 VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'BOARD', 'OPEN')
@@ -746,7 +717,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** A person's record lives as long as feedback does, and never shorter than the feedback that it tells of. */
     @Test
     void shouldDeleteThePersonsExpiredRecordOnlyOnceItsFeedbackIsGone() {
-        store.prepareAll(workspace.getId(), reviewId, List.of(conversation(supportingResult.getId())));
+        historicalPrivate(supportingResult, FeedbackState.READY, null);
         UUID silent = anotherReview();
         record(silent, developerId, "SILENT", "NOTHING_TO_SAY");
         inTransaction(() -> silences.onWork(workspace.getId(), silent, SilenceReason.NOTHING_TO_SAY));
@@ -802,17 +773,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    private void aboutTheDeveloper(FeedbackProducer producer) {
+    private void aboutTheDeveloper(String producer) {
         jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", reviewId);
         ReviewPeopleFixtures.author(jdbc, reviewId, developerId);
         pin(reviewId, producer);
     }
 
-    private void pin(UUID review, @Nullable FeedbackProducer producer) {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = ? WHERE id = ?",
-                producer == null ? null : producer.name(),
-                review);
+    private void pin(UUID review, @Nullable String producer) {
+        jdbc.update("UPDATE review SET feedback_producer = ? WHERE id = ?", producer, review);
     }
 
     private void complete() {
@@ -840,7 +808,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     private ReviewEnded.End end(
-            @Nullable FeedbackProducer producer,
+            @Nullable String producer,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             Set<Long> notMet,
@@ -849,7 +817,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     private ReviewEnded.End end(
-            @Nullable FeedbackProducer producer,
+            @Nullable String producer,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             boolean completedAndSealed,
@@ -872,36 +840,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(end));
     }
 
-    private FeedbackDraft conversation(UUID result) {
-        UUID id = FeedbackIds.conversation(workspace.getId(), reviewId, developerId, List.of(result));
-        return new FeedbackDraft(
-                id,
-                workspace.getId(),
-                reviewId,
-                itemId,
-                developerId,
-                FeedbackDestination.CONVERSATION,
-                FeedbackState.READY,
-                null,
-                "Discuss a focused regression test.",
-                List.of(new FeedbackBasisInput(result, null, 0)),
-                List.of(turn(id)),
-                Map.of(),
-                null,
-                null);
-    }
-
-    /** Private feedback always plans its one turn, also when it is withheld. */
-    private static FeedbackCopyInput turn(UUID feedback) {
-        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.CHAT_TURN, 0);
-        return new FeedbackCopyInput(
-                copy, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copy.toString());
-    }
-
-    private FeedbackDraft withheld(UUID result, FeedbackStopReason reason) {
-        return withheld(FeedbackDestination.CONVERSATION, result, reason);
-    }
-
     private FeedbackDraft withheld(FeedbackDestination destination, UUID result, FeedbackStopReason reason) {
         UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, result);
         return new FeedbackDraft(
@@ -915,10 +853,36 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reason,
                 null,
                 List.of(new FeedbackBasisInput(result, null, 0)),
-                destination == FeedbackDestination.CONVERSATION ? List.of(turn(id)) : List.of(),
+                List.of(),
                 Map.of(),
                 null,
                 null);
+    }
+
+    /** A private piece that a release stored before conversations stopped preparing feedback ahead of time. */
+    private void historicalPrivate(Result source, FeedbackState state, @Nullable FeedbackStopReason reason) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO feedback(id, workspace_id, review_id, item_id, item_kind, person_account_id, destination,
+                    state, stop_reason, body)
+                VALUES (?, ?, ?, ?, (SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'CONVERSATION', ?, ?, ?)
+                """,
+                id,
+                workspace.getId(),
+                reviewId,
+                itemId,
+                itemId,
+                workspace.getId(),
+                developerId,
+                state.name(),
+                reason == null ? null : reason.name(),
+                state == FeedbackState.WITHHELD ? null : "Try a focused test.");
+        jdbc.update("""
+                INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+                VALUES (?, ?, ?, ?, ?, 0)
+                """, UUID.randomUUID(), workspace.getId(), id, source.getId(), developerId);
+        if (ofPerson(developerId).isEmpty()) record(reviewId, developerId, "FEEDBACK", null);
     }
 
     private double settled(String destination, String reason) {

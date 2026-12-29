@@ -53,6 +53,7 @@ async function folder(t: TestContext, deadline = Date.now() + 30_000) {
 				files: { "workflow.ts": "export default () => undefined;" },
 			},
 			feedback: {
+				enabled: true,
 				code: "export default () => undefined;",
 				style: "Style",
 				work: "Work",

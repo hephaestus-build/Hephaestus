@@ -653,7 +653,6 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "It said to pin versions.")),
-                        null,
                         null));
 
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, ws, turn.getId()))
@@ -756,7 +755,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
         return ConversationLedgerFixtures.turnEntries(entityManager, ws, turn.getId()).stream()
                 .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
                 .filter(entry -> entry.getText().equals(answer))

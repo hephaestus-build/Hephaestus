@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.agentruns.metrics;
 public final class AgentMetrics {
     public static final String AGENT_JOB_BUDGET_HELD = "agent.job.budget.held";
     public static final String AGENT_JOB_BUDGET_REFUSED = "agent.job.budget.refused";
-    public static final String AGENT_JOB_COMPOSITION_STOPPED = "agent.job.composition.stopped";
-    public static final String AGENT_JOB_COMPOSITION_INPUTS_READ = "agent.job.composition.inputs.read";
     public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_INFRA_RETRY_REQUEUED = "agent.job.infra.retry.requeued";
     public static final String AGENT_JOB_MODEL_REFUSED = "agent.job.model.refused";

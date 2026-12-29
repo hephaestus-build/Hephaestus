@@ -36,8 +36,10 @@ void test("the same review sources give the same build across checkouts, indepen
 		`${agent}pi-workflow.ts`,
 		"docker/agents/pi/Dockerfile",
 		`${agent}feedback-style.md`,
+		`${agent}review-feedback-work.md`,
+		`${agent}review-feedback-page.md`,
+		`${agent}workflows/feedback.ts`,
 		`${agent}turn.ts`,
-		`${agent}feedback-composer.md`,
 		`${agent}pi-workflow.test.ts`,
 		"docker/agents/pi/runtime.test.ts",
 	];
@@ -64,11 +66,11 @@ void test("the same review sources give the same build across checkouts, indepen
 		contents.replaceAll("Ignored", "Edited").replaceAll("\n", "\r\n"),
 	);
 	assert.equal(reviewEngineBuild(root), original);
-	for (const file of files.slice(4)) {
+	for (const file of files.slice(7)) {
 		writeFileSync(path.join(root, file), "Mentor changed");
 	}
 	assert.equal(reviewEngineBuild(root), original);
-	for (const file of files.slice(0, 4)) {
+	for (const file of files.slice(0, 7)) {
 		writeFileSync(path.join(root, file), "changed");
 		assert.notEqual(reviewEngineBuild(root), original, file);
 		writeFileSync(path.join(root, file), file);

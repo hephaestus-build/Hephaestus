@@ -128,14 +128,6 @@ public class ReviewPermission {
     }
 
     /**
-     * As {@link #ask}, for a step of a claim that only withholds feedback. The claim calls no model, so what keeps the
-     * models from the work does not end it: that is the cause that it records. Every other reason still ends it.
-     */
-    Decision askToWithhold(AgentRunRef run) {
-        return timed("plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, null)));
-    }
-
-    /**
      * As {@link #ask}, for a claim: a board review switch that could not be read leaves the claim's transaction usable, so that
      * the claim can put its run back.
      */

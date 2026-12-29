@@ -78,8 +78,8 @@ class ReviewClosure {
         tellEnded(review, completedAndSealed);
     }
 
-    void stopComposition(Review review) {
-        ended.compositionStopped(review.getWorkspaceId(), review.getId());
+    void stopOpenFeedback(Review review) {
+        ended.stopOpenFeedback(review.getWorkspaceId(), review.getId());
     }
 
     private void tellEnded(Review review, boolean completedAndSealed) {

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -19,7 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The wait of a review or a composition whose tool refuses this server's access to the work for now, and of a review
+ * The wait of a review whose tool refuses this server's access to the work for now, and of a review
  * whose tool its provider paused. A trial also waits while access to its saved case is paused, and while its workspace
  * runs as many trials as it may. The dispatch asks before it starts a sandbox. The claim asks again, because the wait
  * can start while the sandbox starts.
@@ -79,10 +78,8 @@ class ReviewSourceHold {
         // The permission check decides on a saved trial. A live-source hold would defer it for an hour.
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
-        if (paused) {
-            // A composition reads only what this server stores, and its copy on the work waits in the outbox.
-            if (ResultAdmissionService.isContinuation(job)) return null;
-        } else if (job.getSubmittedAt() != null
+        if (!paused
+                && job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(MAX_JOB_AGE) > 0) return null;
         log.info(
                 "Holding review: {}: jobId={}, workspaceId={}, retryIn={}",

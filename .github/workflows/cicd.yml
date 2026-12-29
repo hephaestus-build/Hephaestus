@@ -1327,19 +1327,14 @@ jobs:
               - 'server/gradle/**'
               - 'server/gradlew*'
               - 'scripts/check-gradle-verification-metadata.ts'
-            # What the feedback eval gate checks: the prompts and the writing guide they include, the
-            # practice catalog, the composer, and the gate with its fixed case set.
-            # feedback-eval-panel.yml composes when a person starts it.
+            # The deterministic corpus checks and the feedback workflow contract.
             feedback-eval:
-              - 'server/application/src/main/resources/agent/*.md'
-              - 'server/application/src/main/resources/agent/conversation/**'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/composer/**'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/composer/**'
+              - 'docker/agents/practice-scripts/**'
+              - 'server/application/src/main/resources/agent/feedback-style.md'
+              - 'server/application/src/main/resources/agent/review-feedback-*.md'
+              - 'server/application/src/main/resources/agent/workflows/feedback.ts'
+              - 'server/application/src/test/resources/agent/review-kind.spec.ts'
               - 'server/application/src/main/resources/practices/**'
-              - 'server/application/src/test/java/de/tum/cit/aet/hephaestus/mentor/composer/CompositionEval*.java'
-              - 'server/application/src/test/java/de/tum/cit/aet/hephaestus/mentor/composer/LiveChatTransport*.java'
-              - '.github/workflows/feedback-eval-panel.yml'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
@@ -1448,8 +1443,7 @@ jobs:
           ZIZMOR_SARIF: ${{ steps.zizmor.outputs.output-file }}
         run: jq -e '[.runs[]?.results[]?] | length == 0' "$ZIZMOR_SARIF"
 
-  # Prompt regressions: docs/contributor/feedback-quality-evals.mdx § Feedback eval gate. These are
-  # the checks that need no model; feedback-eval-panel.yml composes the model panel.
+  # Checks that need no model. See docs/contributor/feedback-quality-evals.mdx.
   feedback-eval:
     name: Feedback eval gate
     timeout-minutes: 15
@@ -1477,6 +1471,9 @@ jobs:
 
       - name: Run the feedback eval gate
         run: node scripts/feedback-eval-gate.ts --output "$RUNNER_TEMP/feedback-eval-gate"
+
+      - name: Test the feedback workflow contract
+        run: node --test docker/agents/practice-scripts/review.test.ts server/application/src/test/resources/agent/review-kind.spec.ts
 
       - name: Keep the gate result
         if: ${{ !cancelled() }}

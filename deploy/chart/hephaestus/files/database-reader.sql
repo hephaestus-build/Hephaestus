@@ -196,48 +196,6 @@ AS $function$
     FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 
--- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
--- The reader has no grant on the protected table. A job with only a digest contributes no row.
-CREATE OR REPLACE FUNCTION diagnosis.review_composition_times()
-    RETURNS TABLE (workspace_id bigint, review_id uuid, job_id uuid, public_review_at timestamptz,
-                   practice_page_prepared_at timestamptz, conversation_prepared_at timestamptz)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT c.workspace_id, c.review_id, c.job_id, c.public_review_at,
-           c.practice_page_prepared_at, c.conversation_prepared_at
-    FROM public.composition_record c
-    WHERE c.public_review_at IS NOT NULL OR c.practice_page_prepared_at IS NOT NULL
-       OR c.conversation_prepared_at IS NOT NULL
-$function$;
-
--- The size of each composition basis, by class of file (review_composition_basis.payload). The payload holds the
--- captured work itself, so only sizes pass, never a path or a byte of content. A basis is sealed once its admission
--- digest is set; until then it is the root copy, with the full manifest. Cited file texts are kept under
--- context/staged/. Each call reads every payload in full: a session sets a longer statement_timeout first.
-CREATE OR REPLACE FUNCTION diagnosis.review_composition_basis_sizes()
-    RETURNS TABLE (job_id uuid, workspace_id bigint, admission_attempt integer, basis_version integer, sealed boolean,
-                   expires_at timestamptz, payload_bytes integer, files bigint, manifest_bytes bigint,
-                   index_bytes bigint, context_bytes bigint, cited_text_bytes bigint, practice_bytes bigint,
-                   history_bytes bigint, checkout_bytes bigint, other_bytes bigint)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT b.job_id, b.workspace_id, b.admission_attempt, b.basis_version, b.admission_digest IS NOT NULL,
-           b.expires_at, pg_column_size(b.payload), count(f.key),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key = 'INDEX.json'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'INDEX.%' AND f.key <> 'INDEX.json'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'context/%'
-               AND f.key NOT LIKE 'context/staged/%'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'context/staged/%'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'inputs/practices/%'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'inputs/history/%'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'repos/%'), 0),
-           coalesce(sum(length(f.value)) FILTER (WHERE NOT (f.key LIKE 'INDEX.%' OR f.key LIKE 'context/%'
-               OR f.key LIKE 'inputs/practices/%' OR f.key LIKE 'inputs/history/%' OR f.key LIKE 'repos/%')), 0)
-    FROM public.review_composition_basis b
-    LEFT JOIN LATERAL jsonb_each_text(diagnosis.typed(b.payload -> 'files', 'object')) AS f ON true
-    GROUP BY b.job_id
-$function$;
-
 -- The host of each model connection's base URL, which names who serves the model. The user information of a URL can
 -- hold a credential, so the host starts after its last @, and a URL without a host gives NULL.
 CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
@@ -275,14 +233,12 @@ ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaest
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_composition_times() OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_llm_calls(timestamptz),
-    diagnosis.review_occasions(), diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
+    diagnosis.review_occasions(),
     diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
@@ -396,8 +352,6 @@ BEGIN
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_occasions()'::regprocedure,
-                            'diagnosis.review_composition_times()'::regprocedure,
-                            'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,
                             'diagnosis.feedback_sending()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')

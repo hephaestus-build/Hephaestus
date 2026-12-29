@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -78,14 +77,7 @@ public class ReviewJobService implements ReviewQueue {
             if (!policy.permitsReview(job, pinned)
                     || !policy.permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
                 throw new ReviewJobStateConflictException("The review is no longer permitted");
-            // Scans have no feedback composition run.
-            job.setConfigSnapshot(ReviewJob.programConfig(
-                    review.kind() == ReviewKind.SCAN
-                            ? null
-                            : policy.route(job, pinned)
-                                    .filter(route -> methods.freezeIfAvailable(route) != null)
-                                    .map(route -> models.freeze(route).json())
-                                    .orElse(null)));
+            job.setConfigSnapshot(ReviewJob.programConfig());
         } else {
             var route = policy.route(job)
                     .orElseThrow(

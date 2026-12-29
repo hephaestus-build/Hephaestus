@@ -4,18 +4,15 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
-import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
@@ -48,7 +45,7 @@ public class ReviewCompletion {
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
     private final ReviewJobRepository jobs;
-    private final FeedbackProducerSelection producers;
+    private final BoardReviewSeal boardSeal;
 
     boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment, String digest) {
         var row = items.lockAssignment(
@@ -101,8 +98,8 @@ public class ReviewCompletion {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public FeedbackProducerSelection.BoardHold holdBoard(long workspaceId, UUID reviewId) {
-        return producers.holdBoard(workspaceId, reviewId);
+    public BoardReviewSeal.BoardHold holdBoard(long workspaceId, UUID reviewId) {
+        return boardSeal.holdBoard(workspaceId, reviewId);
     }
 
     /**
@@ -110,15 +107,11 @@ public class ReviewCompletion {
      * the version is kept, and no producer is handed the review.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void sealEnded(
-            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
+    public void sealEnded(AdmissionIdentity identity, ReviewJob job, String digest) {
         var slugs = assignments.load(job).stream()
                 .collect(
                         Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
         var withheld = assignments.withholdEndedVersion(job);
-        var choice = producers.observationsOnly(job, board);
-        job.setFeedbackProducer(choice.producer());
-        job.setFeedbackProducerReason(choice.reason());
         var capture = job.getCapture() == null
                 ? mapper.createObjectNode()
                 : (ObjectNode) job.getCapture().deepCopy();
@@ -202,20 +195,9 @@ public class ReviewCompletion {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void finishSeal(ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
-        var review = assignments.review(job);
-        if (review.kind() == ReviewKind.ITEM) {
-            var choice = producers.choose(job, review, digest, board);
-            job.setFeedbackProducer(choice.producer());
-            job.setFeedbackProducerReason(choice.reason());
-        } else if (review.kind() == ReviewKind.SCAN) {
-            // An operational review composes nothing (ADR 0167 decision 7), so no composition run starts for it. A scan
-            // has no review pin: only its job says so.
-            job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
-            job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
-        }
+    public void finishSeal(ReviewJob job, String digest, BoardReviewSeal.BoardHold board) {
+        boolean handedOff = boardSeal.accept(job, digest, board);
         jobs.saveAndFlush(job);
-        if (review.kind() == ReviewKind.ITEM && job.getFeedbackProducer() == FeedbackProducer.BOARD)
-            producers.handOff(job);
+        if (handedOff) boardSeal.handOff(job);
     }
 }

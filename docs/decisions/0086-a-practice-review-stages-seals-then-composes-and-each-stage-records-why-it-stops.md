@@ -621,3 +621,17 @@ This changes decisions 12 and 13. The composer had a tool that edited a comment 
 The tool and the composition that started again after each send are removed.
 A later review also adds a new comment, and it does not rewrite an earlier one.
 An edit that an earlier release queued still ends by the rules of the send.
+
+## Update — 2026-12-29: the review workflow writes feedback
+
+This replaces the separate composition run and its retry rules in decisions 11 through 14 for a person's review.
+After the last practice ends, the host runs `feedback.ts` in the same attempt.
+The server gives each reader one person and one place.
+A model call receives only that reader's results and earlier feedback.
+The workflow sees the reader's ID, person and place. The host keeps the input and answer.
+Private calls use the same journal with content restricted to their reader.
+
+The server checks each answer, then checks it again in the transaction that stores the feedback.
+A subsequent submission keeps the first result of that transaction.
+A failure to write feedback leaves the saved observations in place.
+The delivery checks and the separate board feedback path remain in effect.

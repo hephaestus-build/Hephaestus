@@ -134,15 +134,15 @@ public class ReviewMemberAiPolicy {
     }
 
     /**
-     * Whether the person's current AI choice excludes the job's frozen model. Without a feedback model, ask
+     * Whether the person's current AI choice excludes the job's frozen model. For a review with no model, ask
      * whether the choice excludes the workspace's review assignments, as the planner does.
      */
     public boolean choiceExcludesModel(ReviewJob job, long accountId) {
-        var feedback = ReviewJob.feedbackConfig(job.getConfigSnapshot());
-        if (feedback == null)
+        var snapshot = job.getConfigSnapshot();
+        if (ReviewJob.withoutModel(snapshot))
             return ReviewModelScope.of(null, List.of(accountId))
                     .choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
-        var model = models.read(feedback).target();
+        var model = models.read(snapshot).target();
         return routing.allowsInReview(job.getWorkspaceId(), null, model)
                 && !routing.allowsInReview(job.getWorkspaceId(), accountId, model);
     }
@@ -226,9 +226,8 @@ public class ReviewMemberAiPolicy {
      * accepts every kind.
      */
     public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
-        var feedback = ReviewJob.feedbackConfig(configSnapshot);
-        if (feedback == null) return EnumSet.allOf(DataHandlingTier.class);
-        var place = models.read(feedback).tier();
+        if (ReviewJob.withoutModel(configSnapshot)) return EnumSet.allOf(DataHandlingTier.class);
+        var place = models.read(configSnapshot).tier();
         var kinds = EnumSet.allOf(DataHandlingTier.class);
         if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
         return kinds;

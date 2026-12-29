@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,17 +73,6 @@ public final class FeedbackTextPolicy {
     private final Supplier<Stream<String>> quotes;
     private @Nullable Set<String> supplied;
 
-    /**
-     * The policy of a text composed from these results: their cited quotes supply its links.
-     */
-    public FeedbackTextPolicy(List<AdmittedResultSnapshot> results) {
-        this(() -> results.stream()
-                .flatMap(row -> Stream.concat(
-                        row.candidate().evidence().citations().stream(),
-                        row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
-                .map(EvidenceCitation::quote));
-    }
-
     private FeedbackTextPolicy(Supplier<Stream<String>> quotes) {
         this.quotes = quotes;
     }
@@ -97,22 +83,6 @@ public final class FeedbackTextPolicy {
     public static FeedbackTextPolicy suppliedBy(Collection<String> quotes) {
         var copy = List.copyOf(quotes);
         return new FeedbackTextPolicy(copy::stream);
-    }
-
-    /** The first model-written text of the piece that breaks a rule, or null when the piece may be prepared. */
-    @Nullable
-    public Refusal refusal(ComposedFeedback piece) {
-        var texts = new LinkedHashMap<String, String>();
-        if (piece.summary() != null) texts.put("summary", piece.summary());
-        for (int index = 0; index < piece.notes().size(); index++)
-            texts.put("notes[" + index + "]", piece.notes().get(index).body());
-        var page = piece.page();
-        if (page != null) {
-            texts.put("page.title", page.title());
-            texts.put("page.body", page.body());
-            texts.put("page.nextStep", page.nextStep());
-        }
-        return refusal(texts);
     }
 
     /** The first model-written text, by its field such as {@code notes[1]}, that breaks a rule; null when none does. */

@@ -127,7 +127,6 @@ const DOCUMENT_STAGES: Readonly<Record<string, PartialSnapshot["stage"]>> = {
 	issue: WORK_STAGE,
 	results_history: PRACTICE_STAGE,
 	delivered_feedback: PRACTICE_STAGE,
-	prepared_conversation_feedback: PRACTICE_STAGE,
 	practice_profile: PRACTICE_STAGE,
 	practice_catalog: PRACTICE_STAGE,
 	review_attempts: PRACTICE_STAGE,
@@ -929,14 +928,6 @@ const LINK_TOOL_WORDS = [
 		purpose:
 			"one problem: one located problem of a Not met observation. Use it when you discuss that one problem.",
 	},
-	{
-		name: "show_feedback",
-		label: "Show Feedback",
-		noun: "prepared feedback",
-		purpose:
-			"one prepared piece of feedback listed for this conversation. Use its feedbackId when you raise the " +
-			"prepared point.",
-	},
 ] as const satisfies readonly {
 	name: LinkToolName;
 	label: string;
@@ -1278,7 +1269,7 @@ export function breakpointBeforeSituation(payload: unknown): unknown {
  * Only the latest completed turn's `read`, `bash` and `load_context` results stay verbatim. Every result among the
  * first `stored` entries, the ones stored before this turn, that no edit replaced yet becomes a note of what was read
  * and when, so Hephaestus reads current data instead of trusting an old read. Each turn has a new context folder, so a
- * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem`, `show_feedback` and
+ * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem` and
  * `search_conversation` results stay: they record what was shown and found.
  */
 function staleContextResults(
@@ -1446,7 +1437,6 @@ function writesText(message: PartialMessage): boolean {
 }
 
 interface PartialStream {
-	snapshot: () => PartialSnapshot | null;
 	observe: (event: AgentSessionEvent) => void;
 	/** The turn is over: no later event changes the partial answer, and the snapshot not yet sent is dropped. */
 	stop: () => void;
@@ -1548,7 +1538,6 @@ export function partialStream(
 	/** The turn's finished assistant messages; the one Pi writes now follows them in a snapshot. */
 	const written: PartialMessage[] = [];
 	let latest: PartialSnapshot | null = null;
-	let published: PartialSnapshot | null = null;
 	/** The stage of a tool that started in the window not yet sent. */
 	let heldStage: PartialSnapshot["stage"] | null = null;
 	/** `latest` was not sent yet. */
@@ -1569,7 +1558,6 @@ export function partialStream(
 			// No reader keeps it, so it is not sent; the answer itself is stored at the end.
 			return;
 		}
-		published = snapshot;
 		try {
 			await api.partial(encode(text, Date.now()));
 		} catch (error) {
@@ -1639,7 +1627,6 @@ export function partialStream(
 	}
 
 	return {
-		snapshot: () => published,
 		observe(event) {
 			if (event.type === "message_update" && event.message.role === "assistant") {
 				const writing = partialMessage(event.message);
@@ -1764,7 +1751,7 @@ export async function runTurn(
 			entries,
 			reason,
 			detail: detail ?? null,
-			lastPartial: partials?.snapshot() ?? null,
+
 		};
 		try {
 			await api.end(ending);
