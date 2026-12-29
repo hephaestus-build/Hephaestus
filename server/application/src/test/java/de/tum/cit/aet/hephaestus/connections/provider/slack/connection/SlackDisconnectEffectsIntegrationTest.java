@@ -138,9 +138,9 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("""
                 INSERT INTO provider_event (
                     workspace_id, provider, subject, scope_key, delivery_key, payload,
-                    state, attempt, failures, lease_epoch, available_at, ended_at)
+                    state, attempt, failures, lease_epoch, available_at)
                 VALUES (?, 'slack', 'slack.TEFFECTS.DEFFECTS.message_im', 'effects', 'effects-receipt',
-                    ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                    convert_to('{}', 'UTF8'), 'QUEUED', 0, 0, 0, now())
                 """, workspaceId);
         UUID action = UUID.randomUUID();
         String key = "effects:" + action;
