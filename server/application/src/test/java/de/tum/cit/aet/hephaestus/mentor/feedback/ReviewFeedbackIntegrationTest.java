@@ -351,8 +351,11 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    @Test
-    void shouldGiveTheReasonForAnUnavailableFeedbackModelOnlyToThePerson() {
+    @ParameterizedTest
+    @EnumSource(ReviewEnded.FeedbackUnavailable.class)
+    void shouldKeepAnUnavailableFeedbackReasonWithThePersonWhoWasDueFeedback(
+            ReviewEnded.FeedbackUnavailable unavailable) {
+        long colleague = anotherMember("Colleague who met the practice");
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
@@ -361,13 +364,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 ReviewStatus.COMPLETE,
                 null,
                 true,
-                new TreeSet<>(List.of(developerId)),
+                new TreeSet<>(List.of(developerId, colleague)),
                 Set.of(developerId),
                 Set.of(),
                 false,
-                ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE));
+                unavailable));
 
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:MODEL_UNAVAILABLE");
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:" + unavailable.name());
+        assertThat(ofPerson(colleague)).containsExactly("SILENT:NOTHING_TO_SAY");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 

@@ -224,8 +224,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var earlier = UUID.randomUUID();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
-                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now())
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at,
+                  copied_identities_recorded)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now(),true)
                 """, earlier, workspace(scenario), source.review(), reader);
         owner.update("""
                 INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
@@ -265,6 +266,31 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("HIDDEN");
         notFound(ownStep(review, call));
         assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+    }
+
+    @Test
+    void shouldKeepACallReadableWhenANewerReviewReplacesItsResult() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        admin = "mock-jwt-member-" + reader;
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE result SET ended_at=clock_timestamp(),end_reason='REPLACED'
+                WHERE workspace_id=? AND id=?
+                """, workspace(scenario), source.result());
+        data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+
+        assertThat(ok(ownSteps(review))
+                        .path("calls")
+                        .path(0)
+                        .path("contentState")
+                        .asString())
+                .isEqualTo("KEPT");
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
     }
 
     private record ReadResult(UUID result, UUID review, UUID job) {}

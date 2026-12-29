@@ -538,8 +538,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
 
-        assertThat(recorded(reviewId))
-                .containsExactly("PERSON SILENT OBSERVATIONS_ONLY", "WORK SILENT OBSERVATIONS_ONLY");
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT OBSERVATIONS_ONLY", "WORK SILENT NO_FEEDBACK");
         assertThat(jdbc.queryForObject(
                         "SELECT feedback_writing FROM review WHERE workspace_id=? AND id=?",
                         String.class,
