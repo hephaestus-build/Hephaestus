@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.Objects;
 import java.util.UUID;
@@ -25,18 +24,17 @@ class RetirePracticeReviewModeMigrationTest {
             SELECT jsonb_build_array(id, number, definition, review_digest, meaning_key, comparability_class, tried, dismissed_at)::text
             FROM practice_version WHERE workspace_id = 978001 ORDER BY practice_id, number
             """;
-    private static final String CATALOG_BASE = "SELECT base::text FROM catalog_entry WHERE slug='catalog-with-history'";
-    private static final String PRACTICE_BASE = "SELECT catalog_base::text FROM practice WHERE id=978004";
+    private static final String CATALOG_BASE =
+            "SELECT (base #- '{definition,reads,contract}')::text FROM catalog_entry WHERE slug='catalog-with-history'";
+    private static final String PRACTICE_BASE =
+            "SELECT (catalog_base #- '{definition,reads,contract}')::text FROM practice WHERE id=978004";
 
     @Test
     void shouldRefuseDefinitionsWithQuestionsWhenTheyAreCurrentOrInAWaitingProposal() throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "retire_review_mode_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
-        try (var input =
-                Objects.requireNonNull(getClass().getResourceAsStream("/db/practice-native/result-parent.sql"))) {
-            PracticeMigrationFixture.execute(database, new String(input.readAllBytes(), StandardCharsets.UTF_8));
-        }
+        NativePracticeFixture.seedBeforeSourceContractRemoval(database);
         execute(database, """
             INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state)
             VALUES (978021, 978001, 'plain-practice', 'scm.pull_request', 978011, 'ACTIVE');
@@ -87,8 +85,8 @@ class RetirePracticeReviewModeMigrationTest {
                 .hasMessageContaining("dismiss the proposal. You can first save a new one without questions.");
         execute(database, "UPDATE practice_version SET dismissed_at=now() WHERE workspace_id=978001 AND id=978008;");
         var versionsAfterDismissal = PracticeMigrationFixture.column(database, VERSIONS);
-        assertThatThrownBy(() -> readBase(database, CATALOG_BASE)).hasMessageContaining("Unknown field: questions");
-        assertThatThrownBy(() -> readBase(database, PRACTICE_BASE)).hasMessageContaining("Unknown field: questions");
+        assertThatThrownBy(() -> readBase(database, CATALOG_BASE)).hasMessageContaining("Remove the key questions.");
+        assertThatThrownBy(() -> readBase(database, PRACTICE_BASE)).hasMessageContaining("Remove the key questions.");
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());

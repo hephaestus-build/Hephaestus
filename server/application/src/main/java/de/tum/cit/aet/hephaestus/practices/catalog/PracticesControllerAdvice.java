@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedExcepti
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeSlugConflictException;
 import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
+import de.tum.cit.aet.hephaestus.practices.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
@@ -26,6 +27,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(basePackages = "de.tum.cit.aet.hephaestus.practices")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PracticesControllerAdvice {
+
+    @ExceptionHandler(ClosedPracticeInput.UnknownField.class)
+    ProblemDetail handleUnknownField(ClosedPracticeInput.UnknownField exception) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage());
+    }
 
     @ExceptionHandler(StalePracticeVersionException.class)
     ProblemDetail handleStaleVersion(StalePracticeVersionException exception) {

@@ -56,12 +56,12 @@ BEGIN
         RAISE EXCEPTION 'The upgrade left the evidence of a removed review';
     END IF;
     IF EXISTS (SELECT FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id IN (979801, 979803)
-        AND concat_ws('/', p.kind, v.definition #>> '{reads,contract}', v.definition #> '{reads,sources}')
-            <> 'design.board/3.3.0/[{"need": "REQUIRED", "source": "design.work.elements"}]') THEN
+        AND concat_ws('/', p.kind, v.definition #> '{reads,sources}')
+            <> 'design.board/[{"need": "REQUIRED", "source": "design.work.elements"}]') THEN
         RAISE EXCEPTION 'A practice for a board does not read the board under the contract of this release';
     END IF;
-    IF (SELECT v.definition #>> '{reads,contract}' FROM practice_version v WHERE v.id = 979802) <> '3.1.0' THEN
-        RAISE EXCEPTION 'The practice for a pull request got another contract';
+    IF EXISTS (SELECT FROM practice_version v WHERE v.workspace_id = 979800 AND v.definition #> '{reads,contract}' IS NOT NULL) THEN
+        RAISE EXCEPTION 'A stored practice still names a source contract';
     END IF;
     IF NOT (SELECT board_reviews_enabled FROM workspace WHERE id = 979800) THEN
         RAISE EXCEPTION 'The workspace lost its choice about boards';

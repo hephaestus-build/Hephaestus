@@ -53,6 +53,13 @@ final class NativePracticeFixture {
         seed(database, "review-before-item-origins.sql");
     }
 
+    /** The result parent on a schema that still requires a contract in reads. */
+    static void seedBeforeSourceContractRemoval(TestDatabase database) throws IOException {
+        var sql = new ClassPathResource("db/practice-native/result-parent.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        PracticeMigrationFixture.execute(database, sql.replace("\"reads\":{", "\"reads\":{\"contract\":\"3.0.0\","));
+    }
+
     /** Seeds the feedback parent rows into an existing database. */
     static void seedFeedbackParent(TestDatabase database) {
         seed(database, "result-parent.sql");
@@ -60,7 +67,7 @@ final class NativePracticeFixture {
     }
 
     // A conversion test also uses this fixture on the schema before the sources moved.
-    private static void seedFeedback(TestDatabase database) {
+    static void seedFeedback(TestDatabase database) {
         var jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var fixture = new ClassPathResource("db/practice-native/feedback-parent.sql");

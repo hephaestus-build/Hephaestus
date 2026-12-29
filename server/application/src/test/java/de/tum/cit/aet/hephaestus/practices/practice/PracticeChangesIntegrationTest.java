@@ -307,7 +307,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     @ValueSource(
             strings = {
                 "jsonb_set(definition, '{reviewOn}', '\"gone\"')",
-                "jsonb_set(definition, '{reads,contract}', '\"0.0.1\"')"
+                "jsonb_set(definition, '{reads,sources,0,source}', '\"outline.documents\"')"
             })
     void shouldNotBringBackAVersionThatThisReleaseCannotRun(String stored) {
         long old = Objects.requireNonNull(jdbc.queryForObject(
