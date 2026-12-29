@@ -2,55 +2,55 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 1072,
+			"growthBytes": 1078,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The app registers the admin Overview and Activity routes and their links in the workspace navigation. The charts load on their own routes."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 13207,
+			"growthBytes": 13213,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 13244,
+			"growthBytes": 13247,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 228573,
+			"growthBytes": 228574,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The review drawer loads only when an admin opens a review. It includes the feedback details with the developer’s answer, rating and note."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 2208,
+			"growthBytes": 2211,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview_.activity.tsx?tsr-split=component",
-			"growthBytes": 95589,
+			"growthBytes": 95282,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity loads the daily charts, keyboard and touch selection, and reviews for the selected days when an admin opens the page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 137551,
+			"growthBytes": 137620,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Overview loads the practice comparison, review queue and summaries of reviews, mentoring and resources when an admin opens the page."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 1441,
+			"growthBytes": 1444,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 13213,
+			"growthBytes": 13220,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		}
