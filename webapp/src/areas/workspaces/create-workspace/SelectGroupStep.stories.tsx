@@ -170,7 +170,7 @@ export const SearchPageWithoutMatches = meta.story({
 export const Loading = meta.story({
 	args: { choices: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading groups…")).toBeVisible();
+		await expect(await canvas.findByText("Loading groups…")).toBeVisible();
 		await expect(canvas.queryByRole("radio")).toBeNull();
 	},
 });

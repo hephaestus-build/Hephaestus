@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
@@ -58,9 +59,10 @@ export function PracticeIntro({ practice, guidance, headingLevel = 2 }: Practice
 		<section aria-label="Introduction" className="flex max-w-2xl flex-col gap-4">
 			{hasText(lead) && <PracticeLead>{lead}</PracticeLead>}
 			{showSkeleton && (
-				<div className="flex flex-col gap-2 text-sm" aria-busy="true">
-					<span className="sr-only">Loading the picture for this practice…</span>
-					<Skeleton className={cn("aspect-2/1 w-full rounded-md", PRACTICE_VISUAL_WIDTH)} />
+				<div className="flex flex-col gap-2 text-sm">
+					<LoadingRegion label="Loading the picture for this practice…">
+						<Skeleton className={cn("aspect-2/1 w-full rounded-md", PRACTICE_VISUAL_WIDTH)} />
+					</LoadingRegion>
 					{hasText(caption) && <p className="text-muted-foreground">{caption}</p>}
 				</div>
 			)}

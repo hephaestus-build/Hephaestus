@@ -84,13 +84,13 @@ class PersonDataRegistryTest extends BaseUnitTest {
     @Test
     void shouldEraseWhatFindsCopiesLast() {
         var order = ErasureOrder.STEPS;
-        var identities = new ErasureOrder.Step(Owner.PRACTICES, "review_item_copied_identity");
+        var identities = new ErasureOrder.Step(Owner.MENTOR, "review_item_copied_identity");
 
         assertThat(order.getLast())
                 .isEqualTo(new ErasureOrder.Step(Owner.MENTOR, "conversation_entry_tool_result_copy"));
-        assertThat(order.subList(order.indexOf(identities) + 1, order.size()))
+        assertThat(order.subList(order.indexOf(identities) + 1, order.size() - 1))
                 .extracting(ErasureOrder.Step::owner)
-                .doesNotContain(Owner.PRACTICES);
+                .doesNotContain(Owner.PRACTICES, Owner.REVIEWS, Owner.MENTOR);
     }
 
     @Test

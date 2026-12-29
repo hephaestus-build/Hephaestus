@@ -404,7 +404,7 @@ export const OlderReviewsNotSplit = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading the review time…");
+		await canvas.findByText("Loading the review time…");
 	},
 });
 

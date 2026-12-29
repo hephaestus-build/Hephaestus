@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Component;
 @OwnerScope.StoredOwnerOperation
 @ErasesColumns("personal_goal.account_id")
 // The account step clears goals before personal context grants.
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(2)
 public class PersonalGoalErasureAdapter implements MentorAccountErasure {
     private final OwnerScope owners;
     private final PersonalGoals goals;

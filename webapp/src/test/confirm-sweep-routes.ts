@@ -3,6 +3,7 @@ import { createRouter } from "@tanstack/react-router";
 import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
+import { isolated } from "@/lib/isolate-text";
 import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
@@ -51,7 +52,7 @@ export const ACCOUNT_ROUTES = {
 	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
-		heading: "Connect an MCP client",
+		heading: `Allow ${isolated("Claude Code")} to access ${isolated("Acme")}?`,
 	},
 	"/_authenticated/join/$workspaceSlug/confirm": {
 		url: "/join/acme/confirm",

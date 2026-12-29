@@ -4,6 +4,7 @@ import { confirmKeepsFocus } from "./rules/confirm-keeps-focus.ts";
 import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
+import { noBusyAnnouncement } from "./rules/no-busy-announcement.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
 import { noFetchMock } from "./rules/no-fetch-mock.ts";
 import { noFlatQueryProps } from "./rules/no-flat-query-props.ts";
@@ -47,6 +48,7 @@ export default definePlugin({
 		"no-nondeterministic-render": noNondeterministicRender,
 		"no-raw-docs-url": noRawDocsUrl,
 		"no-redundant-in-the-document": noRedundantInTheDocument,
+		"no-busy-announcement": noBusyAnnouncement,
 		"no-spinner-in-button": noSpinnerInButton,
 		"confirm-keeps-focus": confirmKeepsFocus,
 		"no-story-a11y-override": noStoryA11yOverride,

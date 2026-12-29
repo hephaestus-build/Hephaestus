@@ -1,5 +1,6 @@
 import { CatchBoundary } from "@tanstack/react-router";
 import { type ReactNode, Suspense } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
@@ -72,11 +73,13 @@ export interface UntrustedMarkdownProps {
 export function UntrustedMarkdownLoading() {
 	const visible = useSpinDelay(true, { delay: 1000, minDuration: 0 });
 	return visible ? (
-		<div aria-busy="true" className="flex flex-col gap-2">
-			<Skeleton className="h-4 w-3/4" />
-			<Skeleton className="h-4 w-full" />
-			<Skeleton className="h-4 w-1/2" />
-		</div>
+		<LoadingRegion label="Loading text…">
+			<div className="flex flex-col gap-2">
+				<Skeleton className="h-4 w-3/4" />
+				<Skeleton className="h-4 w-full" />
+				<Skeleton className="h-4 w-1/2" />
+			</div>
+		</LoadingRegion>
 	) : null;
 }
 

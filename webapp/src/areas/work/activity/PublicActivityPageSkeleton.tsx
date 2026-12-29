@@ -1,5 +1,6 @@
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody } from "@/components/ui/table";
 
@@ -11,24 +12,25 @@ import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
  */
 export function PublicActivityPageSkeleton() {
 	return (
-		<PageLayout aria-busy>
-			<p className="sr-only">Loading public activity</p>
-			<PageHeaderSkeleton />
-			<div className="flex sm:justify-end" aria-hidden>
-				<Skeleton className="h-8 w-full sm:w-80" />
-			</div>
-			<div className="space-y-3" aria-hidden inert>
-				<div className="space-y-2">
-					<Skeleton className="h-7 w-48" />
-					<Skeleton className="h-4 w-full max-w-2xl" />
+		<PageLayout>
+			<LoadingRegion label="Loading public activity">
+				<PageHeaderSkeleton />
+				<div className="flex sm:justify-end" aria-hidden>
+					<Skeleton className="h-8 w-full sm:w-80" />
 				</div>
-				<Skeleton className="h-8 w-full sm:w-64" />
-				<Table bordered>
-					<TableBody>
-						<PeopleSkeletonRows />
-					</TableBody>
-				</Table>
-			</div>
+				<div className="space-y-3" aria-hidden inert>
+					<div className="space-y-2">
+						<Skeleton className="h-7 w-48" />
+						<Skeleton className="h-4 w-full max-w-2xl" />
+					</div>
+					<Skeleton className="h-8 w-full sm:w-64" />
+					<Table bordered>
+						<TableBody>
+							<PeopleSkeletonRows />
+						</TableBody>
+					</Table>
+				</div>
+			</LoadingRegion>
 		</PageLayout>
 	);
 }

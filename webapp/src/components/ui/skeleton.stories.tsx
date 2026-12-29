@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -26,23 +27,27 @@ const meta = preview.meta({
 
 export const LoadingReviewList = meta.story({
 	render: (args) => (
-		<section aria-label="Recent reviews" aria-busy="true">
-			<ul className="grid gap-2" aria-hidden="true">
-				<li>
-					<Skeleton {...args} />
-				</li>
-				<li>
-					<Skeleton {...args} />
-				</li>
-			</ul>
+		<section aria-label="Recent reviews">
+			<LoadingRegion label="Loading recent reviews…">
+				<ul className="grid gap-2">
+					<li>
+						<Skeleton {...args} />
+					</li>
+					<li>
+						<Skeleton {...args} />
+					</li>
+				</ul>
+			</LoadingRegion>
 		</section>
 	),
 	play: async ({ canvas }) => {
-		const region = canvas.getByRole("region", { name: "Recent reviews", busy: true });
+		const region = canvas.getByRole("region", { name: "Recent reviews" });
 		const placeholders = region.querySelectorAll('[data-slot="skeleton"]');
 		const reducesMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		await expect(placeholders).toHaveLength(2);
-		await expect(canvas.getByRole("list", { hidden: true })).toHaveAttribute("aria-hidden", "true");
+		await expect(
+			canvas.getByRole("list", { hidden: true }).closest('[aria-busy="true"]'),
+		).toHaveAttribute("aria-hidden", "true");
 		await expect(canvas.queryByRole("list")).toBeNull();
 		for (const shape of placeholders) {
 			await expect(shape).toBeVisible();

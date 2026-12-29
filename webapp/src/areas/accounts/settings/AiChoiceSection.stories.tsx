@@ -101,7 +101,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
-		await expect(canvas.getByText("Loading your AI choice…")).toBeVisible();
+		await expect(await canvas.findByText("Loading your AI choice…")).toBeVisible();
 	},
 });
 

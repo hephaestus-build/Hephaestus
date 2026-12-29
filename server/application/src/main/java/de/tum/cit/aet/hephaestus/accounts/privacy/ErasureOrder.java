@@ -33,7 +33,7 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, PRACTICES, MENTOR, Owner.INSTANCE, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTOR, Owner.INSTANCE, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
@@ -49,43 +49,43 @@ final class ErasureOrder {
             new Step(MENTOR, "conversation_entry_feedback_copy"),
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.
             new Step(WORK, "captured_version"),
-            new Step(PRACTICES, "feedback_response"),
+            new Step(MENTOR, "feedback_response"),
             // Clear the actor before the thread messages that name the actor are removed.
             new Step(DELIVERY, "feedback_thread_resolution_actor"),
-            new Step(PRACTICES, "feedback_thread_resolution"),
+            new Step(MENTOR, "feedback_thread_resolution"),
             // Before feedback_copy and conversation_entry, whose rows name the replies.
-            new Step(PRACTICES, "slack_reply_deletion"),
-            new Step(PRACTICES, "work_copy_generation"),
-            new Step(PRACTICES, "feedback_copy"),
-            new Step(PRACTICES, "feedback_basis"),
-            new Step(PRACTICES, "trial"),
+            new Step(MENTOR, "slack_reply_deletion"),
+            new Step(MENTOR, "work_copy_generation"),
+            new Step(MENTOR, "feedback_copy"),
+            new Step(MENTOR, "feedback_basis"),
+            new Step(MENTOR, "trial"),
             // After feedback_copy: the step then finds the writes that still hold a lane by the feedback itself.
-            new Step(PRACTICES, "feedback"),
-            new Step(PRACTICES, "feedback_decision_actor"),
-            new Step(PRACTICES, "result_mark_created_actor"),
-            new Step(PRACTICES, "result_mark_removed_actor"),
-            new Step(PRACTICES, "review"),
-            new Step(PRACTICES, "review_batch"),
-            new Step(PRACTICES, "review_schedule"),
+            new Step(MENTOR, "feedback"),
+            new Step(MENTOR, "feedback_decision_actor"),
+            new Step(MENTOR, "result_mark_created_actor"),
+            new Step(MENTOR, "result_mark_removed_actor"),
+            new Step(MENTOR, "review"),
+            new Step(MENTOR, "review_batch"),
+            new Step(MENTOR, "review_schedule"),
             // After feedback, which must have deleted every command. This step fails if one is left.
-            new Step(PRACTICES, "card_command"),
+            new Step(MENTOR, "card_command"),
             // After feedback: a withdrawal hides the text of its feedback until that is gone.
-            new Step(PRACTICES, "feedback_decision"),
+            new Step(MENTOR, "feedback_decision"),
             // After feedback, whose writers lock it before this record.
-            new Step(PRACTICES, "review_feedback"),
-            new Step(PRACTICES, "review_item"),
+            new Step(MENTOR, "review_feedback"),
+            new Step(MENTOR, "review_item"),
             // Keep the people of a review until the trial report and review items that identify them are erased.
             new Step(REVIEWS, "review_person"),
-            new Step(PRACTICES, "problem_lineage"),
+            new Step(MENTOR, "problem_lineage"),
             // After review_item, whose rows tell whose words a result copied. A step cannot take the problems first:
             // a result that is not met must have one.
-            new Step(PRACTICES, "result"),
-            new Step(PRACTICES, "problem"),
+            new Step(MENTOR, "result"),
+            new Step(MENTOR, "problem"),
             // After result: a result must not stand without its mark.
-            new Step(PRACTICES, "result_mark"),
-            new Step(PRACTICES, "migrated_result_text"),
+            new Step(MENTOR, "result_mark"),
+            new Step(MENTOR, "migrated_result_text"),
             // After every step that deletes the person's feedback.
-            new Step(PRACTICES, "feedback_copy_location"),
+            new Step(MENTOR, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),
             new Step(Owner.INSTANCE, "research_disclosure"),
             new Step(Owner.INSTANCE, "research_disclosure_subject"),
@@ -184,7 +184,7 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "person_data_request_administration"),
             new Step(ACCOUNTS, "person_data_store_administration"),
             // After every step whose rows these copies find.
-            new Step(PRACTICES, "feedback_copied_identity"),
+            new Step(MENTOR, "feedback_copied_identity"),
             new Step(MENTOR, "support_share"),
             // After every store whose rows can be in the personal space, and before the account.
             new Step(WORKSPACES, "workspace"),
@@ -192,7 +192,7 @@ final class ErasureOrder {
             // The account stays as a tombstone. The step also clears what each module keeps for it.
             new Step(ACCOUNTS, "account"),
             // After every step whose rows these copies find.
-            new Step(PRACTICES, "review_item_copied_identity"),
+            new Step(MENTOR, "review_item_copied_identity"),
             new Step(ACCOUNTS, "person_data_request"),
             // After the steps that erase what these events would write, and before the last step.
             new Step(CONNECTIONS, "provider_event"),

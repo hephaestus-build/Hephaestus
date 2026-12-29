@@ -228,7 +228,7 @@ export const Loading = meta.story({
 export const FirstLoad = meta.story({
 	render: () => <PublicActivityPageSkeleton />,
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading public activity");
+		await canvas.findByText("Loading public activity");
 		await expect(canvas.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table", { name: "People" })).not.toBeInTheDocument();

@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.accounts.identity.spi;
+package de.tum.cit.aet.hephaestus.work.spi;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.EnumMap;
 import java.util.Set;

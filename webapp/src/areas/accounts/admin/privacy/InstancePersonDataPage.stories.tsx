@@ -91,10 +91,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading preview").parentElement).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
+		await expect(await canvas.findByText("Loading preview")).toHaveAttribute("role", "status");
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
 });
