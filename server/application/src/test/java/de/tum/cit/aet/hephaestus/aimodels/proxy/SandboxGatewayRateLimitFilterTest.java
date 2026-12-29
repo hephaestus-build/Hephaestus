@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -146,7 +146,7 @@ class SandboxGatewayRateLimitFilterTest extends BaseUnitTest {
 
     private SandboxGatewayRateLimitFilter filterResolving(BucketResolver resolver, int requestsPerMinute) {
         return new SandboxGatewayRateLimitFilter(
-                new AuthRateLimitProperties.Limit(requestsPerMinute, Duration.ofMinutes(1)),
+                new BucketLimit(requestsPerMinute, Duration.ofMinutes(1)),
                 resolver,
                 OBJECT_MAPPER,
                 new ProxyAccounting(budgetGate, mock(ProxyCallLedger.class), meterRegistry, OBJECT_MAPPER),

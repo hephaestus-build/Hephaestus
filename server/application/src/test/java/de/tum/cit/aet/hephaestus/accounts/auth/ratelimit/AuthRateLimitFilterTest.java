@@ -11,6 +11,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -392,7 +394,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.syncTrigger(),
                 defaults.gitlabTokenValidation(),
                 defaults.mcpCall(),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
                 defaults.publicUsage(),
                 defaults.browserReports(),
                 defaults.hostPairing(),
@@ -507,40 +509,39 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         return counter == null ? 0d : counter.count();
     }
 
-    private static AuthRateLimitProperties props(AuthRateLimitProperties.Limit... overrides) {
+    private static AuthRateLimitProperties props(BucketLimit... overrides) {
         // Defaults from the spec; tests override the oauth-authz limit via the first vararg.
         return props(
-                overrides.length > 0 ? overrides[0] : new AuthRateLimitProperties.Limit(20, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(30, Duration.ofMinutes(1)));
+                overrides.length > 0 ? overrides[0] : new BucketLimit(20, Duration.ofMinutes(1)),
+                new BucketLimit(30, Duration.ofMinutes(1)));
     }
 
-    private static AuthRateLimitProperties props(
-            AuthRateLimitProperties.Limit oauthAuthorization, AuthRateLimitProperties.Limit clientSession) {
+    private static AuthRateLimitProperties props(BucketLimit oauthAuthorization, BucketLimit clientSession) {
         return new AuthRateLimitProperties(
                 true,
                 oauthAuthorization,
-                new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new BucketLimit(60, Duration.ofMinutes(1)),
                 clientSession,
-                new AuthRateLimitProperties.Limit(3, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(10, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(20, Duration.ofMinutes(10)),
-                new AuthRateLimitProperties.Limit(10, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(10, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(30, Duration.ofMinutes(10)),
-                new AuthRateLimitProperties.Limit(120, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)));
+                new BucketLimit(3, Duration.ofHours(1)),
+                new BucketLimit(10, Duration.ofHours(1)),
+                new BucketLimit(20, Duration.ofMinutes(10)),
+                new BucketLimit(10, Duration.ofHours(1)),
+                new BucketLimit(10, Duration.ofHours(1)),
+                new BucketLimit(30, Duration.ofMinutes(10)),
+                new BucketLimit(120, Duration.ofMinutes(1)),
+                new BucketLimit(60, Duration.ofMinutes(1)),
+                new BucketLimit(60, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)),
+                new BucketLimit(2, Duration.ofMinutes(1)));
     }
 
     @AfterEach
@@ -575,29 +576,29 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     void disabledFilterPassesThroughWithoutTouchingBuckets() throws Exception {
         AuthRateLimitProperties disabled = new AuthRateLimitProperties(
                 false,
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)));
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofHours(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(60, Duration.ofMinutes(1)),
+                new BucketLimit(60, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)),
+                new BucketLimit(1, Duration.ofMinutes(1)));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/refresh");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -641,7 +642,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheRequestInTheProblemOfARefusal() throws Exception {
-        AuthRateLimitFilter filter = filter(props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1))));
+        AuthRateLimitFilter filter = filter(props(new BucketLimit(1, Duration.ofMinutes(1))));
         MockHttpServletResponse refused = new MockHttpServletResponse();
         for (MockHttpServletResponse response : List.of(new MockHttpServletResponse(), refused)) {
             response.setHeader("X-Request-Id", "4bf92f3577b34da6a3ce929d0e0e4736");
@@ -677,9 +678,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     @Test
     void shouldCapInstalledClientSessionPostsPerIpWhenTheBudgetIsSpent() throws Exception {
-        AuthRateLimitFilter filter = filter(props(
-                new AuthRateLimitProperties.Limit(20, Duration.ofMinutes(1)),
-                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1))));
+        AuthRateLimitFilter filter =
+                filter(props(new BucketLimit(20, Duration.ofMinutes(1)), new BucketLimit(2, Duration.ofMinutes(1))));
         FilterChain chain = mock(FilterChain.class);
         for (String path : List.of("/api/auth/client/token", "/api/auth/client/refresh")) {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
@@ -704,7 +704,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     @Test
     void oauthAuthorizationIsKeyedByClientIpAndCapped() throws Exception {
         // capacity 2 to keep the test fast
-        AuthRateLimitProperties p = props(new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)));
+        AuthRateLimitProperties p = props(new BucketLimit(2, Duration.ofMinutes(1)));
         AuthRateLimitFilter f = filter(p);
 
         for (int i = 0; i < 2; i++) {
@@ -738,7 +738,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     @Test
     void differentIpsGetIndependentOauthBuckets() throws Exception {
-        AuthRateLimitProperties p = props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)));
+        AuthRateLimitProperties p = props(new BucketLimit(1, Duration.ofMinutes(1)));
         AuthRateLimitFilter f = filter(p);
 
         MockHttpServletRequest a = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
@@ -893,7 +893,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         // capacity 1: an attacker rotating the XFF value across requests must still collapse into
         // the
         // SAME bucket (keyed by the unforgeable remote address) and get 429 on the second attempt.
-        AuthRateLimitFilter f = filter(props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1))));
+        AuthRateLimitFilter f = filter(props(new BucketLimit(1, Duration.ofMinutes(1))));
 
         MockHttpServletRequest first = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         first.addHeader("X-Forwarded-For", "9.9.9.1, 203.0.113.50");
@@ -954,7 +954,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     @Test
     void shouldLogOnlyTheEndpointAndRetryWhenAnAccountOrIpBucketIsExhausted() throws Throwable {
-        AuthRateLimitFilter f = filter(props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1))));
+        AuthRateLimitFilter f = filter(props(new BucketLimit(1, Duration.ofMinutes(1))));
         MockHttpServletResponse accountBlocked = new MockHttpServletResponse();
         MockHttpServletResponse ipBlocked = new MockHttpServletResponse();
 

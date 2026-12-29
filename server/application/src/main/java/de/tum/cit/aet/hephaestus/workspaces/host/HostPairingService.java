@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostPairingDTO;
@@ -57,7 +57,7 @@ public class HostPairingService {
     private static final int MAX_DRAWS = 10;
 
     /** Wrong picks an account may make before it waits; only a wrong pick keeps one. */
-    static final Limit ATTEMPTS = new Limit(5, Duration.ofMinutes(15));
+    static final BucketLimit ATTEMPTS = new BucketLimit(5, Duration.ofMinutes(15));
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
