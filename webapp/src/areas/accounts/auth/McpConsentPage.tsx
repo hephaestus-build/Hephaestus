@@ -19,7 +19,6 @@ import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldGroup,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
@@ -215,7 +214,7 @@ function Request({
 			</Collapsible>
 			<FieldSet className="gap-1">
 				<FieldLegend>Requested permissions</FieldLegend>
-				<FieldGroup className="gap-0 divide-y border-y">
+				<ul className="divide-y border-y">
 					{effectiveMcpScopes(request.scopes).map((scope) => {
 						const words = MCP_PERMISSIONS[scope];
 						const label = words?.label ?? scope;
@@ -223,65 +222,67 @@ function Request({
 						// Changing practices includes reading them, so the box cannot say otherwise.
 						const included = scope === "practices:read" && chosenScopes.includes("practices:write");
 						return (
-							<Collapsible key={scope} className="py-3">
-								<div className="flex items-start gap-2">
-									<Field orientation="horizontal">
-										<Checkbox
-											checked={included || chosenScopes.includes(scope)}
-											disabled={
-												implicit || included || refusal !== undefined || pending !== undefined
-											}
-											onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
-										/>
-										<FieldContent>
-											<FieldLabel className="flex-wrap gap-y-1">
-												{label}{" "}
-												{currentScopes.length > 0 &&
-													(currentScopes.includes(scope) ? (
-														<span className="text-xs font-normal text-muted-foreground">
-															Already allowed
-														</span>
-													) : (
-														<Badge variant="highlight" size="xs">
-															New
-														</Badge>
-													))}
-											</FieldLabel>
-											{words !== undefined && (
-												<FieldDescription>
-													{implicit && "Included with Change practices. "}
-													{words.summary}
-												</FieldDescription>
-											)}
-										</FieldContent>
-									</Field>
-									{words !== undefined && (
-										<CollapsibleTrigger
-											render={
-												<Button
-													variant="ghost"
-													size="icon-sm"
-													className="group"
-													aria-label={`Details for ${label}`}
-												/>
-											}
-										>
-											<ChevronDownIcon
-												aria-hidden
-												className="transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+							<li key={scope} className="py-3">
+								<Collapsible>
+									<div className="flex items-start gap-2">
+										<Field orientation="horizontal">
+											<Checkbox
+												checked={included || chosenScopes.includes(scope)}
+												disabled={
+													implicit || included || refusal !== undefined || pending !== undefined
+												}
+												onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
 											/>
-										</CollapsibleTrigger>
+											<FieldContent>
+												<FieldLabel className="flex-wrap gap-y-1">
+													{label}{" "}
+													{currentScopes.length > 0 &&
+														(currentScopes.includes(scope) ? (
+															<span className="text-xs font-normal text-muted-foreground">
+																Already allowed
+															</span>
+														) : (
+															<Badge variant="highlight" size="xs">
+																New
+															</Badge>
+														))}
+												</FieldLabel>
+												{words !== undefined && (
+													<FieldDescription>
+														{implicit && "Included with Change practices. "}
+														{words.summary}
+													</FieldDescription>
+												)}
+											</FieldContent>
+										</Field>
+										{words !== undefined && (
+											<CollapsibleTrigger
+												render={
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														className="group"
+														aria-label={`Details for ${label}`}
+													/>
+												}
+											>
+												<ChevronDownIcon
+													aria-hidden
+													className="transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+												/>
+											</CollapsibleTrigger>
+										)}
+									</div>
+									{words !== undefined && (
+										<CollapsibleContent>
+											<p className="mt-2 ps-6 text-sm">{words.details}</p>
+										</CollapsibleContent>
 									)}
-								</div>
-								{words !== undefined && (
-									<CollapsibleContent>
-										<p className="mt-2 ps-6 text-sm">{words.details}</p>
-									</CollapsibleContent>
-								)}
-							</Collapsible>
+								</Collapsible>
+							</li>
 						);
 					})}
-				</FieldGroup>
+				</ul>
 			</FieldSet>
 			<div aria-live="polite" className="empty:hidden">
 				{chosenScopes.length === 0 && (

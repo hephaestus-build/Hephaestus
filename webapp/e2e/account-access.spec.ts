@@ -361,6 +361,17 @@ test.describe("passkey check", () => {
 	});
 });
 
+/** The read checkbox is disabled while change is selected. Its details are still available. */
+function permissionControls(page: Page) {
+	const main = page.getByRole("main");
+	return [
+		main.getByRole("button", { name: "Details", exact: true }),
+		main.getByRole("button", { name: "Details for Read practices and reviews" }),
+		main.getByRole("checkbox", { name: "Change practices" }),
+		main.getByRole("button", { name: "Details for Change practices" }),
+	];
+}
+
 test.describe("MCP client", () => {
 	const REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 	const REQUEST_URL = `${E2E_API_URL}/mcp/oauth/requests/${REQUEST}`;
@@ -378,17 +389,6 @@ test.describe("MCP client", () => {
 		currentScopes: [],
 		passkeyRequired: false,
 	};
-
-	/** The read checkbox is disabled while change is selected. Its details are still available. */
-	function permissionControls(page: Page) {
-		const main = page.getByRole("main");
-		return [
-			main.getByRole("button", { name: "Details", exact: true }),
-			main.getByRole("button", { name: "Details for Read practices and reviews" }),
-			main.getByRole("checkbox", { name: "Change practices" }),
-			main.getByRole("button", { name: "Details for Change practices" }),
-		];
-	}
 
 	/** A client that waits for the answer. The answers and the address that they lead to are recorded. */
 	async function clientWaits(context: BrowserContext, shown: Partial<McpConsentRequest> = {}) {
