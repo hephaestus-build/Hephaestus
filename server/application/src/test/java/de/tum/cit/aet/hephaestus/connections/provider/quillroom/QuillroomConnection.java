@@ -10,13 +10,21 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 
+@Import(QuillroomConnection.Stored.class)
 public class QuillroomConnection {
     public static final String SERVER = "https://quillroom.example.test";
     public static final IntegrationKind KIND =
@@ -27,9 +35,38 @@ public class QuillroomConnection {
         return new ConnectableTool(KIND, true);
     }
 
-    @Bean
-    public static ConnectionSettingsType quillroomSettings() {
-        return new ConnectionSettingsType(KIND, KIND.name(), Settings.class);
+    /** The token grants reads only. The adapter creates no resource at this provider. */
+    public static class Stored implements HeldResources {
+        @Bean
+        public static ConnectionSettingsType quillroomSettings() {
+            return new ConnectionSettingsType(KIND, KIND.name(), Settings.class);
+        }
+
+        @Override
+        public IntegrationKind kind() {
+            return KIND;
+        }
+
+        @Override
+        public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+            return List.of();
+        }
+
+        @Override
+        public List<ProviderResource> lessExact(ProviderResource resource) {
+            return List.of();
+        }
+
+        @Override
+        public boolean overlaps(ProviderResource owned, ProviderResource target) {
+            return false;
+        }
+
+        @Override
+        public Optional<CredentialBundle> removalCredential(
+                ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+            return Optional.empty();
+        }
     }
 
     @Bean

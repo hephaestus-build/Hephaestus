@@ -52,7 +52,7 @@ class QuillroomTest extends BaseUnitTest {
         var mapper = JsonMapper.builder().build();
         var key = Objects.requireNonNull(mapper.readValue("\"QUILLROOM\"", IntegrationKind.class));
         assertThat(mapper.writeValueAsString(key)).isEqualTo("\"QUILLROOM\"");
-        var kinds = new IntegrationKindConverter(List.of(QuillroomConnection.quillroomSettings()));
+        var kinds = new IntegrationKindConverter(List.of(QuillroomConnection.Stored.quillroomSettings()));
         assertThat(kinds.convertToDatabaseColumn(QuillroomWork.KIND)).isEqualTo("QUILLROOM");
         assertThat(kinds.convertToEntityAttribute("QUILLROOM")).isSameAs(QuillroomConnection.KIND);
         var eventKinds = new ProviderEventKindConverter();
@@ -117,7 +117,7 @@ class QuillroomTest extends BaseUnitTest {
                 new SyncConnections.Source(7L, 3L, QuillroomConnection.KIND, ConnectionState.ACTIVE, null, 2L, null);
         when(rows.findAndLockLifecycleConnection(3L, 7L)).thenReturn(Optional.of(3L));
         when(rows.findSyncSource(7L, 3L)).thenReturn(Optional.of(source));
-        var settings = List.of(QuillroomConnection.quillroomSettings());
+        var settings = List.of(QuillroomConnection.Stored.quillroomSettings());
         var installed = new IntegrationCatalog(List.of(QuillroomConnection.quillroomTool()), settings);
         assertThat(new ConnectionQuery(rows, installed).holdForSync(7L, 3L)).contains(source);
         var withdrawn = new ConnectionQuery(rows, new IntegrationCatalog(List.of(), settings));

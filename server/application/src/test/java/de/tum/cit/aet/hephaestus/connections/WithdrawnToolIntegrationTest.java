@@ -14,19 +14,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -35,7 +33,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * that is still stored can be read and ended, because its settings stay. A database restore can bring one back at any
  * time.
  */
-@Import({TestTool.Stored.class, WithdrawnToolIntegrationTest.StoredDocuments.class})
+@Import({TestTool.Stored.class, QuillroomConnection.Stored.class, QuillroomStore.class})
 class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
@@ -99,14 +97,6 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("owner of its DERIVED rows");
         assertThat(state(stored)).isEqualTo(ConnectionState.ACTIVE);
-    }
-
-    @TestConfiguration
-    static class StoredDocuments {
-        @Bean
-        ConnectionSettingsType storedQuillroomSettings() {
-            return QuillroomConnection.quillroomSettings();
-        }
     }
 
     @Test
