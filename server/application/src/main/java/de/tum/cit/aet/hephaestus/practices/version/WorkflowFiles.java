@@ -267,7 +267,7 @@ class WorkflowFiles {
             var matcher = readsRegex ? regex : token.region(offset, source.length());
             if (!readsRegex && !matcher.lookingAt()) throw new IllegalStateException("No token at " + offset);
             var text = matcher.group();
-            if (readsRegex || !text.isBlank() && !text.startsWith("//") && !text.startsWith("/*"))
+            if (readsRegex || (!text.isBlank() && !text.startsWith("//") && !text.startsWith("/*")))
                 tokens.add(new Token(text, offset));
             offset = matcher.end();
         }
