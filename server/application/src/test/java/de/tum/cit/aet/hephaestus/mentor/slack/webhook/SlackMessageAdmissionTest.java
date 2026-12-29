@@ -52,11 +52,13 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         lenient().when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
-    @Test
-    void shouldStopTheIdentifiedAnswerEvenWhenSlackOmitsTheChannelType() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopTheIdentifiedAnswerWhenTheChannelTypeIsAbsentOrNull(boolean explicitNull) {
         when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
         var event = deletion(tagged("hephaestus_delivery", "answer", 1, KEY));
-        event.remove("channel_type");
+        if (explicitNull) event.putNull("channel_type");
+        else event.remove("channel_type");
 
         assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
         verify(deletions).removed(42L, "T1", "D1", KEY);

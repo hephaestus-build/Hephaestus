@@ -485,7 +485,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         ActionRequest request =
                 scopedRequest(kind, operation, kind.instanceLevel() ? null : workspace(), scope, "found", null);
 
-        UUID id = delayed ? actions.enqueueNew(request, LEASE).orElseThrow() : actions.enqueue(request);
+        UUID id = actions.enqueue(request);
+        if (delayed) {
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 hour' WHERE id = ?", id);
+        }
 
         assertThat(row(id)).containsEntry("restore_outcome", rule == RestoreScopeRule.NOT_NEEDED ? null : "PENDING");
     }

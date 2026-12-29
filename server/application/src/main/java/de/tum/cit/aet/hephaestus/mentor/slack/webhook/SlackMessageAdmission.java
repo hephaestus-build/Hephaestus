@@ -120,7 +120,7 @@ class SlackMessageAdmission implements ProviderEventAdmission<JsonNode> {
                 && channel != null
                 && channel.startsWith("D")
                 && ID.matcher(channel).matches()
-                && (!event.has("channel_type") || "im".equals(text(event, "channel_type")))
+                && (!event.hasNonNull("channel_type") || "im".equals(text(event, "channel_type")))
                 && (!previous.has("channel") || channel.equals(text(previous, "channel")))
                 && bot.equals(text(previous, "user"))
                 && deletedAt != null

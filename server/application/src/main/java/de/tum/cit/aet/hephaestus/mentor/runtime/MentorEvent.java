@@ -83,22 +83,8 @@ public class MentorEvent {
 
     public enum Reason {
         UNAUTHORIZED,
-        /** The actor's account is not the one that owns the message. */
-        AUTHOR_MISMATCH,
-        ALREADY_OPENED,
-        NO_REQUEST,
-        STALE_REVISION,
-        SOURCE_DELETED,
-        REQUEST_SETTLED,
-        /** A Stop by a person who does not own the message. */
-        NOT_OWNER,
-        /** The transport's input guard kept the message's text from the mentor. */
-        DIVERTED,
         EVENT_MISMATCH,
         AUTHOR_NOT_CONSENTING,
-        AUTHOR_NOT_MEMBER,
-        OWNER_REFUSED,
-        MEMBER_UNAVAILABLE,
         BOARD_GONE,
         BOARD_REVIEWS_OFF,
         EXPIRED

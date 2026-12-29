@@ -791,8 +791,7 @@ groups:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
-        # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
-        # its enqueue. The wait for open writes ends after 24 h too; an hour more is a stuck wait.
+        # A reply delete and the wait for open writes each have a 24-hour bound. An hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning

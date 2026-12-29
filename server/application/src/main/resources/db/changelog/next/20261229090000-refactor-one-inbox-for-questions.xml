@@ -49,6 +49,9 @@ DROP FUNCTION public.mentor_source_owner(bigint, text, text);
 DROP FUNCTION public.mentor_call_source(uuid, bigint);
 DROP TRIGGER llm_usage_mentor_call_run_agrees ON public.llm_usage_event;
 DROP TRIGGER mentor_attempt_run_agrees ON public.mentor_attempt;
+ALTER TABLE public.llm_usage_event
+    ADD CONSTRAINT ck_llm_usage_mentor_call_has_no_run
+    CHECK (source_type NOT IN ('PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT') OR run_id IS NULL);
 DROP FUNCTION public.guard_mentor_run_link();
 
 DROP TABLE public.person_data_external_removal;
@@ -67,6 +70,10 @@ DELETE FROM public.mentor_request WHERE owner_kind <> 'BOARD';
 ALTER TABLE public.mentor_event
     DROP CONSTRAINT sfk_mentor_event_request,
     DROP CONSTRAINT sfk_mentor_event_request_work_place,
+    DROP CONSTRAINT ck_mentor_event_reason,
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN (
+        'UNAUTHORIZED', 'EVENT_MISMATCH', 'AUTHOR_NOT_CONSENTING', 'BOARD_GONE', 'BOARD_REVIEWS_OFF',
+        'EXPIRED')),
     DROP CONSTRAINT ck_mentor_event_kind_shape,
     DROP CONSTRAINT ck_mentor_event_kind,
     ADD CONSTRAINT ck_mentor_event_kind CHECK (kind = 'REVIEW_SEALED'),
@@ -79,8 +86,18 @@ ALTER TABLE public.mentor_attempt_basis
     DROP CONSTRAINT sfk_mentor_attempt_basis_attempt;
 ALTER TABLE public.mentor_attempt
     DROP CONSTRAINT sfk_mentor_attempt_request,
+    DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
+        'ANSWERED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',
+        'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY',
+        'NOT_ADMITTED', 'LIMIT_REACHED', 'PROVIDER_REFUSED', 'PROVIDER_UNAVAILABLE', 'REVIEW_NOT_COMPLETED')),
     DROP CONSTRAINT sfk_mentor_attempt_request_work_place;
 ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN (
+        'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED',
+        'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'DIGEST_CONFLICT', 'REVIEWED',
+        'LIMIT_REACHED', 'PROVIDER_REFUSED', 'PROVIDER_UNAVAILABLE', 'REVIEW_NOT_COMPLETED', 'BOARD_REVIEWS_OFF')),
     DROP CONSTRAINT ck_mentor_request_kind_shape,
     DROP CONSTRAINT ck_mentor_request_kind,
     ADD CONSTRAINT ck_mentor_request_kind CHECK (kind = 'REVIEW'),

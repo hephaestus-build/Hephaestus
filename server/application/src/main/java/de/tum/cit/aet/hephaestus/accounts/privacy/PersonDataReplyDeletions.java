@@ -176,7 +176,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
         recordFrozen(request, frozen);
         if (recovery != null) {
-            if (recovery.resolution()) resolve(request);
+            if (recovery.resolution()) resolveFailedDeletes(request);
             // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
             // froze, for example one whose rows retention removed before it ran.
             if (!recovery.settledReplies().isEmpty())
@@ -385,6 +385,10 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolve(UUID request) {
+        resolveFailedDeletes(request);
+    }
+
+    private void resolveFailedDeletes(UUID request) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
                         + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",

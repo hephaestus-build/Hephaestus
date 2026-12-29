@@ -97,8 +97,6 @@ public class MentorRequest {
 
     /** Why a request settled. */
     public enum EndReason {
-        STOPPED,
-        SOURCE_DELETED,
         DEADLINE_PASSED,
         TIMED_OUT,
         ATTEMPTS_EXHAUSTED,
@@ -107,7 +105,6 @@ public class MentorRequest {
         CONSENT_CHANGED,
         TEMPORARY,
         NOT_ADMITTED,
-        OWNER_UNAVAILABLE,
         DIGEST_CONFLICT,
         REVIEWED,
         /** The workspace's budget or the call bound refused the model call. */

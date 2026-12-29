@@ -773,13 +773,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClaimOnlyTheDueLaneHeadEvenWhenCalledById() {
         String lane = "owned:" + UUID.randomUUID();
-        UUID head = actions.enqueueNew(request(lane, lane + ":1", null, 3), Duration.ofDays(1))
-                .orElseThrow();
+        UUID head = actions.enqueue(request(lane, lane + ":1", null, 3));
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 day' WHERE id = ?", head);
         UUID next = actions.enqueue(request(lane, lane + ":2", null, 3));
 
-        assertThat(actions.enqueueNew(request(lane, lane + ":1", null, 3), Duration.ZERO))
-                .as("the key is already enqueued")
-                .isEmpty();
+        assertThat(actions.enqueue(request(lane, lane + ":1", null, 3)))
+                .as("the existing action keeps its key")
+                .isEqualTo(head);
         assertThat(store.claim(next, LEASE, admission()))
                 .as("it waits for its lane")
                 .isEmpty();

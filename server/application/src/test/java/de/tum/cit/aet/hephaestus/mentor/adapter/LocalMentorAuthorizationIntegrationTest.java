@@ -109,6 +109,20 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnAudienceThatIsNotTheAppBeforeItTakesAnyGuard() {
+        var slack = new Audience(Transport.SLACK, 7L, "D1", null);
+        var connected = new Audience(Transport.APP, 7L, "thread-1", null);
+        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
+
+        assertThat(inTransaction(() -> authorization.captureApp(account, slack, null)))
+                .isEqualTo(new Capture.Refused());
+        assertThat(inTransaction(() -> authorization.captureApp(account, connected, workspaceId())))
+                .isEqualTo(new Capture.Refused());
+        assertThat(current(stamp, slack)).isFalse();
+        assertThat(current(stamp, connected)).isFalse();
+    }
+
+    @Test
     void shouldRefuseAnAccountThatIsNotActive() {
         long blocked = account(Account.Status.BLOCKED);
         long unclaimed = account(Account.Status.UNCLAIMED);

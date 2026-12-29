@@ -97,7 +97,7 @@ public class MentorAttempt {
     @Column(nullable = false)
     private Instant deadline;
 
-    /** The frozen route's payer, model catalog, model and connection, set once when the attempt is prepared. */
+    /** The frozen route's workspace, model catalog, model and connection, set once when the attempt is prepared. */
     private @Nullable Long routeWorkspaceId;
 
     @Enumerated(EnumType.STRING)
@@ -137,7 +137,6 @@ public class MentorAttempt {
 
     public enum EndReason {
         ANSWERED,
-        CONTINUED,
         FENCED,
         VERSION_STALE,
         REQUEST_EXPIRED,

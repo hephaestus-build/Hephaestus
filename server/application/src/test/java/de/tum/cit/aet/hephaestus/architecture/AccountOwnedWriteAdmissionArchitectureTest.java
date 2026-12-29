@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository;
@@ -282,6 +283,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorBoardAttemptRepository.class))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorBoardAttempts.class))
+                        // The workspace purge calls the declared definer function for all its boards.
+                        .filter(call -> !(call.getOriginOwner().isEquivalentTo(MentorWorkspaceCleanup.class)
+                                && call.getTarget().getName().equals("eraseWorkspace")))
                         .map(call -> call.getDescription()))
                 .as("Lease a board's attempts through MentorBoardAttempts")
                 .isEmpty();
