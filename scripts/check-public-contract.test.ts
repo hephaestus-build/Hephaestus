@@ -30,6 +30,7 @@ import { parseJson } from "./lib/json.ts";
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
+const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ENTRY = "docker/agents/practice-scripts/lib/api.ts";
@@ -86,6 +87,7 @@ const RELEASE = new Map([
 			{ diffContains: {}, merged: {} },
 		),
 	],
+	[SHIPPED, "clear-comments 0 reviews 0 scm.pull_request digest\n"],
 	[
 		CATALOG,
 		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
@@ -244,6 +246,11 @@ for (const [name, head, expected] of [
 			`groups:\n  - name: hephaestus\n    rules:\n      - alert: QueueStalled\n        expr: max(review_queue_oldest_age_seconds) > 3600\n`,
 		),
 		/lost metric agent_run_oldest_due_age_seconds/u,
+	],
+	[
+		"a changed item kind for a shipped practice",
+		after(SHIPPED, "clear-comments 0 reviews 0 scm.issue digest\n"),
+		/clear-comments changed item kind/u,
 	],
 	[
 		"a lost practice slug",
