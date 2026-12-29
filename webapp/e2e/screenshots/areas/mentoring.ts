@@ -56,6 +56,18 @@ export function courseMentoring(
 			{ result: results.find((result) => result.id === resultId), row },
 		]),
 	);
+	const answers = new Map<string, Wire<NonNullable<ReviewFeedbackDetail["response"]>>>();
+	for (const [index, { row }] of pieces.entries()) {
+		if (row.state === "DELIVERED" && row.deliveredAt !== null && index % 4 !== 0) {
+			answers.set(row.id, {
+				adminsMayRead: true,
+				createdAt: new Date(
+					Math.min(Date.parse(row.deliveredAt) + 60_000, NOW.getTime()),
+				).toISOString(),
+				resolution: index % 3 === 0 ? "DISAGREE" : "ADDRESSED",
+			});
+		}
+	}
 	const next = new Map(
 		pieces.map(({ row }) => {
 			const initial = feedback.get(row.id)?.result;
@@ -211,6 +223,7 @@ export function courseMentoring(
 					return HttpResponse.json({
 						...row,
 						body: row.bodyPreview,
+						response: answers.get(row.id) ?? null,
 						checks: [],
 						copies: [],
 						sends: [],

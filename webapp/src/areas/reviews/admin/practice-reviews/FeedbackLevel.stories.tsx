@@ -150,7 +150,7 @@ export const OnThePracticePage = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
-		panel.getByText("Card on their practice pages");
+		panel.getByText("Card in Hephaestus");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			titleOf(practicePageCard),
 		);

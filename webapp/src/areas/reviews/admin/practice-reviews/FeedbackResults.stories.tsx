@@ -76,9 +76,9 @@ export const Default = meta.story({
 		await expect(
 			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
 		).toHaveLength(2);
-		// No text is previewed.
+		// Practice pages have a preview. Conversation text stays out of the list.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
-		await expect(canvas.queryByText(PRACTICE_PAGE_TEXT)).toBeNull();
+		await expect(canvas.getByText(PRACTICE_PAGE_TEXT)).toBeVisible();
 		const names = canvas
 			.getAllByRole("link", { name: /^Open feedback /u })
 			.map((link) => link.getAttribute("aria-label"));
