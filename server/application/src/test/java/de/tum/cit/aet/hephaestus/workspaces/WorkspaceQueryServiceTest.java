@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
@@ -135,6 +137,31 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(provider.find(1L)).thenReturn(Optional.empty());
 
         assertThat(newService().scmProviderType(workspace)).isNull();
+    }
+
+    @Test
+    void shouldWithholdAnOptedInWorkspaceWhenTheInstanceDisallowsPublication() {
+        when(workspaceRepository.findPublicActivityWorkspace("open"))
+                .thenReturn(Optional.of(workspace(1L, "open", "Open", true)));
+        when(publicActivityPolicy.allowed()).thenReturn(false);
+
+        assertThat(newService().published("open")).isEmpty();
+    }
+
+    @Test
+    void shouldPublishOnlyTheEligibleWorkspaceWhenProvidersConflict() {
+        var workspace = workspace(1L, "open", "Open", true);
+        workspace.setPublicActivitySearchEngines(true);
+        when(workspaceRepository.findPublicActivityWorkspace("open")).thenReturn(Optional.of(workspace));
+        when(workspaceRepository.findPublicActivityWorkspace("off")).thenReturn(Optional.empty());
+        when(publicActivityPolicy.allowed()).thenReturn(true);
+        lenient()
+                .when(provider.find(1L))
+                .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
+
+        var service = newService();
+        assertThat(service.published("open")).contains(new PublicActivity.Published(1L, "Open", false, true));
+        assertThat(service.published("off")).isEmpty();
     }
 
     @Test
