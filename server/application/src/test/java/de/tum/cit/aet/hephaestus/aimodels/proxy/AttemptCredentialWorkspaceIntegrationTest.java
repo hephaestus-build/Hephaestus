@@ -110,16 +110,9 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     private static final SourceKind SOURCE = new SourceKind("scm.pull-request.core");
     private static final String CAPTURED = "a".repeat(64);
 
-    /** Every table that a results route or a composer's model call reads or writes, by its workspace. */
-    private static final List<String> TOUCHED = List.of(
-            "review",
-            "review_practice",
-            "review_item",
-            "review_job",
-            "review_composition_basis",
-            "result",
-            "agent_run",
-            "composer_transcript_part");
+    /** Every table that a results route or a review model call reads or writes, by its workspace. */
+    private static final List<String> TOUCHED =
+            List.of("review", "review_practice", "review_item", "review_job", "result", "agent_run");
 
     @Autowired
     private ApplicationContext beans;

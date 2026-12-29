@@ -227,13 +227,6 @@ class StoredRefusalDatabaseTest {
                     "UPDATE llm_call_permit SET state='ACTIVE' WHERE pool_id=978130",
                     "ck_llm_call_permit_granted"),
             new Refusal(
-                    "a kept answer on a composer part that served none",
-                    "",
-                    """
-                    INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest,answer)
-                    VALUES(gen_random_uuid(),978001,'%s',1,'REPLY','d','{}')""".formatted(RUN),
-                    "ck_composer_transcript_part_answer"),
-            new Refusal(
                     "a resolution of an uncertain write that changes another field",
                     UNCERTAIN_ACTION,
                     "UPDATE agent_action SET uncertainty_resolution='FOUND',attempts=2 WHERE workspace_id=978001",

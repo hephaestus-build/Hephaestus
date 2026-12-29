@@ -128,6 +128,20 @@ CREATE TRIGGER review_step_changed_exports AFTER UPDATE OF content ON public.rev
         <comment>End the separate feedback runs and remove their inputs. Keep feedback that a person received, unread cards and work copies that can still be sent.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
+
+-- An unfinished erasure can only resume with stores that the current server registers.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+SET selections_json=(CAST(selections_json AS jsonb) - ARRAY['review_composition_basis','composer_transcript_part'])::text,
+    counts_json=(CAST(counts_json AS jsonb) - ARRAY['review_composition_basis','composer_transcript_part'])::text,
+    completed_json=(CAST(completed_json AS jsonb) - ARRAY['review_composition_basis','composer_transcript_part'])::text
+WHERE state IN ('PREVIEW','ERASING','FAILED')
+  AND (jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part'])
+    OR jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part'])
+    OR jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part']));
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+        ]]></sql>
+        <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 
 ALTER TABLE public.review ALTER COLUMN feedback_producer DROP DEFAULT;

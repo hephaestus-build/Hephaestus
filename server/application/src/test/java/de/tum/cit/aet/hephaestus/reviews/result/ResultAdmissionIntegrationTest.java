@@ -338,28 +338,17 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(bobsResult.getFacts()).isNotNull();
         var copy = UUID.randomUUID();
         ReviewStepFixtures.store(ws, job, copy);
-        jdbc.sql("""
-            INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,basis_version,basis_digest,
-              copy_id,expires_at,copies,tools,payload) VALUES(:job,:ws,1,2,:digest,:copy,
-              now()+interval '1 day','[]'::jsonb,'[]'::jsonb,'{"files":{"work":"shared words"}}'::jsonb)
-            """)
-                .param("job", job)
-                .param("ws", ws)
-                .param("digest", "b".repeat(64))
-                .param("copy", copy)
-                .update();
         assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
         var scope = new PersonScope(bob, List.of(), List.of());
         var stores = catalogs.stream()
                 .flatMap(c -> c.contributors().stream())
-                .filter(s -> Set.of("review_person", "result", "review_item", "review_composition_basis", "review_job")
+                .filter(s -> Set.of("review_person", "result", "review_item", "review_step", "review_job")
                         .contains(s.store()))
                 .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
-                .containsExactlyInAnyOrder(
-                        "review_person", "result", "review_item", "review_composition_basis", "review_job");
+                .containsExactlyInAnyOrder("review_person", "result", "review_item", "review_step", "review_job");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
@@ -380,19 +369,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                             row.path("person_account_id").asLong())
                                     .isEqualTo(bob));
                 }
-                assertThat(rows.toString()).doesNotContain("shared words");
+                assertThat(rows.toString()).doesNotContain("a quote");
                 contributor.erase(selection, scope);
             }
         });
         assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
-        assertThat(jdbc.sql("SELECT count(*) FROM review_composition_basis WHERE workspace_id=:ws AND job_id=:job")
-                        .param("ws", ws)
-                        .param("job", job)
-                        .query(Long.class)
-                        .single())
-                .isZero();
         assertThat(results.ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId()))
                 .extracting(Result::getDeveloperId)

@@ -628,6 +628,7 @@ This replaces the separate composition run and its retry rules in decisions 11 t
 After the last practice ends, the host runs `feedback.ts` in the same attempt.
 The server gives each reader one person and one place.
 A model call receives only that reader's results and earlier feedback.
+
 The workflow sees the reader's ID, person and place. The host keeps the input and answer.
 Private calls use the same journal with content restricted to their reader.
 

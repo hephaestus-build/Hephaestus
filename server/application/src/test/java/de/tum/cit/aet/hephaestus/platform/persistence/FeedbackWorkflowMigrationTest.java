@@ -42,6 +42,27 @@ class FeedbackWorkflowMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
 
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws('|',state,
+                    jsonb_exists_all(CAST(selections_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part']),
+                    jsonb_exists_all(CAST(counts_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part']),
+                    jsonb_exists_all(CAST(completed_json AS jsonb), ARRAY['review_composition_basis','composer_transcript_part']),
+                    jsonb_exists(CAST(selections_json AS jsonb), 'review_step'),
+                    jsonb_exists(CAST(counts_json AS jsonb), 'review_step'),
+                    jsonb_exists(CAST(completed_json AS jsonb), 'review_step'))
+                FROM person_data_request
+                WHERE id BETWEEN '00000000-0000-0000-0000-000000978094' AND '00000000-0000-0000-0000-000000978097'
+                ORDER BY id
+                """))
+                .containsExactly(
+                        "PREVIEW|f|f|f|t|t|t", "ERASING|f|f|f|t|t|t", "FAILED|f|f|f|t|t|t", "COMPLETE|t|t|t|t|t|t");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT status || '|' || encode(payload,'hex') FROM account_export WHERE account_id=978003
+                """)).containsExactly("READY|01");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT tgenabled FROM pg_trigger WHERE tgname='trg_person_data_request_reselected_exports'
+                """)).containsExactly("O");
+
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT concat_ws('|', r.feedback_writing, j.status, j.processing_status, a.kind, a.state, a.stop_reason)
                 FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)

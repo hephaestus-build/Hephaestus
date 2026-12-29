@@ -57,7 +57,6 @@ review
 review_attempt_input
 review_batch
 review_batch_target
-review_composition_basis
 review_item
 review_item_copied_identity
 review_job

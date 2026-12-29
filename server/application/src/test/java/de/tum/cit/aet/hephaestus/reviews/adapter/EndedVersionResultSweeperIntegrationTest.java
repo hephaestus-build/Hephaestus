@@ -151,34 +151,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(runs("success")).isEqualTo(successes + 1);
     }
 
-    /** A cancelled job stores no output, so the copy of the work that it kept is all that still quotes the version. */
-    @Test
-    void shouldDeleteTheCopyThatACancelledJobKeptOfAnEndedVersion() {
-        BoardWork board = boardWork(scm);
-        UUID ended = version(board);
-        UUID cancelled = cancelledJobWithCopy(pendingReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
-        UUID unsettled =
-                cancelledJobWithCopy(pendingReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "PENDING");
-        UUID ofAvailable = cancelledJobWithCopy(pendingReview(board, version(board), "LISTED", null), "DONE");
-        end(ended);
-
-        sweeper.sweepNow();
-
-        assertThat(rows("review_composition_basis", "job_id", cancelled)).isZero();
-        assertThat(rows("review_composition_basis", "job_id", unsettled))
-                .as("a job that is not settled keeps its copy")
-                .isOne();
-        assertThat(rows("review_composition_basis", "job_id", ofAvailable))
-                .as("the version is still available")
-                .isOne();
-
-        keepCopy(cancelled);
-        sweeper.sweepNow();
-        assertThat(rows("review_composition_basis", "job_id", cancelled))
-                .as("a copy alone makes the review due")
-                .isZero();
-    }
-
     @Test
     void shouldClearTheOutcomeOfAnEndedVersionWithoutAnOutput() {
         BoardWork board = boardWork(scm);
@@ -326,28 +298,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .param("trace", job.toString().replace("-", ""))
                 .update();
         return job;
-    }
-
-    private UUID cancelledJobWithCopy(UUID review, String processing) {
-        UUID job = job(scm.workspace().getId(), review, processing);
-        jdbc.sql("UPDATE review_job SET status = 'CANCELLED', output = NULL WHERE id = :id")
-                .param("id", job)
-                .update();
-        keepCopy(job);
-        return job;
-    }
-
-    /** The job's original composition inputs, with a file of the work that its review read. */
-    private void keepCopy(UUID job) {
-        jdbc.sql("INSERT INTO review_composition_basis(job_id, workspace_id, admission_attempt, basis_version,"
-                        + " basis_digest, copy_id, expires_at, copies, tools, payload) VALUES (:job, :ws, 0, 2, :digest,"
-                        + " :copy, now() + interval '1 day', '[]'::jsonb, '[]'::jsonb,"
-                        + " '{\"files\":{\"board\":\"a quote\"}}'::jsonb)")
-                .param("job", job)
-                .param("ws", scm.workspace().getId())
-                .param("digest", "b".repeat(64))
-                .param("copy", UUID.randomUUID())
-                .update();
     }
 
     private static void await(CountDownLatch latch) {
