@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;

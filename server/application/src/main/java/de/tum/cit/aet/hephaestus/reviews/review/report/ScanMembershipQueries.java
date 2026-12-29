@@ -36,7 +36,6 @@ public interface ScanMembershipQueries {
             @Nullable String practiceSlug,
             @Nullable ResultOutcome outcome,
             @Nullable String status,
-            @Nullable Boolean reused,
             @Nullable String path) {}
 
     record ProblemFilter(

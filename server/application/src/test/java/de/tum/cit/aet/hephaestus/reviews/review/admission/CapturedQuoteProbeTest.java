@@ -160,4 +160,47 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
         var probe = probe(SourceCompleteness.PARTIAL, Map.of("new:src/User.java", "class User {}"));
         assertThat(probe.presence(cited("src/User.java"))).isEqualTo(Presence.UNKNOWN);
     }
+
+    @Test
+    void anUnreadableFileCannotProveThatTheQuoteIsGone() {
+        var probe = probe(SourceCompleteness.COMPLETE, Map.of("new:src/User.java", QUOTE));
+        when(files.readText(eq("context/citable/new/src/User.java"), any()))
+                .thenReturn(Optional.empty())
+                .thenThrow(new IllegalStateException("File removed"));
+
+        assertThat(probe.presence(cited("src/User.java"))).isEqualTo(Presence.UNKNOWN);
+        assertThat(probe.presence(cited("src/User.java"))).isEqualTo(Presence.UNKNOWN);
+    }
+
+    @Test
+    void stopsSearchingAtTheBudgetButGivesTheNextCitationItsOwnBudget() {
+        var probe = probe(
+                SourceCompleteness.COMPLETE,
+                Map.of(
+                        "new:src/User.java",
+                        "x".repeat((int) CapturedQuoteProbe.SEARCH_BUDGET_CHARS) + QUOTE,
+                        "new:src/Other.java",
+                        QUOTE));
+
+        assertThat(probe.presence(cited("src/User.java"))).isEqualTo(Presence.UNKNOWN);
+        assertThat(probe.presence(cited("src/Other.java"))).isEqualTo(Presence.PRESENT);
+    }
+
+    @Test
+    void whitespaceAloneCannotShowThatCodeIsStillPresent() {
+        var probe = probe(SourceCompleteness.COMPLETE, Map.of("new:src/User.java", "class User {}"));
+        var blank = new EvidenceCitation(
+                DIFF,
+                "inputs/sources/scm/diff.patch",
+                "src/User.java",
+                CitationSide.NEW,
+                "old-head",
+                3,
+                3,
+                "  ",
+                null,
+                null);
+
+        assertThat(probe.presence(blank)).isEqualTo(Presence.UNKNOWN);
+    }
 }

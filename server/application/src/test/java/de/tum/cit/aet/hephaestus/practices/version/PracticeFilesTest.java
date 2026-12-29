@@ -32,15 +32,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** {@code McpRequestSizeFilter} has the limit, and its own test sends a request of this size. */
     private static final int MCP_REQUEST_BYTES = 2 * 1024 * 1024;
 
-    private static final Map<String, String> PACKAGE = Map.of(
-            "workflow.json",
-            "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                    + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
-                    + "\"practices\":{\"names-issue\":{\"itemKind\":\"scm.pull_request\",\"modelPurposes\":[]}}}",
-            "workflow.ts",
-            "export {};\n",
-            "prompts/check.md",
-            "Read the issue.\n");
+    private static final Map<String, String> PACKAGE = DefinitionTestFixtures.workflowFiles("Read the issue.\n");
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
@@ -315,38 +307,31 @@ class PracticeFilesTest extends BaseUnitTest {
     @Test
     void shouldRoundTripTheWorkflowPackageOfAPractice() {
         var document = offered().getFirst().definition();
-        var workflow = new FolderWorkflow("hand-off", "names-issue", PACKAGE);
+        var workflow = new FolderWorkflow("a-practice", "a-practice", PACKAGE);
 
         var written = files.write(document, workflow);
         var read = files.read("a-practice", written);
 
-        assertThat(written).containsKeys("workflow/workflow.json", "workflow/workflow.ts", "workflow/prompts/check.md");
+        assertThat(written).containsKeys("workflow.ts", "prompts/check.ts");
         assertThat(read.problems()).isEmpty();
         assertThat(read.document()).isEqualTo(document);
         assertThat(read.workflow()).isEqualTo(workflow);
     }
 
     @Test
-    void shouldRefuseAPackageThatIsIncompleteOrThatNobodyNames() {
+    void shouldRefuseAPackageWithoutItsWorkflowOrWithAnotherFile() {
         var document = offered().getFirst().definition();
-        var unnamed = bundled();
-        PACKAGE.forEach((path, text) -> unnamed.put("workflow/" + path, text));
-        assertThat(problems(unnamed))
-                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple("workflow/workflow.json", "WORKFLOW_MISSING"));
+        var incomplete = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE));
+        incomplete.remove("workflow.ts");
+        assertThat(problems(incomplete))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::message)
+                .containsExactly(tuple("workflow.ts", "Add workflow.ts."));
 
-        assertThat(problems(files.write(document, new FolderWorkflow("hand-off", "names-issue", Map.of()))))
-                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple(PracticeFiles.PRACTICE, "WORKFLOW_MISSING"));
-        assertThat(problems(files.write(document, new FolderWorkflow("Hand off", "names-issue", PACKAGE))))
-                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple(PracticeFiles.PRACTICE, "FIELD_INVALID"));
-
-        var stray = new HashMap<>(files.write(document, new FolderWorkflow("hand-off", "names-issue", PACKAGE)));
-        stray.put("workflow/README.md", "Read me.");
+        var stray = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE));
+        stray.put("prompts/README.md", "Read me.");
         assertThat(problems(stray))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
-                .containsExactly(tuple("workflow/workflow.json", "FILE_INVALID"));
+                .containsExactly(tuple("prompts/README.md", "UNKNOWN_FILE"));
     }
 
     /** The text has only quotes and line ends, the longest that JSON requires for a practice that can be saved. */
@@ -366,8 +351,8 @@ class PracticeFilesTest extends BaseUnitTest {
         assertThatThrownBy(() -> files.requireSavable(document, over))
                 .hasMessageContaining("within 768 KiB")
                 .hasMessageContaining("769 KiB")
-                .hasMessageContaining("workflow/workflow.ts (");
-        assertThat(problems(files.write(document, new FolderWorkflow("hand-off", "names-issue", over))))
+                .hasMessageContaining("workflow.ts (");
+        assertThat(problems(files.write(document, new FolderWorkflow("a-practice", "a-practice", over))))
                 .extracting(PracticeFileProblemDTO::code)
                 .containsExactly("FOLDER_TOO_LARGE");
     }
@@ -398,7 +383,7 @@ class PracticeFilesTest extends BaseUnitTest {
                         .replaceFirst("(?s)\nreviewOn:.*?\n(?=\\w)", "\nreviewOn: " + events + "\n"));
         long spare = PracticeFiles.MAX_BYTES
                 - folder.values().stream().mapToLong(PracticeFilesTest::bytes).sum();
-        folder.merge("workflow/workflow.ts", "x".repeat((int) spare), String::concat);
+        folder.merge("workflow.ts", "x".repeat((int) spare), String::concat);
 
         assertThat(problems(folder)).extracting(PracticeFileProblemDTO::code).containsExactly("FOLDER_TOO_LARGE");
     }
@@ -459,7 +444,7 @@ class PracticeFilesTest extends BaseUnitTest {
         assertThatThrownBy(() -> files.requireSavable(with(document, halves), Map.of()))
                 .hasMessageContaining("from Applies when.");
         assertThatThrownBy(() -> files.requireSavable(document, Map.of("workflow.ts", "\u001b")))
-                .hasMessageContaining("from workflow/workflow.ts.");
+                .hasMessageContaining("from workflow.ts.");
 
         // YAML can hide such a character in an escape.
         var folder = bundled();
@@ -478,12 +463,15 @@ class PracticeFilesTest extends BaseUnitTest {
 
     /** The package that fills the folder of the practice to the last KiB with this text. */
     private FolderWorkflow largest(CatalogPracticeDocument document, String text) {
-        long rest = files.write(document, new FolderWorkflow("hand-off", "names-issue", PACKAGE)).values().stream()
+        long rest = files.write(document, new FolderWorkflow("a-practice", "a-practice", PACKAGE)).values().stream()
                 .mapToLong(PracticeFilesTest::bytes)
                 .sum();
         var filled = new HashMap<>(PACKAGE);
-        filled.put("workflow.ts", text.repeat((int) ((PracticeFiles.MAX_BYTES - 1024 - rest) / bytes(text))));
-        return new FolderWorkflow("hand-off", "names-issue", filled);
+        filled.merge(
+                "workflow.ts",
+                text.repeat((int) ((PracticeFiles.MAX_BYTES - 1024 - rest) / bytes(text))),
+                String::concat);
+        return new FolderWorkflow("a-practice", "a-practice", filled);
     }
 
     private static long bytes(String text) {

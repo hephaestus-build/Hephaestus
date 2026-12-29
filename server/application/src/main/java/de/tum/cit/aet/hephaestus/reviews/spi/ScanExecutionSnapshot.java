@@ -17,7 +17,6 @@ public record ScanExecutionSnapshot(
         Set<Long> listedPracticeIds,
         long listed,
         long judged,
-        long reused,
         long withheld) {
     public ScanExecutionSnapshot {
         listedPracticeIds = Set.copyOf(listedPracticeIds);

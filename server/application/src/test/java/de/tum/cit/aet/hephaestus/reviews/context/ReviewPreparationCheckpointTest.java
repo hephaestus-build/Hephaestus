@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -39,6 +41,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewPreparationCheckpointTest extends BaseUnitTest {
     private static final byte[] FROZEN = "Frozen inputs".getBytes(StandardCharsets.UTF_8);
@@ -70,8 +73,9 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
                 inputs);
     }
 
-    private void publish(ReviewJob job) {
-        var manifest = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC())
+    private ObjectNode publish(ReviewJob job) {
+        var manifest = new JobFolderIndexBuilder(
+                        new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC())
                 .build(
                         new ItemKind("scm.pull_request"),
                         Map.of(new SourceKind("scm.repository.tree"), CaptureContribution.empty()));
@@ -84,15 +88,17 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
         when(inputs.list(job))
                 .thenReturn(List.of(
                         new AttemptInputs.RecordedFile("INDEX.json", ProvenanceDigest.sha256Hex(FROZEN), "r--------")));
+        return capture;
     }
 
-    private void restorable(ReviewJob job) {
-        publish(job);
+    private ObjectNode restorable(ReviewJob job) {
+        var capture = publish(job);
         when(inputs.content(job, "INDEX.json")).thenReturn(FROZEN);
         when(copies.withLiveAttempt(eq(job), any())).thenAnswer(invocation -> {
             Supplier<PreparedJobInputs> restore = invocation.getArgument(1);
             return restore.get();
         });
+        return capture;
     }
 
     @Test
@@ -220,5 +226,77 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
 
             assertThat(index).doesNotExist();
         }
+    }
+
+    @Test
+    void shouldIgnoreACheckpointFromAnotherRunOrAttempt() {
+        var job = job();
+        var capture = publish(job);
+        var files = files();
+        capture.put("runId", UUID.randomUUID().toString());
+        assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.NEW);
+        capture.put("runId", job.getRunId().toString()).put("attempt", job.getAttempt() + 1);
+        assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.NEW);
+    }
+
+    @Test
+    void shouldRefusePublishedInputsWhoseInventoryWasLostOrDamaged() {
+        var job = job();
+        publish(job);
+        when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .thenReturn(true);
+        var files = files();
+        when(inputs.list(job))
+                .thenReturn(List.of())
+                .thenThrow(new CheckoutUnverifiedException(
+                        CheckoutUnverifiedException.Reason.MISMATCH, "Changed inventory"));
+        assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.UNAVAILABLE);
+        assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldRecheckExpiryWhenResumingAnOtherwiseIntactCapture() {
+        var job = job();
+        var capture = restorable(job);
+        var files = files();
+        when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .thenReturn(true);
+        capture.put(JobEvidenceFiles.COPIES_EXPIRE_AT, "2000-01-01T00:00:00Z");
+        assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.UNAVAILABLE);
+        assertThatThrownBy(() -> files.resume(job, () -> {}))
+                .isInstanceOf(CheckoutUnverifiedException.class)
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void shouldRequireTheOriginalCheckoutProofOnEveryResume() throws Exception {
+        var job = job();
+        var capture = restorable(job);
+        var files = files();
+        Path folder;
+        try (var restored = files.resume(job, () -> {})) {
+            folder = Objects.requireNonNull(
+                    Objects.requireNonNull(restored.filesOnDisk().get("INDEX.json"))
+                            .getParent());
+        }
+        String target = "repos/reviewed/";
+        var checkout = Files.createDirectories(folder.resolve(target));
+        var code = Files.writeString(checkout.resolve("App.java"), "class App {}");
+        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null, null);
+        capture.withArray("directories").add(target);
+        capture.putObject(JobEvidenceFiles.CHECKOUT_KEYS).set(target, mapper.valueToTree(key));
+        assertThatThrownBy(() -> files.resume(job, () -> {}))
+                .isInstanceOf(CheckoutUnverifiedException.class)
+                .hasMessageContaining("content digest");
+        var directory = new EvidenceDirectory(target, checkout, key);
+        capture.set(
+                JobEvidenceFiles.CHECKOUTS, mapper.valueToTree(JobEvidenceFiles.checkoutDigests(List.of(directory))));
+        try (var restored = files.resume(job, () -> {})) {
+            assertThat(restored.directories()).containsExactly(directory);
+        }
+        Files.writeString(code, "changed");
+        assertThatThrownBy(() -> files.resume(job, () -> {}))
+                .isInstanceOf(CheckoutUnverifiedException.class)
+                .hasMessageContaining("content digest");
     }
 }

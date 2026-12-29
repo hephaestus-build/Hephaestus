@@ -326,8 +326,9 @@ class JobEvidenceRebuildTest {
         when(jobs.findByIdAndWorkspaceId(job.getId(), job.getWorkspaceId())).thenReturn(Optional.of(job));
         recorded(job);
         // Ended already, or by the time the built folder would be published.
+        when(writeGuard.versionEnded(job.getWorkspaceId(), job.getReviewId())).thenReturn(beforeTheRebuild);
         when(writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId()))
-                .thenReturn(beforeTheRebuild, true);
+                .thenReturn(true);
         var files = files();
 
         receipts(files)

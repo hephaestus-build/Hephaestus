@@ -110,7 +110,6 @@ A new [source contract](./item-source-contract.mdx) leaves the practice definiti
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse requires the same review digest, the same [workflow package](#workflow-packages) and the frozen model-slot method. It does not require the same practice version.
 
 ### Meaning key
 
@@ -183,44 +182,29 @@ An accepted catalog update and a reset to the catalog publish the version before
 
 ## Workflow packages
 
-A workflow package is a set of files that checks one or more practices.
-`workflow_version` stores each version of a package, and a row never changes.
-`WorkflowVersionService.save` is its only writer. The same files give the version that exists.
+A workflow package holds the files of a versioned practice check.
+`workflow_version` stores its immutable files.
+A practice version can refer to one package.
+For Standard, the release supplies a default workflow.
 
 | File | Content |
 | --- | --- |
-| `workflow.json` | The manifest lists the package name, run mode, steps, step kinds and labels. Each practice has an item kind and model purposes. The practice definition alone has the reads and the scan. |
-| `workflow.ts` | The entry point |
-| `lib/<name>.ts`, `prompts/<name>.md` | Code and prompts that the entry point uses |
+| `workflow.ts` | Main workflow, with a literal `meta` and the default function. |
+| `lib/<name>.ts` | Helper code in the package. |
 
-The save first changes each CRLF and each CR to LF, in every file. The stored text and the digest have only LF.
-The digest is the SHA-256 of all files in path order, with the byte length and a colon before each path and each text.
-`WorkflowFiles` refuses other paths, text that the database cannot store, and a package above its limits.
+The save normalizes line endings to LF before it computes the digest.
+`WorkflowFiles` checks paths, imports, metadata and file limits.
+When the main workflow calls another workflow by name, the server freezes the called files with the package.
+The practice definition owns the declared sources.
 
-A practice version names at most one package, and its own key in that package.
-An edit of the practice in the web app keeps the package. An adopted or reset version names the package of the catalog entry, if it has one.
-An update names the offered package or keeps the current check of the workspace, which can be Standard.
-The item kind of the practice must agree with the manifest. Only the practice definition names the reads and the scan.
+A custom package stays fixed with its practice version.
+An adopted or reset catalog version can select the package of the catalog entry.
+The upgrade deletes packages that contain `workflow.json`.
+Their practice versions use the default workflow after the upgrade.
+When practices in the same review have equal workflow files, the review freezes one copy.
 
-A change of the package alone does not change the [meaning key](#meaning-key), so the results stay current.
-An earlier answer is used again only if the version names the same package and key.
-
-The table records no author. A practice version records who saved it, also when it names a package.
-A package that no practice version names stays until the workspace is purged.
-
-A review stores which of its practices run together (`checks.invocations`).
-The practices of one run name the same version of a package that says `runsTogether`.
-They have the same role, the same person and the same reads.
-In a scan, each practice that checks a file gets its own run so it can read only its permitted files.
-A trial runs the package of the selected practice version.
-Every other practice with a package gets its own run.
-
-At the start of an attempt, the server stages each run that still has a practice to check ([workspace ABI](agent/agent-workspace-abi.mdx#runs-of-workflow-packages)).
-The review runner then starts the program of the run ([how it runs](agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package)).
-
-Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
-Row security shows the table only to a transaction that is bound to the workspace.
-Thus these reads use a database function that takes the workspace.
+Modules read the package through `PracticeWorkflows` in their workspace context.
+The [workflow guide](./write-a-workflow.mdx) owns the TypeScript API.
 
 ## Reading a practice from another module
 
@@ -252,7 +236,6 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 `meanings` gives the [meaning key](#meaning-key) of each version of a practice.
 `meaningKeysAt` gives the key in use for each practice at the specified time.
 `versions` also gives the current meaning key of the practice for comparison.
-`ReviewDigests.withSameDigest` gives the versions with the same review digest and workflow package for result reuse.
 `ReviewDigests.sameQuestion` compares the questions of versions for trials and review output.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.

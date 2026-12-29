@@ -270,6 +270,18 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         createProvider("gitlab-off", "GITLAB", "https://gitlab.off.test");
         createProvider("slack-team", "SLACK", "https://slack.com");
         setEnabled("gitlab-off", false);
+        webTestClient
+                .get()
+                .uri("/admin/login-providers")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[?(@.registrationId == 'gitlab-off')].use")
+                .isEqualTo("SIGN_IN")
+                .jsonPath("$[?(@.registrationId == 'slack-team')].use")
+                .isEqualTo("LINK_ONLY");
         long only = providers.resolveProviderId("GITLAB", "https://gitlab.only.test");
         long other = providers.resolveProviderId("GITLAB", "https://gitlab.other.test");
         long off = providers.resolveProviderId("GITLAB", "https://gitlab.off.test");

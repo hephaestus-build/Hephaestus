@@ -489,6 +489,16 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     @Override
+    public Set<UUID> jobsNaming(PersonScope person) {
+        if (person.accountId() == null) return Set.of();
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT DISTINCT j.id FROM review_job j
+                JOIN review_person p ON (p.workspace_id,p.review_id)=(j.workspace_id,j.review_id)
+                WHERE p.account_id=?
+                """, UUID.class, person.accountId()));
+    }
+
+    @Override
     public Set<UUID> resultsWithoutMakers(PersonScope person) {
         return unattributed.getObject().of(person);
     }

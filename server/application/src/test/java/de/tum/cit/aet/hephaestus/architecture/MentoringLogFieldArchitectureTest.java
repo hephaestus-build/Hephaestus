@@ -83,6 +83,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
                     BASE_PACKAGE + ".workspaces.authority.spi",
+                    BASE_PACKAGE + ".workspaces.contract",
                     BASE_PACKAGE + ".workspaces.spi",
                     // API schema, JSON, validation, persistence and repository declarations.
                     "com.fasterxml.jackson.annotation",

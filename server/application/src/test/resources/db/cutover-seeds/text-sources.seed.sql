@@ -43,11 +43,14 @@ $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='result' AND column_name='item_kind');
 EXECUTE format($seed$
-INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at%s)
+INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,%s,recorded_at%s)
 VALUES('00000000-0000-0000-0000-000000976821',976801,'00000000-0000-0000-0000-000000976811',976804,976805,976806,
  'native-v1',976803,'MET','The change explains its purpose.',
  '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now()%s)
-$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+$seed$, CASE WHEN EXISTS (SELECT FROM information_schema.columns
+                          WHERE table_schema='public' AND table_name='result' AND column_name='facts')
+             THEN 'facts' ELSE 'coverage' END,
+        CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
         CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');

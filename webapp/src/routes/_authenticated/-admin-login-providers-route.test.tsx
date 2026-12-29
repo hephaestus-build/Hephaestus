@@ -36,6 +36,7 @@ function provider(registrationId: string, displayName: string): LoginProviderVie
 		registrationId,
 		displayName,
 		type: "oidc",
+		use: "SIGN_IN",
 		baseUrl: `https://${registrationId}.example.test`,
 		redirectUri: `https://app.example.test/login/oauth2/code/${registrationId}`,
 		scopes: "openid profile",
@@ -137,6 +138,7 @@ describe("instance sign-in providers route", () => {
 					{
 						registrationId: "gitlab",
 						providerType: "GITLAB",
+						use: "SIGN_IN",
 						displayName: "Team GitLab",
 						baseUrl: "https://gitlab.lrz.de",
 					},
@@ -165,6 +167,7 @@ describe("instance sign-in providers route", () => {
 const github = {
 	registrationId: "github",
 	type: "GITHUB",
+	use: "SIGN_IN",
 	displayName: "GitHub",
 	baseUrl: "https://github.com",
 	redirectUri: "https://hephaestus.example.test/api/login/oauth2/code/github",
@@ -178,6 +181,7 @@ const github = {
 const acmeGitLab = {
 	registrationId: "gitlab-acme",
 	type: "GITLAB",
+	use: "SIGN_IN",
 	displayName: "ACME GitLab",
 	baseUrl: "https://gitlab.acme.test",
 	redirectUri: "https://hephaestus.example.test/api/login/oauth2/code/gitlab-acme",
@@ -274,16 +278,31 @@ const answerBothProviders = () => HttpResponse.json([github, acmeGitLab]);
 
 describe("accounts that depend on a provider for sign-in", () => {
 	it("skips the sign-in count for a provider that only connects accounts", async () => {
-		serveProviderList(() => HttpResponse.json([{ ...provider("slack", "Slack"), type: "SLACK" }]));
+		serveProviderList(() =>
+			HttpResponse.json([{ ...provider("docs", "Docs"), type: "DOCS", use: "LINK_ONLY" }]),
+		);
 		const counted = serveDependentAccounts(() => HttpResponse.json({ count: 0 }));
 		renderRouteAt("/admin/login-providers");
-		fireEvent.click(await screen.findByRole("button", { name: "Delete Slack" }, ROUTE_RENDER_WAIT));
-		const dialog = await screen.findByRole("alertdialog", { name: "Delete provider “Slack”?" });
+		fireEvent.click(await screen.findByRole("button", { name: "Delete Docs" }, ROUTE_RENDER_WAIT));
+		const dialog = await screen.findByRole("alertdialog", { name: "Delete provider “Docs”?" });
+		expect(dialog.textContent).toContain(
+			"People can no longer connect accounts with this provider.",
+		);
 		expect(
 			within(dialog).getByRole<HTMLButtonElement>("button", { name: "Delete provider" }).disabled,
 		).toBe(false);
 		expect(counted).toStrictEqual([]);
 	});
+
+	it("keeps the warning if the server does not report how a provider is used", async () => {
+		serveProviderList(() => HttpResponse.json([{ ...github, use: undefined }]));
+		serveDependentAccounts(() => HttpResponse.json({ count: 7 }));
+		renderLoginProvidersRoute();
+		const dialog = await openDisable("GitHub");
+		await within(dialog).findByText("7 accounts sign in only with this provider");
+		expect(screen.queryByText("Connect only")).toBeNull();
+	});
+
 	it("are counted again for each confirmation, before a disable and before a delete", async () => {
 		let count = 12;
 		const writes: ProviderWrite[] = [];

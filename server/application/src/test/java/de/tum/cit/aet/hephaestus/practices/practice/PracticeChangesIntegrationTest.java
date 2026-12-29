@@ -821,8 +821,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Check.Packaged folder(String practice, String prompt) {
-        return new Check.Packaged(new FolderWorkflow(
-                "hand-off", practice, DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
+        return new Check.Packaged(
+                new FolderWorkflow("hand-off", practice, DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     private static Answered answered(

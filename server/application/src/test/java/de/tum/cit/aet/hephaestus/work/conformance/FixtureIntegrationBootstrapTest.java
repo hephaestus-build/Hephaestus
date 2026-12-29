@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -141,16 +142,20 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(
-                                FixtureIntegration.KIND, Set.of(), raises(FixtureIntegration.WIDGET_ASSEMBLED)),
+                                FixtureIntegration.KIND,
+                                Set.of(),
+                                raises(FixtureIntegration.WIDGET_ASSEMBLED, FixtureIntegration.ASSEMBLY_EVENT)),
                         FixtureIntegration.manifest(
-                                UNCONNECTED_KIND, Set.of(), raises(FixtureIntegration.WIDGET_SHIPPED)))),
+                                UNCONNECTED_KIND,
+                                Set.of(),
+                                raises(FixtureIntegration.WIDGET_SHIPPED, FixtureIntegration.SHIPMENT_EVENT)))),
                 connections);
     }
 
-    private static IntegrationManifest.ReviewContribution raises(ItemEventName event) {
+    private static IntegrationManifest.ReviewContribution raises(ItemEventName event, EventTypeKey producer) {
         return new IntegrationManifest.ReviewContribution(
                 Set.of(FixtureIntegration.WIDGET),
-                Map.of(FixtureIntegration.WIDGET, Set.of(event)),
+                Map.of(event, Set.of(producer.eventType())),
                 Map.of(FixtureIntegration.WIDGET, Set.of(CopyCapability.SUMMARY)));
     }
 

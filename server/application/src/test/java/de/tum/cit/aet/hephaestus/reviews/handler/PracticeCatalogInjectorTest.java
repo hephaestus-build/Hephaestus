@@ -81,7 +81,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 original.id(),
                 original.item(),
                 original.version(),
-                original.developerId(),
+                original.people(),
                 original.practiceSlug(),
                 new PinnedPractice(
                         p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));
@@ -129,7 +129,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 original.id(),
                 original.item(),
                 original.version(),
-                original.developerId(),
+                original.people(),
                 original.practiceSlug(),
                 new PinnedPractice(
                         p.practiceId(),

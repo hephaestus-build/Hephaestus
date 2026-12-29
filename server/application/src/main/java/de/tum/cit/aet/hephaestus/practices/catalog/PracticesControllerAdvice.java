@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowFileProblem;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,6 +89,16 @@ public class PracticesControllerAdvice {
         detail.setProperty("sizeBytes", exception.sizeBytes());
         detail.setProperty("limitBytes", (long) PracticeFiles.MAX_BYTES);
         detail.setProperty("largestFiles", exception.largestFiles());
+        return detail;
+    }
+
+    @ExceptionHandler(WorkflowFileProblem.class)
+    ProblemDetail handleWorkflowFile(WorkflowFileProblem exception) {
+        var detail = problem(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Workflow file refused",
+                Objects.toString(exception.getMessage(), "The workflow file is not valid."));
+        detail.setProperty("problems", List.of(PracticeFiles.workflowProblem(exception)));
         return detail;
     }
 

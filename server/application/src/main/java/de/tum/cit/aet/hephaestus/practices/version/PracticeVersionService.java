@@ -230,7 +230,7 @@ public class PracticeVersionService {
         }
     }
 
-    /** As {@link #canRun}, without the files of the package: for a list of versions. */
+    /** As {@link #canRun}, without checking the fit of a new workflow. */
     public boolean canReview(ItemKind kind, PracticeVersion version) {
         try {
             validator.validate(kind, definitionOf(version));

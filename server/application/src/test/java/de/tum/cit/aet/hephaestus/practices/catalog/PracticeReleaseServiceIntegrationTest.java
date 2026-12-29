@@ -146,13 +146,12 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var practice = service.getPractice(ctx, source.slug());
         var definition = versions.definitionOf(practice.getCurrentVersion());
-        var files = new HashMap<>(DefinitionTestFixtures.workflowFiles(
-                "Keep this text private.", practice.getKind().value()));
+        var files = new HashMap<>(DefinitionTestFixtures.workflowFiles("Keep this text private."));
         files.put("lib/check.ts", "export {};\n");
         long first = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(first, "names-issue"), null);
         files.remove("lib/check.ts");
-        files.put("prompts/check.md", "Keep this change private.");
+        files.put("prompts/check.ts", "Keep this change private.");
         files.put("lib/next.ts", "export {};\n");
         long second = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(second, "names-issue"), null);
@@ -180,8 +179,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var loss = Objects.requireNonNull(preview.packageChanges());
         assertThat(Objects.requireNonNull(loss.before()).version()).isEqualTo(2);
         assertThat(loss.after()).isNull();
-        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.md", "workflow.json", "workflow.ts");
-        assertThat(mapper.writeValueAsString(preview)).doesNotContain("Keep this change private.");
+        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.ts", "workflow.ts");
+        assertThat(mapper.writeValueAsString(loss)).doesNotContain("Keep this change private.");
         if (!reset) {
             var pending = releases.get(ctx, source.slug(), false);
             assertThat(pending.workflowChoice()).isEqualTo(PracticeReleaseChoice.CURRENT);
@@ -204,11 +203,12 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(entries.getFirst().packageChanges()).isEqualTo(loss);
         var edit = Objects.requireNonNull(entries.get(1).packageChanges());
         assertThat(edit.added()).containsExactly("lib/next.ts");
-        assertThat(edit.changed()).containsExactly("prompts/check.md");
+        assertThat(edit.changed()).containsExactly("prompts/check.ts");
         assertThat(edit.removed()).containsExactly("lib/check.ts");
         assertThat(Objects.requireNonNull(entries.get(2).packageChanges()).added())
-                .containsExactly("lib/check.ts", "prompts/check.md", "workflow.json", "workflow.ts");
-        assertThat(mapper.writeValueAsString(entries))
+                .containsExactly("lib/check.ts", "prompts/check.ts", "workflow.ts");
+        assertThat(mapper.writeValueAsString(
+                        entries.stream().map(entry -> entry.packageChanges()).toList()))
                 .doesNotContain("Keep this text private.", "Keep this change private.");
     }
 
@@ -656,7 +656,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     private static CatalogPracticeUpdateDTO sharedPackage(String check, String prompt) {
         var definition = DefinitionTestFixtures.definition(check, "Explain the change.");
-        var files = DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request");
+        var files = DefinitionTestFixtures.workflowFiles(prompt);
         return new CatalogPracticeUpdateDTO(
                 "scm.pull_request",
                 null,

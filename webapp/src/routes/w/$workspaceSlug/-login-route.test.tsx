@@ -19,7 +19,7 @@ beforeEach(() => {
 		unauthenticatedUser,
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
 			]),
 		),
 	);
