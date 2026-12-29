@@ -31,5 +31,6 @@ it("introduces Hephaestus and opens the example of feedback for a signed-out vis
 	const example = main.getByRole("link", { name: "See an example of feedback" });
 	expect(example.getAttribute("href")).toBe("/example");
 	await userEvent.click(example);
-	await main.findByText(/A made-up pull request in a made-up web shop/u);
+	const notice = await main.findByRole("region", { name: "This is an example, not your work" });
+	expect(notice.textContent).toMatch(/A made-up pull request on GitHub/u);
 });

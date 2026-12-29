@@ -1188,7 +1188,7 @@ describe("Get started", () => {
 			});
 			await waitFor(() => expect(document.activeElement).toBe(found));
 
-			// The same invented example stays on screen when the workspace changes.
+			// The example uses the new workspace’s source and switches back with the browser history.
 			await act(async () =>
 				router.navigate({
 					to: "/w/$workspaceSlug/example",
@@ -1198,7 +1198,7 @@ describe("Get started", () => {
 			);
 			await screen.findByRole(
 				"heading",
-				{ level: 2, name: /^What the review found on #34/u },
+				{ level: 2, name: /^What the review found on !34/u },
 				ROUTE_RENDER_WAIT,
 			);
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/lab/example"));
