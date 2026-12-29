@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettin
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -65,7 +65,6 @@ public class ActivityPeopleService {
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
-    private final WorkspaceMemberships memberships;
     private final WorkspaceQueries workspaces;
     private final RepositoryReadAccess access;
     private final WorkspaceTeamSettingsService teamSettings;
@@ -93,28 +92,18 @@ public class ActivityPeopleService {
                 workspace, workspaces.organizationId(workspace).orElse(null), visibility.maxAgeSeconds());
     }
 
-    /** The monitored repositories that member Activity reads: those {@link #readable(long, Collection)} admits. */
+    /** The monitored repositories that member Activity reads: those that the reader may read on the provider. */
     private List<ActivityRepositoryDTO> repositories(long workspace, @Nullable Long organizationId) {
         var monitored = queries.repositories(workspace, organizationId);
-        var readable = readable(
-                workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList());
+        var reader = SecurityUtils.getCurrentAccountId().map(List::of).orElseGet(List::of);
+        var readable = access.confirmedForAll(
+                workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList(), () -> reader);
         return monitored.stream()
                 .filter(repository -> readable.contains(repository.id()))
                 .toList();
     }
 
-    /**
-     * The repositories among {@code repositoryIds} that every current member may read on the provider (ADR 0125
-     * decision 11), as {@link RepositoryReadAccess} confirms it.
-     */
-    Set<Long> readable(long workspace, Collection<Long> repositoryIds) {
-        return access.confirmedForAll(workspace, repositoryIds, () -> memberships.currentAccountIds(workspace));
-    }
-
-    /**
-     * The repositories among {@code repositoryIds} that one account may read on the provider, with the same proof as
-     * {@link #readable(long, Collection)}. Only for what that account alone is shown: other members can lack access.
-     */
+    /** The repositories among {@code repositoryIds} that one account may read on the provider. */
     Set<Long> readableBy(long workspace, Collection<Long> repositoryIds, long accountId) {
         return access.confirmedForAll(workspace, repositoryIds, () -> List.of(accountId));
     }

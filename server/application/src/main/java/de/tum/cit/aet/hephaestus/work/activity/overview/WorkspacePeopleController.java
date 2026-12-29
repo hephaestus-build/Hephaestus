@@ -43,7 +43,7 @@ class WorkspacePeopleController {
 
     @GetMapping("/open-work")
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    @Operation(operationId = "listMemberWork", summary = "Read the open work of team members in shared repositories")
+    @Operation(operationId = "listMemberWork", summary = "Read the open work of team members in repositories that the reader can access")
     List<MemberWorkDTO> openWork(WorkspaceContext context) {
         return people.openWork(context.id());
     }

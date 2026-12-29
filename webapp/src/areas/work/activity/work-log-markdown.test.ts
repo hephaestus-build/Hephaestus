@@ -55,7 +55,7 @@ const scope = {
 };
 
 const NOTES =
-	"<p>1 item. Days are in Europe/Berlin time.<br>Only repositories that every member may read are included.</p>";
+	"<p>1 item. Days are in Europe/Berlin time.<br>Only repositories that you may read are included.</p>";
 
 describe("workLogMarkdown", () => {
 	it("writes one linked line per piece of work, with what happened on it in words", () => {
@@ -70,7 +70,7 @@ describe("workLogMarkdown", () => {
 				"## Reviews, 21–27 September 2026",
 				"",
 				"2 items. Days are in Europe/Berlin time.",
-				"Only repositories that every member may read are included.",
+				"Only repositories that you may read are included.",
 				"",
 				"- [Group the timeline by work](https://github.com/hephaestus-build/Hephaestus/pull/123) · hephaestus-build/Hephaestus#123 · approved, 3 comments on code",
 				"- A pull request that’s no longer available · closed",

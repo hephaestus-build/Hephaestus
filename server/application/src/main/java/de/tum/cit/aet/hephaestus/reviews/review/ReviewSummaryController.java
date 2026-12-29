@@ -64,18 +64,19 @@ public class ReviewSummaryController {
     @ApiResponse(responseCode = "202", description = "Accepted")
     @ApiResponse(responseCode = "204", description = "Saved trial cancellation handled", content = @Content)
     public ResponseEntity<ReviewDTO> cancelReview(WorkspaceContext context, @PathVariable UUID reviewId) {
-        // A board review that the guard does not let the reader read reads as an unknown review (ADR 0167 decision 3).
-        var shown = queryService.requireShown(
+        var review = queryService.requireForTrialReader(
                 context.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        if (shown.isSavedTrial()) {
+        if (review.isSavedTrial()) {
             comparisons.cancelTrial(PersonAct.fromPrincipal(), context.id(), reviewId);
             return ResponseEntity.noContent().build();
         }
         reviews.cancel(context.id(), reviewId);
-        var review = queryService.view(context.id(), reviewId);
+        var cancelled = queryService.view(context.id(), reviewId);
         return ResponseEntity.status(
-                        review.status() == ReviewStatus.QUEUED || review.status() == ReviewStatus.RUNNING ? 202 : 200)
-                .body(review);
+                        cancelled.status() == ReviewStatus.QUEUED || cancelled.status() == ReviewStatus.RUNNING
+                                ? 202
+                                : 200)
+                .body(cancelled);
     }
 
     @GetMapping
@@ -105,7 +106,7 @@ public class ReviewSummaryController {
         return ResponseEntity.ok(OffsetPageDTO.from(queryService.list(
                 workspaceContext.id(),
                 filter.validated(),
-                liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow(),
+                liveOnly,
                 pageable)));
     }
 
@@ -120,7 +121,7 @@ public class ReviewSummaryController {
                 queryService.count(
                         ws.id(),
                         filter.reviews(),
-                        liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow()),
+                        liveOnly),
                 results.countResults(ws.id(), filter.results()),
                 results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));

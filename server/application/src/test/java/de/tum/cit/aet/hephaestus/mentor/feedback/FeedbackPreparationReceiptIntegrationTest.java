@@ -1518,7 +1518,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                         ReviewListSort.NEWEST,
                                         null,
                                         null),
-                                developerId,
+                                false,
                                 PageRequest.of(0, 20))
                         .getContent()));
         return output;

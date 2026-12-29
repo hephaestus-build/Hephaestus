@@ -283,7 +283,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 : findInternalPerson(scope, range, person, own);
     }
 
-    /** The caller supplies only the current page of members and repositories that every member can read. */
+    /** The caller supplies only the current page of members and repositories that the reader can read. */
     @Query(value = """
         SELECT person.id AS actorId, w.issue_type AS type, r.name_with_owner AS repository,
             w.number, w.title, w.html_url AS htmlUrl, w.id AS sourceId, w.provider_id AS providerId,

@@ -34,7 +34,7 @@ import {
 	longFeedbackDetail,
 	partialPackageFeedbackDetail,
 	POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-	PRIVATE_FEEDBACK_TEXT,
+	PRACTICE_PAGE_TEXT,
 	rejectedFeedbackDetail,
 	replacedFeedbackDetail,
 	restoredFeedbackDetail,
@@ -147,24 +147,16 @@ export const Withheld = meta.story({
 	},
 });
 
-/**
- * Feedback on a practice page: the server names nobody to staff (ADR 0125), so the sheet says where
- * the feedback goes and not for whom.
- */
-export const WithoutTheDeveloper = meta.story({
+/** Feedback on a practice page: who it is for, and its text. */
+export const OnThePracticePage = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		// The text is private to the developer, and is not reported as never composed.
-		panel.getByText(/written for the developer’s own practice pages and is withheld from admins/u);
-		await expect(panelElement.textContent).not.toContain(PRIVATE_FEEDBACK_TEXT);
-		panel.getByText("Private card in Hephaestus");
+		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
+		panel.getByText("Card on their practice pages");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
-			`Feedback · ${FEEDBACK_LOCATION_DEFS[practicePageCard.location].label}`,
+			titleOf(practicePageCard),
 		);
-		await expect(panel.getByText("Not shown")).toBeVisible();
-		await expect(panel.queryByText(/^For /u)).toBeNull();
 	},
 });
 

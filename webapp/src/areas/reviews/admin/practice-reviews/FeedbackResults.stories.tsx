@@ -6,7 +6,7 @@ import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { FeedbackResults } from "./FeedbackResults";
-import { PRIVATE_FEEDBACK_TEXT, reviewFeedback } from "./fixtures";
+import { PRACTICE_PAGE_TEXT, reviewFeedback } from "./fixtures";
 
 const [firstFeedback] = reviewFeedback;
 if (!firstFeedback) {
@@ -68,7 +68,7 @@ export const Default = meta.story({
 		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 		// No text is previewed, private or not.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
-		await expect(canvas.queryByText(PRIVATE_FEEDBACK_TEXT)).toBeNull();
+		await expect(canvas.queryByText(PRACTICE_PAGE_TEXT)).toBeNull();
 		const names = canvas
 			.getAllByRole("link", { name: /^Open feedback /u })
 			.map((link) => link.getAttribute("aria-label"));

@@ -21,6 +21,7 @@ class FeedbackReviewsService implements FeedbackReviews {
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
     private final ReviewItemRepository memberships;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<Timing> timing(long workspaceId, UUID reviewId) {
@@ -87,7 +88,7 @@ class FeedbackReviewsService implements FeedbackReviews {
     @Override
     public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(row -> !row.hiddenFromReviewHistory(readerAccountId) && BoardAudience.shown(row))
+                .filter(row -> access.permitsInHistory(row, readerAccountId) && BoardAudience.shown(row))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         return review.getId();
     }

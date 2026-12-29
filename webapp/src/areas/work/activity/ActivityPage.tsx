@@ -160,7 +160,7 @@ export function ActivityPage({
 					<EmptyState
 						icon={<HistoryIcon />}
 						title="Activity history is unavailable"
-						description="History includes only repositories Hephaestus can verify all members can read. Open work reflects your own access."
+						description="Select a repository you can read or clear the repository filter."
 						headingLevel={2}
 					/>
 				) : (

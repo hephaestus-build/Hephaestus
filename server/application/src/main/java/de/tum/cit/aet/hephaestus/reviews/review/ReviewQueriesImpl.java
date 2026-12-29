@@ -33,8 +33,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId, Pageable page) {
-        var selection = selection(ws, filter, trialRequesterId);
+    public Page<Review> search(long ws, ReviewFilterParams filter, boolean liveOnly, Pageable page) {
+        var selection = selection(ws, filter, liveOnly);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -56,8 +56,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId) {
-        return count(selection(ws, filter, trialRequesterId));
+    public long countMatching(long ws, ReviewFilterParams filter, boolean liveOnly) {
+        return count(selection(ws, filter, liveOnly));
     }
 
     private long count(Selection selection) {
@@ -70,13 +70,12 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId) {
+    private Selection selection(long ws, ReviewFilterParams filter, boolean liveOnly) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND ");
         where.append(
-                trialRequesterId == null ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
+                liveOnly ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        if (trialRequesterId != null) params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());

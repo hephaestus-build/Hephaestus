@@ -124,10 +124,6 @@ export const Default = meta.story({
 		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-		// Feedback on a practice page names nobody to staff. Feedback on the work keeps its developer: it
-		// is posted to them there, as the work names them.
-		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
-		await expect(canvas.getAllByText("Not shown").length).toBeGreaterThan(0);
 		// Staff see feedback on the work and on practice pages.
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);

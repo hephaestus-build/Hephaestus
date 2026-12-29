@@ -8,7 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/** Work on the shared repositories, without the reader's personal assignments or their review results. */
+/** Work in the repositories that the reader may read, without the reader's personal assignments or their review results. */
 public record DirectoryWorkDTO(
         @NonNull List<OpenItemDTO> open,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasMore,
