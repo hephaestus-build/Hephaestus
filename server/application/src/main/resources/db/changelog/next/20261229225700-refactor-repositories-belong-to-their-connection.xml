@@ -21,7 +21,9 @@ LOCK TABLE public.github_installation, public.workspace, public.connection, publ
 CREATE TABLE public.source_candidates AS
 SELECT c.workspace_id, c.id, c.kind, c.server_url, c.state, c.gitlab_group_id, p.id AS provider_id,
        count(*) OVER (PARTITION BY c.workspace_id) AS sources
-FROM public.connection c LEFT JOIN public.identity_provider p ON p.type=c.kind AND p.server_url=c.server_url AND c.origin IS NOT NULL
+FROM public.connection c LEFT JOIN public.identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
+    AND lower(rtrim(p.server_url,'/')) IN (c.origin,c.origin || CASE split_part(c.origin,':',1)
+        WHEN 'https' THEN ':443' WHEN 'http' THEN ':80' END)
 WHERE c.kind IN ('GITHUB','GITLAB');
 ALTER TABLE public.source_candidates ADD PRIMARY KEY (workspace_id,id);
 
@@ -210,8 +212,9 @@ CREATE TABLE public.monitor_settings AS
 SELECT a.workspace_id,a.id,a.connection_id,a.native_id,m.name_with_owner,m.generated_paths,q.base_branches
 FROM public.monitor_owners a JOIN public.repository_to_monitor m USING (workspace_id,id)
 LEFT JOIN public.review_scope_repository q ON (q.workspace_id,q.repository_monitor_id)=(a.workspace_id,a.id);
-CREATE TABLE public.lost_retries AS
-SELECT r.* FROM public.gitlab_item_retry r JOIN public.unbound_monitors d ON (d.workspace_id,d.id)=(r.workspace_id,r.monitor_id);
+CREATE TABLE public.retry_decisions AS
+SELECT r.workspace_id,r.monitor_id,r.kind,r.iid,d.rejection IS NULL AS keep
+FROM public.gitlab_item_retry r JOIN public.monitor_decisions d ON (d.workspace_id,d.id)=(r.workspace_id,r.monitor_id);
 CREATE TABLE public.lost_events AS
 SELECT e.workspace_id,e.id FROM public.item_event e JOIN public.retired_imports d
 ON (e.workspace_id,e.item_id)=(d.workspace_id,d.id) WHERE e.evidence IS NOT NULL OR e.pin_due_at IS NOT NULL;
@@ -227,6 +230,7 @@ BEGIN
     IF (SELECT count(*) FROM public.repository_to_monitor) <> (SELECT count(*) FROM public.monitor_decisions)
         OR (SELECT count(*) FROM public.item WHERE kind LIKE 'scm.%' OR kind='docs.document')
             <> (SELECT count(*) FROM public.import_bindings) + (SELECT count(*) FROM public.retired_imports)
+        OR (SELECT count(*) FROM public.gitlab_item_retry) <> (SELECT count(*) FROM public.retry_decisions)
         OR (SELECT count(*) FROM public.stopped_repository) <> (SELECT count(*) FROM public.stop_owners)
         OR (SELECT count(*) FROM public.workspace_sync_state WHERE repository_selection IS NOT NULL)
             <> (SELECT count(*) FROM public.selection_owners) THEN
@@ -246,7 +250,12 @@ BEGIN
     RAISE NOTICE 'Stops retained %, unassigned %. Readers to clear %. Retry rows to remove %',
         (SELECT count(*) FROM public.stop_owners WHERE connection_id IS NOT NULL),
         (SELECT count(*) FROM public.stop_owners WHERE connection_id IS NULL),
-        (SELECT count(*) FROM public.resource_reader),(SELECT count(*) FROM public.lost_retries);
+        (SELECT count(*) FROM public.resource_reader),(SELECT count(*) FROM public.retry_decisions WHERE NOT keep);
+    RAISE NOTICE 'Proof keys cleared on surviving monitors %, removed with monitors %. Sync timestamps reset %',
+        (SELECT count(m.proof_connection_id) FROM public.repository_to_monitor m JOIN public.monitor_owners USING(workspace_id,id)),
+        (SELECT count(m.proof_connection_id) FROM public.repository_to_monitor m JOIN public.unbound_monitors USING(workspace_id,id)),
+        (SELECT coalesce(sum(num_nonnulls(teams_synced_at,issue_types_synced_at,issue_dependencies_synced_at,sub_issues_synced_at)),0)
+            FROM public.workspace_sync_state);
     RAISE NOTICE 'Scopes retained %, lost %, lost branch filters %, lost generated paths %',
         (SELECT count(base_branches) FROM public.monitor_settings),
         (SELECT count(*) FROM public.review_scope_repository q JOIN public.unbound_monitors d
@@ -287,8 +296,8 @@ BEGIN
     ) INTO mismatch;
     IF mismatch THEN RAISE EXCEPTION 'Unexpected item retirement'; END IF;
     DELETE FROM public.resource_reader;
-    DELETE FROM public.gitlab_item_retry r USING public.lost_retries d
-        WHERE (r.workspace_id,r.monitor_id,r.kind,r.iid)=(d.workspace_id,d.monitor_id,d.kind,d.iid);
+    DELETE FROM public.gitlab_item_retry r USING public.retry_decisions d
+        WHERE NOT d.keep AND (r.workspace_id,r.monitor_id,r.kind,r.iid)=(d.workspace_id,d.monitor_id,d.kind,d.iid);
     DELETE FROM public.repository_to_monitor m USING public.unbound_monitors d
         WHERE (m.workspace_id,m.id)=(d.workspace_id,d.id);
 END $$;
@@ -324,9 +333,12 @@ CREATE UNIQUE INDEX uk_stop_connection ON public.stopped_repository(workspace_id
     NULLS NOT DISTINCT;
 -- Do not rediscover a rejected monitor as a new project with unrestricted filters.
 INSERT INTO public.stopped_repository(workspace_id,provider_id,native_id)
-SELECT DISTINCT u.workspace_id,s.provider_id,u.native_id
-FROM public.unbound_monitors u JOIN public.source_candidates s USING(workspace_id)
-WHERE s.provider_id IS NOT NULL
+SELECT u.workspace_id,s.provider_id,u.native_id
+FROM public.unbound_monitors u JOIN public.source_candidates s USING(workspace_id) WHERE s.provider_id IS NOT NULL
+UNION
+SELECT u.workspace_id,p.id,u.native_id
+FROM public.unbound_monitors u JOIN public.monitor_instances i USING(workspace_id,native_id)
+JOIN public.identity_provider p ON p.id=i.provider_id AND p.type IN ('GITHUB','GITLAB')
 ON CONFLICT DO NOTHING;
 
 -- Selection belongs to the source even while it is disconnected. Keep an unassigned choice if no owner can be proved.
@@ -368,10 +380,12 @@ REVOKE ALL ON FUNCTION public.organization_workspace(bigint), public.workspace_o
 GRANT EXECUTE ON FUNCTION public.organization_workspace(bigint), public.workspace_organizations(bigint[],bigint[]) TO hephaestus_app;
 
 -- Repositories with an exact owner supply it to the whole tree. A retired import cannot recover its old grant.
-ALTER TABLE public.item ADD COLUMN connection_id bigint,
+ALTER TABLE public.item ADD COLUMN connection_id bigint, ADD COLUMN source_tool varchar(48),
+    ADD CONSTRAINT ck_item_import CHECK ((connection_id IS NULL)=(source_tool IS NULL)),
     ADD CONSTRAINT sfk_item_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
 ALTER TABLE public.item DISABLE TRIGGER item_identity_update;
-UPDATE public.item i SET connection_id=t.connection_id FROM public.import_bindings t
+UPDATE public.item i SET connection_id=t.connection_id,source_tool=c.kind FROM public.import_bindings t
+JOIN public.connection c ON (c.workspace_id,c.id)=(t.workspace_id,t.connection_id)
 WHERE i.id=t.id AND i.workspace_id=t.workspace_id;
 DROP INDEX public.uk_item_source;
 CREATE UNIQUE INDEX uk_item_source ON public.item(workspace_id,connection_id,kind,source_id)
@@ -386,6 +400,10 @@ BEGIN
      OR (to_jsonb(NEW)-'{removed_at,source_provider_id,source_native_id}'::text[])
        IS DISTINCT FROM (to_jsonb(OLD)-'{removed_at,source_provider_id,source_native_id}'::text[])) THEN
   RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
+ IF TG_OP='INSERT' AND NEW.connection_id IS NOT NULL THEN
+  SELECT c.kind INTO NEW.source_tool FROM public.connection c
+   WHERE (c.workspace_id,c.id)=(NEW.workspace_id,NEW.connection_id);
+ END IF;
  IF TG_OP='INSERT' AND NEW.parent_id IS NOT NULL AND NOT EXISTS
    (SELECT 1 FROM public.item p WHERE p.id=NEW.parent_id AND p.workspace_id=NEW.workspace_id
        AND p.connection_id IS NOT DISTINCT FROM NEW.connection_id) THEN
@@ -403,6 +421,9 @@ BEGIN
         WHERE m.id IS NULL OR s.id IS NULL OR (m.connection_id,m.native_id,m.name_with_owner,m.generated_paths,q.base_branches)
             IS DISTINCT FROM (s.connection_id,s.native_id,s.name_with_owner,s.generated_paths,s.base_branches)
     ) OR EXISTS (SELECT FROM public.resource_reader)
+      OR EXISTS (SELECT FROM public.gitlab_item_retry r FULL JOIN (SELECT * FROM public.retry_decisions WHERE keep) d
+          USING(workspace_id,monitor_id,kind,iid) WHERE r.monitor_id IS NULL OR d.monitor_id IS NULL)
+      OR EXISTS (SELECT FROM public.repository_to_monitor WHERE proof_connection_id IS NOT NULL OR proof_state='PROVEN')
       OR EXISTS (SELECT FROM public.selection_owners o WHERE o.repository_selection='SELECTED'
           AND NOT EXISTS (SELECT FROM public.workspace_sync_state s WHERE s.workspace_id=o.workspace_id
              AND s.connection_id IS NOT DISTINCT FROM o.connection_id AND s.repository_selection='SELECTED'))
@@ -410,7 +431,8 @@ BEGIN
           WHERE (s.workspace_id,s.provider_id,s.native_id)=(o.workspace_id,o.provider_id,o.native_id)
           AND s.connection_id IS NOT DISTINCT FROM o.connection_id AND NOT s.included))
       OR EXISTS (SELECT FROM public.item i FULL JOIN public.import_bindings b USING(workspace_id,id)
-          WHERE i.connection_id IS DISTINCT FROM b.connection_id) THEN
+          LEFT JOIN public.connection c ON (c.workspace_id,c.id)=(b.workspace_id,b.connection_id)
+          WHERE (i.connection_id,i.source_tool) IS DISTINCT FROM (b.connection_id,c.kind)) THEN
         RAISE EXCEPTION 'Unexpected change to repository ownership, settings or access';
     END IF;
 END $$;
@@ -418,7 +440,7 @@ DROP VIEW public.monitor_owners,public.unbound_monitors;
 DROP TABLE public.retired_imports,public.unbound_imports,public.proof_decisions,public.verified_roots,
     public.monitor_decisions,public.monitor_instances,public.source_candidates,public.import_roots,
     public.import_bindings,public.selection_owners,public.stop_owners,public.organization_owners,
-    public.monitor_settings,public.lost_retries,public.lost_events,public.lost_activity;
+    public.monitor_settings,public.retry_decisions,public.lost_events,public.lost_activity;
 
 CREATE OR REPLACE VIEW public.repository_proof WITH (security_invoker = true) AS
     SELECT m.id AS monitor_id, m.workspace_id,

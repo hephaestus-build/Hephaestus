@@ -75,8 +75,11 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO workspace_sync_state(workspace_id,repository_selection) VALUES (981005,'SELECTED'),(981012,'SELECTED');
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
             VALUES (981021,981001,'GITLAB','981021','DISCONNECTED','{"mode":"GITLAB"}','https://b.example.test','https://b.example.test',89);
+            INSERT INTO repository(id,provider_id,native_id,organization_id,name_with_owner,is_private,is_archived,is_disabled)
+            VALUES (981200,981001,91,981001,'lab/stopped',true,false,false);
             INSERT INTO stopped_repository(workspace_id,provider_id,native_id,receipt)
-            VALUES (981001,981002,91,gen_random_uuid()),(981005,981001,91,gen_random_uuid()),(981012,981001,92,gen_random_uuid());
+            VALUES (981001,981001,91,'00000000-0000-0000-0000-000000000091'),
+                   (981001,981002,91,gen_random_uuid()),(981005,981001,91,gen_random_uuid()),(981012,981001,92,gen_random_uuid());
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
             SELECT n,w,'GITLAB',n::text,state,'{"mode":"GITLAB"}',url,url,n
             FROM (VALUES
@@ -205,6 +208,13 @@ class RepositoryConnectionMigrationTest {
                 SELECT repository_selection FROM workspace_sync_state WHERE workspace_id=981005 AND connection_id=981005
                 """)).containsExactly("SELECTED");
         assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text FROM stopped_repository WHERE workspace_id=981001 AND provider_id=981001
+                    AND native_id=91 AND receipt='00000000-0000-0000-0000-000000000091'
+                """)).containsExactly("981001");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text || '/' || source_tool FROM item WHERE id IN (981015,981021) ORDER BY id
+                """)).containsExactly("981005/GITLAB", "981032/GITLAB");
+        assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT coalesce(connection_id::text,'unassigned') FROM stopped_repository
                 WHERE workspace_id IN (981001,981005,981012) AND native_id IN (91,92) AND receipt IS NULL ORDER BY workspace_id
                 """))
@@ -212,7 +222,12 @@ class RepositoryConnectionMigrationTest {
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO repository_to_monitor(id,workspace_id,connection_id,name_with_owner,native_id,generated_paths)
                 VALUES (981020,981001,981020,'lab/api',42,'[]');
+                INSERT INTO item(workspace_id,connection_id,kind,source_id) VALUES (981001,981020,'scm.repository',981001);
                 """);
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text || '/' || source_tool FROM item
+                    WHERE workspace_id=981001 AND kind='scm.repository' AND source_id=981001 ORDER BY connection_id
+                """)).containsExactly("981001/GITLAB", "981020/GITLAB");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT monitor_id::text FROM capture_repository_observations(981001,981001,NULL)
                 """)).containsExactly("981001");

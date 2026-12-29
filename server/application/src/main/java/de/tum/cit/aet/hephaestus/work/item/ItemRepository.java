@@ -42,7 +42,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     @Query(value = """
                     SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
-                    AND (i.kind NOT LIKE 'scm.%' OR EXISTS (
+                    AND ((i.kind NOT LIKE 'scm.%' AND i.connection_id IS NULL) OR EXISTS (
                         SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id))
                     """, nativeQuery = true)
     Optional<Item> findSource(
@@ -80,7 +80,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
      */
     @Query(
             value =
-                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\", connection_id AS \"connectionId\" FROM item"
                             + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id=ANY(CAST(:sourceIds AS bigint[]))",
             nativeQuery = true)
     List<SourceItem> findSources(
@@ -89,6 +89,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("sourceIds") Long[] sourceIds);
 
     interface SourceItem {
+        @Nullable
+        Long getConnectionId();
+
         long getId();
 
         String getKind();
