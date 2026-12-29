@@ -20,6 +20,8 @@ ALTER TABLE public.review_step ADD COLUMN reader_id bigint,
 
 CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id, job_id)
     WHERE reader_id IS NOT NULL;
+CREATE INDEX idx_review_step_feedback_content ON public.review_step (workspace_id, job_id)
+    WHERE reader_key IS NOT NULL AND content IS NOT NULL;
 
 CREATE FUNCTION public.person_review_feedback_calls()
 RETURNS TABLE (id uuid, workspace_id bigint, job_id uuid, asked_at timestamptz, content jsonb)
@@ -37,8 +39,13 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH erased AS (
         DELETE FROM public.review_step s WHERE s.reader_id = public.current_owner_account()
         RETURNING 1
+    ), cleared_work AS (
+        UPDATE public.review_step s SET content = NULL
+        WHERE s.reader_id IS NULL AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+          AND s.content->'feedbackReader'->>'person' = public.current_owner_account()::text
+        RETURNING 1
     )
-    SELECT count(*) FROM erased
+    SELECT (SELECT count(*) FROM erased) + (SELECT count(*) FROM cleared_work)
 $$;
 REVOKE ALL ON FUNCTION public.erase_person_review_feedback_calls() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback_calls() TO hephaestus_app;
@@ -46,6 +53,7 @@ GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback_calls() TO hephaes
 CREATE FUNCTION public.clear_feedback_call_content() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
+    IF OLD.destination NOT IN ('ON_WORK', 'PRACTICE_PAGE') THEN RETURN OLD; END IF;
     UPDATE public.review_step s SET content = NULL
     FROM public.review_job j
     WHERE s.workspace_id = OLD.workspace_id AND j.workspace_id = s.workspace_id AND j.id = s.job_id

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits.STANDARD;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -59,6 +61,7 @@ class ReviewSteps {
     private final AgentRunAuthority authority;
     private final ReviewPermission permission;
     private final OwnerScope owners;
+    private final Removals removals;
     private final AttemptCopyReceipts receipts;
     private final Practices practices;
     private final JsonMapper json;
@@ -71,6 +74,7 @@ class ReviewSteps {
             AgentRunAuthority authority,
             ReviewPermission permission,
             OwnerScope owners,
+            Removals removals,
             AttemptCopyReceipts receipts,
             Practices practices,
             JsonMapper json,
@@ -81,6 +85,7 @@ class ReviewSteps {
         this.authority = authority;
         this.permission = permission;
         this.owners = owners;
+        this.removals = removals;
         this.receipts = receipts;
         this.practices = practices;
         this.json = json;
@@ -122,8 +127,9 @@ class ReviewSteps {
         var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
-            steps.lockJournal(workspace, job.getReviewId());
             var plan = readerPlan(job, reader);
+            if (plan != null) requireRecipient(plan.path("person").asLong());
+            steps.lockJournal(workspace, job.getReviewId());
             Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
                     ? plan.path("person").asLong()
                     : null;
@@ -193,6 +199,16 @@ class ReviewSteps {
         return plan;
     }
 
+    private void requireRecipient(AgentRunFence fence, OpenJob job, UUID stepId) {
+        steps.feedbackPerson(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), stepId)
+                .ifPresent(this::requireRecipient);
+    }
+
+    private void requireRecipient(long account) {
+        // The permission hold already shares the copy fence with the admission and pass of an erasure.
+        if (!removals.removedAccounts(Set.of(account)).isEmpty()) throw ended();
+    }
+
     private void requirePhase(OpenJob job, @Nullable String phase) {
         if (phase == null) return;
         String stored = job.getMeta();
@@ -210,8 +226,10 @@ class ReviewSteps {
 
     void start(AgentRunFence fence, UUID id) {
         held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
+            if (row.getContent() == null) throw ended();
             if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
                 steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
             return true;
@@ -223,6 +241,7 @@ class ReviewSteps {
     @Nullable
     Answer end(AgentRunFence fence, UUID id, Finish end) {
         var ended = held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
             var kind = ReviewStepKind.valueOf(row.getKind());

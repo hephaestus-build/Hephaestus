@@ -65,6 +65,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.due_review_wakes(due timestamp with time zone, max_rows integer)",
             "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
+            "public.person_review_feedback_calls()",
+            "public.erase_person_review_feedback_calls()",
             "public.erase_person_review_feedback()",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
             "public.practice_workflows(p_workspace bigint, p_ids bigint[])",

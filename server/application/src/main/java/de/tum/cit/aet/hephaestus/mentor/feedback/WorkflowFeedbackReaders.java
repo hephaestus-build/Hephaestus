@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -179,7 +178,7 @@ class WorkflowFeedbackReaders {
                         answered))
                 .toList();
         var reader = new AfterReview.Reader(
-                id(job.getReviewId(), person, place), Long.toString(person), place, stored, said);
+                AfterReview.readerId(job.getReviewId(), person, place), Long.toString(person), place, stored, said);
         var lineNotes = rows.stream()
                 .filter(row -> Objects.requireNonNull(
                                 practices.get(row.candidate().practiceId()))
@@ -203,10 +202,6 @@ class WorkflowFeedbackReaders {
                 .flatMap(read -> read.entries().stream())
                 .map(PrivateFeedbackHistory.Entry::feedback)
                 .toList();
-    }
-
-    static UUID id(UUID review, long person, AfterReview.Place place) {
-        return UUID.nameUUIDFromBytes((review + "/" + person + "/" + place).getBytes(StandardCharsets.UTF_8));
     }
 
     static FeedbackDestination destination(AfterReview.Place place) {

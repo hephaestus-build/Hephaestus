@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -28,6 +30,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 class WorkflowFeedbackTest extends BaseUnitTest {
@@ -43,6 +47,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final WorkflowFeedbackReaders readers = mock(WorkflowFeedbackReaders.class);
     private final FeedbackPreparationStore feedback = mock(FeedbackPreparationStore.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final WorkflowFeedback service = new WorkflowFeedback(
             mock(OwnerScope.class),
             admission,
@@ -53,10 +58,12 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(FeedbackHistoryQuery.class),
             feedback,
             JSON,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            meters);
 
     @BeforeEach
     void setup() {
+        service.registerMetric();
         job.setWorkspaceId(attempt.workspaceId());
         job.setReviewId(reviewId);
         when(admission.ownedJob(attempt)).thenReturn(job);
@@ -65,7 +72,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAReaderThatThisReviewDidNotGive() {
-        var elsewhere = WorkflowFeedbackReaders.id(UUID.randomUUID(), 3L, AfterReview.Place.PAGE);
+        var elsewhere = AfterReview.readerId(UUID.randomUUID(), 3L, AfterReview.Place.PAGE);
         var answer = JSON.createObjectNode().put("nothing", true);
 
         assertThatThrownBy(() -> service.check(attempt, elsewhere, answer, () -> {}))
@@ -83,7 +90,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     @Test
     void shouldRecordAnEmptyWorkAnswerAndKeepItsTimeOnRepeat() {
         var reader = new AfterReview.Reader(
-                WorkflowFeedbackReaders.id(reviewId, 3L, AfterReview.Place.WORK),
+                AfterReview.readerId(reviewId, 3L, AfterReview.Place.WORK),
                 "3",
                 AfterReview.Place.WORK,
                 List.of(),
@@ -111,13 +118,27 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepSavedResultMetadataWhenTheFeedbackWriterFails() {
+    void shouldCountACommittedFailureOnceAndKeepSavedResults() {
         job.setCapture(JSON.createObjectNode().put("answerAttempt", 0));
-        service.store(
-                attempt,
-                () -> new AfterReview.Failure("MODEL_FAILED", "The model stopped.", null),
-                (id, value) -> false,
-                () -> {});
+        var counter = meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.store(
+                    attempt,
+                    () -> new AfterReview.Failure("MODEL_FAILED", "The model stopped.", null),
+                    (id, value) -> false,
+                    () -> {});
+            service.store(
+                    attempt,
+                    () -> new AfterReview.Failure("TIME", "The review timed out.", null),
+                    (id, value) -> false,
+                    () -> {});
+            assertThat(counter.count()).isZero();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            assertThat(counter.count()).isEqualTo(1);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
 
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.FAILED);
         assertThat(review.getWorkFeedbackAt()).isNull();

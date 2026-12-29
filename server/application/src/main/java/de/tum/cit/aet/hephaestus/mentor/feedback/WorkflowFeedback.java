@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
@@ -18,6 +20,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,6 +54,12 @@ public class WorkflowFeedback implements AfterReview {
     private final FeedbackPreparationStore feedback;
     private final JsonMapper json;
     private final Clock clock;
+    private final MeterRegistry meters;
+
+    @PostConstruct
+    void registerMetric() {
+        meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED);
+    }
 
     @Override
     @Transactional
@@ -115,6 +125,8 @@ public class WorkflowFeedback implements AfterReview {
         var submitted = submission.get();
         if (submitted instanceof Failure) {
             review.setFeedbackWriting(FeedbackWriting.FAILED);
+            TransactionCallbacks.afterCommit(
+                    () -> meters.counter(MentorMetrics.REVIEW_FEEDBACK_FAILED).increment());
             forgetReaders(job);
             return;
         }
@@ -132,7 +144,7 @@ public class WorkflowFeedback implements AfterReview {
             var entry = entriesById.get(piece.reader());
             if (entry == null) continue;
             requirePlanned(entry, plan, piece.answer());
-            if (basisChanged(entry, piece.answer())) continue;
+            if (inputsChanged(entry, plan)) continue;
             if (!answered.test(piece.reader(), piece.answer()))
                 throw new JobDeliveryException("Use the answer of the journal call for this reader.");
             var retained = recordedHistory(job, entry, plan);
@@ -202,25 +214,19 @@ public class WorkflowFeedback implements AfterReview {
             }
     }
 
-    private static boolean basisChanged(WorkflowFeedbackReaders.Entry entry, JsonNode answer) {
-        var now = entry.reader().results().stream()
-                .collect(Collectors.toMap(result -> result.id().toString(), result -> result));
-        var sets = entry.reader().place() == Place.WORK
-                ? List.of(answer)
-                : answer.path("cards").values();
-        if (sets.stream()
-                .flatMap(piece -> piece.path("results").valueStream())
-                .anyMatch(id -> !now.containsKey(id.asString()))) return true;
-        if (entry.reader().place() != Place.WORK) return false;
-        for (var note : answer.path("notes")) {
-            var result = now.get(note.path("result").asString());
-            if (result == null
-                    || result.problems().stream()
-                            .flatMap(problem -> problem.evidence().stream())
-                            .noneMatch(evidence ->
-                                    evidence.index() == note.path("evidence").asInt())) return true;
-        }
-        return false;
+    private static boolean inputsChanged(WorkflowFeedbackReaders.Entry entry, JsonNode plan) {
+        var current = entry.reader().results().stream()
+                .collect(Collectors.toMap(
+                        result -> result.id().toString(),
+                        result -> result.problems().stream()
+                                .flatMap(problem -> problem.evidence().stream())
+                                .map(Evidence::index)
+                                .collect(Collectors.toSet())));
+        return plan.path("results").valueStream().map(JsonNode::asString).anyMatch(id -> {
+            var indices = current.get(id);
+            return indices == null
+                    || plan.path("evidence").path(id).valueStream().anyMatch(index -> !indices.contains(index.asInt()));
+        });
     }
 
     private WorkflowFeedbackReaders.@Nullable Entry recordedHistory(

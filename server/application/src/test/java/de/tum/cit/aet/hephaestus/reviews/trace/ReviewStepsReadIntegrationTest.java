@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
@@ -104,24 +105,41 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     void shouldGivePrivateCallWordsToTheReaderOnlyAndEraseThemWithTheirAccountData() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
-        var peer = data.member(workspace(scenario));
-        var privateCall = privateCall(review, reader, "write-page");
-        var otherCall = privateCall(review, Objects.requireNonNull(peer.getId()), "other-page");
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("""
-                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,'AUTHOR')
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "root");
+        var privateCall = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var otherCall = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
+        var otherWork = feedbackCall(review, peer, AfterReview.Place.WORK, root);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                SELECT workspace_id,review_id,?,role FROM review_person WHERE workspace_id=? AND review_id=? AND account_id=?
                 ON CONFLICT DO NOTHING
-                """, workspace(scenario), review.review().getId(), peer.getId());
-        var hidden = ok(step(review, privateCall));
+                """, peer, workspace(scenario), review.review().getId(), reader);
+        owner.update("""
+                INSERT INTO llm_usage_event (id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                             model_kind,started_at,occurred_at,pricing_state,cost_usd)
+                VALUES (gen_random_uuid(),?,'REVIEW','REVIEW_JOB',?,?,?,'CHAT',now(),now(),'PRICED',0.01)
+                """, workspace(scenario), review.jobId(), review.review().getId(), otherCall);
+        var hidden = ok(step(review, otherCall));
         assertThat(hidden.path("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(hidden.path("model").asString()).isEqualTo("STRONG");
+        assertThat(hidden.path("modelCalls").asInt()).isPositive();
+        assertThat(hidden.path("phase").isNull()).isTrue();
+        assertThat(hidden.path("parentId").isNull()).isTrue();
+        assertThat(hidden.path("key").isNull()).isTrue();
         assertNoContents(hidden);
+        assertThat(ok(step(review, root)).path("modelCalls").asInt()).isZero();
 
-        admin = "mock-jwt-member-" + peer.getId();
+        admin = "mock-jwt-member-" + peer;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(otherCall.toString(), otherWork.toString());
         notFound(ownStep(review, privateCall));
         admin = "mock-jwt-member-" + reader;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(privateCall.toString(), work.toString());
         assertThat(ok(ownStep(review, privateCall)).toString()).contains(WORDS);
         notFound(ownStep(review, otherCall));
+        notFound(ownStep(review, otherWork));
 
         transactions.executeWithoutResult(status -> {
             owners.ofJob(reader);
@@ -133,19 +151,39 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.sql("SELECT public.erase_person_review_feedback_calls()")
                             .query(Long.class)
                             .single())
-                    .isPositive();
+                    .isGreaterThanOrEqualTo(2);
         });
         notFound(ownStep(review, privateCall));
-        admin = "mock-jwt-member-" + peer.getId();
+        var retained = ok(ownSteps(review)).path("calls").path(0);
+        assertThat(retained.path("id").asString()).isEqualTo(work.toString());
+        assertThat(retained.path("contentState").asString()).isEqualTo("DELETED");
+        admin = "mock-jwt-member-" + peer;
         assertThat(ok(ownStep(review, otherCall)).toString()).contains(WORDS);
     }
 
-    private static UUID privateCall(ReviewAdmissionData.Pending review, long reader, String key) {
-        var call = succeeded(review, key);
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=gen_random_uuid()
-                WHERE workspace_id=? AND id=?
-                """, reader, workspace(review.scenario()), call);
+    private List<String> ownCallIds(ReviewAdmissionData.Pending review) {
+        return ok(ownSteps(review))
+                .path("calls")
+                .valueStream()
+                .map(call -> call.path("id").asString())
+                .toList();
+    }
+
+    private static UUID feedbackCall(
+            ReviewAdmissionData.Pending review, long reader, AfterReview.Place place, UUID root) {
+        var id = AfterReview.readerId(review.review().getId(), reader, place);
+        var privateAccount = place == AfterReview.Place.PAGE ? reader : null;
+        var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
+        var content = """
+                {"label":"%s","feedbackReader":{"person":%s,"place":"%s"},"answer":%s}
+                """.formatted(WORDS, reader, place, answer);
+        var call = store(review, id.toString(), ReviewStepView.State.SUCCEEDED, content);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                UPDATE review_step s SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?,
+                    parent_id=p.id, evidence_copy_id=p.evidence_copy_id, phase=?
+                FROM review_step p WHERE s.workspace_id=? AND s.id=? AND p.workspace_id=s.workspace_id AND p.id=?
+                """, privateAccount, id, WORDS, workspace(review.scenario()), call, root);
         return call;
     }
 

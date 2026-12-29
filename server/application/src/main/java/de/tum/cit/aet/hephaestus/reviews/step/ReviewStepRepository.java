@@ -174,6 +174,12 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("readerKey") @Nullable UUID readerKey,
             @Param("content") String content);
 
+    @NativeQuery("""
+        SELECT CAST(content->'feedbackReader'->>'person' AS bigint) FROM review_step WHERE
+        """ + CURRENT + " AND id=:id AND reader_key IS NOT NULL")
+    Optional<Long> feedbackPerson(
+            @Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
+
     @Modifying
     @NativeQuery("""
         UPDATE review_step SET started_at=clock_timestamp()
@@ -252,6 +258,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         @Nullable
         String getContent();
 
+        boolean getFeedbackCall();
+
         boolean getPrivateCall();
 
         boolean getHasContent();
@@ -276,12 +284,15 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     @NativeQuery("""
         SELECT s.id AS "id", s.job_id AS "jobId", s.call_key AS "key", s.kind, s.job_attempt AS "attempt",
-               s.parent_id AS "parentId", s.phase, s.model,
-               CAST(CASE WHEN s.kind='WORKFLOW' THEN s.content->'asked'->'practices'
+               CASE WHEN s.reader_key IS NULL THEN s.parent_id END AS "parentId",
+               CASE WHEN s.reader_id IS NULL THEN s.phase END AS phase, s.model,
+               CAST(CASE WHEN s.reader_key IS NOT NULL THEN NULL
+                         WHEN s.kind='WORKFLOW' THEN s.content->'asked'->'practices'
                          ELSE parent.content->'asked'->'practices' END AS text) AS "practices",
                usage.model_name AS "modelName", s.effort, s.reason, s.asked_at AS "askedAt",
                s.started_at AS "startedAt", s.ended_at AS "endedAt", s.status,
-               s.reader_id IS NOT NULL AS "privateCall", s.content IS NOT NULL AS "hasContent",
+               s.reader_key IS NOT NULL AS "feedbackCall", s.reader_id IS NOT NULL AS "privateCall",
+               s.content IS NOT NULL AS "hasContent",
                CASE WHEN s.reader_id IS NULL OR s.reader_id=CAST(:reader AS bigint) THEN
                     CASE WHEN CAST(:id AS uuid) IS NOT NULL THEN CAST(s.content AS text)
                          WHEN s.content IS NOT NULL THEN CAST(jsonb_build_object('label',s.content->'label') AS text)
@@ -311,13 +322,14 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
                   SELECT s.id WHERE s.kind='AGENT'
                   UNION ALL
                   SELECT child.id FROM review_step child
-                  WHERE s.kind='WORKFLOW' AND child.kind='AGENT' AND child.parent_id=s.id
+                  WHERE s.kind='WORKFLOW' AND child.kind='AGENT' AND child.reader_key IS NULL AND child.parent_id=s.id
                     AND child.workspace_id=s.workspace_id AND child.job_id=s.job_id AND child.evidence_copy_id=s.evidence_copy_id
               )
         ) usage ON true
         WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
           AND (CAST(:id AS uuid) IS NULL OR s.id=:id)
-          AND (NOT :feedbackOnly OR s.reader_key IS NOT NULL)
+          AND (NOT :feedbackOnly OR s.reader_id=CAST(:reader AS bigint)
+               OR (s.reader_id IS NULL AND s.reader_key=CAST(:workReader AS uuid)))
         ORDER BY s.asked_at,s.id
         """)
     List<Row> findSteps(
@@ -325,7 +337,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("reviewId") UUID reviewId,
             @Param("id") @Nullable UUID id,
             @Param("reader") @Nullable Long reader,
-            @Param("feedbackOnly") boolean feedbackOnly);
+            @Param("feedbackOnly") boolean feedbackOnly,
+            @Param("workReader") @Nullable UUID workReader);
 
     @NativeQuery("""
         SELECT s.id FROM review_step s

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,10 @@ public interface AfterReview {
             Supplier<Submission> submission,
             BiPredicate<UUID, JsonNode> answered,
             Runnable requireAuthority);
+
+    static UUID readerId(UUID review, long person, Place place) {
+        return UUID.nameUUIDFromBytes((review + "/" + person + "/" + place).getBytes(StandardCharsets.UTF_8));
+    }
 
     enum Place {
         WORK,
