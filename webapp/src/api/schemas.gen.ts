@@ -10969,7 +10969,7 @@ export const PersonDataStoreSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT", "OPEN_WRITES"],
+	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
 } as const;
 
 export const PersonalAiModelSchema = {

@@ -5763,7 +5763,7 @@ export type PersonDataStore = {
 	state: PersonDataAdminPersonDataStoreState;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "OPEN_WRITES";
 
 /**
  * A model of the instance, as personal conversations can use it
