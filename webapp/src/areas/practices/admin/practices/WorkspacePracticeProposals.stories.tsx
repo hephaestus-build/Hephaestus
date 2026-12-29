@@ -19,7 +19,7 @@ const proposal: PracticeProposal = {
 	versionNumber: 5,
 	expectedVersionId: "501",
 	trialState: "ANSWERED",
-	ownTrialId: "trial",
+	trialId: "trial",
 };
 const draft: PracticeProposal = {
 	...proposal,
@@ -27,9 +27,9 @@ const draft: PracticeProposal = {
 	versionNumber: 1,
 	expectedVersionId: "505",
 	trialState: "NOT_TRIED",
-	ownTrialId: undefined,
+	trialId: undefined,
 };
-const answeredDraft: PracticeProposal = { ...draft, trialState: "ANSWERED", ownTrialId: "trial" };
+const answeredDraft: PracticeProposal = { ...draft, trialState: "ANSWERED", trialId: "trial" };
 /** One proposal, open, whose trials gave no outcome to show. */
 const only = (row: PracticeProposal) => ({
 	state: { status: "ready" as const, proposals: [row] },
@@ -91,7 +91,7 @@ const meta = preview.meta({
 
 export const ProposedChange = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
+		await expect(canvas.getByText("Latest trial · Met")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Save draft" })).toBeNull();
 		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
 		await expect(canvas.getByText("Explain the risk.")).toBeVisible();
@@ -203,12 +203,12 @@ export const NewPracticeAnswered = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
-		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
+		await expect(canvas.getByText("Latest trial · Met")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Save draft" })).toBeNull();
 	},
 });
 export const ChangeNotTried = meta.story({
-	args: only({ ...proposal, trialState: "NOT_TRIED", ownTrialId: undefined }),
+	args: only({ ...proposal, trialState: "NOT_TRIED", trialId: undefined }),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not tried")).toBeVisible();
 		await expect(canvas.getByText("Nobody has tried this on real work yet.")).toBeVisible();
@@ -279,11 +279,11 @@ export const NoOutcome = meta.story({
 		await expect(canvas.getByText("Trial complete. It has no outcome to show.")).toBeVisible();
 	},
 });
-export const AnotherAdminRanTheTrial = meta.story({
+export const WithoutRepositoryAccess = meta.story({
 	args: { result: undefined },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Trial complete. Another admin ran it, so you cannot see the outcome."),
+			canvas.getByText("Trial complete. You need access to the repository to see the outcome."),
 		).toBeVisible();
 	},
 });

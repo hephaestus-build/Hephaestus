@@ -175,23 +175,12 @@ export function ReviewReportPage({
 }
 
 const EXPORT_REFUSAL_ID = "review-report-export-refusal";
-const PUBLIC_ONLY_REASON: Record<
-	ScanReport["availability"]["repositoryVisibility"],
-	string | undefined
-> = {
-	PUBLIC: undefined,
-	NOT_PUBLIC:
-		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
-	UNCONFIRMED:
-		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
-};
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
-	// The server refuses the export too; the reason shows before anyone tries (ADR 0125 decision 7).
 	const refusal =
 		reportProgress(report.status) === "active"
 			? "SARIF export is available when the review has ended."
-			: PUBLIC_ONLY_REASON[report.availability.repositoryVisibility];
+			: undefined;
 	return (
 		<div className="flex min-w-0 flex-col items-start gap-2 @2xl/page-header:items-end">
 			<Button

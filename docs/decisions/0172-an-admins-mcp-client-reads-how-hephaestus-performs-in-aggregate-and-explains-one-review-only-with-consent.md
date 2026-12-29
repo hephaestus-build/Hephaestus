@@ -7,6 +7,8 @@
 
 **Amends:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (§ Data contract: "No tool returns … any count of results, outcomes or feedback"; its revisit trigger "Admins ask to read outcomes or feedback from a client")
 
+**Amended by:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) (2026-12-28). It ends the two limits of the amendment of 2026-12-07, which this file no longer holds: a count needs at least 5 people, and `explain_review` returns results only inside a validation or a correction. `explain_review` and `get_practice_insights` do not exist yet.
+
 **Builds on:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
@@ -207,4 +209,4 @@ Not enforced. The changes that add practice insights and `explain_review` must a
 ## Update — 2026-12-28: no team projects
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
-No review has a team audience. A board review names no person.
+No review has a team audience. The observations of a board review name no person.

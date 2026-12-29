@@ -205,16 +205,10 @@ public class Review {
     private JsonNode checks = JsonNodeFactory.instance.objectNode();
 
     /**
-     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, so
-     * to anyone else it reads as unknown. The other admins see only the trial state of its practice (ADR 0118).
+     * Whether this is a trial that someone other than {@code accountId} started.
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
-    }
-
-    /** A saved trial belongs on the comparison and trial routes, which check the current case access. */
-    public boolean hiddenFromReviewHistory(long accountId) {
-        return isSavedTrial() || isTrialOfAnother(accountId);
     }
 
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */

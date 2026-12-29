@@ -30,6 +30,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import {
@@ -429,9 +430,7 @@ function RequestCard({
 					{request.state === "PREVIEW" && (
 						<>
 							A delivery covers only records that this preview found. An erasure searches for the
-							data again. The page does not show how much each store holds, because that would tell
-							you how the person uses Hephaestus. This preview expires{" "}
-							<RelativeTime value={request.expiresAt} upcoming />.
+							data again. This preview expires <RelativeTime value={request.expiresAt} upcoming />.
 						</>
 					)}
 					{waitingForWrites &&
@@ -532,6 +531,7 @@ function RequestCard({
 							<TableHeader>
 								<TableRow>
 									<TableHead>Store</TableHead>
+									<TableHead numeric>Records</TableHead>
 									{processed && <TableHead>State</TableHead>}
 								</TableRow>
 							</TableHeader>
@@ -541,6 +541,7 @@ function RequestCard({
 										<TableCell>
 											<code>{store.name}</code>
 										</TableCell>
+										<TableCell numeric>{formatNumber(store.records)}</TableCell>
 										{processed && <TableCell>{STORE_STATE_LABELS[store.state]}</TableCell>}
 									</TableRow>
 								))}

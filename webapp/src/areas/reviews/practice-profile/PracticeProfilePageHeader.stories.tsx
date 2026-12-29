@@ -6,7 +6,7 @@ import { conversation, document, pullRequest } from "@/stories/practice-profile-
 import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
 import { inStoryYear } from "@/stories/story-clock";
 
-import { PracticeProfilePageHeader, PROFILE_AUDIENCE } from "./PracticeProfilePageHeader";
+import { PRACTICE_PROFILE_INTRO, PracticeProfilePageHeader } from "./PracticeProfilePageHeader";
 
 /** The ring's legend. */
 const LEGEND = "Practices by standing";
@@ -169,30 +169,26 @@ export const Empty = meta.story({
 });
 
 /**
- * The title, the introduction with who can see the page, and the destination stand while the counts
+ * The title, the introduction with who reads an answer, and the destination stand while the counts
  * load; only the chip and the counts wait, and no count is shown as zero in the meantime.
  */
 export const Loading = meta.story({
 	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Practices");
-		await expect(canvas.getByRole("button", { name: "Who can see this page" })).toBeVisible();
+		await expect(canvas.getByText(PRACTICE_PROFILE_INTRO)).toBeVisible();
 		await expect(canvas.queryByText("16 practices in 5 groups")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: LEGEND })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "See all practice groups" })).toBeVisible();
 	},
 });
 
-/**
- * Who can see the page stays beside the intro, a place that does not go away. No admin opens the
- * page, and the results admins see on the work name nobody.
- */
-export const SaysWhoCanSeeIt = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Who can see this page" }));
-		const popup = within(await settledPopup());
-		await expect(popup.getByText(PROFILE_AUDIENCE)).toBeVisible();
-		await expect(popup.queryByText(/read-only view|per-person/iu)).toBeNull();
+/** A rating saves at once, so the page says who reads an answer before the reader gives one. */
+export const SaysWhoReadsAnAnswer = meta.story({
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/Your workspace admins can read your new answers to feedback\./u),
+		).toBeVisible();
 	},
 });
 

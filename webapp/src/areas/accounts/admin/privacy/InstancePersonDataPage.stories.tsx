@@ -23,7 +23,11 @@ function stores(
 	open: PersonDataRequest["stores"][number]["state"],
 	done: string[] = [],
 ): PersonDataRequest["stores"] {
-	return storeNames.map((name) => ({ name, state: done.includes(name) ? "DONE" : open }));
+	return storeNames.map((name, index) => ({
+		name,
+		records: index * 700,
+		state: done.includes(name) ? "DONE" : open,
+	}));
 }
 
 const request = {
@@ -142,7 +146,8 @@ export const Preview = meta.story({
 		await expect(canvas.queryByRole("cell", { name: "slack_message" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("cell", { name: "slack_message" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "slack_message 2,800" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "conversation 0" })).toBeVisible();
 		await expect(canvas.queryByRole("columnheader", { name: "State" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
@@ -483,8 +488,8 @@ export const Running = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Done in 2 of 7 stores\./u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("row", { name: "feedback Done" })).toBeVisible();
-		await expect(canvas.getByRole("row", { name: "user Not done yet" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "feedback 700 Done" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user 3,500 Not done yet" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
@@ -510,7 +515,7 @@ export const Failed = meta.story({
 			"Account 42: name not known",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("row", { name: "user Not confirmed" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user 3,500 Not confirmed" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
 	},
 });
