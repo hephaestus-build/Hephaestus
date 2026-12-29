@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.events;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /**
  * A team workspace was created. It is published inside the transaction that creates the workspace, before its
