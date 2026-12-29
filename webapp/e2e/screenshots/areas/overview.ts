@@ -1154,7 +1154,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			answerReview(params.reviewId, (review) => HttpResponse.json(reviewTrace(review))),
 		),
 		http.get(`${list}/:reviewId`, ({ params }) =>
-			answerReview(params.reviewId, (review) => HttpResponse.json(reviewDetail(review))),
+			params.reviewId === "by-practice"
+				? undefined
+				: answerReview(params.reviewId, (review) => HttpResponse.json(reviewDetail(review))),
 		),
 	];
 }

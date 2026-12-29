@@ -1,130 +1,184 @@
 {
 	"accepted": [
 		{
-			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 7051,
+			"load": "entry",
+			"growthBytes": 2247,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 2866,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-practices-tabs.ts",
-			"growthBytes": 7157,
+			"growthBytes": 1385,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 13292,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 235926,
+			"growthBytes": 157141,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 13328,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 248826,
+			"growthBytes": 13396,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 1633,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1116,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 1034,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/releases.tsx?tsr-split=component",
-			"growthBytes": 5465,
+			"growthBytes": 1730,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
-			"growthBytes": 1460,
+			"growthBytes": 1150,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 5534,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 1278,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 6972,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 1263,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 1647,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 5274,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 4717,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 155113,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Workspace Overview and Reviews load their reader-scoped counts and linked case details on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceId.{-$practiceTab}.tsx?tsr-split=component",
-			"growthBytes": 340200,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.new.tsx?tsr-split=component",
-			"growthBytes": 196871,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
-			"growthBytes": 7657,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=loader",
-			"growthBytes": 3950,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
-		},
-		{
-			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 4719,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 226802,
+			"growthBytes": 229878,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Workspace Overview and Reviews load their reader-scoped counts and linked case details on the routes that use them."
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 2787,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 2753,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 2848,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 2356,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 1416,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"growthBytes": 1066,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview_.activity.tsx?tsr-split=component",
+			"growthBytes": 95732,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 137781,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceId.{-$practiceTab}.tsx?tsr-split=component",
+			"growthBytes": 363932,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.calibration.tsx?tsr-split=component",
+			"growthBytes": 93026,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.manage.tsx?tsr-split=component",
+			"growthBytes": 242164,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.new.tsx?tsr-split=component",
+			"growthBytes": 197343,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.results.tsx?tsr-split=component",
+			"growthBytes": 93022,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
+			"growthBytes": 1385,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=loader",
+			"growthBytes": 3135,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 1596,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 1415,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 13296,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "Practice pages load the guide, editable workflow files, version history and saved-case comparisons on demand. The separate results, calibration and management routes share their review tables and editing controls."
 		}
 	]
 }
