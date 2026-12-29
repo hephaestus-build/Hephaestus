@@ -9,7 +9,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
-import { LastUpdated } from "./OperatorDocument";
+import { LastUpdated } from "./LastUpdated";
 import type { SiteReader } from "./OperatorText";
 
 const PAGES = [

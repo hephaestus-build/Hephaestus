@@ -412,6 +412,7 @@ public class OpenAPIConfiguration {
         for (String number : List.of("sizeBytes", "limitBytes", "maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
+        members.put("people", new IntegerSchema().format("int32"));
         members.put("minPeople", new IntegerSchema().format("int32"));
         for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));

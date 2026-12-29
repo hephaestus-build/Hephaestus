@@ -529,7 +529,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(0);
     }
 
-    /** A practice-page piece has no copy on either path, and staff do not read its text. */
+    /** A practice-page piece has no copy on either path. */
     @Test
     @WithAdminUser
     void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
@@ -557,7 +557,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.body")
                     .isEmpty()
                     .jsonPath("$.textHidden")
-                    .isEqualTo(true)
+                    .isEqualTo(false)
                     .jsonPath("$.copies.length()")
                     .isEqualTo(0);
         }

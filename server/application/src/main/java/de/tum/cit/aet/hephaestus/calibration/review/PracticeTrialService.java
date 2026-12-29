@@ -135,7 +135,7 @@ public class PracticeTrialService {
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
         var review = trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .filter(found -> Objects.equals(found.requestedById(), accountId))
+                .filter(found -> trials.mayRead(workspaceId, found, accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
@@ -181,7 +181,7 @@ public class PracticeTrialService {
     }
 
     /**
-     * Whether the admin who started the trial may still read what it found through an MCP client. On a person's work,
+     * Whether an admin who may read the trial may still read what it found through an MCP client. On a person's work,
      * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
      * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
      * words the trial copied.
@@ -190,7 +190,7 @@ public class PracticeTrialService {
         var review = trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
                 .orElse(null);
-        if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
+        if (review == null || !trials.mayRead(workspaceId, review, accountId)) return false;
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.

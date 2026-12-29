@@ -91,11 +91,9 @@ These limits apply to workspace owners and instance admins too.
 
 ### What can other members see?
 
-Members see activity in repositories that Hephaestus can confirm every member may read, including public repositories.
+Members see activity only in repositories that Hephaestus can confirm they may read, including public repositories.
 The [Workspace tab of Practices](./practices-across-the-workspace) includes your observations in counts without names.
-It hides exact counts of one to four developers.
-If a bar has such a part, it hides all parts and can show only the total.
-[Changes in counts](./practices-across-the-workspace#small-counts) can still tell someone how your work went.
+In a small workspace, a member can sometimes tell from a count where you stand.
 
 Current workspace members who open the plugin on the same board can read its feedback and observations, including those from earlier reviews.
 [Board reviews](./practice-reviews#who-reads-the-feedback) explains how copies of a board affect access.
@@ -110,10 +108,11 @@ Neither shows its observation outcomes. The **Overview** figures also leave them
 Feedback details omit the personal observations behind the feedback.
 Admins cannot filter by person, but a link to the work can identify you.
 
-- **Feedback on your Practices page.** Admins see that it exists and its delivery status, without your name or the text.
+- **Feedback on your Practices page.** Admins see your name, the text and the delivery status. They cannot open the page itself.
 - **Feedback for the work.** Admins can see your name and the text, even if Hephaestus did not post it.
 - **Feedback in conversation.** The review screens omit it, including whether and when you received it.
-- **Board reviews.** Admins see status, cost, coverage and day. Admin pages omit the board, its title and its observations.
+- **Review requests.** The details of a review name the person who asked for it.
+- **Board reviews.** Admins see that you asked for the review, with your name, and its status, cost, coverage and day. Admin pages omit the board, its title and its observations.
 
 ### Can an admin see how I responded?
 
@@ -132,8 +131,9 @@ Someone who knows the work can still guess why feedback or reviews stopped.
 ### Can an admin test a practice on my work?
 
 A workspace admin can try a practice on your work to improve it.
-Only that admin can read the trial’s findings, reasons and cited lines.
-If the admin uses an AI client to read the result, the client can send it to its own model provider.
+Each workspace admin sees in the list of reviews that the trial ran, on which work and with which status.
+Workspace admins who may read the repository can read what the trial found and the lines it cites.
+If an admin uses an AI client to read the result, the client can send it to its own model provider.
 The trial gives you no feedback and adds no observation about you.
 **No AI** prevents trials on your pull requests, merge requests and issues.
 
@@ -145,7 +145,7 @@ They can open settings and the review queue and see delivery totals in review su
 The results, problems, feedback and work traces require a workspace admin or owner role in that workspace.
 
 - **Security log.** Instance admins can read and export security events, including sign-ins. An event can include your name, email address, IP address and browser.
-- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for eligible public repositories. Instance admins can do this when they open the workspace as an admin. A report can quote files that contain names.
+- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for repositories that Hephaestus can confirm they may read on GitHub or GitLab. Instance admins can do this when they open the workspace as an admin. A report can quote files that contain names.
 - **Product feedback.** Instance admins see reports with your name and email address. With GitHub filing on, even a private report can reach an AI provider and a private GitHub repository.
 
 ### What does a research export include? [#research-exports]

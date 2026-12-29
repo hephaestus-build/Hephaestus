@@ -7,7 +7,6 @@ import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/s
 import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { evidenceSourceDef } from "./evidence-source-defs";
 import { copyKindsPhrase } from "./feedback-copy-defs";
-import { adminWithheldText } from "./feedback-destination-defs";
 import { itemEventReasonSentence } from "./item-event-defs";
 import {
 	partialReviewScope,
@@ -121,16 +120,6 @@ describe("an open enum value that this build does not know", () => {
 		expect(claimCurrentnessNote({ currentness: value })).toBe(
 			"This version of Hephaestus cannot tell whether this observation is current.",
 		);
-	});
-
-	it("keeps the text of feedback for an unknown destination withheld from admins", () => {
-		expect(adminWithheldText(value)).toStrictEqual({
-			title: "Text is withheld",
-			detail:
-				"This version of Hephaestus does not recognize where this feedback goes, so it does not show the text.",
-		});
-		expect(adminWithheldText("ON_WORK")).toBeUndefined();
-		expect(adminWithheldText("PRACTICE_PAGE")?.title).toBe("Text is private to the developer");
 	});
 
 	it("counts a copy of an unknown kind as a copy of another kind", () => {

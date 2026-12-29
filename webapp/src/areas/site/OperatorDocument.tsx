@@ -18,6 +18,7 @@ import { OutboundMark } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 
 import { DocumentTable } from "./DocumentTable";
+import { LastUpdated } from "./LastUpdated";
 import type { DocumentHeading, DocumentOutline, DocumentSection } from "./lib/document-outline";
 import { remarkHeadingIds } from "./lib/remark-heading-ids";
 
@@ -185,10 +186,6 @@ export function NoticeTitle({ title, updated }: { title: string; updated: string
 			{hasText(updated) && <LastUpdated>{updated}</LastUpdated>}
 		</div>
 	);
-}
-
-export function LastUpdated({ children }: { children: string }) {
-	return <p className="text-sm text-muted-foreground">Last updated: {children}</p>;
 }
 
 /**

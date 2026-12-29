@@ -164,8 +164,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     /**
      * ADR 0141 decision 2: a dataset has at least 20 participants. Below that floor a release is refused with
-     * {@code research-too-few-participants}, and nothing is recorded. The problem names the floor, never the number of
-     * participants (ADR 0125 decision 14).
+     * {@code research-too-few-participants}, and nothing is recorded.
      */
     @Test
     void shouldRefuseAReleaseBelowTheMinimumOfTwentyParticipants() {
@@ -181,8 +180,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
                     assertThat(refused.getBody().getType()).isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri());
                     assertThat(refused.getBody().getDetail())
-                            .isEqualTo("After every filter, it would have fewer than 20 participants. A research"
-                                    + " dataset needs at least 20 participants, so nothing was exported.");
+                            .isEqualTo(
+                                    "After every filter, it has 1 of 20 participants that a research dataset needs, so"
+                                            + " nothing was exported.");
                 });
         request(Entry.RELEASE, token(admin, Instant.now()))
                 .bodyValue(new ReleaseResearchDatasetDTO(Long.toString(workspace), day, day, useUntil()))
@@ -192,6 +192,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri().toString())
+                .jsonPath("$.people")
+                .isEqualTo(1)
                 .jsonPath("$.minPeople")
                 .isEqualTo(FLOOR);
         assertThat(releasedIn(workspace)).isZero();
