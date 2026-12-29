@@ -9,6 +9,7 @@
             "platform::http",
             "platform::metric-names",
             "platform::persistence",
+            "platform::ratelimit",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

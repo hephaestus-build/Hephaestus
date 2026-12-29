@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.auth.ratelimit;
+package de.tum.cit.aet.hephaestus.platform.ratelimit;
 
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;

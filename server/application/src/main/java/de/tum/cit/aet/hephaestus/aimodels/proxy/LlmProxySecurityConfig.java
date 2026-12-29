@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.springframework.security.oauth2.core.authorization.OAuth2AuthorizationManagers.hasScope;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
@@ -14,6 +11,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
 import jakarta.servlet.DispatcherType;
@@ -120,9 +120,8 @@ class LlmProxySecurityConfig {
         RequestMatcher resultUpload = paths.matcher(HttpMethod.POST, "/internal/llm/runtime/{id}/result");
         RequestMatcher bodies = modelCalls;
         RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads, resultUpload);
-        var limit = new AuthRateLimitProperties.Limit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
-        var sourceLimit =
-                new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
+        var limit = new BucketLimit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
+        var sourceLimit = new BucketLimit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
 
         http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), capabilities))
                 .csrf(csrf -> csrf.disable())
@@ -204,8 +203,7 @@ class LlmProxySecurityConfig {
                 new NegatedRequestMatcher(turnPartial));
         RequestMatcher stepBodies = PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/steps/**");
-        var sourceLimit =
-                new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
+        var sourceLimit = new BucketLimit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
         var authentication = new SandboxTokenAuthenticationFilter(jwtVerifier, sandboxes.getIfAvailable(), accounting);
         http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), AGENT_ROUTES))
                 .csrf(csrf -> csrf.disable())
