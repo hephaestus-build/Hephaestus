@@ -19617,6 +19617,48 @@ paths:
       summary: Show the practice review queue as it stands now
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/repository-history:
+    get:
+      operationId: getRepositoryReviewHistory
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: repositoryItemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryReviewHistory"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the last repository review that ended
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/results:
     get:
       operationId: listReviewResults
@@ -29904,6 +29946,29 @@ components:
       - SENT
       - UNCONFIRMED
       - NOT_SENT
+    LastRepositoryReview:
+      type: object
+      properties:
+        cost:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCost"
+          - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        files:
+          type:
+          - "null"
+          - integer
+          format: int64
+          description: Distinct files listed across practices
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+      required:
+      - cost
+      - createdAt
+      - files
+      - status
     LatestRelease:
       type: object
       description: |-
@@ -36213,6 +36278,15 @@ components:
       - id
       - name
       - nameWithOwner
+    RepositoryReviewHistory:
+      type: object
+      properties:
+        lastReview:
+          anyOf:
+          - $ref: "#/components/schemas/LastRepositoryReview"
+          - type: "null"
+      required:
+      - lastReview
     RepositoryReviewRequest:
       type: object
       properties:

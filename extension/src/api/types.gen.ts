@@ -4146,6 +4146,16 @@ export type LastEmail = {
 
 export type LastEmailResult = "SENT" | "UNCONFIRMED" | "NOT_SENT";
 
+export type LastRepositoryReview = {
+	cost: ReviewCost | null;
+	createdAt: string;
+	/**
+	 * Distinct files listed across practices
+	 */
+	files: null | number;
+	status: ReviewStatus;
+};
+
 /**
  * A published release. <code>schemaMigrations</code> is the flag the release workflow publishes for
  * that one release and is absent when the notes carry none; it says nothing about releases
@@ -7783,6 +7793,10 @@ export type RepositoryInfo = {
 	 * Full name including owner (e.g., 'owner/repo')
 	 */
 	nameWithOwner: string;
+};
+
+export type RepositoryReviewHistory = {
+	lastReview: LastRepositoryReview | null;
 };
 
 export type RepositoryReviewRequest = {
@@ -28240,6 +28254,44 @@ export type GetReviewQueueResponses = {
 };
 
 export type GetReviewQueueResponse = GetReviewQueueResponses[keyof GetReviewQueueResponses];
+
+export type GetRepositoryReviewHistoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		repositoryItemId: string;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/repository-history";
+};
+
+export type GetRepositoryReviewHistoryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetRepositoryReviewHistoryError =
+	GetRepositoryReviewHistoryErrors[keyof GetRepositoryReviewHistoryErrors];
+
+export type GetRepositoryReviewHistoryResponses = {
+	/**
+	 * OK
+	 */
+	200: RepositoryReviewHistory;
+};
+
+export type GetRepositoryReviewHistoryResponse =
+	GetRepositoryReviewHistoryResponses[keyof GetRepositoryReviewHistoryResponses];
 
 export type ListReviewResultsData = {
 	body?: never;

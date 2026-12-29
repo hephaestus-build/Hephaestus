@@ -1,7 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { reviewRepositoryMutation } from "@/api/@tanstack/react-query.gen";
+import {
+	getRepositoryReviewHistoryOptions,
+	reviewRepositoryMutation,
+} from "@/api/@tanstack/react-query.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type {
 	RepositoryReviewInput,
@@ -19,6 +22,17 @@ export function useReviewRepository(workspaceSlug: string) {
 	// One key per choice: a retry after a lost answer finds the review it already started.
 	const [request, setRequest] = useState<{ input: RepositoryReviewInput; key: string }>();
 	const repositories = useMonitoredRepositories(workspaceSlug, open);
+	const [chosen, setChosen] = useState<string | null>(null);
+	const history = useQuery({
+		...getRepositoryReviewHistoryOptions({
+			path: { workspaceSlug },
+			query: { repositoryItemId: chosen ?? "" },
+		}),
+		enabled: open && chosen !== null,
+		staleTime: 0,
+		retry: false,
+	});
+	const unavailable = history.isError ? "error" : "loading";
 	const mutation = useMutation({
 		...reviewRepositoryMutation(),
 		onSuccess: (_review, { path }) => {
@@ -44,6 +58,7 @@ export function useReviewRepository(workspaceSlug: string) {
 	return {
 		onOpen: () => {
 			mutation.reset();
+			setChosen(null);
 			setOpen(true);
 		},
 		/** Drops the last answer, once the reader asks for another review. */
@@ -52,6 +67,9 @@ export function useReviewRepository(workspaceSlug: string) {
 		dialog: {
 			open,
 			repositories,
+			chosen,
+			onChoose: setChosen,
+			history: history.isSuccess ? history.data.lastReview : unavailable,
 			pending: mutation.isPending,
 			error: mutation.isError
 				? problemDetailOf(mutation.error, "We could not start the review. Try again in a moment.")

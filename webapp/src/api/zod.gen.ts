@@ -5832,6 +5832,13 @@ export const zReviewQueue = z.object({
  */
 export const zReviewStatus = z.string();
 
+export const zLastRepositoryReview = z.object({
+	cost: zReviewCost.nullable(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	files: z.int().nullable(),
+	status: zReviewStatus,
+});
+
 /**
  * One link to the reader's trace. A scan can have one link per file.
  */
@@ -5868,6 +5875,10 @@ export const zPracticeProfileOverview = z.object({
 	reviewReadiness: zMemberReviewReadiness.nullable(),
 	reviewedItems: z.array(zItemRef),
 	window: zOverviewWindow,
+});
+
+export const zRepositoryReviewHistory = z.object({
+	lastReview: zLastRepositoryReview.nullable(),
 });
 
 /**

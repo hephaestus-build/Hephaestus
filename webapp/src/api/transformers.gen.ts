@@ -114,6 +114,7 @@ import type {
 	GetPublicActivityResponse,
 	GetPublicUsagePeriodResponse,
 	GetPublicUsageResponse,
+	GetRepositoryReviewHistoryResponse,
 	GetRestoreNoticeResponse,
 	GetReviewCallResponse,
 	GetReviewFeedbackResponse,
@@ -3692,6 +3693,25 @@ export const getReviewQueueResponseTransformer = async (
 	data: any,
 ): Promise<GetReviewQueueResponse> => {
 	data = reviewQueueSchemaResponseTransformer(data);
+	return data;
+};
+
+const lastRepositoryReviewSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const repositoryReviewHistorySchemaResponseTransformer = (data: any) => {
+	if (data.lastReview) {
+		data.lastReview = lastRepositoryReviewSchemaResponseTransformer(data.lastReview);
+	}
+	return data;
+};
+
+export const getRepositoryReviewHistoryResponseTransformer = async (
+	data: any,
+): Promise<GetRepositoryReviewHistoryResponse> => {
+	data = repositoryReviewHistorySchemaResponseTransformer(data);
 	return data;
 };
 

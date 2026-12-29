@@ -1,20 +1,40 @@
+import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
-import { ReviewRepositoryDialog } from "./ReviewRepositoryDialog";
+import { ReviewRepositoryDialog, type ReviewRepositoryDialogProps } from "./ReviewRepositoryDialog";
+
+function Example(args: ReviewRepositoryDialogProps) {
+	const [chosen, setChosen] = useState(args.chosen);
+	return (
+		<DialogExample initialOpen={args.open} onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<ReviewRepositoryDialog
+					{...args}
+					chosen={chosen}
+					onChoose={(value) => {
+						setChosen(value);
+						args.onChoose(value);
+					}}
+					open={open}
+					onClose={onClose}
+				/>
+			)}
+		</DialogExample>
+	);
+}
 
 const meta = preview.meta({
 	parameters: { docs: isolatedDocs },
 	component: ReviewRepositoryDialog,
-	render: (args) => (
-		<DialogExample initialOpen={args.open} onClose={args.onClose}>
-			{({ open, onClose }) => <ReviewRepositoryDialog {...args} open={open} onClose={onClose} />}
-		</DialogExample>
-	),
+	render: Example,
 	args: {
+		chosen: null,
+		history: null,
+		onChoose: fn(),
 		workspaceSlug: "aet",
 		open: true,
 		repositories: {
@@ -48,6 +68,7 @@ export const Default = meta.story({
 
 		await userEvent.click(dialog.getByRole("combobox", { name: /^Repository/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "ls1intum/artemis" }));
+		await expect(args.onChoose).toHaveBeenCalledWith("301");
 		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
 		await expect(
 			dialog.getByText(
@@ -119,4 +140,89 @@ export const Refused = meta.story({
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+});
+
+const previous = {
+	createdAt: new Date(2026, 8, 15),
+	files: 1234,
+	status: "COMPLETE",
+	cost: { priced: true, costUsd: "8.20", includesUpperBound: false },
+} as const;
+
+export const LoadingLastReview = meta.story({
+	args: { chosen: "300", history: "loading" },
+	play: async ({ args, userEvent }) => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText(/^Loading the last review…/u)).toBeVisible();
+		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "10");
+		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await expect(args.onSubmit).toHaveBeenCalledWith({ repositoryItemId: "300", budgetUsd: "10" });
+	},
+});
+
+export const LastReviewFailedToLoad = meta.story({
+	args: { chosen: "300", history: "error" },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText(/^We could not load the last review\./u)).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeEnabled();
+	},
+});
+
+export const NeverReviewed = meta.story({
+	args: { chosen: "300", history: null },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(
+			dialog.getByText("The file count is known only after the review starts."),
+		).toBeVisible();
+	},
+});
+
+export const Reviewed = meta.story({
+	args: { chosen: "300", history: previous },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(
+			dialog.getByText(
+				/15 September 2026 · 1,234 files listed · \$8\.20\. A new review reads all matching files again/u,
+			),
+		).toBeVisible();
+	},
+});
+
+export const StoppedEarly = meta.story({
+	args: {
+		chosen: "300",
+		history: {
+			...previous,
+			status: "PARTIAL",
+			cost: { ...previous.cost, includesUpperBound: true },
+		},
+	},
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText(/Up to \$8\.20\. It stopped early\./u)).toBeVisible();
+	},
+});
+
+export const UnknownCost = meta.story({
+	args: {
+		chosen: "300",
+		history: { ...previous, cost: { priced: false, costUsd: null, includesUpperBound: false } },
+	},
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText(/Not known: some usage has no price/u)).toBeVisible();
+	},
+});
+
+export const MissingCountsAndUsage = meta.story({
+	args: { chosen: "300", history: { ...previous, status: "FAILED", files: null, cost: null } },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(
+			dialog.getByText(/File count unknown · No usage recorded\. It stopped early\./u),
+		).toBeVisible();
+	},
 });

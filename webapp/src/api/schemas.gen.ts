@@ -8110,6 +8110,35 @@ export const LastEmailResultSchema = {
 	enum: ["SENT", "UNCONFIRMED", "NOT_SENT"],
 } as const;
 
+export const LastRepositoryReviewSchema = {
+	type: "object",
+	properties: {
+		cost: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCost",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		files: {
+			type: ["null", "integer"],
+			format: "int64",
+			description: "Distinct files listed across practices",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+	},
+	required: ["cost", "createdAt", "files", "status"],
+} as const;
+
 export const LatestReleaseSchema = {
 	type: "object",
 	description:
@@ -15801,6 +15830,23 @@ export const RepositoryInfoSchema = {
 		},
 	},
 	required: ["hiddenFromContributions", "htmlUrl", "id", "name", "nameWithOwner"],
+} as const;
+
+export const RepositoryReviewHistorySchema = {
+	type: "object",
+	properties: {
+		lastReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/LastRepositoryReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+	},
+	required: ["lastReview"],
 } as const;
 
 export const RepositoryReviewRequestSchema = {

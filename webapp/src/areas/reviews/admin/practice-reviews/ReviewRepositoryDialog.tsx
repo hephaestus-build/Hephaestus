@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
+import type { RepositoryReviewHistory } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,11 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
+import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
+import { formatNumber } from "@/lib/numbers";
 import { reviewBudgetError } from "@/lib/review-budget";
+import { costText } from "./review-usage";
 
 export interface RepositoryReviewInput {
 	repositoryItemId: string;
@@ -40,6 +44,9 @@ export interface ReviewRepositoryDialogProps {
 	workspaceSlug: string;
 	open: boolean;
 	repositories: MonitoredRepositoryOptions;
+	chosen: string | null;
+	onChoose: (itemId: string | null) => void;
+	history: "loading" | "error" | RepositoryReviewHistory["lastReview"];
 	pending: boolean;
 	/** Why the server started no review. */
 	error?: string;
@@ -66,14 +73,35 @@ export function ReviewRepositoryDialog({ open, onClose, ...form }: ReviewReposit
 	);
 }
 
+function historyText(history: ReviewRepositoryDialogProps["history"]) {
+	if (history === "loading") {
+		return "Loading the last review…";
+	}
+	if (history === "error") {
+		return "We could not load the last review.";
+	}
+	if (history === null) {
+		return "The file count is known only after the review starts.";
+	}
+	const files =
+		history.files === null
+			? "File count unknown"
+			: `${formatNumber(history.files)} ${history.files === 1 ? "file" : "files"} listed`;
+	const cost = history.cost === null ? "No usage recorded" : costText(history.cost, null);
+	const stopped = history.status === "COMPLETE" ? "" : " It stopped early.";
+	return `Last review on ${formatDate(history.createdAt)} · ${files} · ${cost}.${stopped}`;
+}
+
 function ReviewRepositoryForm({
 	workspaceSlug,
 	repositories,
+	chosen,
+	onChoose,
+	history,
 	pending,
 	error,
 	onSubmit,
 }: Omit<ReviewRepositoryDialogProps, "open" | "onClose">) {
-	const [chosen, setChosen] = useState<string | null>(null);
 	const [budget, setBudget] = useState("");
 	const [submitted, setSubmitted] = useState(false);
 	const options = repositories.status === "ready" ? repositories.options : [];
@@ -120,7 +148,7 @@ function ReviewRepositoryForm({
 									items={options.map((option) => ({ value: option.itemId, label: option.name }))}
 									value={chosen}
 									disabled={pending || options.length === 0}
-									onValueChange={setChosen}
+									onValueChange={onChoose}
 								>
 									<SelectTrigger className="w-full">
 										<SelectValue
@@ -133,6 +161,13 @@ function ReviewRepositoryForm({
 									</SelectTrigger>
 									<SelectContent aria-label="Monitored repositories" />
 								</Select>
+								{chosen !== null && (
+									<FieldDescription aria-live="polite">
+										{historyText(history)}{" "}
+										{history !== null &&
+											"A new review reads all matching files again, even if they have not changed."}
+									</FieldDescription>
+								)}
 							</>
 						)}
 						{repositories.status === "ready" && options.length === 0 && (

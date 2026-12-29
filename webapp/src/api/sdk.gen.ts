@@ -248,6 +248,7 @@ export { getPublicUsage } from "./sdk/getPublicUsage.gen.js";
 export { getPublicUsagePeriod } from "./sdk/getPublicUsagePeriod.gen.js";
 export { getPublicUsagePolicy } from "./sdk/getPublicUsagePolicy.gen.js";
 export { getRepositoriesToMonitor } from "./sdk/getRepositoriesToMonitor.gen.js";
+export { getRepositoryReviewHistory } from "./sdk/getRepositoryReviewHistory.gen.js";
 export { getRestoreNotice } from "./sdk/getRestoreNotice.gen.js";
 export { getReview } from "./sdk/getReview.gen.js";
 export { getReviewCall } from "./sdk/getReviewCall.gen.js";

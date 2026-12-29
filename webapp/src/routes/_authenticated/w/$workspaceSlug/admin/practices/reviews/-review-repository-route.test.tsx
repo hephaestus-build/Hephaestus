@@ -45,6 +45,19 @@ function serve(...answers: [Response, ...Response[]]) {
 				totalPages: 1,
 			}),
 		),
+		http.get("*/workspaces/acme/practices/reviews/repository-history", ({ request }) => {
+			if (new URL(request.url).searchParams.get("repositoryItemId") !== REPOSITORY.id) {
+				return new HttpResponse(null, { status: 400 });
+			}
+			return HttpResponse.json({
+				lastReview: {
+					createdAt: "2026-09-15T12:00:00Z",
+					files: 42,
+					status: "CANCELLED",
+					cost: null,
+				},
+			});
+		}),
 		http.post("*/workspaces/:workspaceSlug/practices/reviews", async ({ request }) => {
 			sent.push({ key: request.headers.get("Idempotency-Key"), body: await request.json() });
 			return (
@@ -71,7 +84,7 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("review a repository", () => {
-	it("sends nothing before it has a budget, then starts one review with that limit", async () => {
+	it("reads the chosen repository’s last review and starts a review only with a budget", async () => {
 		const sent = serve(accepted());
 		const user = userEvent.setup();
 		renderRouteAtWithRouter(REVIEWS);
@@ -79,6 +92,7 @@ describe("review a repository", () => {
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
 		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
+		await dialog.findByText(/42 files listed · No usage recorded\. It stopped early\./u);
 		await user.click(dialog.getByRole("button", { name: "Review repository" }));
 		await dialog.findByText(/^Enter an amount in US dollars/u);
 		expect(sent).toStrictEqual([]);
@@ -97,12 +111,19 @@ describe("review a repository", () => {
 	it("keeps a refusal in the dialog, and repeats the same request under the same key", async () => {
 		const refusal = "A repository review is already active in this workspace.";
 		const sent = serve(HttpResponse.json({ detail: refusal }, { status: 409 }), accepted());
+		server.use(
+			http.get(
+				"*/workspaces/acme/practices/reviews/repository-history",
+				() => new HttpResponse(null, { status: 500 }),
+			),
+		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter(REVIEWS);
 
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
 		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
+		await dialog.findByText(/^We could not load the last review/u);
 		await user.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "5");
 		await user.click(dialog.getByRole("button", { name: "Review repository" }));
 		await dialog.findByText(refusal);

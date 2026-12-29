@@ -651,6 +651,10 @@ export {
 	getRepositoriesToMonitorQueryKey,
 } from "./react-query/getRepositoriesToMonitor.gen.js";
 export {
+	getRepositoryReviewHistoryOptions,
+	getRepositoryReviewHistoryQueryKey,
+} from "./react-query/getRepositoryReviewHistory.gen.js";
+export {
 	getRestoreNoticeOptions,
 	getRestoreNoticeQueryKey,
 } from "./react-query/getRestoreNotice.gen.js";

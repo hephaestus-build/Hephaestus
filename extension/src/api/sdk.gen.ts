@@ -692,6 +692,9 @@ import type {
 	GetRepositoriesToMonitorData,
 	GetRepositoriesToMonitorErrors,
 	GetRepositoriesToMonitorResponses,
+	GetRepositoryReviewHistoryData,
+	GetRepositoryReviewHistoryErrors,
+	GetRepositoryReviewHistoryResponses,
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
@@ -11013,6 +11016,32 @@ export const getReviewQueue = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/queue",
+		...options,
+	});
+
+/**
+ * Read the last repository review that ended
+ */
+export const getRepositoryReviewHistory = <ThrowOnError extends boolean = false>(
+	options: Options<GetRepositoryReviewHistoryData, ThrowOnError>,
+): RequestResult<
+	GetRepositoryReviewHistoryResponses,
+	GetRepositoryReviewHistoryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetRepositoryReviewHistoryResponses,
+		GetRepositoryReviewHistoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/repository-history",
 		...options,
 	});
 
