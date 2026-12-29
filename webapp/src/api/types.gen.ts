@@ -5767,6 +5767,10 @@ export type PasskeyRecoveryCodes = {
 	codes: Array<string>;
 };
 
+export type PasskeySignIn = {
+	returnTo: string;
+};
+
 export type PasskeyStatus = {
 	assuranceEnforced: boolean;
 	credentials: Array<PasskeyCredential>;
@@ -16432,6 +16436,69 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type SignInWithPasskeyData = {
+	body: VerifyPasskeyRequest;
+	path?: never;
+	query?: {
+		returnTo?: string;
+	};
+	url: "/auth/passkey";
+};
+
+export type SignInWithPasskeyErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SignInWithPasskeyError = SignInWithPasskeyErrors[keyof SignInWithPasskeyErrors];
+
+export type SignInWithPasskeyResponses = {
+	/**
+	 * OK
+	 */
+	200: PasskeySignIn;
+};
+
+export type SignInWithPasskeyResponse =
+	SignInWithPasskeyResponses[keyof SignInWithPasskeyResponses];
+
+export type GetPasskeySignInOptionsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/auth/passkey/options";
+};
+
+export type GetPasskeySignInOptionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPasskeySignInOptionsError =
+	GetPasskeySignInOptionsErrors[keyof GetPasskeySignInOptionsErrors];
+
+export type GetPasskeySignInOptionsResponses = {
+	/**
+	 * OK
+	 */
+	200: PasskeyOptions;
+};
+
+export type GetPasskeySignInOptionsResponse =
+	GetPasskeySignInOptionsResponses[keyof GetPasskeySignInOptionsResponses];
 
 export type RefreshData = {
 	body?: never;

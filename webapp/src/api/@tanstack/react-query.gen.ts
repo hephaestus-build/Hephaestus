@@ -548,6 +548,7 @@ export {
 export { getOwnResultOptions, getOwnResultQueryKey } from "./react-query/getOwnResult.gen.js";
 export { getOwnReviewOptions, getOwnReviewQueryKey } from "./react-query/getOwnReview.gen.js";
 export { getPasskeyRegistrationOptionsMutation } from "./react-query/getPasskeyRegistrationOptions.gen.js";
+export { getPasskeySignInOptionsMutation } from "./react-query/getPasskeySignInOptions.gen.js";
 export {
 	getPasskeyStatusOptions,
 	getPasskeyStatusQueryKey,
@@ -1140,6 +1141,7 @@ export { setOwnMilestoneMutation } from "./react-query/setOwnMilestone.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
+export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen.js";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen.js";

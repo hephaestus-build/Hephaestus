@@ -3208,6 +3208,10 @@ export const zPasskeyRecoveryCodes = z.object({
 	codes: z.array(z.string()),
 });
 
+export const zPasskeySignIn = z.object({
+	returnTo: z.string(),
+});
+
 export const zPasskeyStatus = z.object({
 	assuranceEnforced: z.boolean(),
 	credentials: z.array(zPasskeyCredential),

@@ -266,6 +266,7 @@ function SignedOutExample() {
 			<LandingPage onSignIn={openSignIn} />
 			<LoginDialog
 				open={signInOpen}
+				passkey={{ status: "ready", onSignIn: fn() }}
 				host="hephaestus.example.org"
 				options={{
 					status: "ready",

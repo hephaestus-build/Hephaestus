@@ -4,7 +4,12 @@ description: Set the passkey policy of your instance with the Helm chart, and re
 page_type: how-to
 ---
 
-A passkey protects admin access after the sign-in provider identifies the account.
+A person with a passkey can sign in to an active account that has a link to an enabled sign-in provider.
+Hephaestus checks the link locally. It does not contact the provider or apply the provider’s sign-in policies.
+To stop access through all sign-in methods, block the account in Hephaestus.
+
+The policy below controls admin access. It does not disable passkey sign-in.
+When the policy requires confirmation, the person must use a passkey again after sign-in.
 By default, the Helm chart requires a passkey for instance administration.
 Each admin registers their own passkeys and recovery codes, as the user guide's [Passkeys](/user/passkeys) describes.
 

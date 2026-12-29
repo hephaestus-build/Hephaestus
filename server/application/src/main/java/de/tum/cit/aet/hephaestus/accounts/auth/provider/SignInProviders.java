@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SignInProviders {
+public class SignInProviders {
 
     private final LoginProviderRepository repository;
     private final IdentityRepository identities;
@@ -26,6 +26,15 @@ class SignInProviders {
         return repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
                 .filter(this::keepsSomeoneSignedIn)
                 .toList();
+    }
+
+    /** A local passkey cannot replace the last connection to an enabled sign-in provider. */
+    public boolean hasSignInIdentity(long accountId) {
+        var links = identities.findActiveLinksByAccountIds(List.of(accountId));
+        return list().stream()
+                .map(this::identityProviderId)
+                .flatMap(Optional::stream)
+                .anyMatch(id -> links.stream().anyMatch(link -> link.providerId() == id));
     }
 
     /** The accounts with a link to the provider that no provider of {@link #list()} signs in. */

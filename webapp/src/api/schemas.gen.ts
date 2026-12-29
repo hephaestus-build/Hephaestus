@@ -10921,6 +10921,16 @@ export const PasskeyRecoveryCodesSchema = {
 	required: ["codes"],
 } as const;
 
+export const PasskeySignInSchema = {
+	type: "object",
+	properties: {
+		returnTo: {
+			type: "string",
+		},
+	},
+	required: ["returnTo"],
+} as const;
+
 export const PasskeyStatusSchema = {
 	type: "object",
 	properties: {

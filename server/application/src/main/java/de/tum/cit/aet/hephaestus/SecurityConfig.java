@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher;
@@ -345,6 +346,7 @@ public class SecurityConfig {
             // login UI plus OIDC issuer metadata + JWKS. The OAuth login kickoff/callback paths
             // (/auth/login, /auth/error and OAuthLoginPaths) are owned
             // by AuthSecurityConfig's higher-precedence chain and never reach this one.
+            requests.requestMatchers(PasskeySignInPaths.MATCHER).permitAll();
             requests.requestMatchers(api.matcher(HttpMethod.GET, "/identity-providers"))
                     .permitAll();
             requests.requestMatchers(api.matcher(HttpMethod.GET, "/.well-known/**"))
@@ -484,6 +486,7 @@ public class SecurityConfig {
      * here: the higher-precedence ingress and oauth2Login chains own them.
      */
     private boolean requiresCsrf(HttpServletRequest request) {
+        if (PasskeySignInPaths.MATCHER.matches(request)) return true;
         if (EMAIL_UNSUBSCRIBE_MATCHER.matches(request) || SAFE_METHODS.contains(request.getMethod())) {
             return false;
         }

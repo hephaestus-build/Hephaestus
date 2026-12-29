@@ -1,12 +1,26 @@
 ---
 title: Passkeys
-description: Protect admin access with a passkey and recover access if you lose a device.
+description: Sign in with a passkey, protect admin access, and recover access if you lose a device.
 page_type: feature
 ---
 
-A passkey lets your device confirm that it’s you before you use admin access.
-Your connected sign-in provider identifies your account.
-Your ordinary member access never needs a passkey.
+You can use a passkey to sign in to an existing account and to confirm admin access.
+You can still sign in through your connected provider.
+
+## Sign in with a passkey
+
+1. Select **Sign in with a passkey**.
+2. Choose your passkey and follow your device’s prompt.
+
+If you cancel, you can try again or choose your provider.
+For protected actions, you’ll need to confirm again, even if you just signed in with a passkey.
+
+### Your passkey doesn’t appear
+
+An older passkey can work for confirmation even if your device can’t find it at sign-in.
+Hephaestus stores the passkey’s ID and public key, but it has no record of whether the passkey is discoverable.
+Sign in through your provider and [add another passkey](./user-settings#security).
+Try signing in with the new passkey before you remove the old one.
 
 ## Passkey protection
 

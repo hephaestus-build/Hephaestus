@@ -1562,6 +1562,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /auth/passkey",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /auth/passkey/options",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /auth/refresh",
 		"access": "internal"
 	},

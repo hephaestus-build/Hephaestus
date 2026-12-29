@@ -28,6 +28,7 @@ import {
 
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation-unread";
 import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
@@ -933,8 +934,10 @@ function PublicLoginOverlay() {
 				hash: true,
 			}).href,
 	);
+	const passkey = usePasskeySignIn(returnTo);
 	return (
 		<LoginDialog
+			passkey={passkey}
 			open={Boolean(open) && !isAuthenticated}
 			host={window.location.host}
 			options={providers}

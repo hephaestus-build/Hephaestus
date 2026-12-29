@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as passkeys from "@/areas/accounts/lib/passkeys";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { unauthenticatedUser } from "@/mocks/handlers";
@@ -34,6 +35,77 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+});
+
+describe("passkey sign-in", () => {
+	const challengeId = "ab265a5b-b502-4a23-b20b-c77e304a58c5";
+	const optionsJson = JSON.stringify({
+		challenge: "Y2hhbGxlbmdl",
+		rpId: "localhost",
+		allowCredentials: [],
+		userVerification: "required",
+	});
+	const button = { name: "Sign in with a passkey" };
+
+	beforeEach(() => {
+		vi.spyOn(passkeys, "passkeysSupported").mockReturnValue(true);
+		server.use(
+			http.post("*/auth/passkey/options", () => HttpResponse.json({ challengeId, optionsJson })),
+		);
+	});
+
+	it("returns to the page behind the dialog after sending the selected assertion", async () => {
+		const prompt = vi.spyOn(passkeys, "assertPasskey").mockResolvedValue("signed assertion");
+		let sent: unknown;
+		let destination: string | null = null;
+		server.use(
+			http.post("*/auth/passkey", async ({ request }) => {
+				sent = await request.json();
+				destination = new URL(request.url).searchParams.get("returnTo");
+				return HttpResponse.json({ returnTo: destination });
+			}),
+		);
+		renderRouteAtWithRouter("/about#team");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Sign in" }, ROUTE_RENDER_WAIT),
+		);
+		const action = await screen.findByRole("button", button);
+		const assigned = captureNavigation();
+		try {
+			await userEvent.click(action);
+			await waitFor(() => expect(assigned).toStrictEqual(["/about#team"]));
+			expect(prompt).toHaveBeenCalledWith(optionsJson);
+			expect(sent).toStrictEqual({ challengeId, credentialJson: "signed assertion" });
+			expect(destination).toBe("/about#team");
+		} finally {
+			restoreNavigation();
+		}
+	});
+
+	it("clears a refusal on retry and stays quiet when the person cancels", async () => {
+		const prompt = vi
+			.spyOn(passkeys, "assertPasskey")
+			.mockResolvedValueOnce("signed assertion")
+			.mockRejectedValueOnce(new DOMException("Canceled", "NotAllowedError"));
+		server.use(
+			http.post("*/auth/passkey", () => HttpResponse.json({ status: 401 }, { status: 401 })),
+		);
+		renderRouteAtWithRouter("/login");
+		await userEvent.click(await screen.findByRole("button", button, ROUTE_RENDER_WAIT));
+		await screen.findByText("Couldn’t sign in with a passkey");
+		await userEvent.click(screen.getByRole("button", button));
+		await waitFor(() => expect(prompt).toHaveBeenCalledTimes(2));
+		await screen.findByRole("button", button);
+		expect(within(screen.getByRole("main")).getByRole("alert").textContent).toBe("");
+	});
+
+	it("offers another try if the challenge never arrives", async () => {
+		server.use(http.post("*/auth/passkey/options", () => HttpResponse.error()));
+		renderRouteAtWithRouter("/login");
+		await userEvent.click(await screen.findByRole("button", button, ROUTE_RENDER_WAIT));
+		await screen.findByText("Couldn’t reach Hephaestus");
+		expect(screen.getByRole<HTMLButtonElement>("button", button).disabled).toBe(false);
+	});
 });
 
 describe("contextual sign-in", () => {

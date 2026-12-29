@@ -1,9 +1,16 @@
+import { KeyRoundIcon } from "lucide-react";
 import { useRef } from "react";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
 import { SignInProviderButton } from "@/components/patterns/access/SignInProviderButton";
-import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/ui/alert";
+import {
+	Alert,
+	AlertTitle,
+	AlertDescription,
+	AlertAction,
+	AlertRegion,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -16,13 +23,16 @@ export type SignInOptions =
 
 export interface SignInButtonsProps {
 	options: SignInOptions;
+	passkey:
+		| { status: "unsupported" }
+		| { status: "ready" | "pending" | "refused" | "unavailable"; onSignIn: () => void };
 	onSignIn: (registrationId: string) => void;
 	/** Rejects when the server refuses the session; the form shows the message. */
 	onDevSignIn: (username: string) => Promise<void>;
 }
 
 /** Lists providers that can start a session. Link-only providers stay in Settings. */
-export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsProps) {
+export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignInButtonsProps) {
 	const buttons = useRef<HTMLDivElement>(null);
 	// A dialog that opens before the providers arrive gives its focus to the placeholder.
 	const passFocusOn = useFocusOnLeave(
@@ -85,6 +95,38 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 					onSignIn={onSignIn}
 				/>
 			))}
+			{oauthProviders.length > 0 &&
+				(passkey.status === "unsupported" ? (
+					<p className="text-center text-sm text-muted-foreground">
+						This browser doesn’t support passkeys.
+					</p>
+				) : (
+					<>
+						<Button
+							variant="outline"
+							size="lg"
+							pending={passkey.status === "pending"}
+							onClick={passkey.onSignIn}
+						>
+							<KeyRoundIcon aria-hidden="true" />
+							{passkey.status === "pending" ? "Signing in…" : "Sign in with a passkey"}
+						</Button>
+						<AlertRegion priority="assertive">
+							{passkey.status === "refused" && (
+								<Alert variant="destructive">
+									<AlertTitle>Couldn’t sign in with a passkey</AlertTitle>
+									<AlertDescription>Try again or use a connected account.</AlertDescription>
+								</Alert>
+							)}
+							{passkey.status === "unavailable" && (
+								<Alert variant="destructive">
+									<AlertTitle>Couldn’t reach Hephaestus</AlertTitle>
+									<AlertDescription>Check your connection and try again.</AlertDescription>
+								</Alert>
+							)}
+						</AlertRegion>
+					</>
+				))}
 			{hasDevSignIn && <DevSignInForm onSignIn={onDevSignIn} />}
 			{singleSignOn.length > 0 && otherWayIn && (
 				<p className="text-sm text-muted-foreground">

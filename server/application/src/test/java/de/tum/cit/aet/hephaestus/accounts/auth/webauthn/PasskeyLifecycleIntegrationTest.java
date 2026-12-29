@@ -2,15 +2,22 @@ package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeAdminController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -31,6 +38,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -392,6 +402,269 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .uri(path)
                 .header(HttpHeaders.COOKIE, cookie + "=" + token + "; __Host-XSRF-TOKEN=" + csrf)
                 .header("X-XSRF-TOKEN", csrf);
+    }
+
+    @Autowired
+    private LoginProviderRepository providers;
+
+    @Autowired
+    private GitProviderRegistry namespaces;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private SystemSecrets secrets;
+
+    @Autowired
+    private AuthProperties auth;
+
+    private record Registered(Account account, Identity link, PasskeyTestAuthenticator key, String previous) {
+        String handle() {
+            return Objects.requireNonNull(account.getPasskeyUserHandle());
+        }
+    }
+
+    private Registered registered(Account account, String csrf) throws GeneralSecurityException {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("passkey-test");
+        provider.setType(LoginProvider.ProviderType.GITHUB);
+        provider.setDisplayName("GitHub");
+        provider.setBaseUrl("https://passkey.example");
+        provider.setClientId("test-client-id");
+        provider.replaceClientSecret("test-client-secret", secrets);
+        provider.setScopes("read:user");
+        providers.saveAndFlush(provider);
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(namespaces.resolveProviderId("GITHUB", provider.getBaseUrl()));
+        link.setProviderUserKey("passkey-owner");
+        identities.saveAndFlush(link);
+        var key = new PasskeyTestAuthenticator();
+        String previous = token(account, null);
+        enroll(previous, csrf, key, "Laptop");
+        return new Registered(
+                accounts.findById(Objects.requireNonNull(account.getId())).orElseThrow(), link, key, previous);
+    }
+
+    private record Challenge(PasskeyService.PasskeyOptionsDTO options, String binding) {
+        PasskeyController.VerifyPasskeyRequestDTO assertion(
+                PasskeyTestAuthenticator key, String handle, boolean verified) throws GeneralSecurityException {
+            return new PasskeyController.VerifyPasskeyRequestDTO(
+                    options.challengeId(),
+                    key.assertCredential(options.optionsJson(), handle, verified, "http://localhost:4200", 0));
+        }
+    }
+
+    private Challenge begin(String csrf) {
+        var result = client.post()
+                .uri("/auth/passkey/options")
+                .cookie("__Host-XSRF-TOKEN", csrf)
+                .header("X-XSRF-TOKEN", csrf)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(PasskeyService.PasskeyOptionsDTO.class)
+                .returnResult();
+        var binding = Objects.requireNonNull(result.getResponseCookies().getFirst("__Host-PASSKEY_SIGN_IN"));
+        assertThat(binding.isHttpOnly()).isTrue();
+        assertThat(binding.isSecure()).isTrue();
+        return new Challenge(Objects.requireNonNull(result.getResponseBody()), binding.getValue());
+    }
+
+    private WebTestClient.RequestBodySpec finish(String csrf, String binding, String returnTo) {
+        return client.post()
+                .uri("/auth/passkey?returnTo={returnTo}", returnTo)
+                .cookie("__Host-XSRF-TOKEN", csrf)
+                .cookie("__Host-PASSKEY_SIGN_IN", binding)
+                .header("X-XSRF-TOKEN", csrf);
+    }
+
+    private void refused(String csrf, String binding, PasskeyController.VerifyPasskeyRequestDTO assertion) {
+        finish(csrf, binding, "/")
+                .bodyValue(assertion)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectCookie()
+                .doesNotExist(cookie)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Couldn’t sign in with a passkey. Try again or use a connected account.");
+    }
+
+    @Test
+    void shouldStartANewSessionOnceAndStillRequireConfirmationForAdminAccess() throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        var challenge = begin(csrf);
+        var options = new PasskeyJson().readRequest(challenge.options().optionsJson());
+        assertThat(options.getAllowCredentials()).isEmpty();
+        var assertion = challenge.assertion(owner.key(), owner.handle(), true);
+        client.post()
+                .uri("/auth/passkey")
+                .cookie("__Host-XSRF-TOKEN", csrf)
+                .header("X-XSRF-TOKEN", csrf)
+                .bodyValue(assertion)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectCookie()
+                .doesNotExist(cookie);
+        refused(csrf, begin(csrf).binding(), assertion);
+
+        var result = finish(csrf, challenge.binding(), "//other.example")
+                .cookie(cookie, owner.previous())
+                .bodyValue(assertion)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.returnTo")
+                .isEqualTo("/")
+                .returnResult();
+        String signedIn = Objects.requireNonNull(result.getResponseCookies().getFirst(cookie))
+                .getValue();
+        var jwt = decoder.decode(signedIn);
+        assertThat(jwt.getSubject()).isEqualTo(String.valueOf(owner.account().getId()));
+        UUID current = UUID.fromString(Objects.requireNonNull(jwt.getId()));
+        UUID previous = UUID.fromString(
+                Objects.requireNonNull(decoder.decode(owner.previous()).getId()));
+        assertThat(current).isNotEqualTo(previous);
+        assertThat(tokens.findBrowserSessionId(
+                        Objects.requireNonNull(owner.account().getId()), current))
+                .contains(current);
+        assertThat(jwt.<Long>getClaim("session_exp"))
+                .isEqualTo(Objects.requireNonNull(jwt.<Long>getClaim("auth_time"))
+                        + auth.sessionMaxLifetime().toSeconds());
+        assertThat(jwt.hasClaim("passkey_time")).isFalse();
+        assertThat(jwt.hasClaim("passkey_credential")).isFalse();
+        assertThat(auditCount(owner.account(), "LOGIN", "SUCCESS", null)).isOne();
+        refused(csrf, challenge.binding(), assertion);
+        client.get()
+                .uri("/admin/users")
+                .cookie(cookie, signedIn)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+        String confirmed = verify(signedIn, csrf(), owner.account(), owner.key(), 1);
+        client.get()
+                .uri("/admin/users")
+                .cookie(cookie, confirmed)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldSignInAnOrdinaryAccountWithoutGrantingWorkspaceMembership() throws GeneralSecurityException {
+        String csrf = csrf();
+        var member = workspaceActor(WorkspaceRole.MEMBER);
+        var owner = registered(member.account(), csrf);
+        var membership =
+                new Membership.Id(member.workspace().getId(), member.account().getId());
+        memberships.deleteById(membership);
+        var challenge = begin(csrf);
+        var result = finish(csrf, challenge.binding(), "/w/former")
+                .bodyValue(challenge.assertion(owner.key(), owner.handle(), true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.returnTo")
+                .isEqualTo("/w/former")
+                .returnResult();
+        String signedIn = Objects.requireNonNull(result.getResponseCookies().getFirst(cookie))
+                .getValue();
+        client.get()
+                .uri("/user")
+                .cookie(cookie, signedIn)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(memberships.existsById(membership)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Account.Status.class,
+            names = {"BLOCKED", "DELETING", "DELETED"})
+    void shouldRefuseAnInactiveAccountEvenWithAValidAssertion(Account.Status status) throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        var challenge = begin(csrf);
+        var assertion = challenge.assertion(owner.key(), owner.handle(), true);
+        var account = owner.account();
+        if (status == Account.Status.BLOCKED) {
+            account.block();
+        } else {
+            account.startDeletion(Instant.now());
+            account = accounts.saveAndFlush(account);
+            if (status == Account.Status.DELETED) account.markDeleted();
+        }
+        accounts.saveAndFlush(account);
+        refused(csrf, challenge.binding(), assertion);
+        assertThat(auditCount(account, "LOGIN", "SUCCESS", null)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"expired", "unknown", "unverified", "wrong-handle", "disconnected", "disabled"})
+    void shouldRefuseAndConsumeAnInvalidSignIn(String cause) throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        var challenge = begin(csrf);
+        var assertion = challenge.assertion(
+                cause.equals("unknown") ? new PasskeyTestAuthenticator() : owner.key(),
+                cause.equals("wrong-handle") ? "AAAA" : owner.handle(),
+                !cause.equals("unverified"));
+        if (cause.equals("expired")) {
+            jdbc.update(
+                    "UPDATE passkey_challenge SET expires_at = now() WHERE id = ?",
+                    challenge.options().challengeId());
+        } else if (cause.equals("disconnected")) {
+            owner.link().setDisabledAt(Instant.now());
+            identities.saveAndFlush(owner.link());
+        } else if (cause.equals("disabled")) {
+            var provider = providers.findByRegistrationId("passkey-test").orElseThrow();
+            provider.setEnabled(false);
+            providers.saveAndFlush(provider);
+        }
+        refused(csrf, challenge.binding(), assertion);
+        if (!cause.equals("expired"))
+            assertThat(challenges.existsById(challenge.options().challengeId())).isFalse();
+        assertThat(auditCount(owner.account(), "LOGIN", "SUCCESS", null)).isZero();
+    }
+
+    @Test
+    void shouldRequireCsrfAndRejectInvalidInputBeforeSignIn() {
+        client.post()
+                .uri("/auth/passkey/options")
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        String csrf = csrf();
+        client.post()
+                .uri("/auth/passkey")
+                .cookie("__Host-XSRF-TOKEN", csrf)
+                .header("X-XSRF-TOKEN", csrf)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        for (String credential : new String[] {"", "x".repeat(65537), "null", "{}"}) {
+            var challenge = begin(csrf);
+            refused(
+                    csrf,
+                    challenge.binding(),
+                    new PasskeyController.VerifyPasskeyRequestDTO(
+                            challenge.options().challengeId(), credential));
+        }
     }
 
     @Test
