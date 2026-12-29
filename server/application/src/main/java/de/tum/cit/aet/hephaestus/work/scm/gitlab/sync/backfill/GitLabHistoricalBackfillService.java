@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
@@ -147,6 +148,8 @@ public class GitLabHistoricalBackfillService {
                                 .restartCompletedBackfill(workspaceId, target.id(), total, stored, incompleteCoverage)
                                 .orElse(null));
                 if (restarted.isEmpty()) handle.reportWarnings();
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (RuntimeException e) {
                 log.warn(
                         "Repository history repair failed: workspaceId={}, syncTargetId={}",
@@ -323,6 +326,8 @@ public class GitLabHistoricalBackfillService {
                     retrying |= state != PassState.CLEAN;
                     rereading |= state == PassState.REREAD;
                 }
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 if (!admission.current(start)) return didWork;
                 admission.runWrite(
@@ -372,6 +377,8 @@ public class GitLabHistoricalBackfillService {
                     retrying |= state != PassState.CLEAN;
                     rereading |= state == PassState.REREAD;
                 }
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 if (!admission.current(read)) return didWork;
                 admission.runWrite(
@@ -395,6 +402,8 @@ public class GitLabHistoricalBackfillService {
                 .isPresent()) {
             try {
                 admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(scopeId, repo.getId()));
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (RuntimeException e) {
                 log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repo.getId(), e);
             }

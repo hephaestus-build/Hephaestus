@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -274,7 +275,7 @@ public class GitHubTeamSyncService {
 
             complete = !hasNextPage;
             pagesProcessed = pageCount;
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | SyncRunLostException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {

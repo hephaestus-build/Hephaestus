@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -260,6 +261,7 @@ public class GitHubRepositorySyncService {
             return Optional.of(repository);
         } catch (InstallationNotFoundException
                 | ConnectionEndedException
+                | SyncRunLostException
                 | RepositoryNotFoundOnGitProviderException
                 | RepositoryIdentityMismatchException
                 | StaleRepositoryMetadataException e) {

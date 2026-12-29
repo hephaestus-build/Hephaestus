@@ -57,9 +57,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * connection (must NOT 404), the manual-trigger idempotent-absorb ("Sync now" then a duplicate),
  * cancel, the catalog endpoint, and the class-level {@code @RequireAtLeastWorkspaceAdmin} gate.
  *
- * <p>The test-profile {@code applicationTaskExecutor} runs {@code @Async}/executor work
- * SYNCHRONOUSLY on the calling thread (see {@code TestAsyncConfiguration}), so a POST that
- * dispatches work through it only returns once the dispatched body finishes. Scenarios that need to
+ * <p>The test worker runs on the request thread. Scenarios that need to
  * observe a job while still RUNNING therefore fire the request on a background thread and use the
  * mock runner's cooperative-cancellation answer (or a start/release latch pair) to control timing.
  */
@@ -121,13 +119,16 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new Connection(otherWorkspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
         ConnectionFixtures.reachState(otherConnection, ConnectionState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
-        otherJob = syncJobRepository.save(new SyncJob(
+        otherJob = new SyncJob(
                 otherWorkspace.getId(),
                 otherConnection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,
-                null));
+                null);
+        // Keep this other tenant's job out of the waiting queue that the test worker drains.
+        otherJob.setStatus(SyncJobStatus.RUNNING);
+        otherJob = syncJobRepository.save(otherJob);
     }
 
     @Test

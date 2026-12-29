@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
@@ -452,14 +453,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldRepairTheActivityWhenTheTokenIsRenewedDuringTheIssues() {
         renewTheTokenDuringTheIssues();
-        when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID))
-                .thenReturn(Optional.of(SyncTargetTestBuilder.syncTarget()
-                        .id(SYNC_TARGET_ID)
-                        .issueBackfillHighWaterMark(500)
-                        .issueBackfillCheckpoint(0)
-                        .pullRequestBackfillHighWaterMark(1000)
-                        .pullRequestBackfillCheckpoint(0)
-                        .build()));
+        firstRepositoryCompleted();
 
         service.runBackfillPass(SCOPE_ID, handle);
 
@@ -515,7 +509,33 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncCursor(8L, SyncCursorKind.ISSUE, "cursor-2");
     }
 
-    private GitLabProjectAdmission.ProjectRead addAnotherProject() {
+    @Test
+    void shouldStopBeforeTheNextRepositoryWhenTheRunIsLostDuringLedgerRepair() {
+        useTwoTargets();
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(originalPermit)))
+                .thenReturn(new BackfillBatchResult(25, 1, 25, null, true, false));
+        firstRepositoryCompleted();
+        when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(SyncRunLostException.class);
+
+        assertThatThrownBy(() -> service.runBackfillPass(SCOPE_ID, handle)).isInstanceOf(SyncRunLostException.class);
+
+        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
+        verify(syncTargetProvider, never()).isRepositoryUnavailable(SCOPE_ID, 8L);
+        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId("acme/other", 20L);
+    }
+
+    private void firstRepositoryCompleted() {
+        when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(SyncTargetTestBuilder.syncTarget()
+                        .id(SYNC_TARGET_ID)
+                        .issueBackfillHighWaterMark(500)
+                        .issueBackfillCheckpoint(0)
+                        .pullRequestBackfillHighWaterMark(1000)
+                        .pullRequestBackfillCheckpoint(0)
+                        .build()));
+    }
+
+    private void useTwoTargets() {
         var otherTarget = SyncTargetTestBuilder.syncTarget()
                 .id(8L)
                 .scopeId(SCOPE_ID)
@@ -525,10 +545,6 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 .issueBackfillCheckpoint(125)
                 .issueSyncCursor("other-cursor")
                 .build();
-        var other = new Repository();
-        other.setId(43L);
-        other.setNameWithOwner("acme/other");
-        var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
         var twoTargets = new SyncSession(
                 SCOPE_ID,
                 "acme",
@@ -540,6 +556,14 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 session().syncContext());
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(twoTargets));
+    }
+
+    private GitLabProjectAdmission.ProjectRead addAnotherProject() {
+        useTwoTargets();
+        var other = new Repository();
+        other.setId(43L);
+        other.setNameWithOwner("acme/other");
+        var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
         when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/other", 20L))
                 .thenReturn(Optional.of(other));
         return permit;

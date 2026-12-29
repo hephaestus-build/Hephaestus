@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -93,6 +95,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
         if (composing) admittedByAnEarlierAttempt();
+        else when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
         when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
@@ -137,6 +140,20 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(jobs, never()).deleteCapturedWork(anyLong(), any());
         verify(jobs, never()).clearStepsWithoutResult(anyLong(), any());
         verify(starts, never()).start(anyLong(), any());
+    }
+
+    @Test
+    void shouldWaitToComposeWhileTheChannelIsPaused() {
+        admittedByAnEarlierAttempt();
+        when(permission.askBeforeClaim(job.run())).thenReturn(new ReviewPermission.Later(WaitReason.PAUSED));
+        when(assignments.caseState(job.getWorkspaceId(), job.getReviewId()))
+                .thenReturn(SavedTrialInputs.State.LIVE_PAUSED);
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
     }
 
     @Test

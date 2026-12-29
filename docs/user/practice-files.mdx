@@ -25,7 +25,7 @@ It also reads a workflow package. `save_practice_draft` saves the folder with it
 
 ## Try a practice folder
 
-An MCP client with permission to change practices can try a folder on one pull request, merge request or issue:
+An MCP client with permission to change practices can try a folder on one piece of work of the kind that the practice reviews:
 
 1. `save_practice_draft` saves the folder.
    A new slug becomes a draft practice, which reviews nothing until you put it in use.
@@ -36,8 +36,9 @@ An MCP client with permission to change practices can try a folder on one pull r
    Your client sends a new UUID as `requestKey` for each new trial.
    If the answer gets lost, your client can repeat the same request with the same key without paying twice.
    A trial records no observation and sends no feedback. Model calls count against the workspace's AI budget.
-   Only you see what it found.
-   A practice for boards cannot be tried.
+   If you try a practice on work in a repository, other workspace admins who can read that repository can also see the result.
+   Only you can see the result of a trial on a Slack thread, a document or a saved case.
+   A practice for boards or for the files of a repository cannot be tried yet.
 3. `get_practice_trial` reads a trial that is still running.
 4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.
    It also lists the versions that you saved beside a practice in use.
@@ -54,7 +55,7 @@ An MCP client with permission to change practices can try a folder on one pull r
 Steps 5 and 6 need the permission to publish, which an admin gives when they connect the client.
 
 A trial always gives its status.
-For a pull request, merge request or issue, you can read the full result, also when the work is another person's.
+You can read the full result, also when the work is another person's.
 It has the outcome, the problems, the reasons and the cited lines.
 To delete a draft and its trials, give `remove_practice_draft` the `slug` and `etag` from `list_practice_proposals`.
 For a practice in use, give `remove_practice` the `slug` and `etag` from `get_practice`.

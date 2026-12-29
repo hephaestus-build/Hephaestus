@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
@@ -97,6 +98,15 @@ public class PracticeTrialService {
         return reviews.request(trial);
     }
 
+    /** Whether only a scan reviews the kind, such as a file, for a practice of the item that holds it. */
+    private boolean isReviewedOnlyByScans(ItemKind kind) {
+        return descriptors
+                .descriptorFor(kind)
+                .map(descriptor ->
+                        descriptor.reviewCapabilities().scanItemKinds().contains(kind))
+                .orElse(false);
+    }
+
     private ReviewRequest.ReviewRequestBuilder trialRequest(
             long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
@@ -104,10 +114,7 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        if (!descriptors
-                .descriptorFor(item.kind())
-                .map(descriptor -> descriptor.reviewCapabilities().triable())
-                .orElse(false))
+        if (item.kind().isCapturedWork() || isReviewedOnlyByScans(item.kind()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()
@@ -132,8 +139,16 @@ public class PracticeTrialService {
 
     @Transactional(readOnly = true)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId, accountId)
+        return dto(workspaceId, requireTrial(workspaceId, trialId, accountId));
+    }
+
+    private TrialReviews.Trial requireTrial(long workspaceId, UUID trialId, long accountId) {
+        return trials.find(workspaceId, trialId, accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
+    }
+
+    private TrialDTO dto(long workspaceId, TrialReviews.Trial review) {
+        var trialId = review.id();
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
         var version = Objects.requireNonNull(
@@ -165,7 +180,7 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate, assignment.captureDecision()),
+                candidate == null ? null : outcome(candidate, assignment.captureDecision(), review.detailWithheld()),
                 outcomeRemoved);
     }
 
@@ -173,23 +188,23 @@ public class PracticeTrialService {
     public record ClientTrial(TrialDTO trial, boolean mayReadDetail) {}
 
     /** Checks a loaded trial again as the response is built, because an erasure can start after the load. */
+    @Transactional(readOnly = true)
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
-        return new ClientTrial(loaded, mayReadDetail(workspaceId, loaded.id(), accountId));
+        var current = requireTrial(workspaceId, loaded.id(), accountId);
+        return new ClientTrial(dto(workspaceId, current), mayReadDetail(workspaceId, current));
     }
 
     /**
-     * Whether an admin who may read the trial may still read what it found through an MCP client. On a person's work,
-     * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
-     * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
-     * words the trial copied.
+     * The client needs current access to the source as on the web. It also checks for erasures that have started
+     * but have yet to clear the report.
      */
-    public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId, accountId).orElse(null);
-        if (review == null) return false;
+    private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial) {
+        if (trial.detailWithheld()) return false;
+        var trialId = trial.id();
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
-        var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
+        var item = items.findAlsoRemoved(workspaceId, trial.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
                         && sourceSuppressions.isSuppressed(
@@ -198,7 +213,10 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured) {
+    private static TrialOutcomeDTO outcome(
+            ResultCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
+        // The web contract requires strings and lists. Only the outcome code can leave the report.
+        if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
         return new TrialOutcomeDTO(
                 candidate.outcome(),
                 candidate.summary(),
