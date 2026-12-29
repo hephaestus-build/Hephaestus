@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -70,7 +70,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private OutlineCollectionRepository collections;
 
     @Autowired
-    private DocumentRequests outlineAccess;
+    private Outline outlineAccess;
 
     @Autowired
     private OutlineMirrorWriter mirror;
@@ -247,7 +247,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         Instant archivedAt = Instant.now();
 
         mirror.updateDocument(
-                outlineAccess.require(workspace.getId()),
+                outlineAccess.access(workspace.getId()).orElseThrow(),
                 written.getDocumentId(),
                 null,
                 doc -> {
@@ -310,7 +310,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
             List<String> collaborators) {
         String documentId = UUID.randomUUID().toString();
         mirror.upsertDocument(
-                outlineAccess.require(workspace.getId()),
+                outlineAccess.access(workspace.getId()).orElseThrow(),
                 documentId,
                 Instant.now(),
                 doc -> {

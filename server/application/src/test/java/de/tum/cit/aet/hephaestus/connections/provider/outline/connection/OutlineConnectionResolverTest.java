@@ -12,16 +12,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -121,7 +123,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         credentials.suspend(WORKSPACE_ID);
 
         assertThat(resolver().forDeletion("sub-1", ROUTE))
-                .contains(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", CONNECTION_ID));
+                .contains(new Connection(WORKSPACE_ID, CONNECTION_ID, "outline", "team-1"));
         assertThat(resolver().forDeletion("forged", ROUTE)).isEmpty();
         assertThat(resolver().forDeletion("sub-1", "other/route")).isEmpty();
         assertThat(resolver().forDeletion("sub-1", null)).isEmpty();
@@ -143,7 +145,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 .when(recorder)
                 .observeCredential(anyLong(), any(), any(), anyBoolean());
         var askedAt = Instant.parse("2026-12-22T12:00:00Z");
-        var grant = new DocumentGrant(
+        var grant = OutlineClientFixture.access(
                 WORKSPACE_ID,
                 "team-1",
                 SERVER_URL,
@@ -151,7 +153,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
 
         assertThatCode(() -> resolver().observeKey(grant, askedAt, refused)).doesNotThrowAnyException();
 
-        verify(recorder).observeCredential(WORKSPACE_ID, grant.connection(), askedAt, refused);
+        verify(recorder).observeCredential(WORKSPACE_ID, ConnectionFencingToken.from(grant.grant()), askedAt, refused);
     }
 
     @Test
@@ -200,8 +202,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
         connected(SERVER_URL);
-        DocumentGrant current = resolver().findActive(WORKSPACE_ID).orElseThrow();
-        DocumentGrant earlier = new DocumentGrant(
+        Access current = resolver().findActive(WORKSPACE_ID).orElseThrow();
+        Access earlier = OutlineClientFixture.access(
                 WORKSPACE_ID,
                 "team-1",
                 SERVER_URL,
@@ -223,6 +225,19 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         var admitted = resolver.require(WORKSPACE_ID);
         assertThat(admitted.toString()).doesNotContain("ol_key");
         assertThat(credentials.tokenReads()).isZero();
+        var otherAddress = new Access(admitted.grant(), admitted.teamId(), "https://other.example.com");
+        var otherTool = OutlineClientFixture.access(
+                WORKSPACE_ID,
+                admitted.teamId(),
+                SERVER_URL,
+                new ConnectionFencingToken(
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        admitted.grant().lifecycleGeneration(),
+                        admitted.grant().credentialGeneration()));
+        assertThatThrownBy(() -> resolver.keyOf(otherTool)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(credentials.tokenReads()).isZero();
+        assertThatThrownBy(() -> resolver.keyOf(otherAddress)).isInstanceOf(ConnectionEndedException.class);
         assertThat(resolver.keyOf(admitted)).contains(new BearerToken("ol_key", null));
         assertThat(resolver.isUsable(admitted)).isTrue();
 

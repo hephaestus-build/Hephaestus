@@ -4,7 +4,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import java.util.List;
 
 /** A working subscription endpoint for content/collection tests; registrar tests own failure cases. */
@@ -19,7 +19,7 @@ public final class OutlineWebhookTestFixtures {
                 .thenReturn(id);
         lenient()
                 .when(client.listWebhookSubscriptions(anyString(), anyString()))
-                .thenReturn(List.of(OutlineClientModels.webhookSubscription(
-                        id, "Hephaestus", "https://hooks.example.test/webhooks/outline", true, List.of())));
+                .thenReturn(List.of(
+                        new Subscription(id, "Hephaestus", "https://hooks.example.test/webhooks/outline", true)));
     }
 }

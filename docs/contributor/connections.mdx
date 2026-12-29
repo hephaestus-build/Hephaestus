@@ -67,12 +67,14 @@ Some interfaces need more than their name:
 - **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives the tool, account, address, start time, problems and numbers that a write compares.
   For every tool, its `findActiveId` gives only the number of the active connection.
   A caller that keeps this number asks `ConnectionLocks.shareActive` before each write. The connection then stays active until the caller commits.
-  For Outline, `ActiveConnections.DocumentServers` identifies the active source of the local documents.
-  `ActiveConnections.DocumentRequests` gives Work the team, address and connection number for a call.
-  Work gives this grant to `OutlineContentClient`. Only the adapter reads the key for the call.
   `RecordedConnections` also finds ended connections.
   For every tool, its `EndedConnections` tells the work after an end if the connection is still in the life that ended, and when its data is erased.
-  Its `DocumentHistory` identifies the servers that documents came from, for export and erasure, even when the operator disables Outline.
+  For Outline, Work asks the adapter which servers supplied the stored documents.
+  Export and erasure can still identify these servers when the operator disables Outline.
+  Work needs a grant for a call. It names the team, server, connection and the versions of the connection and key.
+  The adapter checks this grant before each request. Only the adapter reads the key.
+  Work reads the document text and checks the grant again before it changes the mirror.
+  A hidden collection or a failed call does not confirm a deletion.
   For Slack, `ActiveConnections.MessageTeams` gives the active team of a workspace, its bot, its start time and the numbers that a write compares.
   Its `findUse` says if a sync, a review or an answer can use the stored messages now. It names no team while the workspace is suspended or Slack refuses the token.
   `ActiveConnections.MessageRequests` gives the Mentor a grant for a call. The Mentor gives this grant to `SlackCalls`.
