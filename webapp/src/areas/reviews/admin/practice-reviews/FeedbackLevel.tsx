@@ -6,6 +6,7 @@ import type {
 	FeedbackBasis,
 	FeedbackCopy,
 	FeedbackDecision,
+	FeedbackResponse,
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
@@ -43,6 +44,12 @@ import {
 	copyStateDef,
 	isPartialPackage,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
+import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
+import { isEmptyFeedbackResponse } from "@/components/practice-vocabulary/feedback-response";
+import {
+	FEEDBACK_USEFULNESS_DEFS,
+	UNKNOWN_USEFULNESS_DEF,
+} from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -215,6 +222,17 @@ export function FeedbackLevel({
 							<FeedbackBody feedback={record} />
 						)}
 					</SheetSection>
+					{record.response !== null && !isEmptyFeedbackResponse(record.response) && (
+						<Section
+							level={3}
+							size="lg"
+							title="Answer"
+							foldKey={levelFoldKey("feedback", "answer")}
+							className="min-w-0"
+						>
+							<FeedbackAnswer response={record.response} />
+						</Section>
+					)}
 					<Section
 						level={3}
 						size="lg"
@@ -280,6 +298,26 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 				</DescriptionListRow>
 			)}
 		</DescriptionList>
+	);
+}
+
+/** What the developer answered, with their note. */
+function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
+	const { resolution, usefulness, comment } = response;
+	return (
+		<div className="flex flex-col gap-2 text-sm">
+			<div className="flex flex-wrap items-center gap-2">
+				{resolution !== undefined && (
+					<StatusBadge def={definitionFor(FEEDBACK_RESOLUTION_DEFS, resolution)} />
+				)}
+				{usefulness !== undefined && (
+					<StatusBadge
+						def={definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF)}
+					/>
+				)}
+			</div>
+			{hasText(comment) && <q className="break-words whitespace-pre-wrap">{comment}</q>}
+		</div>
 	);
 }
 

@@ -2160,6 +2160,7 @@ export function feedbackDetail(
 	return {
 		...toFeedback(review, item),
 		body: adminBody(item),
+		response: null,
 		basis,
 		copies,
 		sends: sendsOf(item, copies),

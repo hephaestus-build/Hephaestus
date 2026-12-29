@@ -48,7 +48,7 @@ function CaseNote({
 	return (
 		<Field invalid={invalid}>
 			<FieldLabel>Note</FieldLabel>
-			<FieldDescription>Only you can see this. The workflow cannot read it.</FieldDescription>
+			<FieldDescription>The workflow cannot read it.</FieldDescription>
 			<Textarea
 				value={value}
 				disabled={disabled}

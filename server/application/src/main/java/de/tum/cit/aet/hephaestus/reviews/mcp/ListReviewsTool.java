@@ -35,9 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code list_reviews}: the newest reviews and where each stands, as {@code ReviewSummaryController.listReviews}
- * reads them. No title, no outcome and no feedback count goes out (ADR 0110 § Data contract). A review counts its
- * practices by status; {@code get_review} lists each practice, so a page stays small enough for a client's tool
- * output (ADR 0110, Update 2026-11-30).
+ * reads them. A review counts its practices by status; {@code get_review} lists each practice, so a page stays small
+ * enough for a client's tool output.
  */
 @Component
 @McpToolFor(controller = ReviewSummaryController.class, method = "listReviews", scope = McpScope.PRACTICES_READ)
@@ -45,12 +44,12 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListReviewsTool implements McpTool {
 
-    private static final int PAGE_SIZE = 25;
+    static final int PAGE_SIZE = 10;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "properties": {
-               "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 25 reviews"},
+               "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 10 reviews"},
                "status": {"type": "array", "items": {"type": "string", "enum": ["QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED"]},
                           "description": "Only reviews in one of these statuses"},
                "queueState": {"type": "string", "enum": ["WAITING", "HELD", "RUNNING"],
@@ -64,41 +63,34 @@ class ListReviewsTool implements McpTool {
                "sort": {"type": "string", "enum": ["NEWEST", "OLDEST"], "description": "By creation time; NEWEST by default"}}}
             """;
 
-    static final String REVIEW_SCHEMA = """
-            {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practiceCounts"],
-             "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board review. It count no practices."},
-                 "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
-                 "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
-                 "item": %s,
-                 "practiceCounts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1},
-                                    "description": "How many practices of the review have each status. get_review lists each practice with its reason code"}}}
-            """.formatted(ItemReference.SCHEMA);
-
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["reviews", "page", "hasMore"], "additionalProperties": false,
-             "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"}, "reviews": {"type": "array", "items": %s}}}
-            """.formatted(REVIEW_SCHEMA);
+             "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"},
+               "reviews": {"type": "array", "items": {"type": "object",
+                 "description": "One review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
+            """;
 
     private final ReviewSummaryQueryService reviews;
+    private final JsonMapper argumentMapper;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
     ListReviewsTool(ReviewSummaryQueryService reviews, JsonMapper jsonMapper, Validator validator) {
         this.reviews = reviews;
-        this.jsonMapper = McpTools.withNulls(jsonMapper);
+        this.argumentMapper = McpTools.withNulls(jsonMapper);
+        this.jsonMapper = jsonMapper;
         this.validator = validator;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "list_reviews",
                 "List reviews",
-                "Lists practice reviews of this workspace, newest first, 25 to a page, with their status, stop reason"
-                        + " and how many practices have each status. Filter by status, queue state, item, practice,"
+                "Lists practice reviews of this workspace, newest first, 10 to a page, with the work, status, stop"
+                        + " reason, outcome counts, model and how many practices have each status. Filter by status, queue state, item, practice,"
                         + " group or time to find the reviews you need instead of paging through all of them: for"
                         + " example status FAILED for failures, or queueState WAITING for what waits now. Then call"
-                        + " get_review for each practice's status and reason code. It names work by repository and"
-                        + " number only.",
+                        + " get_review for each practice."
+                        + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
     }
@@ -111,7 +103,7 @@ class ListReviewsTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        Arguments input = McpTools.input(jsonMapper, validator, arguments, Arguments.class);
+        Arguments input = McpTools.input(argumentMapper, validator, arguments, Arguments.class);
         int page = input.page() == null ? 0 : input.page();
         var filter = new ReviewFilterParams(
                 input.status() == null || input.status().isEmpty() ? null : input.status(),
@@ -131,8 +123,12 @@ class ListReviewsTool implements McpTool {
                 filter.validated(),
                 false,
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
-        return McpTools.result(
-                new Result(found.getContent().stream().map(ListReviewsTool::row).toList(), page, found.hasNext()));
+        return McpTools.result(new Result(
+                found.getContent().stream()
+                        .map(review -> row(jsonMapper, review))
+                        .toList(),
+                page,
+                found.hasNext()));
     }
 
     /** The handler's filter, without the review id, which get_review reads. */
@@ -148,18 +144,12 @@ class ListReviewsTool implements McpTool {
             @Nullable Instant to,
             @Nullable ReviewListSort sort) {}
 
-    static Review row(ReviewSummaryDTO review) {
-        return new Review(
-                review.id().toString(),
-                review.contentState().name(),
-                review.kind().name(),
-                review.origin().name(),
-                review.status().name(),
-                review.createdAt().toString(),
-                McpTool.time(review.completedAt()),
-                review.stopReason() == null ? null : review.stopReason().name(),
-                ItemReference.of(review.item()),
-                counts(review.practices()));
+    /** The page's row, with a count in place of the list of practices. */
+    static Map<String, Object> row(JsonMapper jsonMapper, ReviewSummaryDTO review) {
+        var row = McpTools.fields(jsonMapper, review);
+        row.remove("practices");
+        row.put("practiceCounts", counts(review.practices()));
+        return row;
     }
 
     /** The practices of one review by status, in the order of the status enum. */
@@ -173,17 +163,5 @@ class ListReviewsTool implements McpTool {
         return named;
     }
 
-    record Result(List<Review> reviews, int page, boolean hasMore) {}
-
-    record Review(
-            String id,
-            String contentState,
-            String kind,
-            String origin,
-            String status,
-            String createdAt,
-            @Nullable String completedAt,
-            @Nullable String stopReason,
-            ItemReference item,
-            Map<String, Integer> practiceCounts) {}
+    record Result(List<Map<String, Object>> reviews, int page, boolean hasMore) {}
 }

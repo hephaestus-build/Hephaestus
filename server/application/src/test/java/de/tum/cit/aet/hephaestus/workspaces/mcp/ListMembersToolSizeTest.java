@@ -2,9 +2,16 @@ package de.tum.cit.aet.hephaestus.workspaces.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
-import java.util.List;
-import java.util.stream.IntStream;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -14,16 +21,27 @@ class ListMembersToolSizeTest {
 
     @Test
     void shouldFitAPageOfMembersInTheBudgetWhenEachHasALoginOnEveryProvider() {
-        var logins = List.of(
-                new ListMembersTool.Login("GITHUB", "a-login-of-thirty-nine-characters-long"),
-                new ListMembersTool.Login("GITLAB", "a-login-of-thirty-nine-characters-long"),
-                new ListMembersTool.Login("SLACK", "a-login-of-thirty-nine-characters-long"));
-        var members = IntStream.range(0, ListMembersTool.PAGE_SIZE)
-                .mapToObj(index ->
-                        new ListMembersTool.Member(String.valueOf(9_000_000_000L + index), "MEMBER", true, logins))
+        String name = "A name of forty characters, which is long";
+        String avatar = "https://avatars.githubusercontent.com/u/9000000000?v=4";
+        var identities = Stream.of("GITHUB", "GITLAB", "SLACK")
+                .map(provider ->
+                        new ProviderIdentityRefDTO(provider, "a-login-of-thirty-nine-characters-long", name, avatar))
                 .toList();
+        var member = new WorkspaceMembershipDTO(
+                new AccountRefDTO("9000000000", Account.Status.ACTIVE, name, avatar, identities),
+                WorkspaceRole.MEMBER,
+                false,
+                RoleSource.PROVIDER,
+                Instant.parse("2026-11-30T12:00:00.123456Z"),
+                null,
+                false,
+                true,
+                true,
+                true,
+                null);
 
-        assertThat(McpResultSize.bytes(new ListMembersTool.Result(members, 0, true)))
+        assertThat(McpResultSize.bytes(
+                        new ListMembersTool.Result(Collections.nCopies(ListMembersTool.PAGE_SIZE, member), 0, true)))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
     }
 }
