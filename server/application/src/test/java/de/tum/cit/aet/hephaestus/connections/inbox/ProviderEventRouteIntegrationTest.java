@@ -56,8 +56,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         return server(List.of(), handlers);
     }
 
-    private InboxServer server(List<ProviderEventInterceptor> interceptors, EventHandler... handlers) {
-        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
+    private InboxServer server(List<ProviderEventProof> proofs, EventHandler... handlers) {
+        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), proofs, handlers);
     }
 
     private long accept(InboxServer server, String subject) {
@@ -212,7 +212,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void recordsRefusedAdmissionAsASkip() {
         var existing = handler("installation");
-        var admission = mock(ProviderEventInterceptor.class);
+        var admission = mock(ProviderEventProof.class);
         when(admission.owns("github.?.?.installation")).thenReturn(true);
         try (var server = server(List.of(admission), existing)) {
             long id = accept(server, "github.?.?.installation");

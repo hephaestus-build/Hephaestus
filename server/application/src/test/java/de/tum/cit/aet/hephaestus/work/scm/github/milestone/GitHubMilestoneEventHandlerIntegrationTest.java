@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -159,9 +158,8 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                 event);
 
         var stored = ProviderEvents.event(subject, body);
-        var scope = new IntegrationDispatchScope(workspaceId);
-        scope.call(() -> StoredEventHandling.dispatch(
-                inbox, new ProviderEventStore.Claimed(event, workspaceId, stored, 2, 1, 1, null), handler));
+        StoredEventHandling.dispatch(
+                inbox, new ProviderEventStore.Claimed(event, workspaceId, stored, 2, 1, 1, null), handler);
 
         assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
                 .isEmpty();
@@ -169,8 +167,8 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(inboxStore.complete(event, 1)).isTrue();
 
         long firstDelivery = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
-        scope.call(() -> StoredEventHandling.dispatch(
-                inbox, new ProviderEventStore.Claimed(firstDelivery, workspaceId, stored, 1, 0, 1, null), handler));
+        StoredEventHandling.dispatch(
+                inbox, new ProviderEventStore.Claimed(firstDelivery, workspaceId, stored, 1, 0, 1, null), handler);
         assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
                 .isPresent();
     }

@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -56,11 +55,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
@@ -193,6 +192,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -729,6 +729,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         AtomicBoolean reconnected = new AtomicBoolean();
         doAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
                     if (reconnected.compareAndSet(false, true)) reconnect(connected);
                     return reportedUsers();
                 })
@@ -2095,8 +2097,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         "inactive",
                         bytes(fixture("gitlab/issue.open.json"))))
                 .isEqualTo(HttpStatus.ACCEPTED);
-        GitLabWebhookSecretToken.Issued unknownRoute = webhookSecretToken.issue(new GitLabWebhookRoute(
-                999_999L, connected.getId(), SERVER_URL, GROUP_ID, UUID.randomUUID(), UUID.randomUUID(), null));
+        GitLabWebhookSecretToken.Issued unknownRoute = webhookSecretToken.issue(GitLabProofFixture.route(
+                999_999L, connected.getId(), SERVER_URL, GROUP_ID, UUID.randomUUID(), UUID.randomUUID()));
         assertThat(ingest(
                         999_999L,
                         routeOf(unknownRoute),
@@ -2348,14 +2350,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long connectionId = connectionId(target);
         if (connectionWebhooks.find(target.getId(), connectionId).hooks().isEmpty()) replaceHook(target);
         WebhookSet held = connectionWebhooks.find(target.getId(), connectionId);
-        return webhookSecretToken.issue(new GitLabWebhookRoute(
+        return webhookSecretToken.issue(GitLabProofFixture.route(
                 connectionId,
                 target.getId(),
                 serverUrl,
                 GROUP_ID,
                 Objects.requireNonNull(held.registration()),
-                held.single().orElseThrow().id(),
-                null));
+                held.single().orElseThrow().id()));
     }
 
     /** Gives {@code target}'s connection the group webhook of a new registration, as a completed replacement does. */
@@ -2402,7 +2403,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private void assertHeldWithoutProof(long event) {
         assertThat(eventJdbc.queryForMap("SELECT state, error_class FROM provider_event WHERE id = ?", event))
                 .containsEntry("state", "DEAD")
-                .containsEntry("error_class", UnprovenDeliveryException.class.getName());
+                .containsEntry("error_class", GitLabProofFixture.UNPROVEN.getName());
         assertThat(eventJdbc.queryForObject(
                         "SELECT sender IS NULL FROM provider_event WHERE id = ?", Boolean.class, event))
                 .isTrue();

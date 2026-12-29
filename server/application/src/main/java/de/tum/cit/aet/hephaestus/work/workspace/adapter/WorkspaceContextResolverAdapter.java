@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
@@ -21,15 +20,11 @@ public class WorkspaceContextResolverAdapter implements ScopeIdResolver {
 
     @Override
     public Optional<Long> findScopeIdByOrgLogin(String organizationLogin) {
-        var dispatch = IntegrationDispatchScope.current();
-        if (dispatch.isPresent()) return Optional.ofNullable(dispatch.get().workspaceId());
         return workspaces.idByAccountLogin(organizationLogin);
     }
 
     @Override
     public Optional<Long> findScopeIdByRepositoryName(String repositoryNameWithOwner) {
-        var dispatch = IntegrationDispatchScope.current();
-        if (dispatch.isPresent()) return Optional.ofNullable(dispatch.get().workspaceId());
         // Several workspaces can follow one path. A name alone then points at none of them, so this fails.
         return DataAccessUtils.optionalResult(monitors.findWorkspaceIdsByNameWithOwner(repositoryNameWithOwner));
     }

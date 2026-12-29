@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +44,7 @@ class ProcessingContextFactoryTest {
 
     private RepositoryRepository repositoryRepository;
     private IdentityProviderLookup identityProviders;
+    private static final Event DELIVERY = new Event("github", "fixture", 42L, Instant.EPOCH, "", null);
     private ScopeIdResolver scopeIdResolver;
     private RepositoryScopeFilter repositoryScopeFilter;
     private ProcessingContextFactory factory;
@@ -68,7 +71,7 @@ class ProcessingContextFactoryTest {
             GitHubWebhookEvent event = mock(GitHubWebhookEvent.class);
             when(event.repository()).thenReturn(null);
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
 
             assertThat(result).isEmpty();
             verifyNoInteractions(repositoryScopeFilter);
@@ -81,7 +84,7 @@ class ProcessingContextFactoryTest {
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
 
             assertThat(result).isEmpty();
             verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
@@ -96,7 +99,7 @@ class ProcessingContextFactoryTest {
             when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                     .thenReturn(Optional.empty());
 
-            assertThat(factory.forWebhookEvent(event)).isEmpty();
+            assertThat(factory.forWebhookEvent(DELIVERY, event)).isEmpty();
             verifyNoInteractions(repositoryRepository, scopeIdResolver);
         }
 
@@ -108,7 +111,7 @@ class ProcessingContextFactoryTest {
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.empty());
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
 
             assertThat(result).isEmpty();
         }
@@ -123,13 +126,36 @@ class ProcessingContextFactoryTest {
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
-            when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(42L));
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
 
             assertThat(result).isPresent();
             assertThat(result.get().repository()).isEqualTo(repository);
             assertThat(result.get().scopeId()).isEqualTo(42L);
+            verifyNoInteractions(scopeIdResolver);
+        }
+
+        @Test
+        void shouldNeverChooseAWorkspaceByNameForAnInstallationEvent() {
+            String name = "shared/project";
+            var repository = TestEntities.repository(1L, name);
+            repository.setOrganization(TestEntities.organization(1L, "shared"));
+            when(repositoryScopeFilter.isRepositoryAllowed(name, 1L)).thenReturn(true);
+            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
+                    .thenReturn(Optional.of(repository));
+            var installation = new Event("github", "fixture", null, Instant.EPOCH, "", null);
+            var payload = createEventWithRepo(name);
+            assertThat(factory.forWebhookEvent(DELIVERY, payload).orElseThrow().scopeId())
+                    .isEqualTo(42L);
+            assertThat(factory.forWebhookEvent(installation, payload)
+                            .orElseThrow()
+                            .scopeId())
+                    .isNull();
+            verifyNoInteractions(scopeIdResolver);
+            when(scopeIdResolver.findScopeIdByOrgLogin("shared")).thenReturn(Optional.of(99L));
+            assertThat(factory.forSync(repository).scopeId()).isEqualTo(99L);
+            assertThat(factory.forWebhookEvent(DELIVERY, payload).orElseThrow().scopeId())
+                    .isEqualTo(42L);
         }
 
         @Test
@@ -138,7 +164,7 @@ class ProcessingContextFactoryTest {
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
 
-            factory.forWebhookEvent(event);
+            factory.forWebhookEvent(DELIVERY, event);
 
             verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
             verifyNoInteractions(repositoryRepository);
@@ -187,7 +213,6 @@ class ProcessingContextFactoryTest {
                 when(repositoryRepository.findByNativeIdAndProviderId(nativeId, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));
             }
-            when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(7L));
             when(repositoryScopeFilter.isRepositoryMonitored(7L, 2L)).thenReturn(true);
 
             Optional<ProcessingContext> result =
@@ -214,19 +239,14 @@ class ProcessingContextFactoryTest {
             String orgLogin = "ls1intum";
             Long expectedScopeId = 100L;
 
-            GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(TestEntities.organization(1L, orgLogin));
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.of(expectedScopeId));
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            ProcessingContext result = factory.forSync(repository);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().scopeId()).isEqualTo(expectedScopeId);
+            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
             verify(scopeIdResolver).findScopeIdByOrgLogin(orgLogin);
             verify(scopeIdResolver, never()).findScopeIdByRepositoryName(repoFullName);
         }
@@ -236,19 +256,14 @@ class ProcessingContextFactoryTest {
             String repoFullName = "octocat/hello-world";
             Long expectedScopeId = 200L;
 
-            GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(null); // Personal repo - no org!
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(expectedScopeId));
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            ProcessingContext result = factory.forSync(repository);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().scopeId()).isEqualTo(expectedScopeId);
+            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
             verify(scopeIdResolver, never()).findScopeIdByOrgLogin(any());
             verify(scopeIdResolver).findScopeIdByRepositoryName(repoFullName);
         }
@@ -259,20 +274,15 @@ class ProcessingContextFactoryTest {
             String orgLogin = "some-org";
             Long expectedScopeId = 300L;
 
-            GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(TestEntities.organization(1L, orgLogin));
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByOrgLogin(orgLogin)).thenReturn(Optional.empty());
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.of(expectedScopeId));
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            ProcessingContext result = factory.forSync(repository);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().scopeId()).isEqualTo(expectedScopeId);
+            assertThat(result.scopeId()).isEqualTo(expectedScopeId);
             verify(scopeIdResolver).findScopeIdByOrgLogin(orgLogin);
             verify(scopeIdResolver).findScopeIdByRepositoryName(repoFullName);
         }
@@ -281,28 +291,14 @@ class ProcessingContextFactoryTest {
         void returnsNullScopeId_whenNoResolutionSucceeds() {
             String repoFullName = "unknown/unknown-repo";
 
-            GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             Repository repository = TestEntities.repository(1L, repoFullName);
             repository.setOrganization(null);
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
             when(scopeIdResolver.findScopeIdByRepositoryName(repoFullName)).thenReturn(Optional.empty());
 
-            Optional<ProcessingContext> result = factory.forWebhookEvent(event);
+            ProcessingContext result = factory.forSync(repository);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().scopeId()).isNull();
-        }
-
-        private GitHubWebhookEvent createEventWithRepo(String fullName) {
-            GitHubWebhookEvent event = mock(GitHubWebhookEvent.class);
-            GitHubRepositoryRefDTO repoInfo =
-                    new GitHubRepositoryRefDTO(1L, "node_id", "repo", fullName, false, "url", null);
-            when(event.repository()).thenReturn(repoInfo);
-            when(event.action()).thenReturn("opened");
-            return event;
+            assertThat(result.scopeId()).isNull();
         }
     }
 }

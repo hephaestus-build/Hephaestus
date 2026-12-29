@@ -43,11 +43,13 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -58,6 +60,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -133,10 +136,34 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         verify(issueCommentProcessor).processNote(eq(note), eq(parent), any(ProcessingContext.class));
     }
 
+    @Test
+    void shouldSkipANoteWhenWorkCannotConfirmItsProject() {
+        var preparation = mock(GitLabEventPreparation.class);
+        var steps = mock(EventSteps.class);
+        var delivery = new Event(
+                "gitlab",
+                "note",
+                1L,
+                Instant.EPOCH,
+                JsonMapper.shared().writeValueAsString(createIssueNoteEvent("create", false, false, false)),
+                new Event.Connection() {});
+        when(preparation.prepare(eq(delivery), eq(steps), any())).thenReturn(new Answer.Skipped());
+        TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
+        ReflectionTestUtils.invokeMethod(handler, "configurePreparation", preparation);
+
+        assertThat(handler.handle(delivery, steps)).isEqualTo(new Answer.Skipped());
+        verifyNoInteractions(steps, contextResolver, issueCommentProcessor);
+    }
+
     private Answer handleNote(GitLabNoteEventDTO note, EventSteps steps) {
         var payload = JsonMapper.shared().writeValueAsString(note);
         TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
-        return handler.handle(new Event("gitlab", "note", 1L, Instant.EPOCH, payload), steps);
+        var preparation = mock(GitLabEventPreparation.class);
+        var delivery = new Event("gitlab", "note", 1L, Instant.EPOCH, payload, new Event.Connection() {});
+        when(preparation.prepare(eq(delivery), eq(steps), any()))
+                .thenAnswer(call -> call.<Supplier<Answer>>getArgument(2).get());
+        ReflectionTestUtils.invokeMethod(handler, "configurePreparation", preparation);
+        return handler.handle(delivery, steps);
     }
 
     @Nested

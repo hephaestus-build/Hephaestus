@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -24,6 +25,10 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     }
 
     public static <T> void handle(EventHandler handler, T payload, EventSteps steps) {
+        handleIn(null, handler, payload, steps);
+    }
+
+    public static <T> void handleIn(@Nullable Long workspaceId, EventHandler handler, T payload, EventSteps steps) {
         var transaction =
                 steps instanceof TestEventAttempt test ? test.transactions() : new PassThroughTransactionTemplate();
         configure(handler, transaction);
@@ -33,9 +38,10 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
                 new Event(
                         handler.tool(),
                         handler.eventName(),
-                        null,
+                        workspaceId,
                         Objects.requireNonNullElseGet(steps.eventReceipt(), Instant::now),
-                        ""),
+                        "",
+                        null),
                 payload,
                 steps);
     }

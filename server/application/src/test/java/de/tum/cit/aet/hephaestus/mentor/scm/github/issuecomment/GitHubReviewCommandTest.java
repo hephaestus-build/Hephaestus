@@ -71,7 +71,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
         });
         Repository repository = TestEntities.repository(60L, "HephaestusTest/TestRepository");
         lenient()
-                .when(contexts.forWebhookEvent(any()))
+                .when(contexts.forWebhookEvent(any(), any()))
                 .thenReturn(Optional.of(new ProcessingContext(
                         WORKSPACE_ID,
                         repository,

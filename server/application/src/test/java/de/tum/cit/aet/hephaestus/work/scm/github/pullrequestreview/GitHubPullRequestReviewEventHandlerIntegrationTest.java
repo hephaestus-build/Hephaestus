@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -330,7 +331,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ((ObjectNode) edited.get("pull_request")).put("title", "Greet the reader");
         var event = objectMapper.treeToValue(edited, GitHubPullRequestEventDTO.class);
         pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+                required(event.pullRequest()),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
 
         assertThat(storedPullRequest().getTitle()).isEqualTo("Greet the reader");
         assertThat(submittedOccasions(submitted)).isEqualTo(observed);
@@ -519,7 +522,10 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ((ObjectNode) created.get("issue")).put("updated_at", updatedAt);
         var event = objectMapper.treeToValue(created, GitHubIssueCommentEventDTO.class);
         comments.processWithParentCreation(
-                event.comment(), event.issue(), contexts.forWebhookEvent(event).orElseThrow());
+                event.comment(),
+                event.issue(),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
     }
 
@@ -539,7 +545,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         }
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
         pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+                required(event.pullRequest()),
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                        .orElseThrow());
     }
 
     private PullRequest storedPullRequest() {

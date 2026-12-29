@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Factory for creating ProcessingContext instances.
  * <p>
  * This factory creates contexts for repository-scoped webhook events (issues, PRs, etc.)
- * and sync operations. It resolves the scope ID from the repository's organization.
+ * and sync operations. A webhook supplies its workspace. A sync can find one by name.
  * <p>
  * <b>Repository filtering:</b> Events are filtered against the configured scope filter
  * (e.g., {@code hephaestus.sync.filters.allowed-repositories}) to prevent processing
@@ -67,8 +68,8 @@ public class ProcessingContextFactory {
      * out from active syncing.
      */
     @Transactional(readOnly = true)
-    public Optional<ProcessingContext> forWebhookEvent(GitHubWebhookEvent event) {
-        return forWebhookRepository(event.repository(), event.action());
+    public Optional<ProcessingContext> forWebhookEvent(Event delivery, GitHubWebhookEvent event) {
+        return forWebhookRepository(event.repository(), event.action(), delivery.workspaceId());
     }
 
     /**
@@ -80,20 +81,23 @@ public class ProcessingContextFactory {
     public Optional<ProcessingContext> forRelatedIssue(
             ProcessingContext delivering, @Nullable GitHubRepositoryRefDTO namedRepository, String action) {
         if (namedRepository == null) return Optional.of(delivering);
-        return forWebhookRepository(namedRepository, action).map(related -> {
-            Repository repository = Objects.requireNonNull(related.repository());
-            Repository deliveredRepository = delivering.repository();
-            Long scopeId = delivering.scopeId();
-            if (scopeId != null
-                    && (deliveredRepository == null || !Objects.equals(deliveredRepository.getId(), repository.getId()))
-                    && !repositoryScopeFilter.isRepositoryMonitored(scopeId, repository.getId())) {
-                scopeId = null;
-            }
-            return ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
-        });
+        return forWebhookRepository(namedRepository, action, delivering.scopeId())
+                .map(related -> {
+                    Repository repository = Objects.requireNonNull(related.repository());
+                    Repository deliveredRepository = delivering.repository();
+                    Long scopeId = delivering.scopeId();
+                    if (scopeId != null
+                            && (deliveredRepository == null
+                                    || !Objects.equals(deliveredRepository.getId(), repository.getId()))
+                            && !repositoryScopeFilter.isRepositoryMonitored(scopeId, repository.getId())) {
+                        scopeId = null;
+                    }
+                    return ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
+                });
     }
 
-    private Optional<ProcessingContext> forWebhookRepository(@Nullable GitHubRepositoryRefDTO ref, String action) {
+    private Optional<ProcessingContext> forWebhookRepository(
+            @Nullable GitHubRepositoryRefDTO ref, String action, @Nullable Long scopeId) {
         if (ref == null || ref.fullName() == null) {
             log.warn("Skipped webhook event: reason=missingRepositoryData, action={}", action);
             return Optional.empty();
@@ -134,7 +138,6 @@ public class ProcessingContextFactory {
             return Optional.empty();
         }
 
-        Long scopeId = resolveScopeId(repository);
         ProcessingContext context =
                 ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
 

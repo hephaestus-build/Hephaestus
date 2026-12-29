@@ -13,7 +13,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -22,10 +24,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -34,6 +38,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,6 +70,12 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AutowireCapableBeanFactory beans;
+
+    @Autowired
+    private EventConnections deliveries;
+
+    @Autowired
+    private List<ProviderEventProof> proofs;
 
     private Workspace workspace;
     private Workspace other;
@@ -159,16 +170,29 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         store(gitlab, set);
         UUID registration = set.registration();
         assertThat(registration).isNotNull();
-        Proof proof = new Proof(registration, gitlab.getLifecycleGeneration());
+        var proof = reference(gitlab);
 
         store(gitlab, groupHook(74L, HASH));
-        assertThat(holds(gitlab, proof)).isTrue();
+        assertThat(holds(proof)).isTrue();
 
         move(gitlab, ConnectionState.DISCONNECTED);
-        assertThat(holds(gitlab, proof)).isFalse();
+        assertThat(holds(proof)).isFalse();
 
         move(gitlab, ConnectionState.ACTIVE);
-        assertThat(holds(gitlab, proof)).as("the same connection again").isFalse();
+        assertThat(holds(proof)).as("the same connection again").isFalse();
+    }
+
+    @Test
+    void shouldMakeADisconnectWaitUntilTheWriteCommits() throws Exception {
+        var connection = gitlab(workspace, ConnectionState.ACTIVE);
+        var proof = reference(connection);
+        var write = HeldTransaction.holdIn(
+                transactions, jdbc, () -> assertThat(deliveries.holds(proof)).isTrue());
+        var disconnect = CompletableFuture.runAsync(
+                () -> move(connection, ConnectionState.DISCONNECTED), Thread::startVirtualThread);
+        write.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
+        disconnect.join();
+        assertThat(holds(proof)).isFalse();
     }
 
     @Test
@@ -263,19 +287,24 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAReferenceThatConnectionsDidNotIssue() {
+        var foreign = new Event.Connection() {};
+        assertThatThrownBy(() -> holds(foreign)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldDecideAdmissionOnlyInTheTransactionThatHoldsTheConnection() {
         Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
-        Proof proof = new Proof(UUID.randomUUID(), gitlab.getLifecycleGeneration());
+        var proof = reference(gitlab);
 
-        assertThatThrownBy(() -> webhooks.holds(workspace.getId(), gitlab.getId(), proof))
-                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> deliveries.holds(proof)).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() ->
                         webhooks.admits(workspace.getId(), gitlab.getId(), UUID.randomUUID(), UUID.randomUUID(), null))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     private Connection gitlab(Workspace owner, ConnectionState state) {
-        return save(owner, IntegrationKind.GITLAB, new GitLabConfig("https://hooks.example.test", 42L, null), state);
+        return save(owner, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.lrz.de", 42L, null), state);
     }
 
     private Connection outline(Workspace owner, ConnectionState state) {
@@ -331,8 +360,17 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
                 connection.toRef().workspaceId(), connection.getId(), registration, hook.id(), hook.projectId())));
     }
 
-    private boolean holds(Connection connection, Proof proof) {
-        return Boolean.TRUE.equals(transactions.execute(
-                status -> webhooks.holds(connection.toRef().workspaceId(), connection.getId(), proof)));
+    private Event.Connection reference(Connection connection) {
+        return GitLabProofFixture.reference(
+                proofs,
+                "https://gitlab.lrz.de",
+                workspace.getId(),
+                connection.getId(),
+                42L,
+                connection.getLifecycleGeneration());
+    }
+
+    private boolean holds(Event.Connection proof) {
+        return Boolean.TRUE.equals(transactions.execute(status -> deliveries.holds(proof)));
     }
 }

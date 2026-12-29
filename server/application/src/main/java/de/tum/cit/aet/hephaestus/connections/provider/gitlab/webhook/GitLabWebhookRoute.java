@@ -1,7 +1,6 @@
-package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Webhook;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;

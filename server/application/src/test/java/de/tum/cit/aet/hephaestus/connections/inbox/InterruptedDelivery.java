@@ -5,18 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -37,22 +36,17 @@ public final class InterruptedDelivery {
         this.workspaceId = workspaceId;
     }
 
-    /** The scopes of the server, but the workspace is suspended just before the handler gets its answer. */
-    public ScopeIdResolver suspendingBeforeTheRead() {
-        var scopes = context.getBean(ScopeIdResolver.class);
-        return new ScopeIdResolver() {
-            @Override
-            public Optional<Long> findScopeIdByOrgLogin(String organizationLogin) {
-                suspend();
-                return scopes.findScopeIdByOrgLogin(organizationLogin);
-            }
-
-            @Override
-            public Optional<Long> findScopeIdByRepositoryName(String repositoryNameWithOwner) {
-                suspend();
-                return scopes.findScopeIdByRepositoryName(repositoryNameWithOwner);
-            }
-        };
+    /** Suspends the workspace after dispatch but before the handler asks for its grant. */
+    public SourceWrites suspendingBeforeTheRead() {
+        var writes = context.getBean(SourceWrites.class);
+        var interrupted = mock(SourceWrites.class, delegatesTo(writes));
+        doAnswer(read -> {
+                    suspend();
+                    return writes.find(workspaceId, IntegrationKind.GITHUB);
+                })
+                .when(interrupted)
+                .find(workspaceId, IntegrationKind.GITHUB);
+        return interrupted;
     }
 
     /** The source writes of the server, but the workspace is suspended after the step began and before its write. */

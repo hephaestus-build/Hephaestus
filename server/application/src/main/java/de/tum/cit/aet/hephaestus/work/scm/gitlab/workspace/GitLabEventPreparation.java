@@ -2,16 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
-import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -32,43 +30,31 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Admits a delivery a connection's own webhook authenticated, once it is durable: the connection must still be the active
- * GitLab connection of the workspace whose consumer received it, on the configured instance, and every claim the
- * receiver verified must still match it. The receiver admitted the webhook itself, so a webhook that was replaced since then
- * does not matter, but a disconnect does, even when the same connection was connected again. While the delivery is
- * handled, {@link #current()} names that route, so the GitLab handlers act for the signed connection instead of
- * inferring a workspace from the payload path.
- *
- * <p>The token proves which webhook sent a delivery, not what its body says: the group's owner can shape a body. So
- * before any handler runs, this asks GitLab, with the connection's own credential, for everything the body would make
- * Hephaestus write to rows other workspaces share: the project it names, the users it names, the membership a member
- * event changes and the subgroup a subgroup event names. Handlers write what GitLab reported, never the body's copy.
- * Those reads happen outside any transaction; every write happens in a transaction that first holds the connection's
- * lifecycle lock ({@link GitLabRouteWrites#holdActive}), so a disconnect either happens before and nothing is
- * written, or after.
- *
- * <p>A failed lookup, in the database or at GitLab, throws and the delivery is redelivered; a route, project or group
- * that does not match is acknowledged unhandled. A delivery that names no registration is held as a failed event.
- */
+/** Reads the GitLab facts required by the handler of a proved delivery. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabEventInterceptor implements ProviderEventInterceptor {
+public class GitLabEventPreparation {
 
-    private static final Logger log = LoggerFactory.getLogger(GitLabEventInterceptor.class);
-    private static final ThreadLocal<@Nullable Delivery> CURRENT = new ThreadLocal<>();
+    private static final Logger log = LoggerFactory.getLogger(GitLabEventPreparation.class);
+    private static final ScopedValue<Delivery> CURRENT = ScopedValue.newInstance();
 
     /**
      * The connection a delivery was admitted for, the GitLab instance it is on and the group its webhook covers. {@code
      * proof} is what the receiver proved about the webhook, so each write can check that its authority still holds.
      */
     public record AdmittedRoute(
-            long connectionId, long workspaceId, long providerId, long groupId, String groupPath, Proof proof) {
+            long connectionId,
+            long workspaceId,
+            long providerId,
+            long groupId,
+            String groupPath,
+            Event.Connection proof) {
 
         /** Whether {@code path} is the connected group or lies inside it. GitLab paths compare case-insensitively. */
         public boolean contains(@Nullable String path) {
@@ -98,7 +84,8 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             GitLabProjectAdmission.@Nullable ProjectRead project) {}
 
     private final GitLabRouteHold routeHold;
-    private final WebhookDeliveryAuthority hookAuthority;
+    private final EventConnections eventConnections;
+    private final ActiveConnections sources;
 
     private final IdentityProviderLookup identityProviders;
     private final RepositoryRepository repositoryRepository;
@@ -110,9 +97,10 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     private final GitLabProjectAdmission projectAdmission;
     private final GitLabRouteWrites routeWrites;
 
-    public GitLabEventInterceptor(
+    public GitLabEventPreparation(
             GitLabRouteHold routeHold,
-            WebhookDeliveryAuthority hookAuthority,
+            EventConnections eventConnections,
+            ActiveConnections sources,
             IdentityProviderLookup identityProviders,
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
@@ -123,7 +111,8 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             GitLabProjectAdmission projectAdmission,
             GitLabRouteWrites routeWrites) {
         this.routeHold = routeHold;
-        this.hookAuthority = hookAuthority;
+        this.eventConnections = eventConnections;
+        this.sources = sources;
 
         this.identityProviders = identityProviders;
         this.repositoryRepository = repositoryRepository;
@@ -136,97 +125,81 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         this.routeWrites = routeWrites;
     }
 
-    /** The route the delivery being handled on this thread was admitted for, when it came through one. */
+    private static Optional<Delivery> prepared() {
+        return CURRENT.isBound() ? Optional.of(CURRENT.get()) : Optional.empty();
+    }
+
+    /** The route of the GitLab facts available to this handler. */
     public static Optional<AdmittedRoute> current() {
-        return Optional.ofNullable(CURRENT.get()).map(Delivery::route);
+        return prepared().map(Delivery::route);
     }
 
     /** The profile GitLab reported for user {@code nativeId} named by the delivery being handled on this thread. */
     public static Optional<GitLabUserLookup> reportedUser(long nativeId) {
-        return Optional.ofNullable(CURRENT.get())
-                .map(delivery -> delivery.users().get(nativeId));
+        return prepared().map(delivery -> delivery.users().get(nativeId));
     }
 
     /** The membership GitLab reported for the member event being handled on this thread. */
     public static Optional<ReportedMembership> reportedMembership() {
-        return Optional.ofNullable(CURRENT.get()).map(Delivery::membership);
+        return prepared().map(Delivery::membership);
     }
 
     /** The group GitLab reported for the subgroup event being handled on this thread, when it still reports one. */
     public static Optional<GitLabDescendantGroupResponse> reportedGroup() {
-        return Optional.ofNullable(CURRENT.get()).map(Delivery::group);
+        return prepared().map(Delivery::group);
     }
 
     /** The connection that read GitLab for the delivery being handled on this thread. */
     static GitLabProjectAdmission.@Nullable ConnectionRead currentRead() {
-        Delivery delivery = CURRENT.get();
-        return delivery == null ? null : delivery.read();
+        return prepared().map(Delivery::read).orElse(null);
     }
 
-    /** The project admission stored for the delivery being handled on this thread, when it names one. */
+    /** The project that GitLab confirmed, when the event names one. */
     static GitLabProjectAdmission.@Nullable ProjectRead currentProject() {
-        Delivery delivery = CURRENT.get();
-        return delivery == null ? null : delivery.project();
+        return prepared().map(Delivery::project).orElse(null);
     }
 
-    @Override
-    public boolean owns(String subject) {
-        return GitLabWebhookRoute.owns(subject);
-    }
-
-    @Override
-    public boolean admit(@Nullable Long scopeId, ProviderEvent event, EventSteps attempt, Runnable handling) {
-        if (!(event.details().sender() instanceof ProviderEvent.Webhook webhook)) {
-            // An earlier version stored it without naming its registration. It can be from before a reconnect, so the
-            // inbox holds it instead of handling or dropping it.
-            throw new UnprovenDeliveryException();
+    /** Reads provider facts before handing the delivery to its handler. */
+    public Answer prepare(Event event, EventSteps attempt, Supplier<Answer> handling) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("GitLab event preparation cannot run in a transaction");
         }
-        var claims = new GitLabWebhookRoute(
-                webhook.connectionId(),
-                webhook.workspaceId(),
-                webhook.serverUrl(),
-                webhook.groupId(),
-                webhook.registration(),
-                webhook.hook(),
-                webhook.projectId());
-        var proof = new Proof(claims.registration(), webhook.lifecycle());
-        AdmittedRoute known = transaction.execute(status -> resolve(claims, proof, scopeId));
-        if (known == null) {
-            return false;
-        }
+        long workspaceId = Objects.requireNonNull(event.workspaceId());
+        var proof = Objects.requireNonNull(event.connection());
+        AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, proof));
+        if (known == null) return new Answer.Skipped();
         JsonNode payload;
         try {
-            payload = objectMapper.readTree(event.contentAsText());
+            payload = objectMapper.readTree(event.content());
         } catch (JacksonException failure) {
-            throw new PayloadParsingException("GitLab webhook payload cannot be parsed", failure);
-        }
-        if (!claims.covers(payload)) {
-            log.warn("Skipped GitLab delivery: reason=projectMismatch, connectionId={}", known.connectionId());
-            return false;
+            Throwable root = failure;
+            for (int depth = 0; depth < 16 && root.getCause() != null; depth++) {
+                root = Objects.requireNonNull(root.getCause());
+            }
+            return new Answer.Unreadable(root.getClass().getName());
         }
         // The hook covers only projects of the group. One outside the stored path means that the group can have
         // another.
         AdmittedRoute route =
                 namesProjectOutside(known, payload) && teamSyncService.refreshGroupPath(known.workspaceId())
-                        ? transaction.execute(status -> resolve(claims, proof, scopeId))
+                        ? transaction.execute(status -> resolve(workspaceId, proof))
                         : known;
         if (route == null) {
-            return false;
+            return new Answer.Skipped();
         }
         var read = projectAdmission
                 .captureConnection(route.workspaceId(), route.providerId())
                 .orElse(null);
         if (read == null || read.connectionId() != route.connectionId()) {
-            return false;
+            return new Answer.Skipped();
         }
         Delivery delivery = report(route, payload, read, attempt);
         if (delivery == null) {
             // A replaced token also leaves nothing to handle, and the new one may report it.
             transaction.executeWithoutResult(status -> routeWrites.holdActive(route, read));
-            return false;
+            return new Answer.Skipped();
         }
-        handleAdmitted(delivery, handling);
-        return true;
+        return withDelivery(delivery, handling);
     }
 
     private static boolean namesProjectOutside(AdmittedRoute route, JsonNode payload) {
@@ -271,45 +244,19 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         return new Delivery(route, read, users, membership, group, projectRead);
     }
 
-    /**
-     * Runs {@code handling} as the admitted {@code delivery}, with what GitLab reported for it. A handler
-     * reads it through {@link #current()} and its siblings and writes nothing without it. {@link #admit} is the only
-     * production caller; tests in this package call it to stand in for a delivery that admission confirmed.
-     */
-    static void handleAdmitted(Delivery delivery, Runnable handling) {
-        CURRENT.set(delivery);
-        try {
-            handling.run();
-        } finally {
-            CURRENT.remove();
-        }
+    static <T extends @Nullable Object> T withDelivery(Delivery delivery, Supplier<T> handling) {
+        return ScopedValue.where(CURRENT, delivery).call(handling::get);
     }
 
-    private @Nullable AdmittedRoute resolve(GitLabWebhookRoute claims, Proof proof, @Nullable Long scopeId) {
-
-        long connectionId = claims.connectionId();
-        long workspaceId = claims.workspaceId();
-        long groupId = claims.groupId();
-        if (scopeId != null && scopeId != workspaceId) {
-            log.warn("Skipped GitLab delivery: reason=workspaceMismatch, connectionId={}", connectionId);
-            return null;
-        }
-        String mismatch = !ScmOrigin.of(gitLabInstance.defaultServerUrl()).equals(Optional.of(claims.providerOrigin()))
-                ? "instanceMismatch"
-                : routeHold.mismatch(workspaceId, connectionId, groupId);
-        if (mismatch == null && !hookAuthority.holds(workspaceId, connectionId, proof)) {
-            mismatch = "reconnected";
-        }
-
-        if (mismatch != null) {
-            log.warn("Skipped GitLab delivery: reason={}, connectionId={}", mismatch, connectionId);
-            return null;
-        }
-        Long provider = identityProviders
+    private @Nullable AdmittedRoute resolve(long workspaceId, Event.Connection proof) {
+        if (!eventConnections.holds(proof)) return null;
+        var source = sources.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
+        long groupId = GroupFacts.groupOf(source).orElseThrow();
+        long provider = identityProviders
                 .findId(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl())
                 .orElseThrow(() -> new IllegalStateException("GitLab identity provider is not provisioned"));
         return new AdmittedRoute(
-                connectionId,
+                source.connectionId(),
                 workspaceId,
                 provider,
                 groupId,

@@ -4,9 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabProjectEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventHandling;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,14 +17,14 @@ import org.springframework.stereotype.Component;
  * The handler for GitLab project events ({@code project_create}, {@code project_destroy}, {@code project_rename},
  * {@code project_transfer} and {@code project_update}), normalized to the "project" event key by the webhook receiver.
  *
- * <p>{@link GitLabEventInterceptor} does the work before this handler runs, through {@link GitLabRouteWrites}: it
+ * <p>{@link GitLabEventPreparation} does the work before this handler runs, through {@link GitLabRouteWrites}: it
  * stores the project as GitLab reports it to the connection and adjusts the workspace's monitor. A destroy event can
  * also close public activity when a separate, unauthenticated project lookup confirms loss of public access.
  * This handler exists so the dispatcher routes the event to admission.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabProjectEventHandler extends WorkEventHandling<GitLabProjectEventDTO> {
+public class GitLabProjectEventHandler extends GitLabEventHandling<GitLabProjectEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabProjectEventHandler.class);
 
@@ -49,7 +49,7 @@ public class GitLabProjectEventHandler extends WorkEventHandling<GitLabProjectEv
     }
 
     private void handleEvent(GitLabProjectEventDTO event) {
-        if (GitLabEventInterceptor.current().isEmpty()) {
+        if (GitLabEventPreparation.current().isEmpty()) {
             log.warn("Skipped project event: reason=noAdmittedRoute, projectId={}", event.projectId());
             return;
         }
