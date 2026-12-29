@@ -2106,6 +2106,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
 		"access": "internal"
 	}

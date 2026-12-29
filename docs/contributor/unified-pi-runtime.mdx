@@ -73,7 +73,6 @@ If both accounts have a main conversation in a workspace, it merges them:
 4. The server answers the pull with the run and epoch. The driver uses its sandbox credential to read context and run Pi. While Pi works, the driver reports the partial answer. Each call of the attempt can reach a different server.
 5. The loop ends the turn as `DONE`, `STOPPED`, or `FAILED` (`ConversationTurnCompletion.end`). The end carries all Pi entries of the turn. The server that receives the end stores them in one transaction.
    A model call that Pi retried or recovered stays out, with the `context_edit` that leaves it out of the model's view (`turn.ts` `withoutOmitted`). The server bills the attempt from the proxy's row counters.
-6. In the transaction of the end, the server records the receipts that the attempt's claims are due. After the end commits, it stores them ([Delivery of shown feedback](#delivery-of-shown-feedback)).
 
 A conversation has at most one running turn.
 The partial unique index `ux_conversation_turn_running` enforces this.
@@ -545,7 +544,6 @@ Each request can reach any server replica.
 | `POST lease` | Renews the run's lease. |
 | `POST turn/link-result` | Admits one result for the answer. A refusal gets `422`. |
 | `POST turn/link-problem` | Admits one problem for the answer. A refusal gets `422`. |
-| `POST turn/show-feedback` | Claims prepared conversation feedback ([Delivery of shown feedback](#delivery-of-shown-feedback)). A refusal gets `422`. |
 | `POST turn/search` | Searches the conversation tree. |
 | `POST turn/sandbox/document` | Reads an item document through its source's workspace and developer checks. |
 | `POST turn/sandbox/load` | Prepares a repository archive through a context loader. |
