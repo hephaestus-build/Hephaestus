@@ -1,7 +1,7 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 /** Why no model may review one member's work in a workspace now. Only that member reads which one it is. */
-public enum ReviewAiRefusal {
+enum ReviewAiRefusal {
     /** The member's personal data was erased, so Hephaestus does not process it. */
     PERSON_ERASED,
     /** The member chose No AI. */
