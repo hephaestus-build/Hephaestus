@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -104,6 +105,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -191,6 +193,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceRoots roots;
 
     @Autowired
     private ConnectionRepository connections;
@@ -349,7 +354,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL);
-        workspace.setOrganizationId(course.getId());
+        WorkspaceTestFixtures.linkOrganization(workspace, course.getId());
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         connectToGroup(COURSE_ID);
         owner = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitLab));
@@ -397,7 +402,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 gitLabUserService,
-                providerMembers,
+                connectionLocks,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
@@ -892,6 +897,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(project);
         monitor.setNativeId(7002L);
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,
@@ -961,6 +967,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
         answer("GetProjectMembers " + path, """
             {"data":{"project":{"id":"gid://gitlab/Project/7001","projectMembers":{"pageInfo":{"hasNextPage":false,
@@ -998,6 +1005,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
         User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
         collaborators.save(new RepositoryCollaborator(project, tutor, RepositoryCollaborator.Permission.READ));
@@ -1127,8 +1135,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         // What the handler signals after storing a reported grant.
         roster.upsertMembership(course.getId(), userId(STUDENT), OrganizationMemberRole.MEMBER);
-        organizationMembershipListener.onMemberAdded(
-                new MembershipChangedEvent(course.getId(), COURSE, userId(STUDENT), "student", "DEVELOPER"));
+        organizationMembershipListener.onMemberAdded(new MembershipChangedEvent(
+                currentGrant(), course.getId(), COURSE, userId(STUDENT), "student", "DEVELOPER"));
         assertThat(memberships
                         .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(userId(STUDENT)))
                         .map(Membership::isHidden))
@@ -1476,7 +1484,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         null),
                 new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
-                nativeUserId, route, new GitLabEventPreparation.ReportedMembership(groupId, List.of(reported))));
+                currentGrant(),
+                nativeUserId,
+                route,
+                new GitLabEventPreparation.ReportedMembership(groupId, List.of(reported))));
     }
 
     /** The permanent control an admitted erasure installs, without the erasure's own steps. */
@@ -1571,8 +1582,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
 
         // What the handler signals after storing a reported grant.
-        organizationMembershipListener.onMemberAdded(
-                new MembershipChangedEvent(course.getId(), COURSE, student.getId(), "student", "DEVELOPER"));
+        organizationMembershipListener.onMemberAdded(new MembershipChangedEvent(
+                currentGrant(), course.getId(), COURSE, student.getId(), "student", "DEVELOPER"));
 
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(student))
@@ -1668,7 +1679,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 lookups,
-                providerMembers,
+                connectionLocks,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
@@ -1855,7 +1866,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
+                            OrganizationSyncedEvent.complete(currentGrant(), course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -1985,7 +1996,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         }
                         case ROSTER ->
                             organizationMembershipListener.onOrganizationMembershipsSynced(
-                                    OrganizationSyncedEvent.complete(course.getId(), COURSE));
+                                    OrganizationSyncedEvent.complete(currentGrant(), course.getId(), COURSE));
                     }
                 });
                 var blockedProvider = await().atMost(Duration.ofSeconds(20))
@@ -2038,11 +2049,51 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldRequireTheReadingGrantAndTheDesignatedSourceBeforeChangingTheRoster() {
+        User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
+        roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
+        long id = workspace.getId();
+        var original = currentGrant();
+        var queued = OrganizationSyncedEvent.complete(currentGrant(), original, course.getId(), COURSE);
+        jdbc.update(
+                "UPDATE connection SET credentials_generation=credentials_generation+1 WHERE workspace_id=? AND id=?",
+                id,
+                original.connectionId());
+        organizationMembershipListener.onOrganizationMembershipsSynced(queued);
+        assertThat(workspaceRoleOf(student)).isEmpty();
+
+        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("other-course"),
+                "https://other.example.test");
+        var foreign = sources.findActive(other.getId()).orElseThrow().fencingToken();
+        organizationMembershipListener.onOrganizationMembershipsSynced(
+                OrganizationSyncedEvent.complete(currentGrant(), foreign, course.getId(), COURSE));
+        assertThat(workspaceRoleOf(student)).isEmpty();
+
+        var current = currentGrant();
+        jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", foreign.connectionId(), id);
+        transactionTemplate.executeWithoutResult(status -> {
+            var sync = providerSyncLocks.lockUsers(id, Set.of(student.getId())).orElseThrow();
+            var update = new ProviderMembers.One(student.getId(), Optional.of(ProviderMembers.Role.MEMBER));
+            connectionLocks.applyRoster(sync, current, update);
+            connectionLocks.applyRoster(sync, foreign, update);
+        });
+        assertThat(workspaceRoleOf(student)).isEmpty();
+        jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", current.connectionId(), id);
+        organizationMembershipListener.onOrganizationMembershipsSynced(
+                OrganizationSyncedEvent.complete(currentGrant(), current, course.getId(), COURSE));
+        assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
+        assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
+    }
+
+    @Test
     void shouldNotEnrollFromAGroupRosterOnceTheConnectionNamesAnotherGroup() {
         User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(student)).isEmpty();
-        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(course.getId(), COURSE);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(currentGrant(), course.getId(), COURSE);
 
         // The active connection now reads another GitLab group; a roster of the linked one is an old source.
         connectToGroup(COURSE_ID + 100);
@@ -2107,7 +2158,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         next.setLogin(COURSE);
                         organizations.saveAndFlush(next);
                         Workspace relinked = workspaces.findById(workspaceId).orElseThrow();
-                        relinked.setOrganizationId(null);
+                        roots.unlinkOrganization(workspaceId);
                         workspaces.saveAndFlush(relinked);
                         organizationLinkService.link(relinked);
                         assertThat(connectionSettings.update(
@@ -2133,7 +2184,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
+                            OrganizationSyncedEvent.complete(currentGrant(), course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -2155,7 +2206,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             }
         }
 
-        assertThat(workspaces.findById(workspaceId).map(Workspace::getOrganizationId))
+        assertThat(workspaces.findById(workspaceId).map(WorkspaceTestFixtures::organizationOf))
                 .contains(replacementId);
         assertThat(workspaceRoleOf(student))
                 .as("the old group's roster grants nothing once the workspace reads another group")
@@ -2168,7 +2219,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         roster.upsertMembership(replacementId, student.getId(), OrganizationMemberRole.MEMBER);
         organizationMembershipListener.onOrganizationMembershipsSynced(
-                OrganizationSyncedEvent.complete(replacementId, COURSE));
+                OrganizationSyncedEvent.complete(currentGrant(), replacementId, COURSE));
 
         assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
     }
@@ -2190,6 +2241,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(nativeId);
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         return monitors.save(monitor);
     }
 
@@ -2223,7 +2275,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 COURSE,
                 new Event.Connection() {});
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
-                nativeUserId, route, new GitLabEventPreparation.ReportedMembership(groupId, List.of())));
+                currentGrant(),
+                nativeUserId,
+                route,
+                new GitLabEventPreparation.ReportedMembership(groupId, List.of())));
     }
 
     private Optional<OrganizationMemberRole> groupRoleOf(long nativeId) {
@@ -2236,6 +2291,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private Set<Long> eligibleAccounts() {
         return reviewSelection.eligibleAccountIds(workspace.getId());
+    }
+
+    private ConnectionFencingToken currentGrant() {
+        return sources.findActive(workspace.getId()).orElseThrow().fencingToken();
     }
 
     private Optional<WorkspaceRole> workspaceRoleOf(long nativeId) {

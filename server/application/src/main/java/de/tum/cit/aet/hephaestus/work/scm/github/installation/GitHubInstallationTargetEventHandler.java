@@ -86,7 +86,9 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
             previousLogin = event.changes().login().from();
         }
 
-        installationLifecycle.handleAccountRename(installationId, previousLogin, newLogin, arrivedAt);
+        if (account.id() == null
+                || !installationLifecycle.handleAccountRename(
+                        installationId, account.id(), previousLogin, newLogin, arrivedAt)) return;
         upsertOrganization(event, installationId, newLogin);
 
         log.info("Processed installation_target rename: installationId={}", installationId);

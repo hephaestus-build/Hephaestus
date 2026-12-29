@@ -582,6 +582,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), "Issue " + dto.number()));
         issue.setBody(sanitize(dto.body()));
         issue.setState(Objects.requireNonNull(convertState(dto.state())));
+        issue.observeNativeState(dto.state(), Instant.now());
         issue.setHtmlUrl(dto.htmlUrl());
         issue.setCommentsCount(dto.commentsCount());
         issue.setLocked(dto.locked());

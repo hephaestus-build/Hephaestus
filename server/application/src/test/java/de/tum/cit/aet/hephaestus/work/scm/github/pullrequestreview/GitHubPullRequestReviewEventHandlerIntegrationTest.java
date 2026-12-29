@@ -148,16 +148,17 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
         workspaceId = workspace.getId();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 

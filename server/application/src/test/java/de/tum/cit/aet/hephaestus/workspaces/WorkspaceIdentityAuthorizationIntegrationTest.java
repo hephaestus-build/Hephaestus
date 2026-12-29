@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
@@ -326,6 +327,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         repository = repositories.save(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitor = monitoredRepositories.save(monitor);

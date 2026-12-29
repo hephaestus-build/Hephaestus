@@ -177,8 +177,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                         event.action());
                 return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
             }
-            return Optional.of(
-                    current.map(role -> new CurrentMembership(role, grant)).orElse(CurrentMembership.NONE));
+            return Optional.of(new CurrentMembership(current.orElse(null), grant));
         } catch (RuntimeException readFailed) {
             if (!removed) throw readFailed;
             log.warn(
@@ -227,8 +226,8 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
                 log.info("Removed organization membership: reason=erased, orgId={}, userId={}", organizationId, userId);
-                membershipListener.onMemberRemoved(
-                        new MembershipChangedEvent(organizationId, orgDto.login(), userId, userDto.login(), null));
+                membershipListener.onMemberRemoved(new MembershipChangedEvent(
+                        grant.connection(), organizationId, orgDto.login(), userId, userDto.login(), null));
                 return;
             }
             log.info(
@@ -237,7 +236,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                     userDto.getDatabaseId(),
                     role);
             membershipListener.onMemberAdded(new MembershipChangedEvent(
-                    organizationId, orgDto.login(), userId, userDto.login(), current.role()));
+                    grant.connection(), organizationId, orgDto.login(), userId, userDto.login(), current.role()));
             return;
         }
         // Also when the mirror knows no such user: a listing that found the person may not have stored them yet.
@@ -253,8 +252,9 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
         Long userId = Objects.requireNonNull(user.get().getId());
         membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
         log.info("Removed organization membership: orgId={}, userId={}", organizationId, userId);
-        membershipListener.onMemberRemoved(
-                new MembershipChangedEvent(organizationId, orgDto.login(), userId, userDto.login(), null));
+        if (grant != null)
+            membershipListener.onMemberRemoved(new MembershipChangedEvent(
+                    grant.connection(), organizationId, orgDto.login(), userId, userDto.login(), null));
     }
 
     /**

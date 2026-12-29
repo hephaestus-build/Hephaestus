@@ -184,8 +184,9 @@ public class Workspace {
     @Column(name = "account_type", length = 10)
     private @Nullable AccountType accountType;
 
-    @Column(name = "organization_id", unique = true)
-    private @Nullable Long organizationId;
+    /** The sole source of automatic membership. Connections verifies the grant before each roster change. */
+    @Column(name = "membership_connection_id")
+    private @Nullable Long membershipConnectionId;
 
     // Audit Timestamps
 

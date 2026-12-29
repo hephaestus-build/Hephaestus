@@ -94,7 +94,7 @@ class DerivedResultEraserOrderTest {
         var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
         var indexed = new ItemIndexService.Source("chat.thread", 32L);
         var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
-        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(indexed, 41L));
+        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(41L, indexed));
 
         eraser.erase(WORKSPACE, work);
 

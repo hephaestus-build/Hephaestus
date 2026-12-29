@@ -17,6 +17,8 @@ public interface WorkspaceProviderAccounts {
     /** Whether any workspace binds the organization. */
     boolean organizationBound(long organizationId);
 
+    Optional<Long> organizationId(long workspaceId);
+
     boolean bindsOrganization(long workspaceId, long organizationId);
 
     /** The active workspaces other than {@code workspaceId} that bind the organization. */

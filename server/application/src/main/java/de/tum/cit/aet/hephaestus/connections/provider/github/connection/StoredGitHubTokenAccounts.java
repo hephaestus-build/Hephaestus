@@ -17,14 +17,15 @@ class StoredGitHubTokenAccounts implements GitHubTokenAccounts {
 
     @Override
     @Transactional
-    public void recordAccount(long workspaceId, long accountId) {
+    public void recordAccount(long workspaceId, long accountId, String login) {
         if (connections
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .filter(active -> lacksAccount(active.config()))
                 .isEmpty()) return;
-        settings.update(
+        settings.recordTokenOrganization(
                 workspaceId,
-                IntegrationKind.GITHUB,
+                accountId,
+                login,
                 current -> current instanceof GitHubPatConfig token && lacksAccount(token)
                         ? new GitHubPatConfig(token.serverUrl(), accountId)
                         : current);

@@ -169,7 +169,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
         assertThat(stops.find(own.getId()).orElseThrow().excludes(repository.getNativeId()))
                 .isFalse();
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNameWithOwner()))
                 .isPresent();
         assertThat(active(own, root)).isTrue();
         assertThat(member(own, pullId, root)).isEqualTo(pullItem);
@@ -267,7 +268,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     .as("the token was replaced on the same row")
                     .isNotEqualTo(before.getVersion());
         }
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNameWithOwner()))
                 .isEmpty();
         assertThat(stops.find(own.getId()).orElseThrow().receipt(repository.getNativeId()))
                 .contains(stopReceipt);
@@ -405,7 +407,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
         }
         assertThat(receipt(own, root)).isEqualTo(second).isNotEqualTo(first);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), repository.getNameWithOwner()))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), repository.getNameWithOwner()))
                 .isEmpty();
     }
 
@@ -461,7 +464,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(active(removing, root)).isTrue();
         assertThat(receipt(removing, root)).isEqualTo(stopReceipt);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(claiming.getId(), repository.getNameWithOwner()))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        claiming.getId(),
+                        WorkspaceTestFixtures.sourceId(claiming.getId()),
+                        repository.getNameWithOwner()))
                 .isPresent();
         assertThat(activeRoot(claiming, repositoryId)).isEqualTo(claimedRoot.get());
         assertThat(repositories.findById(repositoryId)).isPresent();
@@ -545,7 +551,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     () -> monitorService.addRepositoryToMonitor(
                             claiming.getWorkspaceSlug(), repository.getNameWithOwner()));
             assertLockConflict(failure);
-            assertThat(monitors.findByWorkspaceIdAndNameWithOwner(claiming.getId(), repository.getNameWithOwner()))
+            assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            claiming.getId(),
+                            WorkspaceTestFixtures.sourceId(claiming.getId()),
+                            repository.getNameWithOwner()))
                     .isEmpty();
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?",

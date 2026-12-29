@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
@@ -30,6 +31,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     private @Nullable EntityManager entityManager;
 
     private final WorkspaceRepository workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final MembershipService memberships;
 
     @Override
@@ -46,7 +48,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     public Optional<SyncedWorkspace> refreshTeam(long workspaceId) {
         return teamWorkspace(workspaceId).map(workspace -> {
             Objects.requireNonNull(entityManager).refresh(workspace);
-            return SyncedWorkspacesAdapter.synced(workspace);
+            return synced(workspace);
         });
     }
 
@@ -61,29 +63,27 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncedWorkspace> findBySlug(String slug) {
-        return workspaces.findByWorkspaceSlug(slug).map(SyncedWorkspacesAdapter::synced);
+        return workspaces.findByWorkspaceSlug(slug).map(this::synced);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncedWorkspace> findByOrganization(long organizationId) {
-        return workspaces
-                .findByOrganizationId(organizationId)
+        return links.workspaceOf(organizationId)
+                .flatMap(workspaces::findById)
                 .filter(workspace -> !workspace.isPersonal())
-                .map(SyncedWorkspacesAdapter::synced);
+                .map(this::synced);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SyncedWorkspace> findByAccountLogin(String accountLogin) {
-        return workspaces.findAllByAccountLoginIgnoreCase(accountLogin).stream()
-                .map(SyncedWorkspacesAdapter::synced)
-                .toList();
+        return SyncedWorkspacesAdapter.synced(workspaces.findAllByAccountLoginIgnoreCase(accountLogin), links);
     }
 
     @Override
     public Optional<SyncedWorkspace> lock(long workspaceId) {
-        return workspaces.findByIdForUpdate(workspaceId).map(SyncedWorkspacesAdapter::synced);
+        return workspaces.findByIdForUpdate(workspaceId).map(this::synced);
     }
 
     @Override
@@ -148,18 +148,28 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
         if (workspace == null) return false;
         // The caller can have loaded the workspace before the lock, and the query then returns that earlier state.
         Objects.requireNonNull(entityManager).refresh(workspace);
-        Long linked = workspace.getOrganizationId();
-        if (linked != null) return linked == organizationId;
-        workspace.setOrganizationId(organizationId);
-        workspaces.save(workspace);
-        return true;
+        Long connectionId = workspace.getMembershipConnectionId();
+        return connectionId != null && links.link(workspaceId, connectionId, organizationId);
     }
 
     @Override
     public void unlinkOrganization(long workspaceId) {
         var workspace = locked(workspaceId);
-        workspace.setOrganizationId(null);
-        workspaces.saveAndFlush(workspace);
+        Long connectionId = workspace.getMembershipConnectionId();
+        if (connectionId != null) links.unlink(workspaceId, connectionId);
+    }
+
+    @Override
+    public void designateRoster(long workspaceId, long connectionId) {
+        Workspace workspace = locked(workspaceId);
+        if (workspace.getAccountType() == AccountType.ORG && workspace.getMembershipConnectionId() == null) {
+            workspace.setMembershipConnectionId(connectionId);
+        }
+    }
+
+    private SyncedWorkspace synced(Workspace workspace) {
+        return SyncedWorkspacesAdapter.synced(
+                workspace, links.organizationOf(workspace).orElse(null));
     }
 
     private Workspace locked(long workspaceId) {

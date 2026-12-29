@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -161,7 +162,13 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
         // The sync of the connection reads the repositories of the installation, so the report names none.
         var reported = binding.report(new InstallationData(
-                installationId, account.id(), account.login(), accountType, account.avatarUrl(), List.of()));
+                installationId,
+                account.id(),
+                account.login(),
+                accountType,
+                account.avatarUrl(),
+                List.of(),
+                installation.htmlUrl()));
         if (reported.filtered()) {
             log.info("Skipped installation sync: reason=filteredByScope, installationId={}", installationId);
             return;
@@ -191,7 +198,8 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     private record InstallationDto(
             long id,
             AccountDto account,
-            @JsonProperty("suspended_at") Instant suspendedAt) {}
+            @JsonProperty("suspended_at") Instant suspendedAt,
+            @JsonProperty("html_url") @Nullable String htmlUrl) {}
 
     private record AccountDto(
             Long id,

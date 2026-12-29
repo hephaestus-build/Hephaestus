@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
@@ -49,6 +50,12 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        var ended =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation + 1, null));
+        connections.saveAndFlush(ended);
+        var retained = WorkspaceTestFixtures.repositoryMonitor(workspace, "old/other", 3);
+        retained.setConnectionId(ended.getId());
+        monitors.saveAndFlush(retained);
         var original = monitor(workspace, "old/shared", 1);
         var target = monitor(workspace, "new/shared", 2);
         var other = monitor(workspace, "old/other", 3);
@@ -56,8 +63,10 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         original.setRepositorySyncedAt(checkpoint);
         monitors.saveAndFlush(original);
 
-        installationLifecycle.handleAccountRename(installation, "old", "new", Instant.EPOCH);
+        installationLifecycle.handleAccountRename(installation, 31L, "old", "new", Instant.EPOCH);
 
+        assertThat(monitors.findById(retained.getId()).orElseThrow().getNameWithOwner())
+                .isEqualTo("old/other");
         var preserved = monitors.findById(original.getId()).orElseThrow();
         assertThat(preserved.getNameWithOwner()).isEqualTo("old/shared");
         assertThat(preserved.getNativeId()).isEqualTo(1);
@@ -93,6 +102,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
     private RepositoryToMonitor monitor(Workspace workspace, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

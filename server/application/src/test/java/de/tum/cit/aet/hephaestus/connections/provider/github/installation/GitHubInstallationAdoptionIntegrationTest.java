@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -268,11 +269,13 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldTellTheInstallerThatTheClosedWorkspaceOfAnOrganizationReopensWithoutAnApproval() {
         Workspace closed = createWorkspace(login, login, login, AccountType.ORG, persistUser("closed-" + accountId));
-        closed.setOrganizationId(organizationService
-                .upsertIdentity(accountId, login, githubProviderId())
-                .getId());
         closed.close();
         workspaces.saveAndFlush(closed);
+        WorkspaceTestFixtures.linkOrganization(
+                closed,
+                organizationService
+                        .upsertIdentity(accountId, login, githubProviderId())
+                        .getId());
         Account installer = linkedToGitHub("Installer", 4242L);
         givenGitHubConfirms("Organization");
         givenTheCodeProves(4242L, true);
@@ -331,10 +334,12 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 "shared-a-" + accountId, "Shared A", login, AccountType.ORG, persistUser("a-" + accountId));
         Workspace organizations = createWorkspace(
                 "shared-b-" + accountId, "Shared B", login, AccountType.ORG, persistUser("b-" + accountId));
-        organizations.setOrganizationId(organizationService
-                .upsertIdentity(accountId, login, githubProviderId())
-                .getId());
         workspaces.saveAndFlush(organizations);
+        WorkspaceTestFixtures.linkOrganization(
+                organizations,
+                organizationService
+                        .upsertIdentity(accountId, login, githubProviderId())
+                        .getId());
 
         installationCreated(GitHubAccountType.ORGANIZATION);
 
@@ -351,10 +356,12 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldLetAnAdminAdoptAnInstallationOnlyAfterTheDeletionOfTheOrganizationsWorkspace() {
         Workspace deleted = createWorkspace(login, login, login, AccountType.ORG, persistUser("deleting-" + accountId));
-        deleted.setOrganizationId(organizationService
-                .upsertIdentity(accountId, login, githubProviderId())
-                .getId());
         workspaces.saveAndFlush(deleted);
+        WorkspaceTestFixtures.linkOrganization(
+                deleted,
+                organizationService
+                        .upsertIdentity(accountId, login, githubProviderId())
+                        .getId());
         jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
@@ -421,7 +428,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                         installationId,
                         "Organization",
                         new AppInstallation.Account(accountId, login, null),
-                        Instant.now()))
+                        Instant.now(),
+                        null))
                 .when(appTokens)
                 .installation(installationId);
 
@@ -435,7 +443,11 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         installationCreated(GitHubAccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         doReturn(new AppInstallation(
-                        installationId, "Organization", new AppInstallation.Account(accountId + 1, login, null), null))
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(accountId + 1, login, null),
+                        null,
+                        null))
                 .when(appTokens)
                 .installation(installationId);
 
@@ -792,7 +804,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void installationCreated(GitHubAccountType type) {
-        binding.report(new InstallationData(installationId, accountId, login, type, null, List.of()));
+        binding.report(new InstallationData(installationId, accountId, login, type, null, List.of(), null));
     }
 
     private void installationDeleted() {
@@ -849,7 +861,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private AppInstallation confirmed(String targetType) {
         return new AppInstallation(
-                installationId, targetType, new AppInstallation.Account(accountId, login, null), null);
+                installationId, targetType, new AppInstallation.Account(accountId, login, null), null, null);
     }
 
     private void givenTheCodeProves(long githubUserId, boolean accessible) {

@@ -652,8 +652,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     private void bindOrganization(Workspace workspace, Organization organization) {
         Workspace managed = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        managed.setOrganizationId(organization.getId());
         workspaceRepository.save(managed);
+        WorkspaceTestFixtures.linkOrganization(managed, organization.getId());
     }
 
     private User persistUser(long nativeId, String login) {
@@ -731,6 +731,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
     }
 

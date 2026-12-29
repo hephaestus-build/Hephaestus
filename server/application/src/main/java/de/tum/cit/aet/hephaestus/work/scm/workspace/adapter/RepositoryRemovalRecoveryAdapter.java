@@ -64,7 +64,16 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         boolean stopped = connectionId == null
                 ? stops.stop(workspaceId, nativeId, null)
                 : stops.stopAgain(workspaceId, connectionId, nativeId);
-        monitorSources.monitorIdOf(workspaceId, nativeId).ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
+        Long owner = connectionId != null
+                ? connectionId
+                : stops.find(workspaceId)
+                        .map(ActiveGitLabStops.StoppedProjects::connectionId)
+                        .orElse(null);
+        if (stopped && owner != null) {
+            monitorSources
+                    .monitorIdOf(workspaceId, owner, nativeId)
+                    .ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
+        }
         unindexAndDeleteOrphans(workspaceId, List.of(repositoryId));
         return stopped;
     }

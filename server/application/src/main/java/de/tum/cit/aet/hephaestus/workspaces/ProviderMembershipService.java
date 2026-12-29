@@ -55,7 +55,8 @@ class ProviderMembershipService implements ProviderMembers {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int apply(ProviderSync sync, Update update) {
+    public int apply(ProviderSync sync, long connectionId, Update update) {
+        if (!sync.active() || !Objects.equals(sync.workspace().getMembershipConnectionId(), connectionId)) return 0;
         return switch (update) {
             case Complete(var roles) -> {
                 syncWorkspaceMembers(sync, roles);

@@ -492,6 +492,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         issue.setBody(sanitize(dto.description()));
         issue.setState(convertIssueState(dto.state()));
+        issue.observeNativeState(dto.state(), Instant.now());
         issue.setHtmlUrl(dto.url());
         issue.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         issue.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
@@ -519,6 +520,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         pr.setBody(sanitize(dto.description()));
         Issue.State mappedState = convertMrState(dto.state());
         pr.setState(mappedState);
+        pr.observeNativeState(dto.state(), Instant.now());
         pr.setHtmlUrl(dto.url());
         pr.setAuthor(findAuthor(dto.authorId(), event.user(), Objects.requireNonNull(context.providerId())));
         pr.setDraft(dto.draft());

@@ -204,7 +204,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(2));
 
-            assertThat(workspace.getOrganizationId()).isEqualTo(organization.getId());
+            verify(workspaces).linkOrganization(workspace.getId(), organization.getId());
 
             verify(repositoryMonitors).monitorAll(workspace, repos);
         }
@@ -277,7 +277,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             Organization existingOrg = new Organization();
             existingOrg.setId(5L);
             existingOrg.setLogin("my-group/subgroup");
-            workspace.setOrganizationId(existingOrg.getId());
+            when(providerAccounts.organizationId(workspace.getId())).thenReturn(Optional.of(existingOrg.getId()));
 
             List<Repository> repos = List.of(createRepo("my-group/project-a"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
@@ -318,7 +318,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         void shouldSkipWhenAlreadyLinked() {
             Organization existingOrg = new Organization();
             existingOrg.setId(5L);
-            workspace.setOrganizationId(existingOrg.getId());
+            when(providerAccounts.organizationId(workspace.getId())).thenReturn(Optional.of(existingOrg.getId()));
 
             initService().linkWorkspaceToOrganization(workspace);
 
@@ -347,7 +347,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             initService().linkWorkspaceToOrganization(workspace);
 
             // In-memory reference must be updated too, for subsequent init phases in the same call.
-            assertThat(workspace.getOrganizationId()).isEqualTo(organization.getId());
+            verify(workspaces).linkOrganization(workspace.getId(), organization.getId());
         }
 
         @Test

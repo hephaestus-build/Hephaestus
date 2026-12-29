@@ -81,7 +81,9 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO repositories(long id, ActiveConnection connection, boolean running) {
-        var repositories = monitors.monitors(id);
+        var repositories = monitors.monitors(id).stream()
+                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
+                .toList();
         var admitted = reviewed.inScope(
                 id, repositories.stream().map(row -> row.getId()).collect(Collectors.toSet()));
         var selected = repositories.stream()

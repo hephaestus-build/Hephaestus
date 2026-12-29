@@ -1,0 +1,191 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.DriverManager;
+import java.util.UUID;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+
+@Tag("database")
+class RepositoryConnectionMigrationTest {
+    private static final String CHANGELOG = "-refactor-repositories-belong-to-their-connection.xml";
+
+    @Test
+    void shouldBindByConnectionAndKeepOnlyCurrentProofsWhenServersReuseNamesAndNumbers() throws Exception {
+        String name = "monitor_owner_" + UUID.randomUUID().toString().replace("-", "");
+        var db = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(db);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(owner, """
+            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+            SELECT n,'monitor-'||n,'Monitors','lab',CASE WHEN n=981008 THEN 'USER' ELSE 'ORG' END,'ACTIVE'
+            FROM generate_series(981001,981015) n;
+            INSERT INTO identity_provider(id,type,server_url)
+            VALUES (981001,'GITLAB','https://a.example.test'),(981002,'GITLAB','https://b.example.test'),
+                   (981003,'GITHUB','https://hub.example.test');
+            INSERT INTO organization(id,provider_id,native_id,login)
+            VALUES (981001,981001,77,'lab'),(981002,981002,77,'lab'),(981003,981003,77,'lab');
+            UPDATE workspace SET organization_id=id WHERE id IN (981001,981002,981003);
+            INSERT INTO "user"(provider_id,native_id,login,type) VALUES (981003,78,'lab','USER');
+            INSERT INTO github_installation(installation_id,workspace_id,account_id,account_type,received_at,status)
+            VALUES (981003,981003,77,'ORGANIZATION',now(),'ADOPTED'),(981008,981008,78,'USER',now(),'ADOPTED');
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,github_installation_id)
+            SELECT n,n,'GITHUB',n::text,'ACTIVE','{"mode":"GITHUB_APP"}','https://hub.example.test','https://hub.example.test',n
+            FROM unnest(ARRAY[981003,981008,981009]) n;
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+            SELECT n,n,'GITLAB',n::text,CASE WHEN n=981007 THEN 'DISCONNECTED' ELSE 'ACTIVE' END,
+                   '{"mode":"GITLAB"}',url,url,77
+            FROM (SELECT n,CASE n WHEN 981002 THEN 'https://b.example.test' WHEN 981010 THEN 'https://missing.example.test'
+                       ELSE 'https://a.example.test' END AS url
+                  FROM unnest(ARRAY[981001,981002,981004,981005,981006,981007,981010,981011]) n) sources;
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+            VALUES (981020,981001,'GITLAB','981020','DISCONNECTED','{"mode":"GITLAB"}','https://b.example.test','https://b.example.test',88);
+            INSERT INTO repository(id,provider_id,native_id,name_with_owner,is_private,is_archived,is_disabled)
+            SELECT id,id,42,'lab/api',true,false,false FROM identity_provider WHERE id BETWEEN 981001 AND 981003;
+            INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths)
+            SELECT n,n,CASE WHEN n=981002 THEN 'lab/before-rename' ELSE 'lab/api' END,
+                CASE WHEN n=981006 THEN 43 ELSE 42 END,'[]' FROM generate_series(981001,981012) n;
+            UPDATE repository_to_monitor SET proof_connection_id=id, proof_access_generation=1,
+                visibility_class='RESTRICTED', proof_state='PROVEN', proof_reason='READERS_LISTED', readers_synced_at=now()
+            WHERE id IN (981001,981002,981003,981006,981007,981008,981009,981010);
+            INSERT INTO repository(id,provider_id,native_id,name_with_owner,is_private,is_archived,is_disabled)
+            VALUES (981101,981003,43,'lab/other',true,false,false);
+            UPDATE connection SET credentials_generation=credentials_generation+1 WHERE id=981003;
+            UPDATE repository_to_monitor SET proof_access_generation=2 WHERE id=981003;
+            INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths,
+                proof_connection_id,proof_access_generation,visibility_class,proof_state,proof_reason,readers_synced_at)
+            VALUES (981101,981003,'lab/other',43,'[]',981003,1,'RESTRICTED','PROVEN','READERS_LISTED',now());
+            INSERT INTO review_scope_repository(workspace_id,repository_monitor_id,base_branches)
+            VALUES (981001,981001,'["main"]'),(981004,981004,'["release"]'),(981007,981007,'["stable"]');
+            UPDATE connection SET problems='{"PROVIDER_SUSPENDED":{"revision":1}}' WHERE id=981009;
+            UPDATE repository_to_monitor SET unavailable_since=now(), proof_state='FAILED', proof_reason='RESOURCE_UNAVAILABLE'
+            WHERE id=981011;
+            INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+            SELECT id,id,CASE WHEN id IN (981003,981008,981009) THEN 981003 WHEN id=981002 THEN 981002 ELSE 981001 END,99
+            FROM repository_to_monitor WHERE id BETWEEN 981001 AND 981012 AND proof_connection_id IS NOT NULL;
+            INSERT INTO workspace_sync_state(workspace_id,repository_selection) VALUES (981005,'SELECTED'),(981012,'SELECTED');
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+            VALUES (981021,981001,'GITLAB','981021','DISCONNECTED','{"mode":"GITLAB"}','https://b.example.test','https://b.example.test',89);
+            INSERT INTO stopped_repository(workspace_id,provider_id,native_id,receipt)
+            VALUES (981001,981002,91,gen_random_uuid()),(981005,981001,91,gen_random_uuid()),(981012,981001,92,gen_random_uuid());
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+            SELECT n,w,'GITLAB',n::text,state,'{"mode":"GITLAB"}',url,url,n
+            FROM (VALUES
+                (981030,981013,'DISCONNECTED','https://b.example.test'),(981031,981013,'ACTIVE','https://a.example.test'),
+                (981032,981014,'DISCONNECTED','https://b.example.test'),(981033,981014,'ACTIVE','https://a.example.test'),
+                (981034,981015,'DISCONNECTED','https://b.example.test'),(981035,981015,'DISCONNECTED','https://a.example.test')
+            ) AS sources(n,w,state,url);
+            INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths)
+            SELECT n,n,'lab/api',42,'[]' FROM generate_series(981013,981015) n;
+            UPDATE repository_to_monitor SET proof_connection_id=981030,proof_access_generation=1 WHERE id=981013;
+            INSERT INTO item(id,workspace_id,kind,source_id) VALUES
+                (981001,981001,'scm.repository',981001),(981002,981001,'scm.repository',981002),
+                (981012,981012,'scm.repository',981001),(981004,981004,'scm.repository',981002),(981005,981005,'scm.repository',981001);
+            UPDATE item SET removed_at='2024-01-01' WHERE id=981012;
+            INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES
+                (981014,981004,'scm.file',981004,'src/app'),(981015,981005,'scm.file',981005,'src/app');
+            """);
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE id=981012 AND connection_id IS NULL AND removed_at='2024-01-01'
+                """)).containsExactly("981012");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text FROM repository_to_monitor WHERE id BETWEEN 981013 AND 981015
+                    AND proof_connection_id IS NULL ORDER BY id
+                """))
+                .as("the recorded source wins, then the only active source, otherwise neither")
+                .containsExactly("981030", "981033");
+        var app = PostgreSQLTestContainer.asApplication(db);
+        assertThat(PracticeMigrationFixture.column(app, """
+                SELECT workspace_id::text FROM workspace_sync_state WHERE workspace_id IN (981001,981002)
+                """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(app, """
+                SELECT workspace_id::text FROM workspace_organizations(ARRAY[981001,981002]::bigint[],ARRAY[981001,981001]::bigint[])
+                """)).containsExactly("981001");
+        assertThat(PracticeMigrationFixture.column(app, "SELECT organization_workspace(981002)::text"))
+                .containsExactly("981002");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT base_branches->>0 FROM review_scope_repository WHERE workspace_id BETWEEN 981001 AND 981012 ORDER BY workspace_id
+                """)).containsExactly("main", "stable");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT proof_reason FROM repository_proof WHERE monitor_id=981101 AND NOT is_current
+                """)).containsExactly("AWAITING_READERS");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT repository_selection FROM workspace_sync_state WHERE workspace_id=981012 AND connection_id IS NULL
+                """)).containsExactly("SELECTED");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT connection_id::text FROM repository_to_monitor WHERE id BETWEEN 981001 AND 981012 ORDER BY id
+                """))
+                .containsExactly(
+                        "981001", "981002", "981003", "981005", "981006", "981007", "981008", "981009", "981010",
+                        "981011");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT monitor_id::text FROM repository_proof WHERE monitor_id BETWEEN 981001 AND 981012
+                AND is_current AND proof_state='PROVEN' ORDER BY monitor_id
+                """)).containsExactly("981001", "981003", "981008");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT repository_to_monitor_id::text FROM resource_reader
+                WHERE workspace_id BETWEEN 981001 AND 981012 ORDER BY repository_to_monitor_id
+                """)).containsExactly("981001", "981003", "981008");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT proof_reason FROM repository_proof WHERE monitor_id IN (981009,981011) ORDER BY monitor_id
+                """))
+                .containsExactly("PROVIDER_SUSPENDED", "RESOURCE_UNAVAILABLE");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE id BETWEEN 981001 AND 981015 AND removed_at > '2024-01-01' ORDER BY id
+                """)).containsExactly("981004", "981014");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE connection_id IN (981001,981005) ORDER BY id
+                """)).containsExactly("981001", "981005", "981015");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT repository_selection FROM workspace_sync_state WHERE workspace_id=981005 AND connection_id=981005
+                """)).containsExactly("SELECTED");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT coalesce(connection_id::text,'unassigned') FROM stopped_repository
+                WHERE workspace_id IN (981001,981005,981012) AND receipt IS NOT NULL ORDER BY workspace_id
+                """)).containsExactly("unassigned", "981005", "unassigned");
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO repository_to_monitor(id,workspace_id,connection_id,name_with_owner,native_id,generated_paths)
+                VALUES (981020,981001,981020,'lab/api',42,'[]');
+                """);
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT monitor_id::text FROM capture_repository_observations(981001,981001,NULL)
+                """)).containsExactly("981001");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
+                """)).containsExactly("981002", "981020");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
+                INSERT INTO item(workspace_id,connection_id,kind,parent_id,path) VALUES (981001,981020,'scm.file',981001,'other')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("item parent");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths)
+                VALUES (981002,981001,'lab/other',99,'[]')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("sfk_monitor_connection");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths)
+                VALUES (981001,981001,'LAB/API',99,'[]')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_monitor_path");
+    }
+}

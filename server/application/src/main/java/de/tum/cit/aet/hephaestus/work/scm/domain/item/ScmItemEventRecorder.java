@@ -126,8 +126,7 @@ public class ScmItemEventRecorder {
             for (var parent : queries.closingPullRequests(workspace, issue.id())) {
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
                 var holder = claim(parent.getRepositoryId());
-                var target =
-                        new Audience(holder, queries.claimMonitoringWorkspaces(holder.getNameWithOwner(), workspace));
+                var target = new Audience(holder, queries.claimMonitoringWorkspaces(holder.getId(), workspace));
                 pinUnresolved(target, parent.getSourceId());
                 record(
                         target,
@@ -207,7 +206,7 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(repository, queries.claimMonitoringWorkspaces(repository.getNameWithOwner(), null));
+        return new Audience(repository, queries.claimMonitoringWorkspaces(repository.getId(), null));
     }
 
     private void record(
@@ -226,14 +225,15 @@ public class ScmItemEventRecorder {
         if (audience.workspaces().isEmpty()) return;
         var provider = access.provider(repository);
         for (long workspace : audience.workspaces()) {
+            long connectionId;
             try {
-                access.authorize(workspace, repository, provider);
+                connectionId = access.authorize(workspace, repository, provider).connectionId();
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            ItemRef holder =
-                    writer.upsert(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null, null));
+            ItemRef holder = writer.importRoot(
+                    new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null, null), connectionId);
             writer.restore(workspace, holder.itemId());
             Long parent = holder.itemId();
             if (parentSourceId != null)

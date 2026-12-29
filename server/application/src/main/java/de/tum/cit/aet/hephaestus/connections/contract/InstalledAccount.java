@@ -13,7 +13,8 @@ public record InstalledAccount(
         @Nullable Long id,
         @Nullable String login,
         Type type,
-        @Nullable String avatarUrl) {
+        @Nullable String avatarUrl,
+        @Nullable String managementUrl) {
     /** Whose account it is. */
     public enum Type {
         ORGANIZATION,

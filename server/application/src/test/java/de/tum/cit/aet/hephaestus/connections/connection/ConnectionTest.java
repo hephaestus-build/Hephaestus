@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,40 @@ class ConnectionTest extends BaseUnitTest {
     private static final String OLD_KEY = "0123456789abcdef0123456789abcdef";
     private static final String NEW_KEY = "ABCDEFabcdef0123ABCDEFabcdef0123";
     private static final BearerToken TOKEN = new BearerToken("glpat-rotate-me", null);
+
+    @Test
+    void shouldKeepTheSameAccountOnRenameAndRejectAReplacement() {
+        var connection = new Connection(11L, IntegrationKind.GITHUB, new GitHubAppConfig(42L, null));
+        assertThat(connection.getRoot()).isNull();
+        connection.confirmRoot(new Connection.Root(7L, AccountType.ORG, "before", null));
+        var renamed = new Connection.Root(7L, AccountType.ORG, "after", null);
+        connection.confirmRoot(renamed);
+        assertThatThrownBy(() -> connection.confirmRoot(new Connection.Root(8L, AccountType.ORG, "after", null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> connection.confirmRoot(new Connection.Root(7L, AccountType.USER, "after", null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(connection.getRoot()).isEqualTo(renamed);
+    }
+
+    @Test
+    void shouldKeepOnlyTheReportedManagementLinkOfTheInstallationAndAccountOnThisServer() {
+        var config = new GitHubAppConfig(42L, "https://hub.example.org");
+        String url = "https://hub.example.org/organizations/group/settings/installations/42";
+        assertThat(config.managementUrl(AccountType.ORG, "group", url)).isEqualTo(url);
+        assertThat(config.managementUrl(AccountType.ORG, "group", null)).isNull();
+        assertThat(config.managementUrl(AccountType.ORG, "group", url + "?next=elsewhere"))
+                .isNull();
+        assertThat(config.managementUrl(AccountType.ORG, "group", url.replace("42", "43")))
+                .isNull();
+        assertThat(config.managementUrl(AccountType.ORG, "group", url.replace("hub.", "other.")))
+                .isNull();
+        assertThat(config.managementUrl(AccountType.ORG, "../group", url)).isNull();
+        assertThat(config.managementUrl(AccountType.ORG, "renamed", url)).isNull();
+        assertThat(config.managementUrl(AccountType.USER, "group", url)).isNull();
+        assertThat(config.managementUrl(
+                        AccountType.USER, "person", "https://hub.example.org/settings/installations/42"))
+                .isEqualTo("https://hub.example.org/settings/installations/42");
+    }
 
     @Test
     void shouldClearQuarantineWhenCredentialsAreReplaced() {

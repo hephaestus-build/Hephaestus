@@ -60,5 +60,6 @@ public interface ConnectedRepositories {
      * @param selection which repositories to follow. For {@code ALL}, a sync finds them
      * @param first the repositories to follow from the start, empty for {@code ALL}
      */
-    void followFirst(long workspaceId, RepositorySelection selection, List<SelectedRepository> first);
+    void followFirst(
+            long workspaceId, long connectionId, RepositorySelection selection, List<SelectedRepository> first);
 }

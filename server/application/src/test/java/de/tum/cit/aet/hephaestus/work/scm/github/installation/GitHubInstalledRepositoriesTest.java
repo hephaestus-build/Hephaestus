@@ -79,7 +79,7 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
         });
 
         new GitHubInstalledRepositories(mock(), mock(), organizations, users, mock(), monitors, scopeFilter)
-                .follow(INSTALLATION, new InstalledAccount(3L, 99L, "acme", type, null), null, true, List.of());
+                .follow(INSTALLATION, new InstalledAccount(3L, 99L, "acme", type, null, null), null, true, List.of());
 
         assertThat(profileTypes).containsExactly(type.name());
         assertThat(stored).isEqualTo(organization == null ? List.of() : List.of(organization));

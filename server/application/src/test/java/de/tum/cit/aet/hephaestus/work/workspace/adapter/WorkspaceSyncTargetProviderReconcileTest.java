@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -80,7 +79,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         provider = new WorkspaceSyncTargetProvider(
-                new SyncedWorkspacesAdapter(workspaceRepository),
+                new SyncedWorkspacesAdapter(workspaceRepository, mock()),
                 mock(WorkspaceSyncStates.class),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
@@ -152,21 +151,6 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReplaceAProvenForeignInstanceId() {
-        RepositoryToMonitor rtm = monitor(111L, OLD_NAME);
-        ReflectionTestUtils.setField(rtm, "id", SYNC_TARGET_ID);
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
-        when(repositoryToMonitorRepository.monitorHoldsAnotherInstancesId(SYNC_TARGET_ID, NATIVE_ID))
-                .thenReturn(true);
-
-        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
-
-        assertThat(rtm.getNativeId()).isEqualTo(NATIVE_ID);
-        verify(repositoryToMonitorRepository).saveAndFlush(rtm);
-        assertThat(published()).isInstanceOf(RepositoryMonitoringChangedEvent.class);
-    }
-
-    @Test
     void shouldNotRenameWhenStableIdDisagrees() {
         RepositoryToMonitor rtm = monitor(111L, OLD_NAME);
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
@@ -175,6 +159,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         // A different id means a different repository — never rename by name alone.
         assertThat(rtm.getNameWithOwner()).isEqualTo(OLD_NAME);
+        assertThat(rtm.getNativeId()).isEqualTo(111L);
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
     }
 

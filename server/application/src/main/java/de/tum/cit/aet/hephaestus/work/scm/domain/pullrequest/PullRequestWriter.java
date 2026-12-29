@@ -26,6 +26,7 @@ public class PullRequestWriter {
             @Nullable String title,
             @Nullable String body,
             Issue.State state,
+            @Nullable String nativeState,
             @Nullable String htmlUrl,
             @Nullable Boolean locked,
             @Nullable Instant createdAt,
@@ -135,7 +136,8 @@ public class PullRequestWriter {
                 revision.baseRefOid(),
                 merge.mergedById(),
                 merge.commitSha(),
-                sameItemOnly);
+                sameItemOnly,
+                change.nativeState());
         PullRequest stored = pullRequests
                 .findByRepositoryIdAndNumber(identity.repositoryId(), identity.number())
                 .orElseThrow(() -> new IllegalStateException("PullRequest not found after upsert: repositoryId="

@@ -36,8 +36,10 @@ public class ScmRepositoryItemLifecycle {
     @Transactional
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
         for (long repositoryId : event.repositoryIds()) {
-            writer.findSource(event.workspaceId(), ScmItemEvents.REPOSITORY.value(), repositoryId)
-                    .ifPresent(item -> removeWithWork(event.workspaceId(), item.itemId()));
+            var source = new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId);
+            writer.idsOfSources(event.workspaceId(), List.of(source))
+                    .keySet()
+                    .forEach(itemId -> removeWithWork(event.workspaceId(), itemId));
         }
     }
 
@@ -95,22 +97,27 @@ public class ScmRepositoryItemLifecycle {
             repositories.claimForIndex(repositoryId);
             var repository = repositories.findById(repositoryId).orElseThrow();
             // Empty when a removal committed since the check above. It has already unindexed the repository.
-            if (queries.claimMonitoringWorkspaces(repository.getNameWithOwner(), workspaceId)
+            if (queries.claimMonitoringWorkspaces(repository.getId(), workspaceId)
                     .isEmpty()) continue;
             monitored.add(repository);
         }
         var providers = access.providersFor(monitored);
         for (var repository : monitored) {
             long repositoryId = repository.getId();
+            long connectionId;
             try {
-                access.authorize(
-                        workspaceId, repository, Objects.requireNonNull(providers.get(repository.getProviderId())));
+                connectionId = access.authorize(
+                                workspaceId,
+                                repository,
+                                Objects.requireNonNull(providers.get(repository.getProviderId())))
+                        .connectionId();
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            var item = writer.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null));
+            var item = writer.importRoot(
+                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null),
+                    connectionId);
             writer.restore(workspaceId, item.itemId());
             work.reconcile(item);
         }

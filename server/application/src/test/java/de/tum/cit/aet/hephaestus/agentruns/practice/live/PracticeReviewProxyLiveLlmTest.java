@@ -512,7 +512,8 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base,
                 null,
                 null,
-                /* sameItemOnly= */ false);
+                /* sameItemOnly= */ false,
+                null);
         long pullRequestId = Objects.requireNonNull(pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), 1)
                 .orElseThrow()

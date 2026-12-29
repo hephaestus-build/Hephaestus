@@ -207,8 +207,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
         Organization org = storeOrganization(800_000L + ws.getId(), provider);
-        ws.setOrganizationId(org.getId());
         workspaceRepository.save(ws);
+        WorkspaceTestFixtures.linkOrganization(ws, org.getId());
         return org;
     }
 
@@ -805,6 +805,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository = repositoryRepository.save(repository);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(ws.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(ws.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

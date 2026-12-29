@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -19,6 +20,9 @@ class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
@@ -27,6 +31,7 @@ class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRepairIncompleteCoverageDespiteAnEarlierCountGapOnlyForItsCompletedWorkspaceMonitor() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("coverage-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "example/repo", 1L);
         Instant recentSync = Instant.parse("2026-01-01T00:00:00Z");
         monitor.setIssueBackfillHighWaterMark(900);

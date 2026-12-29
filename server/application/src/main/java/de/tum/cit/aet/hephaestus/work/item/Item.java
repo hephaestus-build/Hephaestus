@@ -38,6 +38,10 @@ public class Item {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
+    /** The connection that imported this item. A submission has no connection. */
+    @Column(updatable = false)
+    private @Nullable Long connectionId;
+
     @Convert(converter = ItemKindConverter.class)
     @Column(name = "kind", nullable = false, length = 64, updatable = false)
     private ItemKind kind;

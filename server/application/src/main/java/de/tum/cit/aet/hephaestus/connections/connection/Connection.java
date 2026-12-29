@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -97,6 +99,38 @@ public class Connection {
     @Column(name = "display_name", length = 256)
     @Nullable
     private String displayName;
+
+    /** Only an account confirmed on this connection's server has a root. Its path may change. */
+    @Embeddable
+    public record Root(
+            @Column(name = "root_native_id") long nativeId,
+
+            @Enumerated(EnumType.STRING) @Column(name = "root_type", length = 10)
+            AccountType type,
+
+            @Column(name = "root_path", columnDefinition = "text")
+            String path,
+
+            @Column(name = "root_management_url", columnDefinition = "text") @Nullable
+            String managementUrl) {
+        public Root {
+            if (nativeId <= 0 || path.isBlank()) throw new IllegalArgumentException("Invalid source account");
+        }
+    }
+
+    @Embedded
+    private @Nullable Root root;
+
+    public @Nullable Root getRoot() {
+        return root;
+    }
+
+    void confirmRoot(Root confirmed) {
+        if (root != null && (root.nativeId() != confirmed.nativeId() || root.type() != confirmed.type())) {
+            throw new IllegalArgumentException("A different source account needs a new connection");
+        }
+        root = confirmed;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -452,6 +486,15 @@ public class Connection {
         if (!admitsServerOf(config))
             throw new IllegalStateException(
                     "A bound connection cannot change its provider instance. Create a new connection.");
+        if (root != null
+                && (!Objects.equals(origin, config.sourceOrigin(kind).orElse(null))
+                        || (this.config.tokenAccountId() != null
+                                && !Objects.equals(this.config.tokenAccountId(), config.tokenAccountId()))
+                        || (config.tokenAccountId() != null
+                                && !Long.toString(root.nativeId()).equals(config.tokenAccountId()))
+                        || !Objects.equals(this.config.providerAccountId(), config.providerAccountId()))) {
+            throw new IllegalArgumentException("A different source account needs a new connection");
+        }
         this.config = config;
         origin = config.sourceOrigin(kind).orElse(null);
     }

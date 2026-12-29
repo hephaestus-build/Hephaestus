@@ -32,11 +32,8 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_repository_to_monitor_workspace_id",
                     columnNames = {"workspace_id", "id"}),
             @UniqueConstraint(
-                    name = "uk_repository_to_monitor_workspace_native_id",
-                    columnNames = {"workspace_id", "native_id"}),
-            @UniqueConstraint(
-                    name = "uk_repository_to_monitor_workspace_name",
-                    columnNames = {"workspace_id", "name_with_owner"})
+                    name = "uk_monitor_native",
+                    columnNames = {"workspace_id", "connection_id", "native_id"})
         })
 @Getter
 @Setter
@@ -48,6 +45,9 @@ public class RepositoryToMonitor {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, updatable = false)
+    private long connectionId;
+
     @NonNull
     private String nameWithOwner;
 
@@ -58,8 +58,7 @@ public class RepositoryToMonitor {
      * name-keyed reconciliation lookup — the native id never changes for the life of the repository.
      * It is the identity of record used to re-key {@code nameWithOwner} after an upstream rename.
      *
-     * <p>A workspace has a single SCM connection, so the id is unambiguous without a
-     * provider discriminator column. Resolve it before creating the monitor.
+     * <p>The ID is unique within the connection. A proof can expire without changing that owner.
      */
     @Column(nullable = false)
     private Long nativeId;

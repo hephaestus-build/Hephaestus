@@ -142,8 +142,6 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheConnectionAndTheNameOfAWorkspaceThatReadsGitHubWithAToken() {
         var workspace = WorkspaceTestFixtures.activeWorkspace("token-" + accountId);
-        workspace.setOrganizationId(
-                organizations.upsertIdentity(accountId, login, providerId).getId());
         workspace = workspaces.saveAndFlush(workspace);
         connect.withToken(
                 workspace.getId(),
@@ -151,6 +149,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace.getAccountLogin()),
                 "fixture-token",
                 "create-" + accountId);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace,
+                organizations.upsertIdentity(accountId, login, providerId).getId());
 
         var reported = binding.report(installation(repository("first")));
 
@@ -214,7 +215,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     private InstallationData installation(FirstRepository... repositories) {
         return new InstallationData(
-                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(repositories));
+                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(repositories), null);
     }
 
     private FirstRepository repository(String name) {

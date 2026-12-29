@@ -107,8 +107,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.findAll(workspace, List.of(kept.itemId(), removed.itemId(), other.itemId())))
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);
-        assertThat(writer.find(workspace, kept.itemId())).contains(new ItemIndexService.IndexedItem(kept, false));
-        assertThat(writer.find(workspace, removed.itemId())).contains(new ItemIndexService.IndexedItem(removed, true));
+        assertThat(writer.find(workspace, kept.itemId())).contains(new ItemIndexService.IndexedItem(kept, false, null));
+        assertThat(writer.find(workspace, removed.itemId()))
+                .contains(new ItemIndexService.IndexedItem(removed, true, null));
         assertThat(writer.find(workspace, other.itemId())).isEmpty();
     }
 
@@ -118,23 +119,23 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long foreign = workspace();
         long sourceId = 900000001L;
         var pull =
-                writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), sourceId, null, null));
-        var issue = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), sourceId, null, null));
+                writer.upsert(new ItemRegistration(workspace, new ItemKind("test.pull_request"), sourceId, null, null));
+        var issue = writer.upsert(new ItemRegistration(workspace, new ItemKind("test.issue"), sourceId, null, null));
         var other =
-                writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.pull_request"), sourceId, null, null));
+                writer.upsert(new ItemRegistration(foreign, new ItemKind("test.pull_request"), sourceId, null, null));
         assertThat(pull.itemId()).isNotEqualTo(sourceId);
         assertThat(writer.remove(workspace, pull.itemId(), Instant.now())).isTrue();
-        var source = new ItemIndexService.Source("scm.pull_request", sourceId);
+        var source = new ItemIndexService.Source("test.pull_request", sourceId);
         assertThat(writer.idsOfSources(workspace, List.of(source)))
-                .containsOnlyKeys(source)
-                .containsEntry(source, pull.itemId());
+                .containsOnlyKeys(pull.itemId())
+                .containsEntry(pull.itemId(), source);
         assertThat(writer.idsOfSources(foreign, List.of(source)))
-                .containsOnlyKeys(source)
-                .containsEntry(source, other.itemId());
-        assertThat(writer.findSource(workspace, "scm.pull_request", sourceId)).contains(pull);
-        assertThat(writer.findSource(workspace, "scm.issue", sourceId)).contains(issue);
-        assertThat(writer.findSource(foreign, "scm.pull_request", sourceId)).contains(other);
-        assertThat(writer.findSource(workspace, "scm.pull_request", sourceId + 1))
+                .containsOnlyKeys(other.itemId())
+                .containsEntry(other.itemId(), source);
+        assertThat(writer.findSource(workspace, "test.pull_request", sourceId)).contains(pull);
+        assertThat(writer.findSource(workspace, "test.issue", sourceId)).contains(issue);
+        assertThat(writer.findSource(foreign, "test.pull_request", sourceId)).contains(other);
+        assertThat(writer.findSource(workspace, "test.pull_request", sourceId + 1))
                 .isEmpty();
     }
 

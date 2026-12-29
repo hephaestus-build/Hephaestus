@@ -98,12 +98,10 @@ public class GitLabOrganizationLinkService {
         if (path.equals(earlier)) return false;
         // The change locks the workspace row, which comes before the row of the connection.
         workspaces.renameAccount(scopeId, path);
-        if (!locks.share(scopeId, fencingToken)) throw new ConnectionEndedException(scopeId);
-        Long groupId = sources.findActive(scopeId, IntegrationKind.GITLAB)
-                .flatMap(GroupFacts::groupOf)
-                .orElse(null);
+        long groupId = locks.recordGroupPath(scopeId, fencingToken, path)
+                .orElseThrow(() -> new ConnectionEndedException(scopeId));
         Long providerId = actorSelector.connectedProviderId(scopeId).orElse(null);
-        if (groupId != null && providerId != null) {
+        if (providerId != null) {
             organizations.upsertIdentity(groupId, path, providerId);
         }
         return true;
@@ -124,11 +122,10 @@ public class GitLabOrganizationLinkService {
         return workspaceLookup
                 .find(scopeId)
                 .map(workspace -> {
-                    Organization linked = workspace.getOrganizationId() == null
-                            ? null
-                            : organizationRepository
-                                    .findById(workspace.getOrganizationId())
-                                    .orElse(null);
+                    Organization linked = providerAccounts
+                            .organizationId(scopeId)
+                            .flatMap(organizationRepository::findById)
+                            .orElse(null);
                     return linked != null ? linked.getLogin() : workspace.getAccountLogin();
                 })
                 .filter(groupPath -> path.length() > groupPath.length()
@@ -141,7 +138,8 @@ public class GitLabOrganizationLinkService {
 
     /** A monitor identifies the project by its provider ID. */
     private boolean monitors(long scopeId, Repository repository) {
-        return !monitors.monitorsOf(scopeId, repository.getNativeId()).isEmpty();
+        return repository.getId() != null
+                && !monitors.monitorsOfRepository(scopeId, repository.getId()).isEmpty();
     }
 
     /**
@@ -161,7 +159,8 @@ public class GitLabOrganizationLinkService {
                         .map(organization -> ownsGroup(scopeId, organization))
                         .orElseGet(() -> workspaceLookup
                                 .find(scopeId)
-                                .filter(workspace -> workspace.getOrganizationId() == null)
+                                .filter(workspace ->
+                                        providerAccounts.organizationId(scopeId).isEmpty())
                                 .map(workspace -> groupPath.equalsIgnoreCase(workspace.getAccountLogin()))
                                 .orElse(false)));
     }
@@ -184,11 +183,10 @@ public class GitLabOrganizationLinkService {
         return workspaceLookup
                 .find(scopeId)
                 .map(workspace -> {
-                    Organization linked = workspace.getOrganizationId() == null
-                            ? null
-                            : organizationRepository
-                                    .findById(workspace.getOrganizationId())
-                                    .orElse(null);
+                    Organization linked = providerAccounts
+                            .organizationId(scopeId)
+                            .flatMap(organizationRepository::findById)
+                            .orElse(null);
                     if (linked != null) {
                         return Objects.equals(linked.getId(), organization.getId());
                     }
@@ -201,7 +199,7 @@ public class GitLabOrganizationLinkService {
     @Transactional
     public void link(Workspace workspace) {
         String login = workspace.getAccountLogin();
-        if (workspace.getOrganizationId() != null || login == null || login.isBlank()) {
+        if (providerAccounts.organizationId(workspace.getId()).isPresent() || login == null || login.isBlank()) {
             return;
         }
         // Another GitLab instance can host the same group path, so only the connected instance's
@@ -220,7 +218,9 @@ public class GitLabOrganizationLinkService {
                     }
                     workspaceLookup
                             .find(workspace.getId())
-                            .filter(current -> current.getOrganizationId() == null)
+                            .filter(current -> providerAccounts
+                                    .organizationId(current.getId())
+                                    .isEmpty())
                             .ifPresent(current -> {
                                 long workspaceId = current.getId();
                                 if (!workspaces.linkOrganization(workspaceId, org.getId())) {
@@ -231,7 +231,6 @@ public class GitLabOrganizationLinkService {
                                             workspaceId);
                                     return;
                                 }
-                                workspace.setOrganizationId(org.getId());
                                 log.info(
                                         "Linked organization to workspace: orgId={}, workspaceId={}",
                                         org.getId(),

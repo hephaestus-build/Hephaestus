@@ -260,7 +260,12 @@ public class GitLabTeamSyncService {
         if (graphComplete && teamMembershipListener != null) {
             try {
                 teamMembershipListener.onTeamMembershipsSynced(new TeamsSyncedEvent(
-                        scopeId, Objects.requireNonNull(organization.getId()), groupFullPath, providerId, complete));
+                        grant.connection(),
+                        scopeId,
+                        Objects.requireNonNull(organization.getId()),
+                        groupFullPath,
+                        providerId,
+                        complete));
             } catch (Exception e) {
                 log.warn(
                         "Failed to sync workspace members after team sync: groupPath={}, error={}",

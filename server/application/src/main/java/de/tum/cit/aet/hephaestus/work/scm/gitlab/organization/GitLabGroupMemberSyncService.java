@@ -323,8 +323,8 @@ public class GitLabGroupMemberSyncService {
             // Fire sync event only on complete sync — downstream reconciliation
             // should not run on partial data to avoid incorrect member removal.
             if (complete && organizationMembershipListener != null) {
-                organizationMembershipListener.onOrganizationMembershipsSynced(
-                        OrganizationSyncedEvent.complete(organization.getId(), organization.getLogin()));
+                organizationMembershipListener.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(
+                        grant.connection(), organization.getId(), organization.getLogin()));
             }
 
             log.info(

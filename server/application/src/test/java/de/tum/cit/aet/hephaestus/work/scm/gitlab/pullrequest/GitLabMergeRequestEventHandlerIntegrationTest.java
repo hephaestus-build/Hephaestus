@@ -2558,7 +2558,10 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             dispatchOnRoute(
                     handlerReadingDiscussions(() -> {
                         transactionTemplate.executeWithoutResult(status -> repositoryMonitors.delete(repositoryMonitors
-                                .findByWorkspaceIdAndNameWithOwner(savedWorkspace.getId(), FIXTURE_REPO_FULL_NAME)
+                                .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                        savedWorkspace.getId(),
+                                        WorkspaceTestFixtures.sourceId(savedWorkspace.getId()),
+                                        FIXTURE_REPO_FULL_NAME)
                                 .orElseThrow()));
                         return discussions(true);
                     }),
@@ -2827,7 +2830,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                         /* subIssuesTotal */ null,
                         /* subIssuesCompleted */ null,
                         /* subIssuesPercentCompleted */ null, /* sameItemOnly */
-                        true);
+                        true,
+                        null);
             });
 
             receive(loadPayload("merge_request.open"));

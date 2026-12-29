@@ -754,6 +754,7 @@ public class GitHubDataSyncService {
             if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
                 organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
+                        synced.grant().connection(),
                         synced.organization().getId(),
                         organizationLogin,
                         synced.rosterComplete(),
@@ -762,7 +763,9 @@ public class GitHubDataSyncService {
                 sourceWrites.writeSettings(
                         synced.grant(),
                         () -> tokenAccounts.recordAccount(
-                                scopeId, synced.organization().getNativeId()));
+                                scopeId,
+                                synced.organization().getNativeId(),
+                                synced.organization().getLogin()));
             }
         } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             throw e;

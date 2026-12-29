@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
@@ -212,7 +213,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** The add starts no sync in a test, so this runs the one that it starts on a server. */
     private void syncAdded(String repository, long nativeId, String title) {
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository)
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository)
                 .orElseThrow();
         assertThat(monitor.getNativeId()).isEqualTo(nativeId);
 

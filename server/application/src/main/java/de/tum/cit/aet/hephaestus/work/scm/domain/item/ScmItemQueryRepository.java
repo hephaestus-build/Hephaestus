@@ -17,6 +17,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         SELECT i.id, work.provider_id AS providerId, p.type AS tool
         FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'
         JOIN identity_provider_view p ON p.id=work.provider_id
+        JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=work.provider_id
         WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId
         """, nativeQuery = true)
     Optional<PullRequestItem> pullRequestItem(long workspaceId, String kind, long pullRequestId);
@@ -84,8 +85,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
           AND provider.type=:providerType AND provider.server_url=:serverUrl
           AND r.name_with_owner=:repositoryName AND work.number=:number
           AND EXISTS (SELECT 1 FROM repository_to_monitor monitor
-            WHERE monitor.workspace_id=i.workspace_id AND monitor.name_with_owner=r.name_with_owner
-              AND monitor.native_id=r.native_id)
+            WHERE monitor.workspace_id=i.workspace_id AND monitor.connection_id=i.connection_id AND monitor.name_with_owner=r.name_with_owner
+              AND monitor.native_id=r.native_id AND EXISTS (SELECT 1 FROM workspace_source_provider s
+                WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id))
         ORDER BY i.id
         LIMIT 2
         """, nativeQuery = true)
@@ -161,7 +163,8 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 SELECT i.id AS item_id, m.id AS monitor_id, r.name_with_owner, p.server_url
                 FROM item i JOIN repository r ON r.id=i.source_id
                 JOIN identity_provider_view p ON p.id=r.provider_id
-                JOIN repository_to_monitor m ON m.workspace_id=i.workspace_id
+                JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id
+                JOIN repository_to_monitor m ON m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
                   AND m.name_with_owner=r.name_with_owner
                   AND m.native_id=r.native_id
                 WHERE i.workspace_id=:workspaceId AND i.kind=:repositoryKind AND i.parent_id IS NULL
@@ -179,7 +182,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 JOIN identity_provider_view p ON p.id=r.provider_id
                 WHERE i.workspace_id=:workspaceId AND i.kind=:repositoryKind AND i.parent_id IS NULL
                   AND i.removed_at IS NULL AND p.type=:providerType
-                  AND NOT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id=i.workspace_id
+                  AND NOT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
                     AND m.native_id=r.native_id)
                 ORDER BY r.name_with_owner, i.id
         """, nativeQuery = true)
@@ -201,11 +204,12 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         FROM issue work WHERE work.repository_id=:repositoryId AND work.deleted_at IS NULL
           AND work.issue_type=:discriminator
           AND NOT EXISTS (SELECT 1 FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind
-            AND i.source_id=work.id AND i.removed_at IS NULL)
+            AND i.source_id=work.id AND i.parent_id=:parentId AND i.removed_at IS NULL)
         ORDER BY work.created_at,work.id
         """, nativeQuery = true)
     List<WorkRow> unindexedWork(
             @Param("workspaceId") long workspaceId,
+            @Param("parentId") long parentId,
             @Param("repositoryId") long repositoryId,
             @Param("kind") String kind,
             @Param("discriminator") String discriminator);

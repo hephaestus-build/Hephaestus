@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -151,16 +150,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
 
-    Optional<Workspace> findByOrganizationId(Long organizationId);
-
-    @Query("SELECT w.organizationId FROM Workspace w WHERE w.id = :workspaceId")
-    Optional<Long> findOrganizationId(@Param("workspaceId") long workspaceId);
-
-    /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
-    Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
-
     /**
      * The login of the workspace's source account as stored. A scalar projection, so it is read
      * from the database even when this transaction already manages a Workspace loaded before a lock
@@ -194,32 +183,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<Workspace> findAnyKindByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     boolean existsByWorkspaceSlug(String workspaceSlug);
-
-    boolean existsByOrganizationId(Long organizationId);
-
-    boolean existsByIdAndOrganizationId(Long id, Long organizationId);
-
-    /**
-     * Org-tier orphan check for the SCM mirror eraser: how many workspaces OTHER than {@code
-     * excludedWorkspaceId} are still bound to this organization and not already purged. A non-zero
-     * count would mean another tenant still holds a lawful basis for the org-tier mirror ({@code
-     * team}, {@code team_membership}, {@code organization_membership}), so it must survive the
-     * erasing workspace.
-     *
-     * <p><b>Defensive only.</b> Unlike {@code repository}, which many workspaces genuinely share,
-     * the organization binding is exclusive: {@code Workspace.organizationId} is a
-     * {@code @OneToOne} over a {@code unique = true} {@code organization_id} column, so an
-     * organization backs at most one workspace and this count is always 0 in production. It is kept
-     * so the SCM mirror eraser stays correct if that 1:1 mapping is ever relaxed.
-     */
-    @Query("""
-        SELECT COUNT(w) FROM Workspace w
-        WHERE w.organizationId = :organizationId
-          AND w.id <> :excludedWorkspaceId
-          AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
-        """)
-    long countOtherActiveWorkspacesForOrganization(
-            @Param("organizationId") Long organizationId, @Param("excludedWorkspaceId") Long excludedWorkspaceId);
 
     List<Workspace> findByStatus(Workspace.WorkspaceStatus status);
 
@@ -341,16 +304,13 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** Closed workspaces whose erasure date has passed, by erasure date. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure$DueErasure(
-            w.id,
-            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN w.organizationId END)
-        FROM Workspace w
+        SELECT w FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL
           AND w.eraseAfter <= :now
         ORDER BY w.eraseAfter, w.id
         """)
-    List<DueErasure> findDueForErasure(@Param("now") Instant now);
+    List<Workspace> findDueForErasure(@Param("now") Instant now);
 
     /**
      * The owners of each team workspace that is not closed, whatever the state of their accounts: one row for each owner,

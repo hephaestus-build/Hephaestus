@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -178,8 +179,11 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @WithAdminUser
     void shouldStoreAReplacementOnlyWhenItReadsARepositoryOfTheWorkspace() {
         Workspace workspace = patWorkspace("pat-token-reach", "ghp_original_token");
-        transactions.executeWithoutResult(
-                status -> monitors.add(workspace.getId(), "pat-token-reach-org/project", 90_210L));
+        transactions.executeWithoutResult(status -> monitors.add(
+                workspace.getId(),
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                "pat-token-reach-org/project",
+                90_210L));
 
         replaceToken(workspace, "ghp_replacement_token")
                 .expectStatus()

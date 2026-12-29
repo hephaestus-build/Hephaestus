@@ -29,9 +29,9 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT p.id AS sourceId, p.repository.id AS repositoryId
         FROM PullRequest p JOIN p.closingIssues i
         JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(pm.workspaceId, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
+            AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(im.workspaceId, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
+            AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
         WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id
@@ -39,17 +39,21 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
     List<LinkedWork> closingPullRequests(@Param("workspaceId") long workspaceId, @Param("issueId") long issueId);
 
     /**
-     * The workspaces that monitor this path, or {@code workspaceId} alone if it does. Their monitors stay until the
+     * The workspaces that monitor this repository, or {@code workspaceId} alone if it does. Their monitors stay until the
      * transaction ends: a removal that starts later waits and then finds what this transaction indexed, and one that
      * committed before is not in the answer. NOWAIT, because a removal that runs now can wait for a row of the caller.
      */
     @Query(value = """
-        SELECT workspace_id FROM repository_to_monitor
-        WHERE name_with_owner=:name AND workspace_id=COALESCE(CAST(:workspaceId AS bigint), workspace_id)
-        ORDER BY workspace_id FOR KEY SHARE NOWAIT
+        SELECT m.workspace_id FROM repository_to_monitor m
+        JOIN workspace_source_provider s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
+        JOIN repository r ON r.provider_id=s.provider_id AND r.native_id=m.native_id AND r.name_with_owner=m.name_with_owner
+        WHERE r.id=:repositoryId AND m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
+          AND s.sync_problem IS NULL
+        ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
-    List<Long> claimMonitoringWorkspaces(@Param("name") String name, @Param("workspaceId") @Nullable Long workspaceId);
+    List<Long> claimMonitoringWorkspaces(
+            @Param("repositoryId") long repositoryId, @Param("workspaceId") @Nullable Long workspaceId);
 
     interface LinkedWork {
         long getSourceId();

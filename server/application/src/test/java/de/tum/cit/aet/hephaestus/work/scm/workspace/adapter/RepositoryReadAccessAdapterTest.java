@@ -96,6 +96,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     private record Stored(
             long getId,
+            long getMonitorId,
             long getNativeId,
             long getProviderId,
             String getNameWithOwner,
@@ -108,6 +109,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private static RepositoryRepository.MonitoredRepositoryRow stored(Row row) {
         return new Stored(
                 row.id(),
+                row.id() * 10,
                 row.id() * 100,
                 row.providerId(),
                 "owner/repo-" + row.id(),
@@ -142,6 +144,18 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         assertThat(access.confirmedForAll(WORKSPACE, List.of(5L, 6L, 8L), () -> List.of(1L, 2L)))
                 .containsExactly(5L);
         verify(collaborators, never()).findReadByAll(any(), eq(8L), any(), any(), anyLong());
+    }
+
+    @Test
+    void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
+        when(repositories.findMonitoredRepositories(WORKSPACE))
+                .thenReturn(List.of(
+                        new Stored(5, 50, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(6, 60, 42, 8, "lab/api", null, true, false, null)));
+        when(confirmations.availableMonitors(WORKSPACE))
+                .thenReturn(List.of(new AvailableMonitor(50, 42, true), new AvailableMonitor(60, 42, false)));
+
+        assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactly(5L);
     }
 
     @Test

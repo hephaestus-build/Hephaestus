@@ -2177,7 +2177,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
@@ -2187,8 +2186,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(savedProvider.getServerUrl(), 42L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(savedRepo.getNameWithOwner());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);

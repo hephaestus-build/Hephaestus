@@ -709,7 +709,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
-        assertThat(workspace.getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(workspace)).isNull();
         binding.end(installationId);
         Instant due = scheduleErasure(workspace).plusSeconds(1);
         when(appTokens.isAppConfigured()).thenReturn(true);
@@ -824,8 +824,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     /** The GitHub id of the account that a new installation reopens the workspace for. */
     private long accountId(Workspace workspace) {
-        Long organizationId = Objects.requireNonNull(
-                workspaceRepository.findById(workspace.getId()).orElseThrow().getOrganizationId());
+        Long organizationId = Objects.requireNonNull(WorkspaceTestFixtures.organizationOf(
+                workspaceRepository.findById(workspace.getId()).orElseThrow()));
         return organizationService.findNativeId(organizationId).orElseThrow();
     }
 
@@ -853,7 +853,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private static GitHubAppTokenService.AppInstallation installation(long id) {
-        return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null);
+        return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null, null);
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
@@ -871,7 +871,13 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     /** GitHub reports a new installation on the organization of {@link #installedWorkspace}. */
     private void reinstall(long installationId, long accountId) {
         binding.report(new InstallationData(
-                installationId, accountId, "uninstall-" + accountId, GitHubAccountType.ORGANIZATION, null, List.of()));
+                installationId,
+                accountId,
+                "uninstall-" + accountId,
+                GitHubAccountType.ORGANIZATION,
+                null,
+                List.of(),
+                null));
     }
 
     private Workspace installedWorkspace(long installationId) throws Exception {

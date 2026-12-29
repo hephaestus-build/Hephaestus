@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
@@ -162,6 +163,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         long jobId = Objects.requireNonNull(job.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspaceId);
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspaceId));
         monitor.setNativeId(901L);
         monitor.setNameWithOwner("sync-org/app");
         long targetId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());

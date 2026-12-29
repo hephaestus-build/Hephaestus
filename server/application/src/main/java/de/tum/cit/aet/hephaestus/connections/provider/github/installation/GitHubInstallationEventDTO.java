@@ -28,7 +28,8 @@ public record GitHubInstallationEventDTO(
             @JsonProperty("target_type") String targetType,
             @JsonProperty("permissions") Object permissions,
             @JsonProperty("events") List<String> events,
-            @JsonProperty("account") GitHubAccountDTO account) {}
+            @JsonProperty("account") GitHubAccountDTO account,
+            @JsonProperty("html_url") @Nullable String htmlUrl) {}
 
     /**
      * DTO for the account (user or org) the app is installed on.

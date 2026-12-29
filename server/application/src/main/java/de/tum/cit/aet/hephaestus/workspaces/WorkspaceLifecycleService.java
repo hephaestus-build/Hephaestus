@@ -206,7 +206,7 @@ public class WorkspaceLifecycleService {
 
         slugs.forgetEarlier(workspaceId);
         boundPurges.forEach(purge -> purge.deleteBoundRows(workspaceId));
-        workspace.setOrganizationId(null);
+        workspace.setMembershipConnectionId(null);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);
 

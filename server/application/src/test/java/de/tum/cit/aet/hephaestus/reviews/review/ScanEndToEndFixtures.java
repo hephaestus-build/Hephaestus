@@ -294,8 +294,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
             commit = commit(git, files);
         }
         upstreams.put(repository.getId(), source.toUri().toString());
-        ItemRef item =
-                itemWriter.upsert(new ItemRegistration(workspace.getId(), REPOSITORY, repository.getId(), null, null));
+        ItemRef item = itemWriter.importRoot(
+                new ItemRegistration(workspace.getId(), REPOSITORY, repository.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspace.getId()));
         return new Upstream(workspace, admin, item, source, commit);
     }
 

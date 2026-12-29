@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -206,7 +207,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         if ("Organization".equals(accountType)) {
             assertThat(workspaces.findById(workspace.getId()))
                     .as("the webhook links the organization that the disconnect unlinked")
-                    .map(Workspace::getOrganizationId)
+                    .map(WorkspaceTestFixtures::organizationOf)
                     .isPresent();
         }
     }
@@ -598,7 +599,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         long next = newId();
         deliver(created(next, account));
         doReturn(new AppInstallation(
-                        next, account.type(), new AppInstallation.Account(account.id(), account.login(), null), null))
+                        next,
+                        account.type(),
+                        new AppInstallation.Account(account.id(), account.login(), null),
+                        null,
+                        null))
                 .when(installationTokens)
                 .installation(next);
 
@@ -783,7 +788,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 account.login(),
                 GitHubAccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
                 null,
-                List.of()));
+                List.of(),
+                null));
         var thread = Executors.newSingleThreadExecutor();
         try {
             Future<?> waiting = Objects.requireNonNull(transactions.execute(status -> {
@@ -949,7 +955,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                         account.type(),
                         Map.of(),
                         List.of(),
-                        new GitHubAccountDTO(account.id(), account.login(), account.type(), "")),
+                        new GitHubAccountDTO(account.id(), account.login(), account.type(), ""),
+                        null),
                 List.of());
     }
 
@@ -965,6 +972,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                         installation,
                         account.type(),
                         new AppInstallation.Account(account.id(), account.login(), null),
+                        null,
                         null))
                 .when(installationTokens)
                 .installation(installation);

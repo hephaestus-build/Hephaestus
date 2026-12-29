@@ -220,6 +220,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
                 "Pull request",
                 "body",
                 Issue.State.OPEN,
+                "OPEN",
                 "https://scm.example/owner/repo/pull/42",
                 false,
                 version,

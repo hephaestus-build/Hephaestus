@@ -803,6 +803,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                     data.title(),
                     data.description(),
                     mrState,
+                    data.state(),
                     data.webUrl(),
                     data.discussionLocked(),
                     parseGitLabTimestamp(data.createdAt()),
@@ -988,6 +989,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 title,
                 description,
                 mrState,
+                state,
                 htmlUrl,
                 null, // Webhooks omit the discussion lock.
                 parseGitLabTimestamp(createdAt),

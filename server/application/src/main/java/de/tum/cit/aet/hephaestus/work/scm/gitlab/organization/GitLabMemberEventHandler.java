@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -129,10 +130,12 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
         // The organization adapter runs a provider sync in this transaction. Keep the order of ProviderSyncLocks:
         // the person's keys, the workspace row, then the connection (#6803).
         var person = new PersonIdentity(route.get().providerId(), Long.toString(event.userId()), null);
-        if (reported.isPresent()
+        var read = GitLabEventPreparation.currentRead();
+        if (read != null
+                && reported.isPresent()
                 && syncLocks.lock(route.get().workspaceId(), List.of(person)).isPresent()
                 && routeWrites.holdActive(route.get())) {
-            applyReportedMembership(event.userId(), route.get(), reported.get());
+            applyReportedMembership(read.fencingToken(), event.userId(), route.get(), reported.get());
         }
     }
 
@@ -143,6 +146,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
      * membership then follows what the connected group's roster and teams still grant them.
      */
     void applyReportedMembership(
+            ConnectionFencingToken grant,
             long userId,
             GitLabEventPreparation.AdmittedRoute route,
             GitLabEventPreparation.ReportedMembership membership) {
@@ -172,7 +176,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
                             .findByNativeIdAndProviderId(membership.groupId(), providerId)
                             .ifPresent(team ->
                                     teamMembershipRepository.deleteByTeam_IdAndUser_Id(team.getId(), user.getId()));
-                    removeMember(org, user);
+                    removeMember(grant, org, user);
                 });
                 return;
             }
@@ -183,12 +187,13 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
             OrganizationMemberRole role = GitLabGroupMemberSyncService.mapAccessLevel(highest.accessLevel());
             if (membershipRepository.upsertMembership(org.getId(), user.getId(), role) == 0) {
                 // The database refused the row: an erasure committed after the check above.
-                removeMember(org, user);
+                removeMember(grant, org, user);
                 return;
             }
             log.info("Added/updated group member: orgId={}, userId={}, role={}", org.getId(), user.getId(), role);
             if (membershipListener != null) {
                 membershipListener.onMemberAdded(new MembershipChangedEvent(
+                        grant,
                         org.getId(),
                         org.getLogin(),
                         user.getId(),
@@ -213,7 +218,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
                 connectedGroup.ifPresent(org -> {
                     if (membershipListener != null) {
                         membershipListener.onMemberRemoved(new MembershipChangedEvent(
-                                org.getId(), org.getLogin(), user.getId(), user.getLogin(), null));
+                                grant, org.getId(), org.getLogin(), user.getId(), user.getLogin(), null));
                     }
                 });
             });
@@ -232,6 +237,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
         connectedGroup.ifPresent(org -> {
             if (membershipListener != null) {
                 membershipListener.onMemberAdded(new MembershipChangedEvent(
+                        grant,
                         org.getId(),
                         org.getLogin(),
                         user.getId(),
@@ -241,12 +247,12 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
         });
     }
 
-    private void removeMember(Organization org, User user) {
+    private void removeMember(ConnectionFencingToken grant, Organization org, User user) {
         membershipRepository.deleteByOrganizationIdAndUserIdIn(org.getId(), List.of(user.getId()));
         log.info("Removed group member: orgId={}, userId={}", org.getId(), user.getId());
         if (membershipListener != null) {
-            membershipListener.onMemberRemoved(
-                    new MembershipChangedEvent(org.getId(), org.getLogin(), user.getId(), user.getLogin(), null));
+            membershipListener.onMemberRemoved(new MembershipChangedEvent(
+                    grant, org.getId(), org.getLogin(), user.getId(), user.getLogin(), null));
         }
     }
 

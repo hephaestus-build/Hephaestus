@@ -192,15 +192,16 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Partial pull requests");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(organization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(repository.getNativeId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 

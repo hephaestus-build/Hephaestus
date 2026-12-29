@@ -230,10 +230,10 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(testOrganization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         deliveryWorkspace = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, testOrganization.getId());
     }
 
     @Test
@@ -336,9 +336,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldStoreAnAddedMemberOnlyWhileTheConnectionThatReadItHolds(boolean disconnects) throws Exception {
-        long organizationId = required(testOrganization.getId());
-        Workspace workspace =
-                workspaceRepository.findByOrganizationId(organizationId).orElseThrow();
+        Workspace workspace = workspaceRepository.findById(deliveryWorkspace).orElseThrow();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         when(accessReader.organizationRole(anyLong(), eq("HephaestusTest"), eq(MEMBER_ID)))
                 .thenAnswer(read -> {
@@ -370,9 +368,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldStoreTheLowerRoleAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep) throws Exception {
         githubReportsMembership("admin");
         handleIn(deliveryWorkspace, handler, loadPayload("organization.member_added"));
-        Workspace workspace = workspaceRepository
-                .findByOrganizationId(required(testOrganization.getId()))
-                .orElseThrow();
+        Workspace workspace = workspaceRepository.findById(deliveryWorkspace).orElseThrow();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         githubReportsMembership("member");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
@@ -692,6 +688,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private void listed(User person, OrganizationMemberRole role) {
         membershipRepository.upsertMembership(required(testOrganization.getId()), required(person.getId()), role);
         membershipListener.onMemberAdded(new MembershipChangedEvent(
+                connectionHold.find(deliveryWorkspace).orElseThrow().connection(),
                 required(testOrganization.getId()),
                 testOrganization.getLogin(),
                 required(person.getId()),
@@ -700,15 +697,14 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private Workspace connectedWorkspace() {
-        Workspace workspace = workspaceRepository
-                .findByOrganizationId(required(testOrganization.getId()))
-                .orElseThrow();
+        Workspace workspace = workspaceRepository.findById(deliveryWorkspace).orElseThrow();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         return workspace;
     }
 
     private MembershipChangedEvent removalOf(User person) {
         return new MembershipChangedEvent(
+                connectionHold.find(deliveryWorkspace).orElseThrow().connection(),
                 required(testOrganization.getId()),
                 testOrganization.getLogin(),
                 required(person.getId()),

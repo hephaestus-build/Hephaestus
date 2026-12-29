@@ -179,8 +179,10 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Mirror mirror = mirror();
         Tenant leaving = tenantMonitoring(mirror);
         Tenant keeping = tenantMonitoring(mirror);
-        var moved = monitors.findOneByWorkspaceIdAndNativeId(
-                        keeping.workspaceId(), mirror.repository().getNativeId())
+        var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                        keeping.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(keeping.workspaceId()),
+                        mirror.repository().getNativeId())
                 .orElseThrow();
         moved.setNameWithOwner("new-org/" + mirror.repository().getName());
         monitors.saveAndFlush(moved);
@@ -204,8 +206,10 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status ->
                 events.publishEvent(new RepositoryMonitoringChangedEvent(tenant.workspaceId(), List.of(mirror.id()))));
         assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
-        var moved = monitors.findOneByWorkspaceIdAndNativeId(
-                        tenant.workspaceId(), mirror.repository().getNativeId())
+        var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                        tenant.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
+                        mirror.repository().getNativeId())
                 .orElseThrow();
         moved.setNameWithOwner("new-org/" + mirror.repository().getName());
         monitors.saveAndFlush(moved);

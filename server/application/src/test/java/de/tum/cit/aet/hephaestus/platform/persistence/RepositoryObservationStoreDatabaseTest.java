@@ -31,7 +31,9 @@ class RepositoryObservationStoreDatabaseTest {
                 VALUES (979601, 979601, 'GITLAB', '979601', 'ACTIVE',
                         'https://gitlab.com', 'https://gitlab.com', 979601, '{"mode":"GITLAB"}'),
                        (979602, 979602, 'GITLAB', '979602', 'ACTIVE',
-                        'https://gitlab.com', 'https://gitlab.com', 979602, '{"mode":"GITLAB"}');
+                        'https://gitlab.com', 'https://gitlab.com', 979602, '{"mode":"GITLAB"}'),
+                       (979603,979603,'GITLAB','979603','DISCONNECTED',
+                        'https://other.example.test','https://other.example.test',979603,'{"mode":"GITLAB"}');
                 """);
     }
 
@@ -133,15 +135,15 @@ class RepositoryObservationStoreDatabaseTest {
     @CsvSource({"2021-01-01, 979620, test/old~979619", "2019-01-01, 979619, test/old"})
     void aRepositoryTakesThePathFromTheOlderCopyOfAnotherOne(String readAt, long holder, String oldPath) {
         resetState("UNMONITORED");
-        // This workspace has no connection, so nothing says which provider its monitor of the same ID read.
+        // The ended connection on another server has the same native ID.
         jdbc.execute("""
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
-                VALUES (979623, 979603, '[]', 'other/provider', 979619);
+                INSERT INTO repository_to_monitor(id, workspace_id,connection_id, generated_paths, name_with_owner, native_id)
+                VALUES (979623,979603,979603,'[]', 'other/provider', 979619);
                 """);
         // An admin of another workspace added the new repository, so its monitor is at the path before its first sync.
         jdbc.execute("""
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
-                VALUES (979624, 979602, '[]', 'test/old', 979620);
+                INSERT INTO repository_to_monitor(id, workspace_id,connection_id, generated_paths, name_with_owner, native_id)
+                VALUES (979624,979602,979602,'[]', 'test/old', 979620);
                 """);
         jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
@@ -276,16 +278,16 @@ class RepositoryObservationStoreDatabaseTest {
                 SELECT 979611, id, 979619, 'old', 'test/old', 'https://gitlab.com/test/old',
                     false, false, false, 'PUBLIC', '2020-01-01', 'main' FROM identity_provider
                 WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com';
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner,
+                INSERT INTO repository_to_monitor(id, workspace_id,connection_id, generated_paths, name_with_owner,
                     native_id, proof_generation, proof_generation_at)
-                VALUES (979621, 979601, '[]', 'test/old', 979619, 4, '2020-01-01');
+                VALUES (979621,979601,979601,'[]', 'test/old', 979619, 4, '2020-01-01');
                 """);
         if (!beforeB.equals("UNMONITORED")) {
             jdbc.update("""
-                    INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner,
+                    INSERT INTO repository_to_monitor(id, workspace_id,connection_id, generated_paths, name_with_owner,
                         native_id, repository_visibility_confirmed_at, public_observation_at, unavailable_since,
                         proof_generation_at, proof_connection_id, proof_access_generation)
-                    VALUES (979622, 979602, '[]', 'test/old', 979619,
+                    VALUES (979622,979602,979602,'[]', 'test/old', 979619,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'UNAVAILABLE' THEN statement_timestamp() END, '2020-01-01', 979602,

@@ -198,7 +198,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean()))
+                        anyBoolean(),
+                        any()))
                 .thenReturn(1);
 
         // upsertUser is void - no stubbing needed
@@ -258,7 +259,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean());
+                        anyBoolean(),
+                        any());
     }
 
     /** A webhook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
@@ -310,7 +312,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean());
+                        anyBoolean(),
+                        any());
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
     }
 
@@ -739,7 +742,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             eq(author.getId()),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -930,7 +934,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
 
             // No PullRequestCreated/PullRequestUpdated events for stale webhooks
             verify(eventPublisher, never()).publishEvent(any());
@@ -1085,7 +1090,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            eq(true));
+                            eq(true),
+                            any());
         }
 
         private void whenTheGuardedWriteIsRefused() {
@@ -1123,7 +1129,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            eq(true)))
+                            eq(true),
+                            any()))
                     .thenReturn(0);
         }
 
@@ -1163,7 +1170,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 
@@ -1225,7 +1233,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1521,7 +1530,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1629,7 +1639,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
             verify(milestoneRepository)
                     .insertIfAbsent(
                             eq(7099L),
@@ -1999,7 +2010,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 

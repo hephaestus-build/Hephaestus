@@ -87,6 +87,30 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         assertThat(issue.getLastSyncAt()).isEqualTo(UPDATED.plusSeconds(2));
     }
 
+    @Test
+    void shouldKeepTheObservedCodeOnItsServerWhenAnOlderEventArrives() {
+        var first = repository(IdentityProviderType.GITLAB);
+        var peer = repository(IdentityProviderType.GITLAB);
+        var wrongServer = new Fixture(peer.providerId(), first.repositoryId());
+        assertThat(writer.writeReusableNumber(wrongServer.snapshot(101, UPDATED, 0))
+                        .applied())
+                .isFalse();
+        writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
+        var missing = writer.writeReusableNumber(peer.snapshot(101, UPDATED, 0, null))
+                .stored()
+                .orElseThrow();
+        assertThat(missing.getNativeState()).isNull();
+        assertThat(missing.getNativeStateObservedAt()).isNull();
+        writer.writeReusableNumber(first.snapshot(101, UPDATED.plusSeconds(1), 0, "queued_for_review"));
+        var stale = writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
+        assertThat(stale.applied()).isFalse();
+        var current = stale.stored().orElseThrow();
+        assertThat(current.getNativeState()).isEqualTo("queued_for_review");
+        assertThat(current.getNativeStateObservedAt()).isEqualTo(UPDATED.plusSeconds(2));
+        assertThat(issues.findById(missing.getId()).orElseThrow().getNativeState())
+                .isNull();
+    }
+
     private Fixture repository(IdentityProviderType type) {
         var provider = providers.save(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.test"));
         var repo = new Repository();
@@ -104,6 +128,11 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
 
     private record Fixture(long providerId, long repositoryId) {
         IssueWriter.Snapshot snapshot(long nativeId, Instant updatedAt, @Nullable Integer comments) {
+            return snapshot(nativeId, updatedAt, comments, "opened");
+        }
+
+        IssueWriter.Snapshot snapshot(
+                long nativeId, Instant updatedAt, @Nullable Integer comments, @Nullable String nativeState) {
             return new IssueWriter.Snapshot(
                     nativeId,
                     providerId,
@@ -112,6 +141,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
                     "Issue",
                     null,
                     Issue.State.OPEN,
+                    nativeState,
                     null,
                     null,
                     null,
