@@ -12,6 +12,9 @@ public interface RunModelAdmission {
     /** Admits the route and freezes its model with its price, for a run that starts later. */
     FrozenRunModel freeze(ModelRoute route);
 
+    /** Freezes an optional model. A refusal leaves the caller's transaction usable. */
+    Optional<FrozenRunModel> freezeIfAvailable(ModelRoute route);
+
     /**
      * Admits the route again for a run that froze {@code frozen} earlier. Empty when the route's tier slot changed, its
      * model is not available, or it no longer resolves to the frozen model. An earlier frozen price stays. A refusal

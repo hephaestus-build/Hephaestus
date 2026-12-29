@@ -151,11 +151,24 @@ public class ReviewJob {
     static final String MEASUREMENT_STOP = "measurementStop";
 
     public static JsonNode programConfig() {
-        return JsonNodeFactory.instance
+        return programConfig(null);
+    }
+
+    public static JsonNode programConfig(@Nullable JsonNode feedback) {
+        var config = JsonNodeFactory.instance
                 .objectNode()
                 .put("programsOnly", true)
                 .put(ReviewPoolAdmission.SESSION_LIMIT, 0)
                 .put("timeoutSeconds", ReviewAttemptPreparation.timeoutSeconds(null));
+        if (feedback != null) config.set("feedback", feedback);
+        return config;
+    }
+
+    /** The frozen configuration for feedback. A program-only review never uses it while measuring. */
+    public static @Nullable JsonNode feedbackModelConfig(@Nullable JsonNode snapshot) {
+        if (snapshot == null) return null;
+        var feedback = withoutModel(snapshot) ? snapshot.path("feedback") : snapshot;
+        return feedback.path("model").isObject() ? feedback : null;
     }
 
     /** Only the explicit marker counts. A damaged or older model snapshot still needs model admission. */

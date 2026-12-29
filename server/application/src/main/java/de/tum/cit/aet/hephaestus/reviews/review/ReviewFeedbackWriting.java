@@ -23,6 +23,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ReviewFeedbackWriting {
     private static final Logger log = LoggerFactory.getLogger(ReviewFeedbackWriting.class);
     public static final String WORK_FAILED = "workFeedbackFailed";
+    private static final String MODEL_UNAVAILABLE = "feedbackModelUnavailable";
     private final EnumMap<Failure, Counter> failed = new EnumMap<>(Failure.class);
     private final Clock clock;
 
@@ -77,5 +78,18 @@ public class ReviewFeedbackWriting {
                         .addKeyValue("reason", reason)
                         .log("Feedback writing failed");
             });
+    }
+
+    /** Ends feedback when the review can keep its observations but its frozen model cannot write. */
+    public void modelUnavailable(Review review) {
+        if (review.getFeedbackWriting() != null) return;
+        var checks = (ObjectNode) review.getChecks().deepCopy();
+        checks.put(MODEL_UNAVAILABLE, true);
+        review.setChecks(checks);
+        review.setFeedbackWriting(FeedbackWriting.NOTHING_TO_SAY);
+    }
+
+    static boolean hasUnavailableModel(Review review) {
+        return review.getChecks().path(MODEL_UNAVAILABLE).asBoolean(false);
     }
 }

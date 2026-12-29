@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -77,7 +79,15 @@ public class ReviewJobService implements ReviewQueue {
             if (!policy.permitsReview(job, pinned)
                     || !policy.permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
                 throw new ReviewJobStateConflictException("The review is no longer permitted");
-            job.setConfigSnapshot(ReviewJob.programConfig());
+            var feedback = review.kind() == ReviewKind.ITEM
+                            && review.origin() != ReviewOrigin.BACKFILL
+                            && !review.item().kind().isCapturedWork()
+                    ? policy.route(job, pinned)
+                            .flatMap(models::freezeIfAvailable)
+                            .map(FrozenRunModel::json)
+                            .orElse(null)
+                    : null;
+            job.setConfigSnapshot(ReviewJob.programConfig(feedback));
         } else {
             var route = policy.route(job)
                     .orElseThrow(
