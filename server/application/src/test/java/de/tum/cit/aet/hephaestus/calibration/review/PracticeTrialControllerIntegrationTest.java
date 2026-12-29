@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.sql.Timestamp;
@@ -606,13 +608,23 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveATrialOutOfTheQueueHeadThatAnotherAdminReads() {
-        admissions.pending(scenario, Instant.now(), null);
+        // Both admins can see the document. Repository access would also hide the ordinary review.
+        var document = new ItemKind("docs.document");
+        scenario = data.scenario(
+                document, DefinitionTestFixtures.definition(document, "State the purpose", "Explain the goal.", null));
+        var ordinary =
+                admissions.pending(scenario, Instant.now(), null).review().getId();
         String path = reviews() + "/queue";
         long otherAdmin = admin();
         String otherToken = "mock-jwt-member-" + otherAdmin;
         var restWithoutTrial = getJson(path, otherToken);
         asTheToolsCaller(otherAdmin);
         var mcpWithoutTrial = (ObjectNode) call("get_review_queue", Map.of());
+        assertThat(restWithoutTrial
+                        .get("head")
+                        .valueStream()
+                        .map(job -> job.get("reviewId").asString()))
+                .containsExactly(ordinary.toString());
 
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
