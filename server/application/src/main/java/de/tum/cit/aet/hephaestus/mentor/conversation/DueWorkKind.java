@@ -1,4 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
+package de.tum.cit.aet.hephaestus.mentor.conversation;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 
 /**
  * The kinds of due work that the owner function {@code mentoring_due_work} names: the registry that the function's
