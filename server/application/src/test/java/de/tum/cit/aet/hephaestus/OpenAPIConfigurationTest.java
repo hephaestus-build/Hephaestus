@@ -116,6 +116,7 @@ class OpenAPIConfigurationTest {
         authored.addProperty("goingWell", new Schema<>().type("string"));
         Schema<Object> response = new Schema<>();
         response.addProperty("practiceSlug", new Schema<>().type("string"));
+        response.addProperty("origin", new Schema<>().$ref("#/components/schemas/ProviderOrigin"));
         Schema<Object> definition = new Schema<>();
         definition.addProperty("guidance", new Schema<>().$ref("#/components/schemas/PracticeGuidance"));
         Operation operation = responseOperation("PracticeGuidanceDTO");

@@ -1546,7 +1546,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void shouldKeepAVanishedDocumentThatMovedToAnotherMirroredCollection() {
-        registerSecondCollection();
+        var destination = registerSecondCollection();
+        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID_B))
+                .thenReturn(Optional.of(destination));
         OutlineDocument row = vanished("doc-1");
         outlineHas(OutlineClientModels.document("doc-1", COLLECTION_ID_B, T1, null));
 
