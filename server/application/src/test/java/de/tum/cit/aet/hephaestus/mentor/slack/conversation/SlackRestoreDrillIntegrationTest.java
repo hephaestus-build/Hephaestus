@@ -43,7 +43,7 @@ import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.sql.Timestamp;
 import java.util.List;
@@ -99,7 +99,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConversationSlackReplies replies;
 
     @Autowired
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Autowired
     private ObjectMapper mapper;
@@ -355,7 +355,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(
                                 ConversationLedgerFixtures.piId(), "Your reviews explain their decisions.")),
-                        null,
                         null,
                         null,
                         null));

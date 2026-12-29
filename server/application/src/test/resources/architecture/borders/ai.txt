@@ -1,11 +1,8 @@
 # debt: shrink-only
-Mentor composer_transcript_part database-writes
-Mentor composer_transcript_part writes
 Mentor conversation_entry reads
 Mentor conversation_turn database-reads
 Mentor conversation_turn reads
 Mentor mentor_attempt database-reads
-Mentor review_composition_basis writes
 Reviews review key
 Reviews review_job database-reads
 Reviews review_job reads

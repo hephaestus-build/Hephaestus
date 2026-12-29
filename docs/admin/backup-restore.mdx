@@ -465,14 +465,14 @@ An account that you create after the restore sees no banner.
      < "chart-$VERSION/hephaestus/files/restore-close-public-pages.sql"
    ```
 
-   It turns off **Allow public activity pages** and Hephaestus in numbers, and the public activity page of each workspace.
+   It turns off **Allow public activity pages** and the Statistics page, and the public activity page of each workspace.
    It also hides each person who chose to show, so that each workspace asks them again when it publishes.
    A person who chose to hide stays hidden and keeps that answer.
    The last line is `COMMIT`. If it prints an error, it changed nothing. Stop, and start no server.
 
    If the chart has no such file, [get the verified chart](./kubernetes#verify-the-release-chart) of a later release, and take only this file from it.
    The file works on the database of `v1.0.0-rc.8` and each later release.
-   A release that is older than Hephaestus in numbers stores no choice for that page.
+   A release that is older than the Statistics page stores no choice for that page.
    Then set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
 
    Before any server Pod starts, also do steps 1 to 3 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
@@ -547,7 +547,7 @@ An account that you create after the restore sees no banner.
    Do steps 4 to 6 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 10. Remove the limit of step 1 from the public address.
     Keep silent mode on.
-    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
+    Recover the released statistics before you turn on the Statistics page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
     Its page stays off from step 6 until then.
     Then [open the public pages again](#open-the-public-pages-again).
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
@@ -647,7 +647,7 @@ Keep this order, so that a page opens only after the admins hid each person agai
    Keep it off until each of these people signed in again, or an admin hid them.
    If you cannot find out who they are, keep it off.
 4. Tell the members that they choose again. A notice in each workspace with a public page asks each member who chose to show before.
-   A person who is no member chooses in **User settings**.
+   A person who is no member chooses in their own settings, under **Privacy → Public activity**.
    Until they select **Show me**, the page does not name them.
 
 ### Restore a backup of an earlier release
@@ -671,7 +671,7 @@ Then nothing was sent or erased after the backup, and there is nothing to check 
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
 In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
 Skip steps 7 and 11.
-In step 10, skip the recovery of Hephaestus in numbers and the opening of the public pages.
+In step 10, skip the recovery of the Statistics page and the opening of the public pages.
 
 In step 8, no restore barrier is up. Keep the address limit and silent mode in place, and open egress as the step describes.
 In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.

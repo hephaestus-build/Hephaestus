@@ -18,6 +18,8 @@ const inputGroupVariants = cva("", {
 		variant: {
 			default: "",
 			soft: "bg-input/30",
+			/** Where the field helps and must not lead, such as the filter of a sidebar. Its icon and its hint name it. */
+			quiet: "border-transparent bg-sidebar-accent shadow-none",
 		},
 	},
 	defaultVariants: {

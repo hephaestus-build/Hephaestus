@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -34,29 +35,44 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                 items.pullRequestItem(workspaceId, kind.value(), pullRequestId).orElse(null);
         if (item == null) return new CommentIds(Set.of(), Set.of(), Set.of());
         var receipts = posted.onPullRequest(workspaceId, item.getId());
-        if (receipts.isEmpty()) return new CommentIds(Set.of(), Set.of(), Set.of());
         var ids = tools.stream()
                 .filter(tool -> tool.kind().name().equals(item.getTool()))
                 .findFirst()
                 .orElseThrow()
                 .ids(receipts);
-        var regular = new HashSet<Long>();
-        var inline = new HashSet<Long>();
-        var reviews = new HashSet<Long>();
-        for (var receipt : items.recordedComments(
+        var comments = items.pullRequestComments(
                 workspaceId,
                 item.getId(),
                 item.getProviderId(),
-                ids.general().toArray(Long[]::new),
-                ids.inline().toArray(Long[]::new),
-                ids.reviews().toArray(Long[]::new))) {
-            switch (receipt.getKind()) {
-                case "general" -> regular.add(receipt.getNativeId());
-                case "inline" -> inline.add(receipt.getNativeId());
-                case "review" -> reviews.add(receipt.getNativeId());
+                WorkspaceScmProjection.HEPHAESTUS_MARKER,
+                ids.reviews().toArray(Long[]::new));
+        var answer = posted.commandAnswers(
+                workspaceId,
+                item.getTool(),
+                comments.stream()
+                        .filter(comment -> !comment.getKind().equals("review"))
+                        .map(ScmItemQueryRepository.PullRequestComment::getNativeId)
+                        .toList());
+        var regular = new HashSet<Long>();
+        var inline = new HashSet<Long>();
+        var inlineFeedback = new HashSet<Long>();
+        var reviews = new HashSet<Long>();
+        for (var comment : comments) {
+            long id = comment.getNativeId();
+            String body = comment.getBody();
+            boolean reply = body != null && answer.test(body);
+            switch (comment.getKind()) {
+                case "general" -> {
+                    if (ids.general().contains(id) || reply) regular.add(id);
+                }
+                case "inline" -> {
+                    if (ids.inline().contains(id)) inlineFeedback.add(id);
+                    if (ids.inline().contains(id) || reply) inline.add(id);
+                }
+                case "review" -> reviews.add(id);
                 default -> throw new IllegalStateException("Unknown delivered comment kind");
             }
         }
-        return new CommentIds(Set.copyOf(regular), Set.copyOf(inline), Set.copyOf(reviews));
+        return new CommentIds(Set.copyOf(regular), Set.copyOf(inline), Set.copyOf(reviews), Set.copyOf(inlineFeedback));
     }
 }

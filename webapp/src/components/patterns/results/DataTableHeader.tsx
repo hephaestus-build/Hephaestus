@@ -70,8 +70,23 @@ export function DataTableCells<TData extends RowData>({
 }) {
 	return cells.map((cell) => {
 		const { meta } = cell.column.columnDef;
-		return (
-			<TableCell key={cell.id} numeric={meta?.numeric} className={columnClassName(meta)}>
+		return meta?.rowHeading === true ? (
+			<TableHead
+				key={cell.id}
+				scope="row"
+				variant="body"
+				className={cn("align-middle", columnClassName(meta))}
+			>
+				<FlexRender cell={cell} />
+			</TableHead>
+		) : (
+			<TableCell
+				key={cell.id}
+				numeric={meta?.numeric}
+				label={meta?.label}
+				actions={meta?.actions}
+				className={columnClassName(meta)}
+			>
 				<FlexRender cell={cell} />
 			</TableCell>
 		);

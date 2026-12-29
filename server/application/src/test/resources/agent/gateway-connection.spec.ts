@@ -9,7 +9,6 @@ import {
 	untilGatewayDecides,
 	untilGatewayTakes,
 } from "../../../main/resources/agent/gateway-connection.ts";
-import { compositionClient } from "../../../main/resources/agent/review-composer-gateway.ts";
 
 function refused(): TypeError {
 	return new TypeError("fetch failed", { cause: { code: "ECONNREFUSED", syscall: "connect" } });
@@ -61,25 +60,6 @@ void test("a refused call waits for the gateway, and a reset or the end of its w
 		}, ended),
 	);
 	assert.ok(ended.aborted);
-});
-
-void test("a composition's call waits while its server restarts", async () => {
-	let calls = 0;
-	const client = compositionClient({
-		compositionUrl: "http://server.invalid/composition",
-		proxyUrl: "http://server.invalid/internal/llm",
-		headers: {},
-		signal: new AbortController().signal,
-		fetch: async () => {
-			calls += 1;
-			if (calls < 3) {
-				throw refused();
-			}
-			return Response.json({ continue: false });
-		},
-	});
-	await client.close(new Map());
-	assert.equal(calls, 3);
 });
 
 /** What the proxy answers while another transaction holds what the call's permission reads. */

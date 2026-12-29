@@ -43,7 +43,7 @@ describe("SlackPreferencesSection", () => {
 		);
 
 		const row = screen.getByRole("group", { name: "Hephaestus Test Slack preferences" });
-		within(row).getByText("2 active monitored channels");
+		within(row).getByText(/2 active monitored channels/u);
 
 		fireEvent.click(within(row).getByRole("switch", { name: /use your channel messages/iu }));
 

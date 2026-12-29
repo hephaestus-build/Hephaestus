@@ -1,5 +1,5 @@
 import type { AccountAiChoice } from "@/api/types.gen";
-import type { BrowserAssistantSectionProps } from "@/areas/accounts/settings/BrowserAssistantSection";
+import type { BrowserAssistantSettingProps } from "@/areas/accounts/settings/BrowserAssistantSetting";
 import environment from "@/environment";
 import {
 	aiChoiceAllowsBrowserAssistant,
@@ -15,7 +15,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
  */
 export function useBrowserAssistantSetting(
 	aiChoice: AccountAiChoice | undefined,
-): BrowserAssistantSectionProps | undefined {
+): BrowserAssistantSettingProps | undefined {
 	const accountId = useAuth().getUserId();
 	const granted = useBrowserAssistantGrant(accountId);
 	if (

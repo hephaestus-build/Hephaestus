@@ -9,7 +9,6 @@ import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
@@ -119,35 +118,6 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     @Test
-    void shouldFindTheTranscriptOfAJobWhoseItemMatchedOnlyAfterPreview() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
-        var jdbc = new NamedParameterJdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        var sources = mock(SourceItems.class);
-        var ids = List.of(992109L);
-        when(sources.find(ids, List.of(), List.of()))
-                .thenReturn(List.of())
-                .thenReturn(List.of(new Match(992101, 5, false)));
-        var catalog = catalog(jdbc, sources);
-        var transcripts = catalog.contributors().stream()
-                .filter(store -> store.store().equals("composer_transcript_part"))
-                .findFirst()
-                .orElseThrow();
-        var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
-        var preview = transcripts.select(person);
-        assertThat(preview.rows()).isEmpty();
-        var part = UUID.randomUUID();
-        assertThat(jdbc.getJdbcTemplate().update("""
-                INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest)
-                SELECT ?,workspace_id,run_id,1,'REPLY','late' FROM review_job
-                WHERE id='00000000-0000-0000-0000-000000992112'
-                """, part)).isOne();
-        assertThat(transcripts.erase(preview, person)).isOne();
-        assertThat(jdbc.getJdbcTemplate().queryForList("SELECT id FROM composer_transcript_part WHERE id=?", part))
-                .isEmpty();
-    }
-
-    @Test
     void shouldExportAndEraseDeveloperJobsAndProductRowsAgainstTheCutoverSchema() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         var jdbc = new NamedParameterJdbcTemplate(
@@ -162,16 +132,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 UPDATE review_job SET capture='{"unreadIssues":[{"reference":"org/docs#7","reason":"NOT_OPENED"}]}'::jsonb
                 WHERE id=?
                 """, job);
-        var compositionId = plain.queryForObject("""
-                INSERT INTO composition_record (id, workspace_id, review_id, job_id, public_review_digest,
-                    practice_page_prepared_at, conversation_prepared_at)
-                SELECT gen_random_uuid(), workspace_id, review_id, id, repeat('a', 64), now(), now()
-                FROM review_job WHERE id = ?
-                ON CONFLICT (job_id, workspace_id) DO UPDATE SET public_review_digest = repeat('a', 64),
-                    practice_page_prepared_at = now(), conversation_prepared_at = now()
-                RETURNING id
-                """, UUID.class, job);
-        assertThat(compositionId).isNotNull();
         var unacknowledgedStore = noAcknowledgement.contributors().stream()
                 .filter(store -> store.store().equals("review_job"))
                 .findFirst()
@@ -250,8 +210,6 @@ class AgentPersonDataCatalogDatabaseTest {
                         entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
         assertThat(plain.queryForList("SELECT id FROM review_job WHERE id=?", UUID.class, job))
-                .isEmpty();
-        assertThat(plain.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, compositionId))
                 .isEmpty();
         assertThat(plain.queryForList(
                         "SELECT id FROM agent_run WHERE id IN (?, ?)", UUID.class, ownAnswer, anotherAnswer))

@@ -17,13 +17,8 @@ public interface WorkspaceQueries {
     @Nullable
     IdentityProviderType scmProviderType(long workspaceId);
 
-    Optional<PublishedWorkspace> publicActivityWorkspace(String slug);
-
     /** The organization whose teams and members the workspace shows. */
     Optional<Long> organizationId(long workspaceId);
-
-    record PublishedWorkspace(
-            long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
 
     record ReviewWorkspace(WorkspaceContext context, boolean active, ReviewFeatures features) {
         public long id() {

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -37,6 +38,12 @@ public class ReviewAnswerGate {
     private final AttemptCaptureFailures captures;
     private final AttemptServerErrors errors;
     private final ReviewPermission permission;
+    private final ReviewSandboxBinding binding;
+
+    void requirePhase(SandboxRun run, boolean feedback) {
+        binding.require(run, feedback);
+        requireAuthority(run);
+    }
 
     void requireAuthority(SandboxRun run) {
         authority.check(run.fence(), AuthorityBoundary.CONTEXT_READ);
@@ -57,6 +64,7 @@ public class ReviewAnswerGate {
         if (run.kind() != AgentRunKind.REVIEW) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         AdmissionIdentity identity = null;
         try {
+            binding.require(run);
             identity = admission.identity(run.fence());
             var result = operation.apply(identity);
             if (request == null) authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);

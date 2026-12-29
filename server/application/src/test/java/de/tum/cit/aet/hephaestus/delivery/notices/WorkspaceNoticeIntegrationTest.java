@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;

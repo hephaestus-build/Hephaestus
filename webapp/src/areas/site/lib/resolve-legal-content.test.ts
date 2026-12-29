@@ -1,4 +1,4 @@
-import { http } from "msw";
+import { http, HttpResponse } from "msw";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { server } from "@/mocks/server";
@@ -113,6 +113,26 @@ describe("resolveLegalContent", () => {
 		const resolved = await resolveLegalContent("privacy");
 		expect(resolved.source).toBe("disclaimer");
 	});
+
+	it.each([
+		{
+			answer: "a server error",
+			message: "HTTP 503",
+			respond: () => new Response(null, { status: 503 }),
+		},
+		{
+			answer: "a broken connection",
+			message: "Failed to fetch",
+			respond: () => HttpResponse.error(),
+		},
+	])(
+		"fails after $answer, and does not take the operator's text for missing",
+		async ({ message, respond }) => {
+			mockResponses({ "/legal/_disclaimer/privacy.md": { status: 200, body: "# fallback" } });
+			server.use(http.get("*/legal-overrides/privacy.md", respond));
+			await expect(resolveLegalContent("privacy")).rejects.toThrow(message);
+		},
+	);
 
 	it("re-throws AbortError as a DOMException so teardown is distinguishable", async () => {
 		const abort = new DOMException("aborted", "AbortError");

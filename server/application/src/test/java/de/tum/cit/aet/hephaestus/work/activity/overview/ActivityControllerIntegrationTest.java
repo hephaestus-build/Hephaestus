@@ -4323,11 +4323,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Workspace other = createWorkspace(
                     "activity-other", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             Team elsewhere = team("elsewhere", null);
-            elsewhere.setOrganization(organization(other.getAccountLogin()));
+            elsewhere.setOrganization(organization(Objects.requireNonNull(other.getAccountLogin())));
             elsewhere = teamRepository.save(elsewhere);
             // Another organization has the login that this workspace stored.
             Team atTheStoredLogin = team("at-the-stored-login", null);
-            atTheStoredLogin.setOrganization(organization(workspace.getAccountLogin()));
+            atTheStoredLogin.setOrganization(organization(Objects.requireNonNull(workspace.getAccountLogin())));
             atTheStoredLogin = teamRepository.save(atTheStoredLogin);
 
             for (String key : List.of(elsewhere.getSlug(), atTheStoredLogin.getSlug())) {

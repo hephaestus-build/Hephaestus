@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceWorkEnding;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceWorkEnding;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Component;

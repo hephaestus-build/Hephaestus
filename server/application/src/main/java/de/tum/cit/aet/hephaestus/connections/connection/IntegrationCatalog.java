@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import java.util.List;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /** The tools that a workspace can connect in this version, from what each tool's folder registers. */
 @Component
-public class IntegrationCatalog {
+public class IntegrationCatalog implements Connections {
     private final Map<IntegrationKind, ConnectableTool> connectable;
     private final Set<IntegrationKind> readable;
 
@@ -30,6 +31,14 @@ public class IntegrationCatalog {
      */
     public Set<IntegrationKind> connectableKinds() {
         return connectable.keySet();
+    }
+
+    @Override
+    public Set<String> enabledTools() {
+        return connectableKinds().stream()
+                .filter(this::turnedOn)
+                .map(IntegrationKind::path)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     boolean turnedOn(IntegrationKind kind) {

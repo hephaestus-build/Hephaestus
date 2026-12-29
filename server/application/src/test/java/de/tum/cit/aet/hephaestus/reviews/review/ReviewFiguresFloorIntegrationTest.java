@@ -387,8 +387,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 .param("id", result.getReviewId())
                 .update();
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("INSERT INTO composition_record (id, workspace_id, review_id, public_review_at)"
-                        + " SELECT gen_random_uuid(), workspace_id, id, :accepted FROM review WHERE id = :id")
+                .sql("UPDATE review SET work_feedback_at = :accepted WHERE id = :id")
                 .param("accepted", Timestamp.from(accepted))
                 .param("id", result.getReviewId())
                 .update();

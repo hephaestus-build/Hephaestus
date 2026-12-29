@@ -299,7 +299,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
         var team = memberTeam("own", organization, 900_001);
         var foreignTeam = memberTeam(
-                "foreign", organization(workspace.getAccountLogin(), owner.getProviderId(), 910_002), 900_002);
+                "foreign",
+                organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_002),
+                900_002);
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -367,7 +369,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var organization = organization(workspace.getAccountLogin(), owner.getProviderId(), 910_003);
+        var organization =
+                organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_003);
         workspace.setOrganizationId(organization.getId());
         workspaceRepository.saveAndFlush(workspace);
         var team = memberTeam("display-order", organization, 900_003);

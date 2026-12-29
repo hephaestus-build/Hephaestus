@@ -44,6 +44,6 @@ it("ranks matching components and keeps the initial examples closed until reques
 	fireEvent.input(search, { target: { value: "sgmctl" } });
 	await screen.findByRole("link", { name: "Segmented Control" });
 	fireEvent.input(search, { target: { value: "input" } });
-	await screen.findByRole("link", { name: "OTP Input" });
+	await screen.findByRole("link", { name: "Password Input" });
 	expect(document.querySelector("section h3 a")?.textContent).toBe("Input");
 });

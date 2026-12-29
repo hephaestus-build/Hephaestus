@@ -205,6 +205,39 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldRevokeRestoredInvitationsInEveryWorkspaceEvenWithoutLaterFacts() throws Exception {
+        clearRestore();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long first = Objects.requireNonNull(workspace("restore-first").getId());
+        long second = Objects.requireNonNull(workspace("restore-second").getId());
+        for (long id : List.of(first, second)) {
+            owner.update(
+                    "INSERT INTO workspace_join_link(workspace_id, token, created_at, expires_at) VALUES (?, ?, now(), now() + interval '1 day')",
+                    id,
+                    UUID.randomUUID().toString());
+        }
+        var transaction = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        transaction.executeWithoutResult(status -> {
+            beans.getBean(OwnerScope.class).ofWorkspaceJob(first);
+            assertThat(jdbc.queryForList(
+                            "SELECT workspace_id FROM workspace_join_link WHERE workspace_id IN (?, ?)",
+                            Long.class,
+                            first,
+                            second))
+                    .containsExactly(first);
+        });
+
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM workspace_join_link WHERE workspace_id IN (?, ?)",
+                        Long.class,
+                        first,
+                        second))
+                .isEmpty();
+    }
+
     /** #4968 U5: the recovery tells each client that the data it cached may be from before the restore. */
     @Test
     void shouldRecordTheRestoreWhenRecoveryCompletes() throws Exception {

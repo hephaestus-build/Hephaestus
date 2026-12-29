@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { GroupRef, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import { ArrivalHighlight } from "@/areas/mentor/feedback/ArrivalHighlight";
+import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import {

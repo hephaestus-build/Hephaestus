@@ -5,8 +5,8 @@ export const productAreas = [
 		id: "accounts",
 		name: "Accounts",
 		task: "Sign in, manage sessions or change your privacy choices.",
-		example: "settings-SettingsPage",
-		link: "Your settings",
+		example: "settings-SettingsDialog",
+		link: "Settings",
 	},
 	{
 		id: "workspaces",

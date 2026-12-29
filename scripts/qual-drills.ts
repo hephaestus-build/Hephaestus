@@ -163,8 +163,7 @@ function runOutcomes(
 	return before.map((run) => {
 		const now = after.runs.find((row) => row.id === run.id);
 		if (now === undefined) {
-			// A review's REVIEW run row goes when its compose run takes the same subject; follow the subject, and let
-			// <drill>-reviews judge the outcome. A subject with no run left is lost.
+			// Follow the subject when its first run is gone. A subject with no run is lost.
 			const successor = after.runs.find((row) => row.concurrency_key === run.concurrency_key);
 			return successor === undefined
 				? { id: run.id, outcome: "row gone, and no run holds its subject", lost: true, cut: true }
@@ -408,7 +407,7 @@ async function judgeReviews(
 		);
 		return rows.map(([id = "", status = "", stop = ""]) => ({ id, status, stop }));
 	};
-	// The compose phase runs after the run that was cut has gone, so the review can still be running when the runs settle.
+	// Review settlement may still be pending after the run ends.
 	const deadline = Date.now() + 20 * 60_000;
 	let reviews = await read();
 	while (

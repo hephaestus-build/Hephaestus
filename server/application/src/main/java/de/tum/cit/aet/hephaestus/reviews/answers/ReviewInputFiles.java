@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import java.time.Instant;
 import java.util.Base64;
@@ -56,7 +58,8 @@ public class ReviewInputFiles {
                 open.stream()
                         .map(assignment -> assignment.practice().practiceVersionId())
                         .collect(Collectors.toSet()));
-        var item = open.getFirst().item();
+        var assigned = assignments.load(job);
+        var item = assigned.getFirst().item();
         var record = copies.captured(job)
                 .map(CapturedInputs::item)
                 .orElseThrow(() -> new IllegalStateException("The capture has no record for the reviewed item"));
@@ -75,7 +78,7 @@ public class ReviewInputFiles {
         root.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
         var people = new LinkedHashMap<Long, ObjectNode>();
         var all = root.putArray("people");
-        for (var assignment : assignments.load(job)) {
+        for (var assignment : assigned) {
             for (var account : assignment.people()) {
                 var role = Objects.requireNonNull(
                         assignment.practice().definition().about());
@@ -132,9 +135,28 @@ public class ReviewInputFiles {
                                 .asString(
                                         record.path("name").asString(item.kind().value()))));
         root.set("item", record);
-        root.put("scope", assignments.review(job).kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
+        var review = assignments.review(job);
+        root.put("scope", review.kind() == ReviewKind.SCAN ? "SCAN" : "ITEM");
         root.put("deadline", deadline.toEpochMilli());
-        root.put("trial", assignments.review(job).kind() == ReviewKind.TRIAL);
+        root.put("trial", review.kind() == ReviewKind.TRIAL);
+        model(root, model);
+        limits(root, sessions);
+        root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
+        root.set("feedback", feedback(earlier, model != null && feedbackEligible(review), true));
+        root.set("workflows", mapper.valueToTree(packages));
+        return Map.of(FILE, mapper.writeValueAsBytes(root));
+    }
+
+    private static void limits(ObjectNode root, int sessions) {
+        var limit = ReviewCallLimits.STANDARD;
+        root.putObject("limits")
+                .put("agentsAtOnce", sessions == 0 ? limit.agentsAtOnce() : Math.min(sessions, limit.agentsAtOnce()))
+                .put("calls", limit.calls())
+                .put("modelCallsOfAgent", limit.modelCallsOfAgent())
+                .put("answerBytes", limit.answerBytes());
+    }
+
+    private static void model(ObjectNode root, @Nullable FrozenRunModel model) {
         var strong = root.putObject("models").putNull("quick").putObject("strong");
         strong.put("id", model == null ? "program" : model.upstreamModelId());
         int contextTokens = model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
@@ -148,15 +170,40 @@ public class ReviewInputFiles {
                 case NONE -> {}
             }
         }
-        var limit = ReviewCallLimits.STANDARD;
-        root.putObject("limits")
-                .put("agentsAtOnce", sessions == 0 ? limit.agentsAtOnce() : Math.min(sessions, limit.agentsAtOnce()))
-                .put("calls", limit.calls())
-                .put("modelCallsOfAgent", limit.modelCallsOfAgent())
-                .put("answerBytes", limit.answerBytes());
-        root.set("review", earlier == null ? mapper.valueToTree(shipped.review()) : earlier.path("review"));
-        root.set("workflows", mapper.valueToTree(packages));
-        return Map.of(FILE, mapper.writeValueAsBytes(root));
+    }
+
+    public Map<String, byte[]> feedbackOnly(
+            ReviewJob job, Instant deadline, int sessions, @Nullable FrozenRunModel model) {
+        var saved = fromCapture(mapper, job.getCapture());
+        if (!(saved instanceof ObjectNode earlier))
+            throw new IllegalStateException("The saved results have no recorded workflow inputs");
+        var input = mapper.createObjectNode();
+        input.put("kind", earlier.path("kind").asString());
+        input.put("name", "Feedback").put("scope", "ITEM").put("trial", false);
+        var budget = job.getConfigSnapshot().path(ReviewJob.PLANNING_BUDGET);
+        input.set("budget", budget.isIntegralNumber() ? budget : mapper.nullNode());
+        input.putNull("item").putArray("practices");
+        input.putArray("people");
+        input.putObject("workflows");
+        input.set("review", mapper.valueToTree(shipped.review()));
+        input.set("feedback", feedback(earlier, sessions > 0 && feedbackEligible(assignments.review(job)), false));
+        model(input, model);
+        input.put("deadline", deadline.toEpochMilli());
+        limits(input, sessions);
+        return Map.of(FILE, mapper.writeValueAsBytes(input));
+    }
+
+    private ObjectNode feedback(@Nullable JsonNode earlier, boolean enabled, boolean measuring) {
+        ObjectNode source = earlier != null && earlier.path("feedback") instanceof ObjectNode frozen
+                ? frozen.deepCopy()
+                : mapper.valueToTree(shipped.feedback());
+        return source.put("enabled", enabled).put("measuring", measuring);
+    }
+
+    private static boolean feedbackEligible(ReviewSnapshot review) {
+        return review.kind() == ReviewKind.ITEM
+                && review.origin() != ReviewOrigin.BACKFILL
+                && !review.item().kind().isCapturedWork();
     }
 
     private record Person(String name, List<String> identities) {}

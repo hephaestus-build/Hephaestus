@@ -27,8 +27,19 @@ const meta = preview.meta({
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No passkeys yet. Register a passkey to protect admin access."),
+			canvas.getByText("No passkeys yet. Add one to protect admin access."),
 		).toBeVisible();
+	},
+});
+/** The name comes after the press, and before the browser asks for the device. */
+export const AddPasskey = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Add passkey" }));
+		const dialog = within(await screen.findByRole("dialog", { name: "Add a passkey" }));
+		await expect(dialog.getByText(/signs you out of your other sessions/u)).toBeVisible();
+		await userEvent.type(dialog.getByRole("textbox", { name: "Passkey name" }), "Laptop{Enter}");
+		await expect(args.onRegister).toHaveBeenCalledWith("Laptop");
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
@@ -85,7 +96,7 @@ export const Enrolled = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		const verify = canvas.getByRole("button", { name: "Verify passkey" });
-		const register = canvas.getByRole("button", { name: "Register passkey" });
+		const register = canvas.getByRole("button", { name: "Add passkey" });
 		await expect(verify).toBeEnabled();
 		await expect(register).toHaveAttribute("aria-disabled", "true");
 		await expect(register).toHaveAccessibleDescription(
@@ -123,7 +134,7 @@ export const Verified = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Verify passkey" })).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Register passkey" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Add passkey" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Remove Phone" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toHaveAttribute(
@@ -245,7 +256,7 @@ export const AssuranceDisabled = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Verify passkey" })).toBeNull();
 		await expect(canvas.queryByText("Recently confirmed.")).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Register passkey" })).not.toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Add passkey" })).not.toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);

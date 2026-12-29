@@ -97,13 +97,10 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".agentruns..",
         BASE_PACKAGE + ".aimodels..",
         BASE_PACKAGE + ".mentor.adapter..",
-        BASE_PACKAGE + ".mentor.composer..",
         BASE_PACKAGE + ".mentor.context..",
         BASE_PACKAGE + ".mentor.conversation..",
         BASE_PACKAGE + ".mentor.gateway..",
         BASE_PACKAGE + ".mentor.handler..",
-        BASE_PACKAGE + ".mentor.job..",
-        BASE_PACKAGE + ".mentor.proxy..",
         BASE_PACKAGE + ".mentor.usage..",
         BASE_PACKAGE + ".work.context.."
     };

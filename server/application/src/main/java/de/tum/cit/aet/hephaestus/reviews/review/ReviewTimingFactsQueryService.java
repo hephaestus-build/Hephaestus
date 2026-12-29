@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFacts;
@@ -37,7 +36,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private final WorkItems work;
     private final WorkEvents history;
     private final ItemMergeTimeQuery mergeTimes;
-    private final PublicReviewTimes publicTimes;
 
     @Override
     public List<ReviewTimingFact> window(long workspaceId, Instant from, Instant to) {
@@ -111,7 +109,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             if (page.isEmpty()) continue;
             var pageIds =
                     page.stream().map(ReviewTimingRepository.TimelineRow::getId).toList();
-            var accepted = publicTimes.acceptedAt(workspaceId, pageIds);
             var first = feedback.firstTimes(workspaceId, pageIds);
             var itemIds = page.stream()
                     .map(ReviewTimingRepository.TimelineRow::getItemId)
@@ -130,12 +127,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 var item = items.get(entry.getItemId());
                 if (item == null) continue;
                 var eventId = entry.getEventId();
-                rows.add(row(
-                        item,
-                        entry,
-                        eventId == null ? null : events.get(eventId),
-                        accepted.get(entry.getId()),
-                        first.get(entry.getId())));
+                rows.add(row(item, entry, eventId == null ? null : events.get(eventId), first.get(entry.getId())));
             }
             var merged = mergeTimes.mergedAt(
                     workspaceId, rows.stream().map(Row::item).distinct().toList());
@@ -162,7 +154,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             ItemRef item,
             ReviewTimingRepository.TimelineRow row,
             WorkEvents.@Nullable Recorded candidate,
-            @Nullable Instant publicCompletedAt,
             ReviewFeedbackCounts.@Nullable FirstTimes first) {
         var completed = row.getCompletedAt();
         var origin = ReviewOrigin.valueOf(row.getOrigin());
@@ -177,7 +168,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         row.getCreatedAt(),
                         event == null ? null : changedAtTheTool(event),
                         completed,
-                        publicCompletedAt,
+                        row.getWorkFeedbackAt(),
                         first == null ? null : first.postedAt(),
                         first == null ? null : first.readAt(),
                         null,

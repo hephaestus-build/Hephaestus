@@ -8,7 +8,7 @@ import { linkedSegments, segmentedEntry } from "@/components/ui/segmented-entry"
  * A calendar day that a person types one part at a time, kept as an ISO string such as `2026-11-02`, in the order of the person's locale.
  *
  * **Use it** for a day that people know by heart, such as a window or an expiry.
- * **Not for** a day that people choose by browsing a month. Use DatePicker for that. Use TimeInput for a clock time.
+ * **Not for** a day that people choose by browsing a month. Use Calendar in a Popover for that. Use TimeInput for a clock time.
  *
  * `onValueChange` hands over `string | null` and the change details. It reports `null` until every part holds a number, and again when one is erased. A caller can refuse a change with `details.cancel()`.
  * Keep your own empty value (`""`) at the boundary: pass `value={draft || null}` and store `next ?? ""`.

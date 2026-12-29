@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +32,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
                 new ReviewSandboxDefaults(IMAGE, 1),
-                new PracticeReviewProperties(5, samplingTemperature, 12, 16000, Duration.ofMinutes(10)));
+                new PracticeReviewProperties(5, samplingTemperature, 12, 16000));
     }
 
     @Test

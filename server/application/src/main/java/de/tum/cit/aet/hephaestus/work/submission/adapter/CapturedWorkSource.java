@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -41,6 +43,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
+    private static final ItemReadRule READS =
+            new ItemReadRule(Map.of(CapturedBoardDescriptor.BOARD, ItemReadRule.Kind.BOARD));
+
     /** The captured version, as the server's projection of its elements. */
     public static final SourceKind ELEMENTS = new SourceKind("design.work.elements");
 
@@ -56,10 +61,6 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     /** The name of the one text and of its key in a citation. */
     static final String SNAPSHOT_KEY = "main";
 
-    /** The two uses that the source-use contract decides. It states that captured work has no other use. */
-    private static final Set<SourceUsePurpose> USES =
-            Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-
     private final CapturedVersionFacts facts;
     private final CapturedContents contents;
     private final ObjectMapper mapper;
@@ -67,7 +68,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(CapturedBoardDescriptor.BOARD);
+        return READS.kinds();
     }
 
     /**
@@ -76,17 +77,19 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
      */
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
+        var refusal = READS.boardRefusal(item, purpose);
+        if (refusal.isPresent()) return false;
         Long sourceId = item.sourceId();
-        return USES.contains(purpose)
-                && supports(item)
-                && sourceId != null
-                && facts.ofWorks(item.workspaceId(), List.of(sourceId)).stream()
-                        .anyMatch(fact -> fact.kind().equals(item.kind().value()));
+        if (sourceId == null) return false;
+        var standing = facts.ofWorks(item.workspaceId(), List.of(sourceId)).stream()
+                .map(CapturedVersionFacts.Fact::kind)
+                .collect(Collectors.toSet());
+        return READS.decide(new ItemReadRule.Board(item, purpose, standing)).allowed();
     }
 
     @Override
     public boolean supports(ItemRef item) {
-        return kinds().contains(item.kind()) && item.sourceId() != null && item.parentId() == null;
+        return READS.shape(item, ItemReadRule.Kind.BOARD).isEmpty();
     }
 
     /** A fixed label: a title is content, and a label can be read by staff. */

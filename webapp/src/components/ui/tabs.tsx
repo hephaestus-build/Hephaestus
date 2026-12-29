@@ -70,8 +70,8 @@ function TabsList({
 				className={cn(
 					"pointer-events-none absolute top-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) duration-150 ease-enter not-data-visible:hidden group-has-[:focus-visible]/tabs-list:transition-none data-[activation-direction=none]:transition-none motion-safe:transition-[translate,width,height]",
 					variant === "line"
-						? "after:absolute after:rounded-full after:bg-highlight data-horizontal:after:inset-x-0 data-horizontal:after:bottom-0 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
-						: "rounded-md bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-input/50 dark:ring-foreground/10",
+						? "after:absolute after:rounded-full after:bg-highlight forced-colors:after:border data-horizontal:after:inset-x-0 data-horizontal:after:bottom-0 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
+						: "rounded-md bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-input/50 dark:ring-foreground/10 forced-colors:border-2",
 				)}
 			/>
 			{children}
@@ -86,7 +86,7 @@ function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsTab>) {
 			className={partClass(
 				cn(
 					"relative inline-flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium wrap-anywhere text-muted-foreground transition-colors hover:text-foreground focus-visible:border-ring has-data-[icon=inline-end]:pe-1 has-data-[icon=inline-start]:ps-1 data-[selected]:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-vertical:w-full data-vertical:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-					"group-data-[variant=line]/tabs-list:data-[selected]:font-semibold group-data-[variant=line]/tabs-list:data-horizontal:max-w-full group-data-[variant=line]/tabs-list:data-horizontal:flex-none group-data-[variant=line]/tabs-list:data-horizontal:px-0 group-data-[variant=line]/tabs-list:data-horizontal:pt-0 group-data-[variant=line]/tabs-list:data-horizontal:pb-2",
+					"group-data-[variant=line]/tabs-list:data-horizontal:max-w-full group-data-[variant=line]/tabs-list:data-horizontal:flex-none group-data-[variant=line]/tabs-list:data-horizontal:px-0 group-data-[variant=line]/tabs-list:data-horizontal:pt-0 group-data-[variant=line]/tabs-list:data-horizontal:pb-2",
 					FOCUS_RING,
 				),
 				className,

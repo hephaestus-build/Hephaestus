@@ -176,7 +176,7 @@ public class AccountService implements AccountDeletion {
      *       cannot sign in (Slack, Outline) is removable at any time.
      * </ul>
      *
-     * Reversible: the person connects the provider again in User settings. A GitHub or GitLab sign-in
+     * Reversible: the person connects the provider again in Settings. A GitHub or GitLab sign-in
      * restores the link too; a sign-in with a provider that links directly (Figma) never does. The
      * current session is account-scoped (not identity-scoped), so unlinking never logs the user out.
      */

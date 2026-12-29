@@ -1543,7 +1543,7 @@ Use this procedure after the log of the upgrade said `PostgreSQL 19 is active`.
 
    Require the command to succeed, and the line `PostgreSQL database dump complete` in the file.
 
-   If Hephaestus in numbers was on, also [copy its releases and withdrawals](./public-usage#keep-copies-outside-the-database).
+   If the Statistics page was on, also [copy its releases and withdrawals](./public-usage#keep-copies-outside-the-database).
    Without these copies, its page must stay off.
 
    The return loses the writes of that server. Get the explicit approval of the owner of the data before you continue.
@@ -1746,9 +1746,7 @@ Set `namespace` to the release namespace.
    Each Pod of the new revision is ready.
 4. Query `application_build_info` in Prometheus, as [Release metric](./metrics#release-metric) shows.
    Each server reports the new `version`.
-5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
-   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
-   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
+5. [Check your imprint, privacy notice and accessibility statement](./legal-pages#check-that-it-worked).
 
 ## If migration fails
 

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.net.URI;
 import java.util.HashSet;
@@ -8,9 +9,8 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Combines the instance's own host with the hosts of one workspace's active connections. */
 @Component
-public class ModelLinkHosts {
+class ModelLinkHosts implements LinkHosts {
     private final ConnectedProvider provider;
     private final Set<String> ownHosts;
 
@@ -26,8 +26,8 @@ public class ModelLinkHosts {
         this.ownHosts = Set.copyOf(own);
     }
 
-    /** Reads current connection hosts once for a single message. */
-    public Set<String> forWorkspace(long workspaceId) {
+    @Override
+    public Set<String> of(long workspaceId) {
         var listing = provider.findAll(Set.of(workspaceId)).get(workspaceId);
         return listing == null ? ownHosts : withInstanceHosts(listing.linkHosts());
     }

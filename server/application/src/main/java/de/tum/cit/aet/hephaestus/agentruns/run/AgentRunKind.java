@@ -5,10 +5,8 @@ import org.springframework.modulith.NamedInterface;
 /** What a run drives. A stored kind can outlive its handler or precede its first writer. */
 @NamedInterface(name = "runs", propagate = false)
 public enum AgentRunKind {
-    /** A review's measurement: its practices checked against the captured work. */
+    /** Checks the captured work against its practices and writes feedback. */
     REVIEW,
-    /** A review's composition: the feedback written from its admitted results, after its measurement ended. */
-    REVIEW_COMPOSE,
     /** A turn that answers one question in a conversation ({@code TurnRunKind}); its subject is the conversation. */
     TURN,
     /** A tool-free draft of an instance product feedback report. */
