@@ -10,7 +10,6 @@ de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java O
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
 de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.issue
 de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.pull_request
-de/tum/cit/aet/hephaestus/mentor/conversation/turn/ConversationTurnCompletion.java SLACK
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.repository
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationContextPathBuilder.java SLACK
