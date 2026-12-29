@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

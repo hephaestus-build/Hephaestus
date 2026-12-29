@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
@@ -69,7 +69,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Autowired
     private Workspaces workspaces;

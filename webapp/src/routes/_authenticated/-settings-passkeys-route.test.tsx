@@ -6,9 +6,13 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings/security"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/settings/security", "/settings/general"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 /** A browser that can hold passkeys; no test here reaches its prompt. */
 class BrowserCredential {
@@ -147,16 +151,65 @@ async function passkeys() {
 }
 
 describe("passkeys on the settings page", () => {
-	it("tells a person without an admin role that their passkeys could not be read", async () => {
+	it("offers a person without an admin role their first passkey", async () => {
 		server.use(
 			http.get("*/user", () =>
 				HttpResponse.json({ ...currentUser, appRole: "USER", roles: ["ROLE_USER"] }),
 			),
-			http.get("*/user/passkeys", () => HttpResponse.json({ status: 403 }, { status: 403 })),
+			http.get("*/user/passkeys", () =>
+				HttpResponse.json({
+					assuranceEnforced: true,
+					protectionEnabled: false,
+					recoveryRequired: false,
+					instanceAdminRequired: true,
+					workspaceAdminRequired: false,
+					verified: false,
+					credentials: [],
+				}),
+			),
 		);
 		renderRouteAt("/settings/security");
 		const region = await screen.findByRole("region", { name: "Passkeys" }, ROUTE_RENDER_WAIT);
-		await within(region).findByRole("alert");
+		const add = await within(region).findByRole("button", { name: "Add passkey" });
+		expect(add.getAttribute("aria-disabled")).not.toBe("true");
+	});
+
+	it("shows new recovery codes once, also to a reader who left Security while the server made them", async () => {
+		servePasskeys(true);
+		const made = deferred();
+		server.use(
+			http.post("*/user/passkeys/recovery-codes", async () => {
+				await made.promise;
+				return HttpResponse.json({ codes: ["synthetic-recovery-code"] });
+			}),
+		);
+		renderRouteAt("/settings/security");
+		const region = await passkeys();
+		await userEvent.click(region.getByRole("button", { name: "Create new recovery codes" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Create codes" }));
+		await region.findByRole("button", { name: "Creating recovery codes…" });
+
+		await userEvent.click(screen.getByRole("link", { name: "General" }));
+		await screen.findByRole("region", { name: "General" });
+		await userEvent.click(screen.getByRole("link", { name: "Security" }));
+		const again = await passkeys();
+		// A second request would make the codes of the first one invalid.
+		expect(
+			again.getByRole("button", { name: "Creating recovery codes…" }).getAttribute("aria-disabled"),
+		).toBe("true");
+
+		await userEvent.click(screen.getByRole("link", { name: "General" }));
+		await screen.findByRole("region", { name: "General" });
+		made.resolve();
+		await userEvent.click(screen.getByRole("link", { name: "Security" }));
+		const returned = await passkeys();
+		await returned.findByText("synthetic-recovery-code");
+
+		await userEvent.click(screen.getByRole("link", { name: "General" }));
+		await screen.findByRole("region", { name: "General" });
+		await userEvent.click(screen.getByRole("link", { name: "Security" }));
+		const later = await passkeys();
+		expect(later.queryByText("synthetic-recovery-code")).toBeNull();
 	});
 
 	it("asks for a confirmation before a second passkey is added, and starts no enrollment", async () => {

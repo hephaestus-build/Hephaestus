@@ -16637,7 +16637,94 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Delete the saved work and its note
+      summary: "Delete the saved work, its note and its expected answer"
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected:
+    delete:
+      operationId: clearPracticeCaseExpected
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the expected answer for saved work
+      tags:
+      - Practice reviews
+    put:
+      operationId: setPracticeCaseExpected
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpectedAnswerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the expected answer for saved work
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note:
@@ -27385,6 +27472,30 @@ components:
       - side
       - sourceKind
       - startLine
+    ExpectedAnswer:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        setAt:
+          type: string
+          format: date-time
+        setByAccountId:
+          type:
+          - "null"
+          - integer
+          format: int64
+      required:
+      - outcome
+      - setAt
+      - setByAccountId
+    ExpectedAnswerRequest:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+      required:
+      - outcome
     ExportCreated:
       type: object
       description: Acknowledgement returned when a data export is requested.
@@ -40766,6 +40877,10 @@ components:
         caseRef:
           type: string
           format: uuid
+        expected:
+          anyOf:
+          - $ref: "#/components/schemas/ExpectedAnswer"
+          - type: "null"
         expiresAt:
           type: string
           format: date-time
@@ -40785,6 +40900,7 @@ components:
       required:
       - capturedAt
       - caseRef
+      - expected
       - expiresAt
       - itemId
       - itemVersion

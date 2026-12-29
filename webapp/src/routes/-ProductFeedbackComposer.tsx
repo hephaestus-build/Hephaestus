@@ -84,7 +84,7 @@ export default function ProductFeedbackComposer({
 			pending={feedback.isPending}
 			error={feedback.error}
 			onSubmit={feedback.submit}
-			whoCanHelp={<WhoCanHelpContainer onLeave={() => onViewChange("closed")} />}
+			whoCanHelp={<WhoCanHelpContainer />}
 			reportsLink={
 				<InlineLink
 					render={

@@ -39,7 +39,7 @@ class DeletePracticeCaseTool implements McpTool {
                 new McpTools.Text(
                         "delete_practice_case",
                         "Delete saved work",
-                        "Delete your saved work and its note. Comparisons on it can no longer be read. "
+                        "Delete your saved work, its note and its expected answer. Comparisons on it can no longer be read. "
                                 + "Use the caseRef from save_practice_case. You cannot undo this deletion."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
