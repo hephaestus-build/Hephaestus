@@ -65,6 +65,25 @@ void test("only the author's own question can lead a result, even with other tur
 		wrong.results.map(({ person }) => person),
 		["a"],
 	);
+	const example = { evidence: quote(2), note: "You asked which job." };
+	const examples = await run({
+		...input,
+		reply: (_, prompt) => ({
+			...met,
+			evidence: prompt.includes("person a.") ? [quote(0), quote(2)] : [quote(2), quote(0)],
+			example,
+		}),
+	});
+	assert.match(examples.corrections[0] ?? "", /own turn in the example/u);
+	assert.deepEqual(examples.results, [
+		{
+			...met,
+			practice: "asks-answerable-questions",
+			person: "b",
+			evidence: [quote(2), quote(0)],
+			example,
+		},
+	]);
 });
 
 void test("a partial thread gives no judgment", async () => {

@@ -59,13 +59,20 @@ export default (async ({ practices }) => {
 			throw new Error("No readable turn identifies the author of the question.");
 		}
 		return agent(
-			`${judge(practice, person)}\nUse by to identify the person. Read the turns in order. When the data are excerpts, read the whole thread before you conclude that context is missing. Quote this person’s question first. Other turns can supply context.`,
+			`${judge(practice, person)}\nUse by to identify the person. Read the turns in order. When the data are excerpts, read the whole thread before you conclude that context is missing. Quote this person’s question first. If you give an example, quote this person’s own turn. Other turns can supply context.`,
 			{
 				schema: result,
 				data: { excerpts: parts.length > 1, turns },
 				check(answer) {
 					if (answer.outcome !== "NOT_MET" && answer.outcome !== "MET") {
 						return;
+					}
+					if (
+						answer.outcome === "MET" &&
+						answer.example &&
+						!own.has(answer.example.evidence.path)
+					) {
+						return "Quote this person’s own turn in the example or omit the example.";
 					}
 					const first =
 						answer.outcome === "NOT_MET"
