@@ -532,8 +532,9 @@ export const NoDailyBreakdown = meta.story({
 	args: {
 		report: { ...capped, byDay: [] },
 	},
-	play: async ({ canvas }) => {
-		canvas.getByText("No daily breakdown yet");
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
+		await expect(await canvas.findByText("No daily breakdown yet")).toBeVisible();
 	},
 });
 

@@ -44,11 +44,11 @@ export const Synced = meta.story({
 		await expect(canvas.getByText(/Last synced/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Integrations" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/integrations",
+			"/w/acme/integrations",
 		);
 		await expect(canvas.getByRole("link", { name: /GitHub.*Last synced/u })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/integrations/scm",
+			"/w/acme/integrations/github",
 		);
 	},
 });

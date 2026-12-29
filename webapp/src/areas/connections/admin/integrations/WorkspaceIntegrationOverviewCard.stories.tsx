@@ -700,7 +700,7 @@ export const NoCollections = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Choose collections for Outline" }),
-		).toHaveAttribute("href", "/w/demo/integrations/outline");
+		).toHaveAttribute("href", `/w/${seminarCourse.slug}/integrations/outline`);
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
 	},
 });

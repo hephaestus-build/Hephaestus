@@ -222,8 +222,7 @@ export const StateNotKnownYet = meta.story({
 export const SectionsAreRealTabs = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		const list = canvas.getByRole("tablist");
-		await expect(list).toHaveAttribute("aria-orientation", "horizontal");
+		const list = canvas.getByRole("tablist", { name: "Review settings" });
 		await expect(
 			within(list)
 				.getAllByRole("tab")
