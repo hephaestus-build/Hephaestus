@@ -181,10 +181,10 @@ export function parseStorageReply(value: unknown): StorageReply | undefined {
 
 export function createClientSessionStore(
 	storage: {
-		getAsync(key: string): Promise<unknown>;
-		setAsync(key: string, value: unknown): Promise<void>;
-		deleteAsync(key: string): Promise<void>;
-		keysAsync(): Promise<string[]>;
+		getAsync: (key: string) => Promise<unknown>;
+		setAsync: (key: string, value: unknown) => Promise<void>;
+		deleteAsync: (key: string) => Promise<void>;
+		keysAsync: () => Promise<string[]>;
 	},
 	key: string,
 ): SessionStore {

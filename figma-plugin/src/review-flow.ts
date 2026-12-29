@@ -210,7 +210,7 @@ function citationLines(citations: Observation["citations"]): Line[] {
 	const groups = new Map<string, { count: number; shown: number; nodes: Set<string> }>();
 	const entries = citations.map(({ elementId, label }) => {
 		const name = label?.trim();
-		const text = name ? isolated(name) : "An unnamed element";
+		const text = name !== undefined && name.length > 0 ? isolated(name) : "An unnamed element";
 		const node = nodeOf(elementId);
 		const group = groups.get(text) ?? { count: 0, shown: 0, nodes: new Set<string>() };
 		group.count += 1;
