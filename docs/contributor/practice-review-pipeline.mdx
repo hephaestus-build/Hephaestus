@@ -288,7 +288,7 @@ The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
 If all assigned practices name no purpose, the measurement uses no model and takes no place in a model pool.
 A spent AI budget prevents an item review only if at least one selected practice needs a model.
-The composition run checks the budget before it uses a model.
+The gateway checks the budget for each feedback model call.
 A trial checks the model and budget requirements of the version that it tries, even for a draft.
 
 A repository scan of programs that name no model purpose needs no model or monthly AI budget.
@@ -300,8 +300,7 @@ If the model becomes unavailable between files, the scan stops with a partial re
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
 For programs in an item review, the job keeps the available review model for feedback only.
-If the job has no such model, the results remain available. The composition run withholds feedback that needs that model.
-The review shows `NO_MODEL` for that feedback. A later model assignment cannot change the decision.
+If the job has no review model, the results remain available and the workflow makes no feedback model call.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
@@ -1666,7 +1665,7 @@ A stopped practice has its reason.
 
 A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a result for a trial review.
-A trial retains no composition inputs, is never handed on to a composition run and publishes no `ReviewCompleted`.
+A trial publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.
