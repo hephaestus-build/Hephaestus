@@ -345,7 +345,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
         var step = ReviewStepFixtures.store(
                 ws, job, "read", ReviewStepStatus.SUCCEEDED, "{\"output\":\"%s\"}".formatted(WORDS));
-        assertThat(Objects.requireNonNull(steps.one(ws, trial, step, tried.admin()).output()).asString())
+        assertThat(Objects.requireNonNull(
+                                steps.one(ws, trial, step, tried.admin()).output())
+                        .asString())
                 .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
