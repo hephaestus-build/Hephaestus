@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
@@ -119,6 +120,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
@@ -147,6 +149,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -160,6 +164,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -208,6 +213,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.validation.Validator;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -262,7 +268,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.BootstrapUtils;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -637,6 +642,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
             UUID jobId = review.identity().jobId();
+            var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
+            var answers = answersWith(copyReads);
             doAnswer(read -> {
                         Object checked = read.callRealMethod();
                         refusesAi(writer);
@@ -645,7 +652,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .when(copyReads)
                     .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
 
-            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review)))
+            assertThatThrownBy(() -> ReviewAnswerFixtures.save(answers, review.identity(), request(review)))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
 
             assertThat(resultIds(review)).isEmpty();
@@ -666,6 +673,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var sibling = sibling(review, "parallel-practice", DefinitionTestFixtures.definition());
             UUID jobId = review.identity().jobId();
+            var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
+            var answers = answersWith(copyReads);
             var bothReading = new CyclicBarrier(2);
             doAnswer(read -> {
                         // Both saves have already decided that they are the first to read the composition inputs.
@@ -675,9 +684,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .when(copyReads)
                     .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
 
-            var first = executor.submit(() -> saveAnswers(review.identity(), request(review)));
-            var second = executor.submit(
-                    () -> saveAnswers(review.identity(), requestForPractice(review, sibling.getSlug())));
+            var first = executor.submit(() -> ReviewAnswerFixtures.save(answers, review.identity(), request(review)));
+            var second = executor.submit(() -> ReviewAnswerFixtures.save(
+                    answers, review.identity(), requestForPractice(review, sibling.getSlug())));
             first.get(20, TimeUnit.SECONDS);
             second.get(20, TimeUnit.SECONDS);
 
@@ -5195,8 +5204,27 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @MockitoSpyBean
-    private AttemptCopyReceipts copyReads;
+    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads) {
+        var saving = new ResultAdmissionService(
+                jobs,
+                context.getBean(AdmittedResultQuery.class),
+                assignments,
+                copyReads,
+                mapper,
+                context.getBean(PlatformTransactionManager.class),
+                context.getBean(ReviewWriteGuard.class),
+                context.getBean(ReviewCompletion.class),
+                agentRuns);
+        return new ReviewAnswers(
+                List.copyOf(context.getBeansOfType(CitationVerifier.class).values()),
+                context.getBean(ClasspathSourceCatalogRegistry.class),
+                mapper,
+                saving,
+                assignments,
+                context.getBean(EvidenceFileReads.class),
+                context.getBean(Validator.class),
+                context.getBean(ItemDescriptorRegistry.class));
+    }
 
     @Autowired
     private ReviewAnswers workflowAnswers;

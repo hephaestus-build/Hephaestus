@@ -464,10 +464,10 @@ for (const [description, reasons] of [
 			if (reasons.length === 2 && calls === 2) {
 				now += 10 * 60_000;
 			}
-			if (reason !== undefined) {
-				response.writeHead(503, { "Hephaestus-Proxy-Refusal": reason }).end();
-			} else {
+			if (reason === undefined) {
 				response.writeHead(200).end();
+			} else {
+				response.writeHead(503, { "Hephaestus-Proxy-Refusal": reason }).end();
 			}
 		});
 		gateway.listen(0, "127.0.0.1");
@@ -488,7 +488,7 @@ for (const [description, reasons] of [
 			},
 			stream: async (model, _request, options) => {
 				const response = await options?.fetch?.(`http://127.0.0.1:${address.port}`);
-				return reply(model, response?.ok ? answer("accepted") : []);
+				return reply(model, response?.ok === true ? answer("accepted") : []);
 			},
 		});
 

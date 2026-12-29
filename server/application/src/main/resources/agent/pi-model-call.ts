@@ -132,10 +132,10 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					waiting.contextMs = 0;
 					waiting.next = gatewayBusyBackoff();
 				}
-				const context = poolWait.reason === "CONTEXT_BUSY";
+				const contextBusy = poolWait.reason === "CONTEXT_BUSY";
 				const remaining = Math.min(
 					MAX_REVIEW_MS - waiting.totalMs,
-					context ? poolWait.limit - waiting.contextMs : poolWait.limit,
+					contextBusy ? poolWait.limit - waiting.contextMs : poolWait.limit,
 				);
 				if (remaining > 0) {
 					const beforeWait = clock.now();
@@ -143,7 +143,7 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					signal.throwIfAborted();
 					const waited = clock.now() - beforeWait;
 					waiting.totalMs += waited;
-					if (context) {
+					if (contextBusy) {
 						waiting.contextMs += waited;
 					}
 					if (waited < remaining) {
@@ -151,7 +151,7 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					}
 				}
 				throw new AgentRunError(
-					context
+					contextBusy
 						? "The server stayed busy and could not start the model call."
 						: "The server stayed busy waiting for a place for the model call.",
 					"WORKFLOW_FAILED",
