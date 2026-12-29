@@ -18,6 +18,7 @@ import java.util.Set;
 import org.springframework.context.annotation.Bean;
 
 public class QuillroomConnection {
+    public static final String SERVER = "https://quillroom.example.test";
     public static final IntegrationKind KIND =
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
 
@@ -64,7 +65,12 @@ public class QuillroomConnection {
         }
     }
 
-    public record Settings() implements ConnectionConfig {
+    public record Settings(String serverUrl) implements ConnectionConfig {
+        @Override
+        public String configuredUrl() {
+            return serverUrl;
+        }
+
         @Override
         public IntegrationKind kind() {
             return KIND;
@@ -87,7 +93,7 @@ public class QuillroomConnection {
             @Override
             public Answer check(Question question) {
                 return "fixture".equals(question.token())
-                        ? new Answer.Confirmed(new Settings())
+                        ? new Answer.Confirmed(new Settings(SERVER))
                         : new Answer.Refused("Invalid fixture token.");
             }
         };
@@ -103,8 +109,8 @@ public class QuillroomConnection {
 
             @Override
             public ConnectInitiation initiate(InitiateRequest request) {
-                return new ConnectInitiation.CheckToken(new TokenCheck.Question(
-                        "https://quillroom.example.test", Objects.requireNonNull(request.token()), null, List.of()));
+                return new ConnectInitiation.CheckToken(
+                        new TokenCheck.Question(SERVER, Objects.requireNonNull(request.token()), null, List.of()));
             }
 
             @Override

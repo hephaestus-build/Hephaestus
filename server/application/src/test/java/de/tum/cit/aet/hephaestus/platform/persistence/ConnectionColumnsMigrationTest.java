@@ -531,6 +531,34 @@ class ConnectionColumnsMigrationTest {
         assertRefused(owner, statement, constraint);
     }
 
+    @Test
+    void shouldAdmitANewToolWithAnAddressAndKeepTheExistingAddressRules() throws Exception {
+        var owner = copy();
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, config)
+                VALUES (971901, 971901, 'QUILLROOM', 'fixture', 'ACTIVE', 'https://quillroom.example.test',
+                        'https://quillroom.example.test', '{"mode":"QUILLROOM"}')
+                """);
+        for (String invalid : List.of("quillroom", "1ROOM", "QUILL-ROOM", "Q".repeat(17))) {
+            assertRefused(owner, """
+                    UPDATE connection SET kind = '%1$s', config = '{"mode":"%1$s"}' WHERE id = 971901
+                    """.formatted(invalid), "ck_connection_kind");
+        }
+        assertRefused(owner, "UPDATE connection SET server_url = ' ' WHERE id = 971901", "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'FIGMA', config = '{"mode":"FIGMA"}' WHERE id = 971901
+                """, "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'SLACK', config = '{"mode":"SLACK"}', provider_team_id = 'T1',
+                    origin = 'https://slack.com' WHERE id = 971901
+                """, "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'GITHUB', config = '{"mode":"GITHUB_PAT"}', server_url = NULL,
+                    origin = NULL WHERE id = 971901
+                """, "ck_connection_server_url");
+    }
+
     /** A migrated database in which connection 971901 holds a group webhook. Connection 971902 has an empty registration. */
     private static TestDatabase hooks() throws Exception {
         var owner = copy();

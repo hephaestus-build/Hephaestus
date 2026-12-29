@@ -256,8 +256,7 @@ class LockedConnectionLookup implements ConnectionLookup {
     private static String serverUrl(Connection connection) {
         return connection
                 .getConfig()
-                .sourceNamespace(connection.getKind())
-                .orElseThrow(() -> new IllegalStateException("An active connection requires its source namespace"))
-                .serverUrl();
+                .sourceServer(connection.getKind())
+                .orElseThrow(() -> new IllegalStateException("An active connection requires its server"));
     }
 }

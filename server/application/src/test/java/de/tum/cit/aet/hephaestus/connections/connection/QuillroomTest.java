@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventKindConverter;
@@ -93,6 +95,19 @@ class QuillroomTest extends BaseUnitTest {
                     .isEmpty();
             assertThatThrownBy(() -> new ConnectableTool(key, true)).hasMessageContaining("No adapter declaration");
         });
+    }
+
+    @Test
+    void shouldRequireTheOriginalServerWithoutRegisteringAnIdentityProvider() {
+        var registration = mock(IdentityProviderLookup.Registration.class);
+        var namespaces = new SourceProviderNamespaces(mock(), registration);
+        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER);
+
+        namespaces.ensure(QuillroomConnection.KIND, settings);
+        assertThat(settings.sourceServer(QuillroomConnection.KIND)).contains(QuillroomConnection.SERVER);
+        assertThatThrownBy(() -> namespaces.ensure(QuillroomConnection.KIND, new QuillroomConnection.Settings(" ")))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(registration);
     }
 
     @Test

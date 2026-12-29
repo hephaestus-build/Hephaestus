@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -134,8 +133,7 @@ public class ConnectionTokenReplacement {
         // A tool with one server has no address in its settings, and still names the server here.
         String serverUrl = connection
                 .getConfig()
-                .sourceNamespace(connection.getKind())
-                .map(PersonSourceNamespace::serverUrl)
+                .sourceServer(connection.getKind())
                 .orElseThrow(() -> {
                     String provider = connection.getKind().displayName();
                     return new ResponseStatusException(
