@@ -29,8 +29,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES =
-            List.of("all", "twelve-owners", "connections-folders", "connections-final-names");
+    private static final List<String> MOVES = List.of(
+            "all", "twelve-owners", "connections-folders", "connections-final-names", "workspace-resumed-event");
 
     /** The moves that also give a class a new simple name. Every other move changes the package alone. */
     private static final Set<String> RENAMES = Set.of("connections-final-names");
@@ -50,7 +50,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     private static final Pattern AGGREGATE = Pattern.compile("string_agg\\(((?:[^()]|\\([^()]*\\))*)\\)");
 
     @ParameterizedTest
-    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    @ValueSource(
+            strings = {
+                "all",
+                "twelve-owners",
+                "connections-folders",
+                "connections-final-names",
+                "workspace-resumed-event"
+            })
     void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
@@ -75,7 +82,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    @ValueSource(
+            strings = {
+                "all",
+                "twelve-owners",
+                "connections-folders",
+                "connections-final-names",
+                "workspace-resumed-event"
+            })
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
         var forward = pairs(sections[0]);
@@ -95,7 +109,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
     @ParameterizedTest
-    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    @ValueSource(
+            strings = {
+                "all",
+                "twelve-owners",
+                "connections-folders",
+                "connections-final-names",
+                "workspace-resumed-event"
+            })
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
@@ -103,7 +124,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    @ValueSource(
+            strings = {
+                "all",
+                "twelve-owners",
+                "connections-folders",
+                "connections-final-names",
+                "workspace-resumed-event"
+            })
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
             String sql = sql(section);
@@ -128,7 +156,14 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"all", "twelve-owners", "connections-folders", "connections-final-names"})
+    @ValueSource(
+            strings = {
+                "all",
+                "twelve-owners",
+                "connections-folders",
+                "connections-final-names",
+                "workspace-resumed-event"
+            })
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();
