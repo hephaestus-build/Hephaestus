@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -98,11 +99,11 @@ public class EvidenceFileReads {
                 .replaceWith(UNDECODABLE);
     }
 
-    /** Select all sides at the requested paths. Lineage also searches the change for code that moved. */
-    public RecordedManifest manifest(ReviewJob job, Set<String> paths, @Nullable SourceKind change) {
+    /** Get the digest before taking the live-copy fence. Open the index only while that fence holds. */
+    public Supplier<RecordedManifest> prepareManifest(ReviewJob job, Set<String> paths, @Nullable SourceKind change) {
         String digest = folders.manifestDigest(job);
         Path file = directory(layout.jobsRoot(), job).resolve(SandboxLayout.MANIFEST_PATH);
-        return RecordedManifest.read(file, digest, paths, change);
+        return () -> RecordedManifest.read(file, digest, paths, change);
     }
 
     /** The manifest's rendered companion, which {@link JobFolderIndexBuilder} writes beside it. */
@@ -147,9 +148,10 @@ public class EvidenceFileReads {
             @Nullable RecordedManifest selected) {
         Path root = directory(layout.jobsRoot(), job);
         requireFolder(job, selected != null);
+        // The seal must fail if the recorded index no longer verifies, even when there are no quotes.
+        var selection = selected == null ? prepareManifest(job, Set.of(), null).get() : selected;
         try {
             var files = new TreeMap<String, byte[]>();
-            var selection = selected == null ? manifest(job, Set.of(), null) : selected;
             var index = selection.index();
             var cited = citedTexts(index.citableTexts(), quotes);
             var manifest = index.withTexts(cited);

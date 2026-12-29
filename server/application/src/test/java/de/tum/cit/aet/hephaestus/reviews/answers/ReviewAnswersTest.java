@@ -98,7 +98,7 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     private record Fixture(ReviewAnswers answers, JobFolderIndex manifest) {
         ReviewAnswers.Capture capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment) {
-            return answers.new Capture(files, assignment, manifest);
+            return answers.new Capture(files, assignment, manifest, answers.prepareCheck(assignment));
         }
     }
 

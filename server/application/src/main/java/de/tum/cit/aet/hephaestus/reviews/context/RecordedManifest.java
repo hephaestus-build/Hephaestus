@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.io.input.BoundedInputStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
@@ -34,7 +36,16 @@ public record RecordedManifest(
     static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change) {
         if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) throw invalid();
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            return read(input, digest, paths, change);
+            long limit = SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET;
+            if (Files.size(file) > limit) throw invalid();
+            // The file can grow after the size check. Read at most one extra byte to distinguish that from EOF.
+            var bounded = BoundedInputStream.builder()
+                    .setInputStream(input)
+                    .setMaxCount(limit + 1)
+                    .get();
+            var index = read(bounded, digest, paths, change);
+            if (bounded.getCount() > limit) throw invalid();
+            return index;
         } catch (NoSuchFileException missing) {
             throw new CheckoutUnverifiedException(
                     CheckoutUnverifiedException.Reason.UNAVAILABLE, "The recorded manifest is missing");

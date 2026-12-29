@@ -359,9 +359,11 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"intact", "missing", "changed", "missingAtUpgrade"})
+    @ValueSource(strings = {"intact", "missing", "changed", "missingAtUpgrade", "missingAtUpgradeWithoutRetries"})
     void shouldResumeAConvertedAttemptOnlyWithItsRecordedIndex(String state) throws Exception {
         var job = running("converted-capture");
+        if (state.equals("missingAtUpgradeWithoutRetries"))
+            for (int i = 0; i < runs.capacity().reviewRetries(); i++) RuntimeJobTestData.retry(jdbc, job);
         var mapper = new JsonMapper();
         var capture = EvidenceSnapshotFixtures.snapshot(mapper);
         EvidenceSnapshotFixtures.availableSource(capture, "scm.repository.tree", null)
@@ -377,7 +379,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 capture.toString(),
                 job.getWorkspaceId(),
                 job.getId());
-        if (state.equals("missingAtUpgrade"))
+        if (state.startsWith("missingAtUpgrade"))
             jdbc.update(
                     "DELETE FROM review_attempt_input WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'",
                     job.getWorkspaceId(),
@@ -386,10 +388,41 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         jdbc.execute(PracticeMigrationFixture.statement("-fix-review-capture-row.xml", 1));
         var converted = jobs.findById(job.getId()).orElseThrow();
         var summary = Objects.requireNonNull(converted.getCapture());
-        if (state.equals("missingAtUpgrade")) {
+        if (state.startsWith("missingAtUpgrade")) {
             assertThat(summary).isEqualTo(capture);
             assertThat(context.getBean(JobEvidenceFiles.class).preparation(converted))
                     .isEqualTo(JobEvidenceFiles.Preparation.UNAVAILABLE);
+            if (state.equals("missingAtUpgrade")) {
+                var next = requeuedAndClaimedAgain(converted, RuntimeJobTestData.fence(jdbc, converted));
+                assertThat(inputs.list(next)).isEmpty();
+                assertThat(context.getBean(JobEvidenceFiles.class).preparation(next))
+                        .isEqualTo(JobEvidenceFiles.Preparation.NEW);
+                var fresh = CapturedCopies.publish(
+                        context.getBean(EvidenceCaptures.class),
+                        inputs,
+                        next,
+                        Map.of("INDEX.json", Files.writeString(index, "New capture")));
+                assertThat(fresh).isNotEqualTo(copy);
+                assertThat(inputs.content(next, "INDEX.json")).isEqualTo(Files.readAllBytes(index));
+                return;
+            }
+            var handler = mock(DefaultReviewExecutionHandler.class);
+            var replica = replacement(handler, mock(ResultAdmissionService.class));
+            var sandbox = new AgentSandboxes.LiveSandbox(
+                    UUID.randomUUID(),
+                    job.getWorkspaceId(),
+                    ReviewRunKind.subject(job.getReviewId()),
+                    AgentSandboxKind.REVIEW);
+            var run = new SandboxRun(sandbox, RuntimeJobTestData.fence(jdbc, converted), AgentRunKind.REVIEW, 0);
+            assertThatThrownBy(() -> replica.session(run)).isInstanceOf(StaleRunException.class);
+            verify(handler, never()).prepareInputs(any());
+            var ended = jobs.findById(job.getId()).orElseThrow();
+            assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+            assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
+            assertThat(Objects.requireNonNull(ended.getCapture())
+                            .at("/preparationFailure/captureCode")
+                            .asString())
+                    .isEqualTo("CHECKOUT_UNVERIFIED");
             return;
         }
         assertThat(summary.has("manifest")).isFalse();

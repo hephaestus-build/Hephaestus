@@ -258,6 +258,44 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldErasureWhileReadingTheIndexAndRefuseTheReadAfterErasure() throws Exception {
+        var job = runningJob("index-erasure");
+        var server = new Server(temporary.resolve("a"), job);
+        try (var captured = server.captureKept(job);
+                var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var recorded = record(job, captured, null);
+            var index = server.reads.prepareManifest(recorded, Set.of(), null);
+            var pid = new AtomicLong();
+            var erasure = new AtomicReference<Future<?>>();
+            server.receipts.readLiveCopy(recorded, () -> {
+                erasure.set(executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Long.class)));
+                    fence.holdForErasure();
+                    assertThat(jdbc.update("""
+                        UPDATE person_evidence_copy SET state='ERASED', payload='{}'::jsonb
+                        WHERE workspace_id=? AND job_id=? AND state='READY'
+                        """, job.getWorkspaceId(), job.getId()))
+                            .isOne();
+                })));
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=? AND locktype='advisory'"
+                                        + " AND classid=2165 AND objid=1 AND NOT granted)",
+                                Boolean.class,
+                                pid.get())));
+                var verified = index.get();
+                assertThat(erasure.get().isDone()).isFalse();
+                return verified;
+            });
+            erasure.get().get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> server.receipts.readLiveCopy(recorded, () -> {
+                        throw new AssertionError("A committed erasure must prevent opening the index");
+                    }))
+                    .isInstanceOf(EvidenceReceipts.CopyUnavailableException.class);
+        }
+    }
+
+    @Test
     void shouldBuildAMissingFolderBeforeStagingTakesItsLocksAndNotBeforeASeal() throws Exception {
         var job = runningJob("evidence-admission-rebuild");
         var a = new Server(temporary.resolve("a"), job);

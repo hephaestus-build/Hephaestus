@@ -116,11 +116,15 @@ public class ReviewAnswers {
                     var assignment = assignments.load(job).getFirst();
                     var paths = new HashSet<String>();
                     for (var value : request.values()) paths.add(value.path().strip());
-                    var captured = new Capture(
-                            new ReviewJobOutput.AttemptEvidence(job, files, true),
-                            assignment,
-                            files.manifest(job, paths, null).index());
-                    return () -> checkedEvidence(captured, request);
+                    var index = files.prepareManifest(job, paths, null);
+                    var check = prepareCheck(assignment);
+                    return () -> checkedEvidence(
+                            new Capture(
+                                    new ReviewJobOutput.AttemptEvidence(job, files, true),
+                                    assignment,
+                                    index.get().index(),
+                                    check),
+                            request);
                 })
                 .orElseGet(() -> request.values().stream()
                         .map(_ -> new Answer.CheckedEvidence(
@@ -194,23 +198,27 @@ public class ReviewAnswers {
                 }
                 var kind = assignment.item().kind();
                 var verifier = verifiers.get(kind);
-                var selected = files.manifest(
+                var index = files.prepareManifest(
                         job, paths, verifier == null || earlierPaths.isEmpty() ? null : verifier.changeSource(kind));
-                var captured = new Capture(
-                        new ReviewJobOutput.AttemptEvidence(job, files, true), assignment, selected.index());
+                var check = prepareCheck(assignment);
                 var input = ReviewInputFiles.fromCapture(mapper, job.getCapture());
                 var model = input == null
                         ? null
                         : input.path("models").path("strong").path("id").asString(null);
                 var facts = Objects.requireNonNull(end.facts());
                 var measured = new WorkflowFacts(facts.read(), facts.agents(), facts.notCaptured(), model);
-                return () -> new AnswerAdmission.PracticeEnd(
-                        results.stream()
-                                .map(result -> captured.candidate(result, measured))
-                                .toList(),
-                        null,
-                        null,
-                        selected);
+                return () -> {
+                    var selected = index.get();
+                    var captured = new Capture(
+                            new ReviewJobOutput.AttemptEvidence(job, files, true), assignment, selected.index(), check);
+                    return new AnswerAdmission.PracticeEnd(
+                            results.stream()
+                                    .map(result -> captured.candidate(result, measured))
+                                    .toList(),
+                            null,
+                            null,
+                            selected);
+                };
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }
@@ -250,6 +258,12 @@ public class ReviewAnswers {
 
     private record Occurrence(EvidenceCitation citation, int offset) {}
 
+    @Nullable
+    Function<CitationCheck, CitationVerdict> prepareCheck(ReviewAssignmentSnapshot assignment) {
+        var verifier = verifiers.get(assignment.item().kind());
+        return verifier == null ? null : verifier.prepare(assignment.item(), assignment.version());
+    }
+
     final class Capture {
         private final ReviewEvidence files;
         private final ReviewAssignmentSnapshot assignment;
@@ -260,13 +274,17 @@ public class ReviewAnswers {
         private final Map<Answer.Evidence, EvidenceCitation> verified = new HashMap<>();
         private final Map<EvidenceCitation, String> writerLabels = new HashMap<>();
 
-        Capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment, JobFolderIndex index) {
+        Capture(
+                ReviewEvidence files,
+                ReviewAssignmentSnapshot assignment,
+                JobFolderIndex index,
+                @Nullable Function<CitationCheck, CitationVerdict> check) {
             this.files = files;
             this.assignment = assignment;
             this.evidence = CapturedEvidence.of(index);
             var kind = assignment.item().kind();
             this.verifier = verifiers.get(kind);
-            this.checkCitation = verifier == null ? null : verifier.prepare(assignment.item(), assignment.version());
+            this.checkCitation = check;
             this.change = verifier == null ? null : verifier.changeSource(kind);
         }
 

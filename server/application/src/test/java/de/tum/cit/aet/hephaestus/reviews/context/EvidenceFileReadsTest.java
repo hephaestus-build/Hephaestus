@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -138,7 +139,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
 
     private record Composition(EvidenceFileReads reader, ReviewJob job, Path folder) {
         RecordedManifest selected() {
-            return reader.manifest(job, Set.of(quote().path()), null);
+            return reader.prepareManifest(job, Set.of(quote().path()), null).get();
         }
     }
 
@@ -297,6 +298,18 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectATruncatedIndexAndAnIndexLargerThanTheWorkspace() throws IOException {
+        var capture = composition(1);
+        try (var index =
+                new RandomAccessFile(capture.folder().resolve("INDEX.json").toFile(), "rw")) {
+            index.setLength(index.length() - 1);
+            assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+            index.setLength(SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET + 1);
+            assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+        }
+    }
+
+    @Test
     void shouldRetryAnInterruptedIndexReadWithoutEndingTheAttempt() throws IOException {
         var unavailable = InputStream.nullInputStream();
         unavailable.close();
@@ -310,8 +323,12 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var index = capture.folder().resolve("INDEX.json");
         Files.writeString(index, Files.readString(index).replace("tree-0", "tree-1"));
         assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+        assertThatThrownBy(() -> capture.reader().publicCompositionInputs(capture.job()))
+                .isInstanceOf(CheckoutUnverifiedException.class);
         Files.delete(index);
         assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
+        assertThatThrownBy(() -> capture.reader().originalCompositionInputs(capture.job()))
+                .isInstanceOf(CheckoutUnverifiedException.class);
         Files.createDirectory(index);
         assertThatThrownBy(capture::selected).isInstanceOf(CheckoutUnverifiedException.class);
     }
