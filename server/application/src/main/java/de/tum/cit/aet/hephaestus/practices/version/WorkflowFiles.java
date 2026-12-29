@@ -132,6 +132,7 @@ class WorkflowFiles {
         throw problem(ENTRY, source, 0, "Export a meta object in workflow.ts.");
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote the submitted workflow.
     private WorkflowMetaDTO readMeta(String source, int start, int end) {
         JsonNode node;
         try {
@@ -227,7 +228,8 @@ class WorkflowFiles {
         if (path.equals(ENTRY) && !exported) throw problem(path, source, 0, "Add a default export to workflow.ts.");
     }
 
-    private static int argument(List<Token> tokens, int offset) {
+    private static int argument(List<Token> tokens, int start) {
+        int offset = start;
         if (at(tokens, offset, "<")) {
             int depth = 1;
             for (offset++; offset < tokens.size(); offset++) {
@@ -290,6 +292,7 @@ class WorkflowFiles {
         return true;
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote the submitted workflow.
     private String literal(String file, String source, Token token) {
         try {
             return json.readTree(token.text()).asString();
