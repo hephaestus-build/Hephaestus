@@ -269,7 +269,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     private Connection connection(IntegrationKind kind) {
         return connections.findByWorkspaceId(workspace.getId()).stream()
-                .filter(candidate -> candidate.getKind() == kind)
+                .filter(candidate -> candidate.getKind().equals(kind))
                 .findFirst()
                 .orElseThrow();
     }

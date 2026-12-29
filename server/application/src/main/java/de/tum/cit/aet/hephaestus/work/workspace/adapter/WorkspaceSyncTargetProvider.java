@@ -126,7 +126,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private boolean hasActiveProvider(SyncedWorkspace workspace, IntegrationKind kind) {
-        return source(workspace) == kind;
+        return kind.equals(source(workspace));
     }
 
     /** The tool of the workspace's source, or {@code null} without one. */

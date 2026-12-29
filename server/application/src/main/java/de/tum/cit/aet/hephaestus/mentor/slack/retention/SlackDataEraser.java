@@ -53,7 +53,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return kind == IntegrationKind.SLACK;
+        return IntegrationKind.SLACK.equals(kind);
     }
 
     @Override

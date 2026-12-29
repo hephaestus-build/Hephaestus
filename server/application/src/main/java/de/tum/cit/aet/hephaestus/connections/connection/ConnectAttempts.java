@@ -46,7 +46,8 @@ public class ConnectAttempts {
         Connection owner = connections
                 .findByIdAndWorkspaceId(attempt.connectionId(), attempt.workspaceId())
                 .orElseThrow(ConnectAttempts::superseded);
-        if (owner.getKind() != attempt.kind() || owner.getLifecycleGeneration() != attempt.lifecycleGeneration()) {
+        if (!owner.getKind().equals(attempt.kind())
+                || owner.getLifecycleGeneration() != attempt.lifecycleGeneration()) {
             throw superseded();
         }
         return owner;

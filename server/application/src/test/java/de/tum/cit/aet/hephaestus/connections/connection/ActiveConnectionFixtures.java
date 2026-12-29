@@ -47,7 +47,7 @@ public final class ActiveConnectionFixtures {
 
     /** A token connection of either provider. */
     public static ActiveConnection token(IntegrationKind kind, long id, String serverUrl) {
-        return kind == IntegrationKind.GITLAB ? gitLab(id, 41L, serverUrl) : gitHubToken(id, serverUrl);
+        return IntegrationKind.GITLAB.equals(kind) ? gitLab(id, 41L, serverUrl) : gitHubToken(id, serverUrl);
     }
 
     public static ActiveConnection withGrant(ActiveConnection source, ConnectionFencingToken fencingToken) {

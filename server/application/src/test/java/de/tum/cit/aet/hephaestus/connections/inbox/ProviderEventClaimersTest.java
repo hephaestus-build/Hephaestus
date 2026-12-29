@@ -70,7 +70,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                 StoredEventHandling.dispatchFor(store),
                 mock(ProviderEventErrorHandler.class),
                 EventTraceContexts.none(),
-                new ProviderEventMetrics(registry, clock),
+                new ProviderEventMetrics(registry, clock, EventTraceContexts.subjects()),
                 notifications,
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),

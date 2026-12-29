@@ -7,6 +7,10 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverterContextImpl;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -24,12 +28,24 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class OpenAPIConfigurationTest {
+    @Test
+    void shouldDescribeAnInstalledToolAsAnExampleOfTheOpenStringKey() {
+        var manifests = new IntegrationManifestRegistry(List.of(QuillroomWork.quillroomManifest()));
+        var context =
+                new ModelConverterContextImpl(List.of(new OpenAPIConfiguration().integrationKindSchema(manifests)));
+        var key = context.resolve(new AnnotatedType(IntegrationKind.class));
+        assertThat(key.get$ref()).isEqualTo("#/components/schemas/IntegrationKind");
+        var schema = context.getDefinedModels().get("IntegrationKind");
+        assertThat(schema.getType()).isEqualTo("string");
+        assertThat(schema.getEnum()).isNull();
+        assertThat(schema.getExamples()).isEqualTo(List.of("QUILLROOM"));
+    }
+
     @Test
     void shouldDescribeProblemExtensionsAtTheTopLevel() {
         var problem = objectWithFields("detail", "instance", "status", "title", "type", "properties");
@@ -142,9 +158,7 @@ class OpenAPIConfigurationTest {
         Schema<?> provider = Objects.requireNonNull(identity.getProperties().get("provider"));
         assertThat(provider.getEnum()).isNull();
         assertThat(provider.getExamples())
-                .isEqualTo(Stream.of(IntegrationKind.values())
-                        .map(IntegrationKind::name)
-                        .toList());
+                .isEqualTo(IntegrationKind.linked().map(IntegrationKind::name).toList());
     }
 
     @Test

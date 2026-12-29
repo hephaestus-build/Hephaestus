@@ -487,7 +487,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 }
                 EventHandler handler = instantiateForKey(clazz);
                 keys.add(new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
             } catch (Throwable t) {
                 introspectionFailures.add(className + " -> " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
@@ -499,7 +499,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                         && EventHandler.class.isAssignableFrom(method.getReturnType())) {
                     var handler = handlerOf(configuration, method);
                     keys.add(new EventTypeKey(
-                            IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
+                            IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
                 }
             }
         }

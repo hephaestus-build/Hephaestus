@@ -38,10 +38,10 @@ import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -122,7 +122,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 erasures,
                 tools);
         // This build cannot connect Figma. A stored connection of it can still end.
-        lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
+        lenient()
+                .when(tools.connectableKinds())
+                .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()

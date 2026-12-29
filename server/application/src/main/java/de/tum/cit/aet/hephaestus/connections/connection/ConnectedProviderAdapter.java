@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
 
     private static Listing listing(List<WorkspaceConfigRow> active) {
         IntegrationKind kind = SourceConnectionReader.onlyActive(active.stream()
-                        .filter(row -> SourceConnectionReader.SOURCE_KINDS.contains(row.kind()))
+                        .filter(row -> row.kind().family() == IntegrationFamily.SCM)
                         .toList())
                 .filter(row ->
                         SourceConnectionReader.access(row.kind(), row.config()).isPresent())
@@ -75,7 +74,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
 
     @Override
     public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
-        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
+        var result = new HashMap<IntegrationKind, SourceState>();
         for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
             if (row.state() == ConnectionState.DISCONNECTED) {
                 result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);

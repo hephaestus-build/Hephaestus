@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConnectionQuery implements EndedConnections, SyncConnections, IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
+    private final IntegrationCatalog tools;
 
     @Override
     public boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin) {
@@ -38,7 +39,8 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
         // A managed entity can predate the wait for the lock. Read the columns again once we hold it.
         return connections
                 .findAndLockLifecycleConnection(connectionId, workspaceId)
-                .flatMap(id -> connections.findSyncSource(workspaceId, id));
+                .flatMap(id -> connections.findSyncSource(workspaceId, id))
+                .filter(source -> tools.connectableKinds().contains(source.kind()));
     }
 
     @Override

@@ -1009,7 +1009,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var connections = connectionRepository.findByWorkspaceId(workspaceId);
             assertThat(connections).isNotEmpty();
             assertThat(connections)
-                    .anyMatch(c -> c.getKind() == IntegrationKind.GITLAB
+                    .anyMatch(c -> IntegrationKind.GITLAB.equals(c.getKind())
                             && c.getState() == ConnectionState.ACTIVE
                             && c.getCredentialsEncrypted() != null);
 

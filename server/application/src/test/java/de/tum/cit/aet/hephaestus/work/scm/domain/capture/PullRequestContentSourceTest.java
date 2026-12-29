@@ -1178,7 +1178,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             stubGit();
             emitCommit("Explain the exact change");
             var original = request(sampleMetadata());
-            var integration = new WorkspaceConnectionRef(IntegrationKind.valueOf(providerKind), WORKSPACE_ID, null, 1L);
+            var integration =
+                    new WorkspaceConnectionRef(IntegrationKind.fromName(providerKind), WORKSPACE_ID, null, 1L);
             var pinned = ItemFixtures.snapshot(
                             original.pinned().item(), original.pinned().state())
                     .version(original.pinned().version())

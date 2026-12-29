@@ -28,7 +28,7 @@ public interface ActiveConnections {
 
     /** The same connection for a caller that serves one provider. Empty when the active one is of another kind. */
     default Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId).filter(source -> source.kind() == kind);
+        return findActive(workspaceId).filter(source -> source.kind().equals(kind));
     }
 
     /** Whether the provider suspends the access of the active connection. The rest of the workspace goes on. */

@@ -30,7 +30,7 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
 
         assertThat(registry.handlerCount()).isEqualTo(1);
         assertThat(registry.resolve(new EventTypeKey(
-                        IntegrationKind.valueOf(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
+                        IntegrationKind.fromName(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
                 .contains(githubPush);
     }
 
@@ -42,10 +42,10 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
 
         assertThat(registry.handlerCount()).isEqualTo(2);
         assertThat(registry.resolve(new EventTypeKey(
-                        IntegrationKind.valueOf(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
+                        IntegrationKind.fromName(githubPush.tool().toUpperCase(Locale.ROOT)), githubPush.eventName())))
                 .contains(githubPush);
         assertThat(registry.resolve(new EventTypeKey(
-                        IntegrationKind.valueOf(gitlabMr.tool().toUpperCase(Locale.ROOT)), gitlabMr.eventName())))
+                        IntegrationKind.fromName(gitlabMr.tool().toUpperCase(Locale.ROOT)), gitlabMr.eventName())))
                 .contains(gitlabMr);
         // Mismatched (kind, eventType) keys never confuse the lookup:
         assertThat(registry.resolve(new EventTypeKey(IntegrationKind.GITHUB, "merge_request")))

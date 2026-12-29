@@ -240,7 +240,7 @@ public class ConnectionAdminService {
 
         Connection previous = connectionRepository
                 .findByIdAndWorkspaceId(reconnect.connectionId(), workspaceId)
-                .filter(connection -> connection.getKind() == kind)
+                .filter(connection -> connection.getKind().equals(kind))
                 .orElseThrow(() ->
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
         long previousId = previous.getId();

@@ -254,7 +254,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private IntegrationCatalogEntryDTO gitLabEntry() {
         return catalog.catalog(workspace.getId()).stream()
-                .filter(entry -> entry.kind() == IntegrationKind.GITLAB)
+                .filter(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
                 .findFirst()
                 .orElseThrow();
     }

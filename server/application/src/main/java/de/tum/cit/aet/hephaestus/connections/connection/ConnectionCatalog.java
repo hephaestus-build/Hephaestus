@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BinaryOperator;
@@ -40,7 +40,7 @@ public class ConnectionCatalog {
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
-        var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
+        var selected = new HashMap<IntegrationKind, SummaryRow>();
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         for (var row : rows) {
             selected.merge(row.kind(), row, BinaryOperator.maxBy(SHOWN_FIRST));
@@ -53,7 +53,7 @@ public class ConnectionCatalog {
                 .findFirst()
                 .orElse(null);
         return tools.connectableKinds().stream()
-                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
+                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind.equals(scm))
                 .sorted()
                 .map(kind -> catalogEntry(workspaceId, kind, selected.get(kind), isErasing(kind.family(), rows)))
                 .toList();

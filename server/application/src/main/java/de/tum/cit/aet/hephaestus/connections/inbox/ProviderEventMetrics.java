@@ -47,12 +47,14 @@ public class ProviderEventMetrics {
         Duration.ofMinutes(1)
     };
 
+    private final ProviderEventSubjects subjects;
     private final MeterRegistry registry;
     private final Clock clock;
     private final Counter retentionFailures;
     private final Counter claimFailures;
 
-    public ProviderEventMetrics(MeterRegistry registry, Clock clock) {
+    public ProviderEventMetrics(MeterRegistry registry, Clock clock, ProviderEventSubjects subjects) {
+        this.subjects = subjects;
         this.registry = registry;
         this.clock = clock;
         this.claimFailures = Counter.builder(InboxMetricNames.CLAIM_FAILURES)
@@ -62,7 +64,7 @@ public class ProviderEventMetrics {
                 .description("Provider event retention passes that failed")
                 .register(registry);
         // A series that a timeout creates starts at 1, and increase() reads that first sample as no increase.
-        for (IntegrationKind kind : IntegrationKind.values()) {
+        for (IntegrationKind kind : subjects.kinds()) {
             processTimer(kind.path(), Outcome.TIMED_OUT);
         }
     }
@@ -85,7 +87,7 @@ public class ProviderEventMetrics {
             if (attempt > 1) return;
             Timer.builder(InboxMetricNames.EVENT_LAG)
                     .description("How long an event waited in the inbox before its first handling")
-                    .tag("kind", ProviderEventErrorHandler.kindTag(event.subject()))
+                    .tag("kind", subjects.kindTag(event.subject()))
                     .serviceLevelObjectives(LAG_BOUNDS)
                     .register(registry)
                     .record(Duration.between(event.receivedAt(), clock.instant()));
@@ -114,8 +116,7 @@ public class ProviderEventMetrics {
 
     void handled(ProviderEvent event, Outcome outcome, long nanos) {
         try {
-            processTimer(ProviderEventErrorHandler.kindTag(event.subject()), outcome)
-                    .record(Duration.ofNanos(nanos));
+            processTimer(subjects.kindTag(event.subject()), outcome).record(Duration.ofNanos(nanos));
         } catch (RuntimeException failure) {
             log.debug(
                     "Skipped a handling time: error.type={}", failure.getClass().getName());
@@ -125,7 +126,7 @@ public class ProviderEventMetrics {
     void dropped(ProviderEvent event, ProviderEventFenceException.Reason reason, long nanos) {
         Counter.builder(InboxMetricNames.EVENT_DROPPED)
                 .description("Provider event attempts dropped by the erasure or lease fence")
-                .tag("kind", ProviderEventErrorHandler.kindTag(event.subject()))
+                .tag("kind", subjects.kindTag(event.subject()))
                 .tag("reason", reason.tag)
                 .register(registry)
                 .increment();

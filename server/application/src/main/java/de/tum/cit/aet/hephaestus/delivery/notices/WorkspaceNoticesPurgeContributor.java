@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
@@ -27,7 +28,7 @@ class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge {
                 rows.stream().anyMatch(row -> row.closedAt() == null) ? problems.repairs(workspaceId) : Map.of();
         return rows.stream()
                 .map(row -> new WorkspaceNoticeDTO(
-                        row.tool(),
+                        IntegrationKind.fromName(row.tool()),
                         row.cause(),
                         row.action(),
                         row.openedAt(),

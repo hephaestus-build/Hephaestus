@@ -163,7 +163,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(integration).isEqualTo(original.toRef());
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
         String base = "a".repeat(40), head = "b".repeat(40);
-        String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
+        String subject =
+                "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;
         var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
         var target = new CommentTarget(
                         new CommentTarget.Item(

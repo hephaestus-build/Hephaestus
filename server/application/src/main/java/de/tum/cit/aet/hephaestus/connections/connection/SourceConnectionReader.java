@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -29,15 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class SourceConnectionReader implements ActiveConnections, RecordedConnections {
-    /** A workspace has at most one active connection of these kinds: {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
-    static final List<IntegrationKind> SOURCE_KINDS = Stream.of(IntegrationKind.values())
-            .filter(kind -> kind.family() == IntegrationFamily.SCM)
-            .toList();
-
     static final String TWO_ACTIVE =
             "This workspace has two active source-control connections, which Hephaestus does not support. Ask your instance operator to fix it.";
 
     private final ConnectionRepository connections;
+    private final IntegrationCatalog tools;
     private final CredentialReader credentials;
     private final Workspaces workspaces;
     private final ConnectionWebhooks webhooks;
@@ -93,7 +87,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
 
     @Override
     public List<RecordedConnection> findAll(long workspaceId) {
-        return connections.findSourceConnectionsInAnyState(workspaceId, SOURCE_KINDS).stream()
+        return connections.findSourceConnectionsInAnyState(workspaceId, tools.sourceKinds()).stream()
                 .flatMap(row -> recorded(row).stream())
                 .toList();
     }
@@ -120,13 +114,15 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
         return active.stream().findFirst();
     }
 
-    private static List<SourceConnectionRow> sources(List<SourceConnectionRow> rows) {
-        return rows.stream().filter(row -> SOURCE_KINDS.contains(row.kind())).toList();
+    private List<SourceConnectionRow> sources(List<SourceConnectionRow> rows) {
+        return rows.stream()
+                .filter(row -> tools.sourceKinds().contains(row.kind()))
+                .toList();
     }
 
     /** Empty for a row whose settings belong to another provider: it grants no source. */
     static Optional<SourceAccess> access(IntegrationKind kind, ConnectionConfig config) {
-        return config.kind() == kind ? config.sourceAccess() : Optional.empty();
+        return config.kind().equals(kind) ? config.sourceAccess() : Optional.empty();
     }
 
     private static ActiveConnection active(SourceConnectionRow row, SourceAccess access) {

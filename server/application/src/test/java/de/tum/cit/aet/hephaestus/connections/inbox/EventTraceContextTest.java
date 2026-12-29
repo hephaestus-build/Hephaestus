@@ -152,7 +152,10 @@ class EventTraceContextTest extends BaseUnitTest {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("tracer", tracer);
         beans.addBean("propagator", propagator);
-        return new EventTraceContext(beans.getBeanProvider(Tracer.class), beans.getBeanProvider(Propagator.class));
+        return new EventTraceContext(
+                beans.getBeanProvider(Tracer.class),
+                beans.getBeanProvider(Propagator.class),
+                EventTraceContexts.subjects());
     }
 
     /** As Spring Boot wires a client: its observations open a client span under the current span. */

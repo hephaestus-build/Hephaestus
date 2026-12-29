@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -49,6 +50,9 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -82,7 +86,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
- * disconnects and leaves nothing at its provider, through its own beans alone. Its enum value, its source
+ * disconnects and leaves nothing at its provider, through its own beans alone. Its source
  * namespace and the database checks that name each tool are the edits that a new tool still needs outside its folder, and
  * {@link TestTool} borrows them.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
@@ -374,10 +378,30 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Everything that a tool adds: one bean for each question that the shared code asks. */
     @TestConfiguration
     static class Adapter {
-        /** The tool brings no work, so it tells Work nothing. The enum value that it borrows does. */
+        /** The database fixture borrows the key of a submission adapter. Replace its manifest too. */
         @Bean
-        static BeanDefinitionRegistryPostProcessor withoutAManifestInWork() {
+        static BeanDefinitionRegistryPostProcessor withoutSubmissionManifest() {
             return registry -> registry.removeBeanDefinition("figmaManifest");
+        }
+
+        @Bean
+        IntegrationManifest sixthManifest() {
+            return new IntegrationManifest() {
+                @Override
+                public IntegrationKind kind() {
+                    return TOOL;
+                }
+
+                @Override
+                public Capabilities capabilities() {
+                    return CapabilitiesFixture.declaring(Set.of(Capability.WEBHOOK_INGEST));
+                }
+
+                @Override
+                public ReviewContribution reviewContribution() {
+                    return ReviewContribution.none();
+                }
+            };
         }
 
         @Bean
@@ -477,7 +501,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
             return new ConnectionDataErasure() {
                 @Override
                 public boolean covers(IntegrationKind kind) {
-                    return kind == TOOL;
+                    return TOOL.equals(kind);
                 }
 
                 @Override

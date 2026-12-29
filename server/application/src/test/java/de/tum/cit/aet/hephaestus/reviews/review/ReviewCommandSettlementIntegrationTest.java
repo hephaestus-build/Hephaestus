@@ -81,6 +81,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -168,9 +169,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldReplyAndCompleteThePublicationWhenTheRequestIsInvalid(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
@@ -183,9 +182,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldReplyAndCompleteThePublicationWhenTheModelIsUnavailable(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
@@ -203,7 +200,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         assertRefused(
                 target,
                 "an AI review is not available for this "
-                        + (kind == IntegrationKind.GITHUB ? "pull request" : "merge request")
+                        + (IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request")
                         + " now.");
     }
 
@@ -260,9 +257,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
      * which nobody else may learn.
      */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerOnceWhenTheFeedbackIsWithheldAfterTheReviewEnded(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -296,9 +291,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     /** A decision on the work does not depend on the personal record. */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -333,9 +326,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenAReviewFoundNothingToSay(IntegrationKind kind) {
         var target = command(kind);
 
@@ -346,9 +337,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenWorkCopiesAreOffAndTheWriterDidNotConfirmAnOutcome(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -369,9 +358,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenTheReviewWasCancelled(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -382,9 +369,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerAnotherMembersCommandAfterTheAuthorLeaves(IntegrationKind kind) {
         checkCommandAfterDeparture(kind, false);
     }
@@ -548,7 +533,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private static String work(ReplyTarget target) {
-        return target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        return IntegrationKind.GITHUB.equals(target.event().kind()) ? "pull request" : "merge request";
     }
 
     private void assertNothingToPost(ReplyTarget target) {
@@ -638,7 +623,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private ReplyTarget command(IntegrationKind kind) {
         var seed = data.scenario();
         var workspace = seed.workspace();
-        boolean isGitHub = kind == IntegrationKind.GITHUB;
+        boolean isGitHub = IntegrationKind.GITHUB.equals(kind);
         var providerType = isGitHub ? IdentityProviderType.GITHUB : IdentityProviderType.GITLAB;
         String origin = isGitHub ? "https://github.com" : ScriptedGitLabNotes.SERVER;
         var provider = providers

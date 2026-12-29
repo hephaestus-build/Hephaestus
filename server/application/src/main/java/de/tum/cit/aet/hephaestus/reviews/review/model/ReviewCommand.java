@@ -21,7 +21,7 @@ public final class ReviewCommand {
                 || !id.canConvertToLong()
                 || id.longValue() <= 0) throw new IllegalArgumentException("Invalid review command");
         return Optional.of(new ReviewRequest.CommentAnswer(
-                IntegrationKind.valueOf(stored.path("kind").asString("")),
+                IntegrationKind.fromName(stored.path("kind").asString("")),
                 id.longValue(),
                 stored.path("address").isString() ? stored.path("address").asString() : null));
     }

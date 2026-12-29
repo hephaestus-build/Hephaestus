@@ -36,6 +36,6 @@ class ScmLabels {
         String noun = manifest.nameFor(descriptors.require(kind)).one();
         String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
         String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
-        return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
+        return new ItemLabel(id, label, prefix + title, noun, number, container, url, manifest.kind());
     }
 }

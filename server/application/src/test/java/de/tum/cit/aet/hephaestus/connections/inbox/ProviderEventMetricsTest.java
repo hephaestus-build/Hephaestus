@@ -17,7 +17,8 @@ class ProviderEventMetricsTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-11-10T12:00:00Z");
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final ProviderEventMetrics metrics = new ProviderEventMetrics(registry, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ProviderEventMetrics metrics =
+            new ProviderEventMetrics(registry, Clock.fixed(NOW, ZoneOffset.UTC), EventTraceContexts.subjects());
 
     private static ProviderEvent stored(Duration waited) {
         return new ProviderEvent("github.acme.repo.issues", ProviderEvents.details(), new byte[0], NOW.minus(waited));

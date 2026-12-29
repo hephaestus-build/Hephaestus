@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
@@ -11,13 +14,14 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceT
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
 /**
  * A tool that exists only in the tests, for what the shared code of Connections does with a tool that it does not name.
- * It borrows the value {@link IntegrationKind#FIGMA}: no workspace can connect Figma, but the enum and the database
+ * It borrows the value {@link IntegrationKind#FIGMA}: no workspace can connect Figma, but the database
  * checks that name each tool have the value.
  */
 public final class TestTool {
@@ -27,6 +31,25 @@ public final class TestTool {
     public static final String SERVER = "https://sixth.example.test";
 
     private TestTool() {}
+
+    public static Stream<IntegrationKind> connectable() {
+        return IntegrationKind.linked().filter(kind -> kind.family() != IntegrationFamily.SUBMISSION);
+    }
+
+    public static List<ConnectableTool> tools() {
+        return IntegrationKind.linked()
+                .map(kind -> new ConnectableTool(kind, true))
+                .toList();
+    }
+
+    public static IntegrationCatalog catalog() {
+        return new IntegrationCatalog(
+                tools(),
+                tools().stream()
+                        .map(tool -> new ConnectionSettingsType(
+                                tool.kind(), tool.kind().name(), Settings.class))
+                        .toList());
+    }
 
     public record Settings(@Nullable String teamId) implements ConnectionConfig {
         @Override

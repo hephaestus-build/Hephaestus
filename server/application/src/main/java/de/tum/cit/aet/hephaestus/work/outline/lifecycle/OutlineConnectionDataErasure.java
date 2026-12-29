@@ -28,7 +28,7 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return kind == IntegrationKind.OUTLINE;
+        return IntegrationKind.OUTLINE.equals(kind);
     }
 
     @Override

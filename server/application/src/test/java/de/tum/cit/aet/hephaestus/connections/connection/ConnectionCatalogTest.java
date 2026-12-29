@@ -452,7 +452,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(ConnectionProblemType.class)
     void shouldRenderEveryActionOfferedForTheProblem(ConnectionProblemType cause) {
-        for (var tool : IntegrationKind.values()) {
+        for (var tool : IntegrationKind.linked().toList()) {
             var action = ConnectionFixtures.actionOf(cause, config(tool, false));
             assertThat(action.repair(tool, cause))
                     .as("%s %s", tool, action)
@@ -556,12 +556,13 @@ class ConnectionCatalogTest extends BaseUnitTest {
     }
 
     private static ConnectionConfig config(IntegrationKind kind, boolean appInstallation) {
-        return switch (kind) {
-            case GITHUB -> appInstallation ? new GitHubAppConfig(100L, null) : new GitHubPatConfig(null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig("T1", "Acme", null);
-            case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
-            case FIGMA -> new TestTool.Settings(null);
+        return switch (kind.name()) {
+            case "GITHUB" -> appInstallation ? new GitHubAppConfig(100L, null) : new GitHubPatConfig(null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case "SLACK" -> new SlackConfig("T1", "Acme", null);
+            case "OUTLINE" -> new OutlineConfig("https://wiki.example.com", null);
+            case "FIGMA" -> new TestTool.Settings(null);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }
 

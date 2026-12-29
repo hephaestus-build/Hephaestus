@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +32,6 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         String producerSubject = DERIVER.subjectFor(payload);
 
         assertThat(producerSubject).isEqualTo(expectedSubject);
-        assertThat(ProviderEvent.toolOf(producerSubject)).contains(IntegrationKind.SLACK);
         assertThat(PARSER.parse(producerSubject)).isEqualTo(expectedKey);
         assertThat(producerSubject.split("\\.", -1)).hasSize(4);
     }

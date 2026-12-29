@@ -40,7 +40,7 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
         GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
 
         assertThat(new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
                 .isEqualTo(new EventTypeKey(IntegrationKind.GITHUB, "repository.team"));
     }
 

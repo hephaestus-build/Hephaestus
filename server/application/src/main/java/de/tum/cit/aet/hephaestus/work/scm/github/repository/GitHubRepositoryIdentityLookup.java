@@ -48,7 +48,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup 
         if (GitHubRepositoryNameParser.parse(fullPath).isEmpty()) return Optional.empty();
         return connections
                 .findForRequests(workspaceId)
-                .filter(source -> source.kind() == IntegrationKind.GITHUB
+                .filter(source -> IntegrationKind.GITHUB.equals(source.kind())
                         && source.authMode() == AuthMode.ACCESS_TOKEN
                         && source.isAt(CLIENT_ORIGIN)
                         && connections.hasToken(workspaceId, IntegrationKind.GITHUB))

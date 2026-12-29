@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -88,7 +89,8 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
-        assertThat(connections.findSummaryRows(mine.getId(), Set.of(IntegrationKind.values())))
+        assertThat(connections.findSummaryRows(
+                        mine.getId(), IntegrationKind.linked().collect(Collectors.toSet())))
                 .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactlyInAnyOrder(active.getId(), former.getId());
         assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
@@ -215,14 +217,15 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
 
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
-        var rows = connections.findSummaryRows(workspace.getId(), Set.of(IntegrationKind.values()));
+        var rows = connections.findSummaryRows(
+                workspace.getId(), IntegrationKind.linked().collect(Collectors.toSet()));
         assertThat(session.getStatistics().getEntityCount()).isZero();
         assertThat(rows)
                 .filteredOn(ConnectionRepository.SummaryRow::managedAtProvider)
                 .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(app.getId());
         assertThat(rows)
-                .filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
+                .filteredOn(row -> IntegrationKind.OUTLINE.equals(row.kind()))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.credentialPresent()).isTrue();

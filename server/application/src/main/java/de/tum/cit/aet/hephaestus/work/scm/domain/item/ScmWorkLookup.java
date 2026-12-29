@@ -49,7 +49,7 @@ public class ScmWorkLookup {
         ScmDiscussionRead read;
         try {
             read = discussions.stream()
-                    .filter(source -> source.kind() == kind)
+                    .filter(source -> source.kind().equals(kind))
                     .findFirst()
                     .map(source -> source.read(workspaceId, target))
                     .orElse(ScmDiscussionRead.of(Outcome.NOT_ADMITTED));

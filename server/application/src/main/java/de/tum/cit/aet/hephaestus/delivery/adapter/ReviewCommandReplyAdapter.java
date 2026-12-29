@@ -67,7 +67,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     @Override
     public void want(Message message) {
         var place = message.place();
-        var provider = IntegrationKind.valueOf(place.tool());
+        var provider = IntegrationKind.fromName(place.tool());
         var payload = new Payload(
                 provider,
                 place.repliesTo(),
@@ -95,7 +95,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     }
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {
-        return sinks.stream().filter(s -> s.kind() == payload.provider()).findFirst();
+        return sinks.stream().filter(s -> s.kind().equals(payload.provider())).findFirst();
     }
 
     /**

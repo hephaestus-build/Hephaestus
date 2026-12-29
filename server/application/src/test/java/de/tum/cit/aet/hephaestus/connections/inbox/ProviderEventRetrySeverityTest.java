@@ -85,7 +85,8 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 dispatcher,
                 List.of(),
                 StoredEventHandling.dispatchFor(store),
-                new ProviderEventErrorHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
+                new ProviderEventErrorHandler(
+                        properties, new SimpleMeterRegistry(), store, Clock.systemUTC(), EventTraceContexts.subjects()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 new ProviderEventNotifications(null),

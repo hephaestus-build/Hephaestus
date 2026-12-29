@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
@@ -23,6 +24,14 @@ public class IntegrationCatalog implements Connections {
                 .collect(Collectors.toUnmodifiableMap(ConnectableTool::kind, tool -> tool, (first, second) -> {
                     throw new IllegalStateException("Two connectable tools of one kind: " + tools);
                 }));
+        for (var tool : tools) {
+            if (!readable.contains(tool.kind()))
+                throw new IllegalStateException(tool.kind() + " has no ConnectionSettingsType");
+        }
+        for (var type : settings) {
+            var tool = connectable.get(type.kind());
+            if (tool != null) tool.kind().requireSameDeclaration(type.kind());
+        }
     }
 
     /**
@@ -34,11 +43,16 @@ public class IntegrationCatalog implements Connections {
     }
 
     @Override
-    public Set<String> enabledTools() {
-        return connectableKinds().stream()
-                .filter(this::turnedOn)
-                .map(IntegrationKind::path)
-                .collect(Collectors.toUnmodifiableSet());
+    public Map<IntegrationKind, Boolean> tools() {
+        return connectable.values().stream()
+                .collect(Collectors.toUnmodifiableMap(ConnectableTool::kind, ConnectableTool::turnedOn));
+    }
+
+    List<IntegrationKind> sourceKinds() {
+        return readable.stream()
+                .filter(kind -> kind.family() == IntegrationFamily.SCM)
+                .sorted()
+                .toList();
     }
 
     boolean turnedOn(IntegrationKind kind) {

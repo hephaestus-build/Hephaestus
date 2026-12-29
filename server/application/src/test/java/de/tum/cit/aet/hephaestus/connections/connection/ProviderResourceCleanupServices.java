@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupMetrics;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
@@ -101,7 +102,8 @@ public final class ProviderResourceCleanupServices {
                 new ProviderResourceCleanupMetrics(
                         beans.getBean(ProviderResourceOperationRepository.class),
                         new StoredGauges(metrics, clock),
-                        metrics)));
+                        metrics,
+                        TestTool.tools())));
     }
 
     /** The registrar of the application publishes its removals, and then the application sends them before the test does. */

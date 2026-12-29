@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
@@ -33,12 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-// A kind absent from production proves the framework is provider-neutral; persisted integration kinds still use a
-// shipped value.
 final class FixtureIntegration {
-
-    /** Borrowed, not invented — see the class javadoc. */
-    static final IntegrationKind KIND = IntegrationKind.OUTLINE;
+    static final IntegrationKind KIND = new IntegrationKind("WIDGETS", IntegrationFamily.DOCUMENTATION, "Widgets");
 
     static final ItemKind WIDGET = new ItemKind("fixture.widget");
 

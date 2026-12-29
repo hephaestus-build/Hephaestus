@@ -141,11 +141,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         Workspace first = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-first-" + unique));
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-other-" + unique));
         String provider = kind.name().toLowerCase(Locale.ROOT);
-        String subject = switch (kind) {
-            case GITHUB -> "github.fixture." + unique + ".issues";
-            case GITLAB -> "gitlab.?connection." + unique + ".push";
-            case SLACK -> "slack.fixture." + unique + ".message";
-            case OUTLINE -> "outline." + unique + ".documents~update";
+        String subject = switch (kind.name()) {
+            case "GITHUB" -> "github.fixture." + unique + ".issues";
+            case "GITLAB" -> "gitlab.?connection." + unique + ".push";
+            case "SLACK" -> "slack.fixture." + unique + ".message";
+            case "OUTLINE" -> "outline." + unique + ".documents~update";
             default -> throw new IllegalArgumentException("No inbox fixture for " + kind);
         };
         String delivery = UUID.randomUUID().toString();
@@ -666,9 +666,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 resolver,
                 List.of(),
                 inbox,
-                new ProviderEventErrorHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock, EventTraceContexts.subjects()),
                 traceContext,
-                new ProviderEventMetrics(registry, clock),
+                new ProviderEventMetrics(registry, clock, EventTraceContexts.subjects()),
                 new ProviderEventNotifications(null),
                 properties,
                 events,

@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -20,10 +21,9 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -39,11 +39,14 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     @Test
     void shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements() {
         var implementations = shipped(CapabilityImplementation.class);
-        var implemented = Arrays.stream(IntegrationKind.values())
+        assertThat(implementations)
+                .extracting(CapabilityImplementation::kind)
+                .isSubsetOf(manifests().keySet());
+        var implemented = manifests().keySet().stream()
                 .collect(Collectors.toMap(
                         Function.identity(),
                         kind -> implementations.stream()
-                                .filter(implementation -> implementation.kind() == kind)
+                                .filter(implementation -> implementation.kind().equals(kind))
                                 .map(CapabilityImplementation::capability)
                                 .sorted()
                                 .toList()));
@@ -112,13 +115,18 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     /** {@code RegisteredRolesIntegrationTest} ties the same tools to the {@code ConnectableTool} beans. */
     @Test
     void shouldShipOneConnectionStrategyForEachToolThatTheUserGuideNames() throws IOException {
-        assertThat(shipped(ConnectionStrategy.class).stream()
-                        .map(ConnectionStrategy::kind)
-                        .sorted())
-                .containsExactly(
-                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+        var kinds = shipped(ConnectionStrategy.class).stream()
+                .map(ConnectionStrategy::kind)
+                .sorted()
+                .toList();
+        assertThat(kinds)
+                .containsExactlyElementsOf(manifests().keySet().stream()
+                        .filter(kind -> kind.family() != IntegrationFamily.SUBMISSION)
+                        .toList());
+        var names = kinds.stream().map(IntegrationKind::displayName).toList();
         assertThat(Files.readString(Path.of("../../docs/user/integrations.mdx")))
-                .contains("A workspace can connect GitHub, GitLab, Slack, and Outline.");
+                .contains("A workspace can connect " + String.join(", ", names.subList(0, names.size() - 1)) + ", and "
+                        + names.getLast() + ".");
     }
 
     private static String table() {
@@ -152,9 +160,12 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     }
 
     private static Map<IntegrationKind, IntegrationManifest> manifests() {
-        var manifests = new EnumMap<IntegrationKind, IntegrationManifest>(IntegrationKind.class);
-        for (var manifest : shipped(IntegrationManifest.class)) manifests.put(manifest.kind(), manifest);
-        assertThat(manifests).containsOnlyKeys(IntegrationKind.values());
+        var manifests = new TreeMap<IntegrationKind, IntegrationManifest>();
+        for (var manifest : shipped(IntegrationManifest.class)) {
+            assertThat(manifests.put(manifest.kind(), manifest))
+                    .as("one manifest for %s", manifest.kind())
+                    .isNull();
+        }
         return manifests;
     }
 

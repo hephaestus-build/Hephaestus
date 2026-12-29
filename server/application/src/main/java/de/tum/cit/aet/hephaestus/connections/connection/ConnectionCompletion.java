@@ -154,7 +154,7 @@ public class ConnectionCompletion {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
             return connectionRepository.save(
-                    new Connection(attempt.workspaceId(), attempt.kind(), Objects.requireNonNull(completed.config())));
+                    new Connection(attempt.workspaceId(), strategy.kind(), Objects.requireNonNull(completed.config())));
         });
     }
 

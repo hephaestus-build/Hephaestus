@@ -79,7 +79,7 @@ public class ScmWorkCapture {
     }
 
     Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
-        if (kind == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(kind)) {
             var notes = work.getDiscussionUnstoredNotes();
             if (notes == null) return Optional.of(ScmDiscussionSource.Target.of(work));
             // GitLab counts even the notes that we could not store. Sync owns the next read of a known gap.
@@ -132,10 +132,10 @@ public class ScmWorkCapture {
 
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
         var kind = reviewed.kind();
-        if (kind == IntegrationKind.GITHUB) return;
+        if (IntegrationKind.GITHUB.equals(kind)) return;
         preparation.fetchDiffVersion(() -> {
             var reader = diffVersions.stream()
-                    .filter(source -> source.kind() == kind)
+                    .filter(source -> source.kind().equals(kind))
                     .findFirst()
                     .orElseThrow(() -> new ItemCaptureException(
                             ItemCaptureCode.SOURCE_NOT_READY, "Diff version reader unavailable"));

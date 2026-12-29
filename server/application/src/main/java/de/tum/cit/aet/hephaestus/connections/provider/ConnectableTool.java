@@ -30,6 +30,7 @@ public record ConnectableTool(
 
     /** No declaration can open the address of another tool or a route outside {@code /webhooks/}. */
     public ConnectableTool {
+        kind.requireDeclared();
         String own = "/webhooks/" + kind.path();
         for (String path : webhookPaths) {
             if (!path.equals(own) && !path.startsWith(own + "/")) {

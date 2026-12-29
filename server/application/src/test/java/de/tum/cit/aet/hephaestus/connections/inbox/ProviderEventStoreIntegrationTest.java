@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
@@ -345,7 +346,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
         gauges.sample();
         return meters.get(gauge)
                 .tag("provider", provider.name().toLowerCase(Locale.ROOT))
@@ -770,7 +771,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
         gauges.sample();
         assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);
         assertThat(newestFailed(meters, "gitlab")).isZero();

@@ -80,7 +80,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     Optional<DisconnectEffects> effects(
             IntegrationKind kind, boolean ended, boolean appInstallation, boolean tokenEnds) {
         return strategies.stream()
-                .filter(strategy -> strategy.kind() == kind)
+                .filter(strategy -> strategy.kind().equals(kind))
                 .findFirst()
                 .map(strategy -> {
                     var steps = EnumSet.noneOf(ProviderStep.class);

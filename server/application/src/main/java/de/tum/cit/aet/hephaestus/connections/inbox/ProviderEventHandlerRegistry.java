@@ -47,7 +47,7 @@ public class ProviderEventHandlerRegistry {
     }
 
     static EventTypeKey keyOf(EventHandler handler) {
-        return new EventTypeKey(IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName());
+        return new EventTypeKey(IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName());
     }
 
     /** Snapshot of the routes this server can handle now. */

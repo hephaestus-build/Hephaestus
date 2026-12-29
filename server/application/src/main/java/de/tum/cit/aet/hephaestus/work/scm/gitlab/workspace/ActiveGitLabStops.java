@@ -64,7 +64,8 @@ public class ActiveGitLabStops {
      */
     @Transactional
     public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
-        var source = recorded.find(workspaceId, connectionId).filter(named -> named.kind() == IntegrationKind.GITLAB);
+        var source =
+                recorded.find(workspaceId, connectionId).filter(named -> IntegrationKind.GITLAB.equals(named.kind()));
         source.ifPresent(
                 named -> stops.stop(workspaceId, IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
         return source.isPresent();

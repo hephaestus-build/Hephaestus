@@ -58,7 +58,7 @@ class ConnectionNotices {
             for (var report : source.reports().stream()
                     .sorted(Comparator.comparing(Report::type))
                     .toList()) {
-                var key = new Notice.Key(workspaceId, source.kind(), report.type());
+                var key = new Notice.Key(workspaceId, source.kind().name(), report.type());
                 if (!seen.add(key)) continue;
                 var since = Objects.requireNonNullElse(report.since(), now);
                 var notice = existing.remove(key);

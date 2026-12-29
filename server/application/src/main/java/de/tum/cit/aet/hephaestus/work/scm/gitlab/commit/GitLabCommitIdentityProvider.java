@@ -173,7 +173,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         try {
             return connections
                     .findForRequests(scopeId)
-                    .filter(source -> source.kind() == IntegrationKind.GITLAB
+                    .filter(source -> IntegrationKind.GITLAB.equals(source.kind())
                             && serverUrl.equals(source.serverUrl())
                             && connections.hasToken(scopeId, IntegrationKind.GITLAB));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
