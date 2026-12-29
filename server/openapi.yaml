@@ -17311,7 +17311,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: A workspace admin withdrew this feedback
+          description: "A workspace admin withdrew this feedback, or the response\
+            \ changed since the page showed it (problem type changed-since-shown)"
         "4XX":
           content:
             application/problem+json:
@@ -19511,10 +19512,10 @@ paths:
         \ were created, a board review by the UTC day of it, results by when they\
         \ were recorded and feedback by when it was created. By default the range\
         \ is split into UTC days, weeks or months, by its length. Review and result\
-        \ counts are exact. Results exclude board reviews and Calibration. Feedback\
-        \ counts include only readable pieces. The range is widened to whole UTC days:\
-        \ from rounds down and to rounds up to a UTC midnight, and the response's\
-        \ from and to give the range counted."
+        \ counts are exact. Results include only operational reviews. Feedback counts\
+        \ include only readable pieces. The range is widened to whole UTC days: from\
+        \ rounds down and to rounds up to a UTC midnight, and the response's from\
+        \ and to give the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -20760,10 +20761,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The review has not finished, its repository source is unavailable,\
-            \ Hephaestus last recorded the repository as not public, or no sync confirmed\
-            \ it public within the maximum age: the export covers public repositories\
-            \ only (ADR 0125 decision 7)"
+          description: "The review has not finished, or its repository source is unavailable"
         "422":
           content:
             application/problem+json:
@@ -20968,8 +20966,6 @@ paths:
       - Practice Standings
   /workspaces/{workspaceSlug}/practices/tiles:
     get:
-      description: A middle half shows when at least 5 developers besides the reader
-        are counted in the window and its ends do not meet.
       operationId: getPracticeWorkspaceTiles
       parameters:
       - description: Workspace slug
@@ -21011,9 +21007,8 @@ paths:
       - practices-across-workspace
   /workspaces/{workspaceSlug}/practices/workspace-overview:
     get:
-      description: "Counts developers, never names them. A split shows all its parts\
-        \ or only its total, and a count of 1 to 4 developers shows as null. The splits\
-        \ count every developer's current standing once and take no window."
+      description: "Counts developers, never names them. The splits count every developer's\
+        \ current standing once and take no window."
       operationId: getPracticeWorkspaceOverview
       parameters:
       - description: Workspace slug
@@ -24002,8 +23997,7 @@ components:
         memberCount:
           type: integer
           format: int32
-          description: Members the workspace's member list shows. Absent for 1 to
-            4
+          description: Members the workspace's member list shows
         ownerLogin:
           type: string
         providerType:
@@ -24018,6 +24012,7 @@ components:
       - displayName
       - hasOwner
       - id
+      - memberCount
       - status
       - workspaceSlug
     AiChoice:
@@ -28274,11 +28269,20 @@ components:
     FeedbackResponse:
       type: object
       properties:
+        adminsMayRead:
+          type: boolean
+          description: Whether the workspace admins can read this response. A change
+            never opens one. Absent when there is no response.
         comment:
           type: string
         createdAt:
           type: string
           format: date-time
+        id:
+          type: string
+          format: uuid
+          description: "The id of this response, which a change of it names as replacesId.\
+            \ Absent when there is no response."
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
         usefulness:
@@ -28287,16 +28291,26 @@ components:
       type: object
       description: The complete response to delivered feedback
       properties:
+        adminsMayRead:
+          type: boolean
+          description: Whether the page told the person that the workspace admins
+            can read this response. Without it the response is closed to them. A change
+            never opens a response that was closed.
         comment:
           type: string
-          description: "Optional note. Only the recipient reads it, a disagreement's\
-            \ included."
+          description: Optional note
           maxLength: 2000
           minLength: 0
         removeComment:
           type: boolean
           description: "With DISAGREE, also removes the comments that Hephaestus posted\
             \ about this point. A later response does not bring them back."
+        replacesId:
+          type: string
+          format: uuid
+          description: "The id of the response that the page showed, or nothing when\
+            \ it showed none. With adminsMayRead, the server refuses the request when\
+            \ another response is the current one. A retry with the same content succeeds."
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
           description: What the recipient decided to do with the feedback
@@ -30800,8 +30814,10 @@ components:
       properties:
         count:
           type: integer
-          format: int32
-          description: active accounts with no other sign-in; absent for 1 to 4
+          format: int64
+          description: active accounts with no other sign-in
+      required:
+      - count
     LoginProviderProviderType:
       type: string
       enum:
@@ -32828,16 +32844,19 @@ components:
       - identities
     PersonDataStore:
       type: object
-      description: |-
-        One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
-         a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+      description: One store that the erasure covers.
       properties:
         name:
           type: string
+        records:
+          type: integer
+          format: int64
+          description: How many records of the person the request found in this store
         state:
           $ref: "#/components/schemas/PersonDataAdminPersonDataStoreState"
       required:
       - name
+      - records
       - state
     PersonDataWaitingFor:
       type: string
@@ -34007,15 +34026,14 @@ components:
           type: string
         kind:
           type: string
-        ownTrialId:
-          type: string
-          format: uuid
-          description: the caller's newest trial in that state; absent when only other
-            admins started one
         slug:
           type: string
         state:
           $ref: "#/components/schemas/PracticeState"
+        trialId:
+          type: string
+          format: uuid
+          description: "the newest trial in that state, whoever started it"
         trialState:
           $ref: "#/components/schemas/PracticeTrialState"
           description: |-
@@ -34555,8 +34573,8 @@ components:
         lastTrialId:
           type: string
           format: uuid
-          description: The newest test of the same check that you started; absent
-            when you started none
+          description: "The newest test of the same check, whoever started it; absent\
+            \ when nobody started one"
         needsExpectation:
           type: boolean
           description: Whether the publication needs an answer to the question if
@@ -34701,8 +34719,8 @@ components:
             $ref: "#/components/schemas/WorkspaceGroupSplit"
         includesEarlierReviews:
           type: boolean
-          description: "Whether at least 5 counted developers have a standing read\
-            \ only from earlier reviews, which carry no current proof"
+          description: "Whether a counted developer has a standing read only from\
+            \ earlier reviews, which carry no current proof"
         openFeedback:
           $ref: "#/components/schemas/WorkspaceTile"
           description: "The reader's open feedback, open now, counted by the rule\
@@ -34720,15 +34738,13 @@ components:
       properties:
         includesEarlierReviews:
           type: boolean
-          description: Whether at least 5 developers counted in the window have a
-            standing read only from earlier reviews
+          description: Whether a developer counted in the window has a standing read
+            only from earlier reviews
         peopleWithAStandingInWindow:
-          type:
-          - "null"
-          - integer
+          type: integer
           format: int32
           description: "Developers with a standing in the window, the developers the\
-            \ tiles compare. Null for 1 to 4"
+            \ tiles compare"
         practicesGoingWell:
           $ref: "#/components/schemas/WorkspaceTile"
           description: The reader's practices going well
@@ -34977,6 +34993,9 @@ components:
           type: integer
           format: int64
         minPeople:
+          type: integer
+          format: int32
+        people:
           type: integer
           format: int32
         practiceSlug:
@@ -35920,7 +35939,7 @@ components:
             \ and review"
         reviewedPeople:
           type: integer
-          format: int32
+          format: int64
           description: distinct people with an observation recorded in the period
         reviewedWork:
           type: integer
@@ -37734,9 +37753,10 @@ components:
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name. What this read shows of the review's content. HIDDEN: the review\
         \ is of a board, which only the members who open that board read. This read\
-        \ shows its status, cost, and coverage by process state. Each of its times\
-        \ is the start of its UTC day, and a list sorts and filters it by that day.\
-        \ Its practices is empty and its results is null."
+        \ shows its status, cost, and coverage by process state. A review's details\
+        \ also name the person who asked for it. Each of its times is the start of\
+        \ its UTC day, and a list sorts and filters it by that day. Its practices\
+        \ is empty and its results is null."
       examples:
       - SHOWN
       - HIDDEN
@@ -37924,6 +37944,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
+        requestedBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+            description: "Who requested the review. Null for a review that no person\
+              \ requested, and after the erasure of the person"
+          - type: "null"
+          description: "Who requested the review. Null for a review that no person\
+            \ requested, and after the erasure of the person"
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
@@ -37992,6 +38020,7 @@ components:
       - origin
       - practices
       - progress
+      - requestedBy
       - results
       - runtime
       - sealedAt
@@ -38050,13 +38079,11 @@ components:
         person:
           anyOf:
           - $ref: "#/components/schemas/ReviewPerson"
-            description: "The developer of feedback on the work, which names them\
-              \ as the work does. Null for feedback on a practice page or in a conversation\
-              \ (ADR 0125)"
+            description: "The developer whom the feedback is for. Null for feedback\
+              \ in a conversation, and for a developer who is no longer a member"
           - type: "null"
-          description: "The developer of feedback on the work, which names them as\
-            \ the work does. Null for feedback on a practice page or in a conversation\
-            \ (ADR 0125)"
+          description: "The developer whom the feedback is for. Null for feedback\
+            \ in a conversation, and for a developer who is no longer a member"
         replacesId:
           type:
           - string
@@ -38194,18 +38221,26 @@ components:
         person:
           anyOf:
           - $ref: "#/components/schemas/ReviewPerson"
-            description: "The developer of feedback on the work, which names them\
-              \ as the work does. Null for feedback on a practice page or in a conversation\
-              \ (ADR 0125)"
+            description: "The developer whom the feedback is for. Null for feedback\
+              \ in a conversation, and for a developer who is no longer a member"
           - type: "null"
-          description: "The developer of feedback on the work, which names them as\
-            \ the work does. Null for feedback on a practice page or in a conversation\
-            \ (ADR 0125)"
+          description: "The developer whom the feedback is for. Null for feedback\
+            \ in a conversation, and for a developer who is no longer a member"
         replacesId:
           type:
           - string
           - "null"
           format: uuid
+        response:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackResponse"
+            description: "The developer's answer, rating and note. Null without one,\
+              \ for feedback in a conversation, and for a response given before its\
+              \ page said that admins can read it"
+          - type: "null"
+          description: "The developer's answer, rating and note. Null without one,\
+            \ for feedback in a conversation, and for a response given before its\
+            \ page said that admins can read it"
         resultCount:
           type: integer
           format: int32
@@ -38246,6 +38281,7 @@ components:
       - markedComment
       - person
       - replacesId
+      - response
       - resultCount
       - reviewId
       - sends
@@ -41309,11 +41345,6 @@ components:
           - string
           - "null"
           format: date-time
-        repositoryVisibility:
-          $ref: "#/components/schemas/ScanRepositoryVisibility"
-          description: "Whether the scanned repository is public, as Hephaestus last\
-            \ recorded it and a sync confirmed it recently. The SARIF export covers\
-            \ public repositories only (ADR 0125 decision 7)."
         withheldProofPairs:
           type: integer
           format: int32
@@ -41321,7 +41352,6 @@ components:
       - expired
       - expiredProofPairs
       - rawRetentionEndsAt
-      - repositoryVisibility
       - withheldProofPairs
     ScanCounts:
       type: object
@@ -41598,12 +41628,6 @@ components:
       - previousProblemId
       - problem
       - resultId
-    ScanRepositoryVisibility:
-      type: string
-      enum:
-      - PUBLIC
-      - NOT_PUBLIC
-      - UNCONFIRMED
     ScopeEvidence:
       type: object
       properties:
@@ -45122,16 +45146,12 @@ components:
       type: object
       description: "How the developers with a standing split across one practice group\
         \ or one practice, counted in developers: a part per verdict, none yet, and\
-        \ their total. A split with a part of 1 to 4, or with every developer in one\
-        \ part, shows only its total"
+        \ their total."
       properties:
         noneYet:
-          type:
-          - "null"
-          - integer
+          type: integer
           format: int32
-          description: Developers the page counts who have no verdict here. Null when
-            the split shows only its total
+          description: Developers the page counts who have no verdict here
         parts:
           type: array
           description: "Developers at each verdict, Needs attention, Mixed feedback\
@@ -45139,12 +45159,10 @@ components:
           items:
             $ref: "#/components/schemas/WorkspaceSplitPart"
         people:
-          type:
-          - "null"
-          - integer
+          type: integer
           format: int32
           description: "Every developer the split counts, the parts and none yet together,\
-            \ the reader included when counted. Null for 1 to 4"
+            \ the reader included when counted"
       required:
       - noneYet
       - parts
@@ -45154,12 +45172,9 @@ components:
       description: The developers at one verdict in a split
       properties:
         people:
-          type:
-          - "null"
-          - integer
+          type: integer
           format: int32
-          description: "Developers at the verdict, the reader included when counted.\
-            \ Null when the split shows only its total"
+          description: "Developers at the verdict, the reader included when counted"
         standing:
           $ref: "#/components/schemas/WorkspaceSplitsVerdict"
           description: The verdict the part counts
@@ -45236,11 +45251,11 @@ components:
         middle:
           anyOf:
           - $ref: "#/components/schemas/WorkspaceRange"
-            description: "The workspace's middle half; absent while fewer than 5 other\
-              \ developers are counted, or when its ends meet"
+            description: "The middle half of the other developers counted. Null without\
+              \ another developer, and for a figure without a range"
           - type: "null"
-          description: "The workspace's middle half; absent while fewer than 5 other\
-            \ developers are counted, or when its ends meet"
+          description: "The middle half of the other developers counted. Null without\
+            \ another developer, and for a figure without a range"
         yours:
           type: integer
           format: int32

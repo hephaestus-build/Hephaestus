@@ -75,24 +75,16 @@ export const Empty = meta.story({
 		await expect(canvas.getByText("No activity in the last 30 days.")).toBeVisible();
 	},
 });
-/** Read the recorded cause for the same window as the feedback figures. */
+/** The tooltip groups the same reasons as the feedback list for the selected period. */
 export const StopReasons = meta.story({
-	args: {
-		overview: {
-			status: "ready",
-			stale: false,
-			overview: {
-				...period.overview,
-				failedReviews: { EXECUTION_FAILED: 2 },
-				withheldFeedback: { NOTHING_NEW: 1, COMPOSER_WITHHELD: 1 },
-			},
-		},
-	},
 	play: async ({ canvas, userEvent }) => {
 		const held = canvas.getByRole("link", { name: /^\d+ withheld$/u });
 		await userEvent.hover(held);
-		await expect(await screen.findByText(/There was nothing new to send/u)).toBeVisible();
-		await expect(screen.getByText(/The draft left this feedback out/u)).toBeVisible();
+		await expect(
+			await screen.findByText(
+				`${period.overview.feedback?.withheld ?? 0} · Not sent. Hephaestus does not show the reason here.`,
+			),
+		).toBeVisible();
 		await userEvent.unhover(held);
 	},
 });

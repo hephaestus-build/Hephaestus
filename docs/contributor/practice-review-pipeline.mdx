@@ -638,12 +638,14 @@ If a writer refuses AI, the model gateway sends nothing:
 
 ### What staff read of a private reason
 
-Workspace admins read the recorded feedback stop reason in the list, filter, counts and detail.
-The research export applies its own disclosure rules.
+[ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 gives admins the exact reason. The code does not follow it yet.
+The rows keep the exact reason, and the person reads it on their own pages.
+Today a staff read replaces it with a reason that also has other causes:
 
 | Stored | Staff read | Where |
 | --- | --- | --- |
-| `CONSENT_WITHHELD` of a practice | `WORK_NOT_PERMITTED` | Reviews, coverage, item traces, trials and scan reports |
+| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
+| `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
 | The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The steps of a personal review | None of them. Which steps ran can show that the review found something | The steps of a review, over HTTP and MCP (`ReviewRunDetails`) |
@@ -1970,9 +1972,9 @@ When only part of a result remains, the composer receives the remaining problems
 It does not receive the result summary or explanation.
 The practice-page composer also skips history occurrences that carry an answered problem.
 If an answer leaves a destination or a private practice with no eligible candidates, the server records `NOTHING_NEW`.
-The feedback counts distinguish `NOTHING_NEW` from `COMPOSER_WITHHELD`.
+Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer stays quiet.
 
-Staff can check the stop reason of each withheld copy.
+For older feedback with a held copy beside sent copies, staff see only the visible copies.
 The visible copies keep their original IDs and positions.
 
 A composition plan counts answers to other reviews that the developer gave before the plan's first admission.

@@ -79,10 +79,7 @@ import {
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
-import {
-	adminWithheldText,
-	type FEEDBACK_DESTINATION_DEFS,
-} from "@/components/practice-vocabulary/feedback-destination-defs";
+import type { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import type { KnownReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
 import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -614,9 +611,7 @@ const LONG_BODY = [
 	"without HTTP.",
 ].join("\n");
 
-// Include private practice-page text to prove admin surfaces withhold it.
-export const PRIVATE_FEEDBACK_TEXT =
-	"Private to Barbara: the runbook's first step is the one a tired reader most needs.";
+export const PRACTICE_PAGE_TEXT = "The runbook's first step is the one a tired reader most needs.";
 
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
@@ -1255,9 +1250,8 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				from: ["11111111-5555-5555-5555-555555555555"],
 			},
 			{
-				// Supply private text deliberately; the story must prove it stays hidden.
 				id: "44444444-5555-5555-5555-555555555555",
-				body: PRIVATE_FEEDBACK_TEXT,
+				body: PRACTICE_PAGE_TEXT,
 				destination: "PRACTICE_PAGE",
 				state: "DELIVERED",
 				composedAt: "2026-07-25T11:33:00Z",
@@ -1579,7 +1573,7 @@ const BODY_PREVIEW_LENGTH = 320;
 const MINUTE = 60_000;
 
 function adminBody(spec: FeedbackSpec): string | null {
-	return adminWithheldText(spec.destination) === undefined ? (spec.body ?? null) : null;
+	return spec.destination === "CONVERSATION" ? null : (spec.body ?? null);
 }
 
 function preview(spec: FeedbackSpec) {
@@ -1587,7 +1581,7 @@ function preview(spec: FeedbackSpec) {
 	return {
 		bodyPreview: body?.slice(0, BODY_PREVIEW_LENGTH) ?? null,
 		bodyTruncated: (body?.length ?? 0) > BODY_PREVIEW_LENGTH,
-		textHidden: adminWithheldText(spec.destination) !== undefined,
+		textHidden: false,
 		unverifiedHistory: false,
 	};
 }
@@ -2118,8 +2112,7 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
-		// Only feedback on the work names its developer, as the work does (ADR 0125).
-		person: spec.destination === "ON_WORK" ? developerOfFeedback(review) : null,
+		person: spec.destination === "CONVERSATION" ? null : developerOfFeedback(review),
 		destination: spec.destination,
 		state: spec.state,
 		stopReason: spec.stopReason ?? null,
@@ -2166,6 +2159,7 @@ export function feedbackDetail(
 	return {
 		...toFeedback(review, item),
 		body: adminBody(item),
+		response: null,
 		basis,
 		copies,
 		sends: sendsOf(item, copies),
@@ -2614,6 +2608,7 @@ function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetai
 	const usage = usageOf(jobs ?? []);
 	return {
 		...summary,
+		requestedBy: null,
 		runtime: jobs === null ? null : { firstStartedAt: null, jobs },
 		cost: costOf(usage),
 		usage,

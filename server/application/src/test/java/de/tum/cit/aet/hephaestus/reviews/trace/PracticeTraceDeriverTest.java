@@ -70,7 +70,7 @@ class PracticeTraceDeriverTest {
                 List.of()));
         assertThat(trace.withheldReasons())
                 .singleElement()
-                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.WORK_NOT_PERMITTED));
+                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE));
     }
 
     @ParameterizedTest

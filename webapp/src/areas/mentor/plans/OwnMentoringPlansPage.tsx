@@ -59,15 +59,7 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	const headingId = useId();
 	return (
 		<PageLayout width="focused">
-			<PageHeader
-				title={PAGE_LABELS["your-mentoring-plans"]}
-				description={
-					state.status === "ready" && state.plans.length > 0
-						? "Only you can see your progress and changes to milestone dates."
-						: undefined
-				}
-				headingId={headingId}
-			/>
+			<PageHeader title={PAGE_LABELS["your-mentoring-plans"]} headingId={headingId} />
 			{state.status === "loading" && (
 				<div role="region" aria-label="Loading your plans" aria-busy="true" className="space-y-3">
 					<Skeleton className="h-8 w-64 max-w-full" />

@@ -444,6 +444,7 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	const source = reviewById.get(entry.id);
 	return {
 		...facts,
+		requestedBy: null,
 		practices: plannedPractices(entry),
 		feedbackAfterReview: fixtureFeedbackDecision(entry),
 		item: { ...item, removedAt: undefined },

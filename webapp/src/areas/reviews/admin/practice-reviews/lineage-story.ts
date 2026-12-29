@@ -107,7 +107,7 @@ export interface RailStage {
  * unknown one, so the words hold for both and never say that a record is gone.
  */
 export const TRACE_COVERS =
-	"You can trace operational reviews. Personal reviews and trials started by other admins are private.";
+	"You can trace operational reviews. Personal reviews stay off this trace.";
 
 /** The siblings the simple story folds into one line. */
 export interface StorySiblings {

@@ -271,7 +271,7 @@ export const ObservationsTab = meta.story({
 			result.id === detailResult.id ? observationDetail(detailResult) : undefined,
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		await expect(screen.getByRole("tab", { name: "Guide" })).toHaveAttribute(
 			"aria-selected",
 			"false",
@@ -322,7 +322,7 @@ export const SelectedObservation = meta.story({
 	play: async () => {
 		const history = await screen.findByRole("list", { name: "Reviews" });
 		await expectSettledVisible(history);
-		const observations = screen.getByRole("tabpanel", { name: /^Observations/u });
+		const observations = screen.getByRole("tabpanel", { name: /^Results/u });
 		await expect(
 			within(observations).getByRole("searchbox", { name: "Search results" }),
 		).toHaveValue(detailResult.item.label);
@@ -351,7 +351,7 @@ export const SelectedObservation = meta.story({
 			within(guide).getByRole("heading", { level: 3, name: /^Practice guide · \d+ min read$/u }),
 		).toBeVisible();
 
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		const back = await screen.findByRole("list", { name: "Reviews" });
 		await expect(within(back).getByText(newestSummary)).toBeVisible();
 		await expect(screen.queryByRole("region", { name: "Introduction" })).not.toBeInTheDocument();
@@ -425,7 +425,7 @@ export const SelectedObservationStillLoading = meta.story({
 		selectedObservation: { status: "loading" },
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		screen.getByText("Loading the result you opened…");
 		await expect(screen.queryByText("No results match your filters")).not.toBeInTheDocument();
 	},
@@ -459,12 +459,10 @@ export const SelectedObservationRefused = meta.story({
 export const ObservationsFilters = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		const range = screen.getByRole("radiogroup", { name: "Timeframe" });
 		// In the tab row, right of Guide: one setting for the Feedback and the Observations tab.
-		await expect(screen.getByRole("tabpanel", { name: /^Observations/u })).not.toContainElement(
-			range,
-		);
+		await expect(screen.getByRole("tabpanel", { name: /^Results/u })).not.toContainElement(range);
 		await expect(screen.getByRole("tablist", { name: "Practice" }).parentElement).toContainElement(
 			range,
 		);
@@ -495,7 +493,7 @@ export const ObservationsFilters = meta.story({
 		await expect(within(history).queryByText(newestSummary)).not.toBeInTheDocument();
 		// The tab's name carries the count; a screen reader hears it in a status of its own.
 		await expect(screen.getByRole("tab", { name: "Results 1" })).toBeVisible();
-		const observationsPanel = screen.getByRole("tabpanel", { name: /^Observations/u });
+		const observationsPanel = screen.getByRole("tabpanel", { name: /^Results/u });
 		await expect(within(observationsPanel).getByRole("status")).toHaveTextContent(
 			"1 result shown.",
 		);
@@ -587,7 +585,7 @@ export const RequestedReviewClean = meta.story({
 		feed: { ...readyFeed, reviews: [requestedCleanReview, ...detailReviews] },
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Results/u }));
 		await expect(screen.getAllByText("Needs attention")).not.toHaveLength(0);
 		await expect(
 			screen.getByText(/A requested review is evidence only and does not change your standing\./u),
@@ -619,7 +617,7 @@ export const FeedbackCardFromAnObservation = meta.story({
 			args.markedFeedbackId === undefined ? 0 : 1,
 		);
 		// Once per arrival: to Observations and back, the sheen does not play again.
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await userEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(document.querySelector("[data-arrival-highlight]")).toBeNull();
@@ -735,7 +733,7 @@ export const FeedbackCardOutsideTimeframe = meta.story({
 			expect(document.querySelector("[data-arrival-highlight]")).toBeNull(),
 		);
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
-		await userEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		await userEvent.click(screen.getByRole("tab", { name: /^Results/u }));
 		await userEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		await expect(screen.getByRole("article", { name: title })).toBeVisible();
@@ -1062,7 +1060,7 @@ export const CompleteObservationPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expect(window.innerWidth).toBe(320);
-		const heading = await screen.findByRole("tabpanel", { name: /^Observations/u });
+		const heading = await screen.findByRole("tabpanel", { name: /^Results/u });
 		await expectSettledVisible(heading);
 		await expect(
 			screen.getByText("Move the class in one commit and add the cache in the next."),

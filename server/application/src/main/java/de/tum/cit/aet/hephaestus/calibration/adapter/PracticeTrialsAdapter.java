@@ -21,10 +21,10 @@ class PracticeTrialsAdapter implements PracticeTrials, DraftErasure {
     private final TrialReviews trials;
 
     @Override
-    public Map<Long, Tried> tried(long workspaceId, Set<Long> versionIds, long readerId) {
+    public Map<Long, Tried> tried(long workspaceId, Set<Long> versionIds) {
         var sameQuestion = digests.sameQuestion(workspaceId, versionIds);
         var asked = sameQuestion.values().stream().flatMap(Set::stream).collect(toUnmodifiableSet());
-        return TriedQuestions.of(sameQuestion, trials.runs(workspaceId, asked), readerId);
+        return TriedQuestions.of(sameQuestion, trials.runs(workspaceId, asked));
     }
 
     @Override

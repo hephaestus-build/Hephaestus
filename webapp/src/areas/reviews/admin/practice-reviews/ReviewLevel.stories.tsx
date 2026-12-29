@@ -30,6 +30,7 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
 	personalReview,
+	reviewAccounts,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
@@ -244,12 +245,28 @@ export const BoardReview = meta.story({
 	},
 });
 
-/** A running board review offers no cancel here. */
+/** Under how the review started, the person who asked for it. */
+export const RequestedByAPerson = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			origin: "REQUEST",
+			requestedBy: reviewAccounts.grace,
+		}),
+	},
+	play: async () => {
+		await expect(factValue(await settledDrawerPanel(), "Started by")).toHaveTextContent(
+			"Grace Hopper",
+		);
+	},
+});
+
+/** An admin can cancel a running board review. */
 export const BoardReviewRunning = meta.story({
 	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("button", { name: /Cancel/u })).toBeNull();
+		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
 	},
 });
@@ -547,7 +564,7 @@ export const NothingPostedForAReasonNotShown = meta.story({
 	},
 	play: async () => {
 		await expect(factValue(await settledDrawerPanel(), "Feedback")).toHaveTextContent(
-			"Nothing was posted on the work. The recipient already answered.",
+			"Nothing was posted on the work. Hephaestus does not show the reason here.",
 		);
 	},
 });
@@ -865,7 +882,7 @@ export const ScanWithManyRuns = meta.story({
 			panel.queryByRole("link", { name: "See every review of this work" }),
 		).not.toBeInTheDocument();
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
+		await expect(panel.queryByText(/results and feedback/u)).not.toBeInTheDocument();
 		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
 			expect.stringContaining(`/reviews/${reviewDetailScanManyJobs.id}/report`),

@@ -285,7 +285,7 @@ function ReviewMarkers({ review }: { review: ReviewSummary }) {
 	);
 }
 
-/** How the review started. It names no requester: a staff list names nobody (ADR 0125). */
+/** How the review started. Its details name who asked for it. */
 function StartedBy({ review }: { review: ReviewSummary }) {
 	return (
 		<span className="flex min-h-6 items-center">

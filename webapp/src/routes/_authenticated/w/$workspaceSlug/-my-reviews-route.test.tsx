@@ -5,6 +5,7 @@ import { assert, beforeAll, beforeEach, expect, it, onTestFinished } from "vites
 
 import type { EvidenceCitation, ReviewTraceResult } from "@/api/types.gen";
 import {
+	reviewAccounts,
 	reviewFeedback,
 	resultDetail,
 	reviewDetailCompleted,
@@ -212,6 +213,8 @@ it("shows an admin personal review status without opening the result or agent re
 				item,
 				status: "COMPLETE",
 				audience: "PERSONAL",
+				origin: "REQUEST",
+				requestedBy: reviewAccounts.grace,
 				feedbackAfterReview: null,
 				results: null,
 				runtime: null,
@@ -225,6 +228,7 @@ it("shows an admin personal review status without opening the result or agent re
 	);
 	renderRouteAtWithRouter(detail);
 	await screen.findByText("Only the person can read the results.", undefined, ROUTE_RENDER_WAIT);
+	screen.getByText("Requested by Grace Hopper");
 	expect(screen.queryByText(metOwnResult.practiceName)).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: /^Workflow\b/u }));
 	await screen.findByText("The workflow log is unavailable to you.");

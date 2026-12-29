@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { split, totalOnly } from "@/stories/practices-across-the-workspace-story-data";
+import { split } from "@/stories/practices-across-the-workspace-story-data";
 
 import { LevelSplit, WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
@@ -48,33 +48,14 @@ export const Default = meta.story({
 /** The parts and the You bracket carry colour meaning, so dark mode is drawn, not assumed. */
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-/**
- * A part would hold 1 to 4, or everyone sits in one part: the server sends the total only, and the
- * bar is one dotted track that says why without saying which.
- */
-export const SpreadHidden = meta.story({
-	args: { split: totalOnly(28), yourStanding: "STRENGTH" },
+/** One developer: the bar is their one part. */
+export const OneDeveloper = meta.story({
+	args: { split: split(0, 1, 0, 0) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace. Their split stays hidden to protect small counts.",
+			"1 developer in this workspace: 0 Needs attention, 1 Mixed feedback, 0 Going well, 0 none yet. You are in the Mixed feedback part.",
 		);
-		await expect(
-			canvas.getByText("Their split stays hidden to protect small counts."),
-		).toBeVisible();
-		await expect(canvas.getByText("28 developers")).toBeVisible();
-		// No part to stand over, so no bracket: the reader's own standing is on their Practice profile.
-		await expect(canvas.queryByText("You")).toBeNull();
-	},
-});
-
-/** Fewer than 5 developers in total: the server sends no cell and no total, so the track stays empty. */
-export const TooFewToSplit = meta.story({
-	args: { split: totalOnly(null), yourStanding: undefined },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("img")).toBeNull();
-		await expect(
-			canvas.getByText("Fewer than 5 developers have a standing here, so the split stays hidden."),
-		).toBeVisible();
+		await expect(canvas.getByText("1 developer")).toBeVisible();
 	},
 });
 

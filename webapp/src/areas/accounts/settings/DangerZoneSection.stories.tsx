@@ -362,7 +362,7 @@ export const DeliveredRecords = meta.story({
 		await expect(
 			canvas.getByRole("heading", { name: "Records for your access request" }),
 		).toBeVisible();
-		await expect(canvas.getByText(/Only you can download them/u)).toBeVisible();
+		await expect(canvas.getByText(/prepared these records for your request/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Download records" }));
 		await expect(args.dataExport.onDownloadDelivered).toHaveBeenCalledWith(
 			"11111111-1111-1111-1111-111111111111",

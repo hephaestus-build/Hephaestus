@@ -47,7 +47,14 @@ export const Ready = meta.story({
 			canvas.getByRole("button", { name: "Allow" }).closest("[data-agent-hidden]"),
 		).not.toBeNull();
 		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
-		await expect(canvas.getByText(/The client cannot read source code/u)).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/the results and the output of the steps, which can quote code\. Read the feedback shared with people, and the answers that workspace admins can read/u,
+			),
+		).toBeVisible();
+		await expect(
+			canvas.getByText(/never covers a person’s conversation with Hephaestus/u),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();

@@ -64,6 +64,7 @@ import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { accountName } from "@/lib/account-name";
 import { durationBetween, durationText, formatCalendarDate } from "@/lib/dates";
 import { ITEM_KIND, reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
 import { pageHead } from "@/lib/page-title";
@@ -439,7 +440,9 @@ function reviewPageState(
 				: undefined,
 			elapsed: visible ? elapsed(detail.createdAt, detail.completedAt) : undefined,
 			cost: visible && detail.cost.priced ? costText(detail.cost, detail.usage) : undefined,
-			startedBy: visible ? reads.startedBy : undefined,
+			startedBy: detail.requestedBy
+				? `Requested by ${accountName(detail.requestedBy)}`
+				: reads.startedBy,
 			files: fileSummary(reads.fileCount),
 			outcomes:
 				visible && detail.audience !== "PERSONAL" ? (detail.results ?? undefined) : undefined,

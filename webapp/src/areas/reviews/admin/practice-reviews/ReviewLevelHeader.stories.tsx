@@ -36,7 +36,7 @@ export const Default = meta.story({
 			"Controllers stay thin",
 		);
 		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(
-			"Practice reviewsObservation",
+			"Practice reviewsResult",
 		);
 	},
 });

@@ -420,9 +420,9 @@ export type AdminWorkspaceView = {
 	hasOwner: boolean;
 	id: number;
 	/**
-	 * Members the workspace's member list shows. Absent for 1 to 4
+	 * Members the workspace's member list shows
 	 */
-	memberCount?: number;
+	memberCount: number;
 	ownerLogin?: string;
 	providerType?: IdentityProviderType;
 	status: WorkspaceStatus;
@@ -2978,8 +2978,16 @@ export type FeedbackRequest = {
 export type FeedbackResolution = string;
 
 export type FeedbackResponse = {
+	/**
+	 * Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.
+	 */
+	adminsMayRead?: boolean;
 	comment?: string;
 	createdAt?: string;
+	/**
+	 * The id of this response, which a change of it names as replacesId. Absent when there is no response.
+	 */
+	id?: string;
 	resolution?: FeedbackResolution;
 	usefulness?: FeedbackUsefulness;
 };
@@ -2989,13 +2997,21 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Optional note. Only the recipient reads it, a disagreement's included.
+	 * Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.
+	 */
+	adminsMayRead?: boolean;
+	/**
+	 * Optional note
 	 */
 	comment?: string;
 	/**
 	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
 	 */
 	removeComment?: boolean;
+	/**
+	 * The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.
+	 */
+	replacesId?: string;
 	/**
 	 * What the recipient decided to do with the feedback
 	 */
@@ -4642,9 +4658,9 @@ export type LlmUsageByJobType = {
  */
 export type LoginProviderDependentAccounts = {
 	/**
-	 * active accounts with no other sign-in; absent for 1 to 4
+	 * active accounts with no other sign-in
 	 */
-	count?: number;
+	count: number;
 };
 
 export type LoginProviderProviderType =
@@ -5902,11 +5918,14 @@ export type PersonDataScope = {
 };
 
 /**
- * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
- * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+ * One store that the erasure covers.
  */
 export type PersonDataStore = {
 	name: string;
+	/**
+	 * How many records of the person the request found in this store
+	 */
+	records: number;
 	state: PersonDataAdminPersonDataStoreState;
 };
 
@@ -6473,12 +6492,12 @@ export type PracticeProposal = {
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
-	/**
-	 * the caller's newest trial in that state; absent when only other admins started one
-	 */
-	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
+	/**
+	 * the newest trial in that state, whoever started it
+	 */
+	trialId?: string;
 	/**
 	 * whether the question of this definition was tried in this practice, whoever tried it, and whether
 	 * a trial gave an answer. A change that leaves the question the same keeps it
@@ -6714,7 +6733,7 @@ export type PracticeVersionStatus = {
 	 */
 	blockedReason?: string;
 	/**
-	 * The newest test of the same check that you started; absent when you started none
+	 * The newest test of the same check, whoever started it; absent when nobody started one
 	 */
 	lastTrialId?: string;
 	/**
@@ -6824,7 +6843,7 @@ export type PracticesAcrossWorkspace = {
 	 */
 	groups: Array<WorkspaceGroupSplit>;
 	/**
-	 * Whether at least 5 counted developers have a standing read only from earlier reviews, which carry no current proof
+	 * Whether a counted developer has a standing read only from earlier reviews, which carry no current proof
 	 */
 	includesEarlierReviews: boolean;
 	/**
@@ -6838,13 +6857,13 @@ export type PracticesAcrossWorkspace = {
  */
 export type PracticesAcrossWorkspaceTiles = {
 	/**
-	 * Whether at least 5 developers counted in the window have a standing read only from earlier reviews
+	 * Whether a developer counted in the window has a standing read only from earlier reviews
 	 */
 	includesEarlierReviews: boolean;
 	/**
-	 * Developers with a standing in the window, the developers the tiles compare. Null for 1 to 4
+	 * Developers with a standing in the window, the developers the tiles compare
 	 */
-	peopleWithAStandingInWindow: null | number;
+	peopleWithAStandingInWindow: number;
 	/**
 	 * The reader's practices going well
 	 */
@@ -6958,6 +6977,7 @@ export type ProblemDetail = {
 	limitBytes?: number;
 	maxAgeSeconds?: number;
 	minPeople?: number;
+	people?: number;
 	practiceSlug?: string;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
@@ -8328,7 +8348,7 @@ export type ReviewChange = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
  */
 export type ReviewContentState = string;
 
@@ -8415,6 +8435,10 @@ export type ReviewDetail = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
+	 * Who requested the review. Null for a review that no person requested, and after the erasure of the person
+	 */
+	requestedBy: AccountRef | null;
+	/**
 	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
@@ -8460,7 +8484,7 @@ export type ReviewFeedback = {
 	item: ItemRef | null;
 	location: FeedbackLocation;
 	/**
-	 * The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)
+	 * The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member
 	 */
 	person: ReviewPerson | null;
 	replacesId: string | null;
@@ -8506,10 +8530,14 @@ export type ReviewFeedbackDetail = {
 	 */
 	markedComment: MarkedCommentState | null;
 	/**
-	 * The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)
+	 * The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member
 	 */
 	person: ReviewPerson | null;
 	replacesId: string | null;
+	/**
+	 * The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it
+	 */
+	response: FeedbackResponse | null;
 	resultCount: number;
 	reviewId: string;
 	sends: Array<FeedbackSend>;
@@ -9826,10 +9854,6 @@ export type ScanAvailability = {
 	expired: boolean;
 	expiredProofPairs: number;
 	rawRetentionEndsAt: string | null;
-	/**
-	 * Whether the scanned repository is public, as Hephaestus last recorded it and a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).
-	 */
-	repositoryVisibility: ScanRepositoryVisibility;
 	withheldProofPairs: number;
 };
 
@@ -9927,8 +9951,6 @@ export type ScanReportProblem = {
 	problem: Problem;
 	resultId: string;
 };
-
-export type ScanRepositoryVisibility = "PUBLIC" | "NOT_PUBLIC" | "UNCONFIRMED";
 
 export type ScopeEvidence = {
 	selectedPeople: number;
@@ -12366,21 +12388,21 @@ export type WorkspaceSlackPreferences = {
 };
 
 /**
- * How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total. A split with a part of 1 to 4, or with every developer in one part, shows only its total
+ * How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total.
  */
 export type WorkspaceSplit = {
 	/**
-	 * Developers the page counts who have no verdict here. Null when the split shows only its total
+	 * Developers the page counts who have no verdict here
 	 */
-	noneYet: null | number;
+	noneYet: number;
 	/**
 	 * Developers at each verdict, Needs attention, Mixed feedback and Going well in that order
 	 */
 	parts: Array<WorkspaceSplitPart>;
 	/**
-	 * Every developer the split counts, the parts and none yet together, the reader included when counted. Null for 1 to 4
+	 * Every developer the split counts, the parts and none yet together, the reader included when counted
 	 */
-	people: null | number;
+	people: number;
 };
 
 /**
@@ -12388,9 +12410,9 @@ export type WorkspaceSplit = {
  */
 export type WorkspaceSplitPart = {
 	/**
-	 * Developers at the verdict, the reader included when counted. Null when the split shows only its total
+	 * Developers at the verdict, the reader included when counted
 	 */
-	people: null | number;
+	people: number;
 	/**
 	 * The verdict the part counts
 	 */
@@ -12436,7 +12458,7 @@ export type WorkspaceTestDay = {
  */
 export type WorkspaceTile = {
 	/**
-	 * The workspace's middle half; absent while fewer than 5 other developers are counted, or when its ends meet
+	 * The middle half of the other developers counted. Null without another developer, and for a figure without a range
 	 */
 	middle: WorkspaceRange | null;
 	/**
@@ -26897,7 +26919,7 @@ export type ReplaceOwnFeedbackResponseErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * A workspace admin withdrew this feedback
+	 * A workspace admin withdrew this feedback, or the response changed since the page showed it (problem type changed-since-shown)
 	 */
 	409: ProblemDetail;
 	/**
@@ -29205,7 +29227,7 @@ export type ExportReviewSarifData = {
 
 export type ExportReviewSarifErrors = {
 	/**
-	 * The review has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
+	 * The review has not finished, or its repository source is unavailable
 	 */
 	409: ProblemDetail;
 	/**
