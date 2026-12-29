@@ -70,6 +70,12 @@ const additions = files?.flatMap((file) => [...file.addedLines.values()]);
 const declaration = additions?.find((line) => line.text.includes("struct Balance: View"))?.evidence;
 ```
 
+**Repository.** For `scm.repository`, `work.parts()` lists the paths of the captured text files.
+The agent can read a listed file at `repos/reviewed/<path>` and cite the path without this prefix.
+For `scm.file`, the parts include the text of the selected file.
+Other kinds omit the repository tree by default.
+To include file contents, select `scm.repository.tree` in `sources` and use `files` to limit the selection.
+
 **Issue.** Cite the body that states the goal.
 For **Record the outcome of a closed issue**, the closed state alone cannot show what the team finished.
 

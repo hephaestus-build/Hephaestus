@@ -423,6 +423,52 @@ void test("parts use the capture of every supported kind and split long files by
 	}
 });
 
+void test("a repository lists its captured files and counts only files the agent opens", async (t) => {
+	const source = "scm.repository.tree";
+	const root = await folder(t, [
+		{ source, path: "context/item.json", text: "{}" },
+		...["LICENSE", "src/main.ts"].map((name) => ({
+			source,
+			path: name,
+			stagedPath: `repos/reviewed/${name}`,
+			text: "File contents stay on disk.",
+		})),
+	]);
+	const capture = await openCapture(root);
+	const scope = capture.scope([source], "scm.repository", {}, 12_000, {});
+	const shown = await scope.parts();
+	assert.deepEqual(
+		shown.flatMap(({ paths }) => paths),
+		["LICENSE", "src/main.ts"],
+	);
+	const parts = scope.resolveParts(shown.map(({ id }) => id));
+	const { system, prompt } = promptFor(
+		"Check the license.",
+		parts,
+		undefined,
+		[],
+		[],
+		true,
+		[],
+		15_000,
+	);
+	assert.match(system, /read.*repos\/reviewed\//iu);
+	assert.match(prompt, /"LICENSE"/u);
+	assert.match(prompt, /"src\/main.ts"/u);
+	assert.doesNotMatch(prompt, /File contents/u);
+	scope.observeParts(parts);
+	const before = await scope.reads();
+	assert.equal(before[0]?.read, 0);
+	scope.observeTools([{ tool: "read", on: "repos/reviewed/LICENSE", at: 1 }]);
+	const after = await scope.reads();
+	assert.deepEqual(after[0]?.missed, ["src/main.ts"]);
+	const selected = await scope.parts(undefined, ["LICENSE"]);
+	assert.deepEqual(
+		selected.flatMap(({ paths }) => paths),
+		["LICENSE"],
+	);
+});
+
 void test("model context sizes parts and prompts, and an oversized line keeps its number", () => {
 	assert.deepEqual(contextSize(128_000), { part: 192_000, prompt: 230_400 });
 	assert.deepEqual(contextSize(32_000), { part: 48_000, prompt: 57_600 });

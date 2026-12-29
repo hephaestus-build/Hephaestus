@@ -15,3 +15,6 @@ export const FIRST_SOURCES: readonly Source[] = [
 	"scm.issue.core",
 	"scm.issue.comments",
 ];
+
+export const REPOSITORY_FILES = `The work lists captured repository files. Use the read tool on repos/reviewed/<path> to inspect relevant files.
+Cite the listed path and a line from the file. A file name alone does not establish its contents.`;

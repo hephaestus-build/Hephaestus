@@ -1,6 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { createHash } from "node:crypto";
 
+import { REPOSITORY_FILES } from "../kits/scm/sources.ts";
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { isJsonObject } from "../lib/core/json.ts";
 import { errorWith } from "../lib/core/workflow-failure.ts";
@@ -109,9 +110,10 @@ For a change, cite the source file and its line from the hunk.
 
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
+	const files = parts.some(({ pieces }) => pieces.some((piece) => piece.listing === true));
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system: `${system}\n${finish}`,
+		system: [system, files && REPOSITORY_FILES, finish].filter(Boolean).join("\n"),
 		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
 }
