@@ -5,7 +5,7 @@ import { runInThisContext } from "node:vm";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readThemeCookie } from "./theme-cookie";
+import { readThemeCookie, themeCookie } from "./theme-cookie";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 
 function clearThemeCookie() {
@@ -40,6 +40,7 @@ function paintedTheme(): string | undefined {
 
 describe("ThemeProvider", () => {
 	afterEach(() => {
+		vi.restoreAllMocks();
 		clearThemeCookie();
 		document.documentElement.className = "";
 	});
@@ -85,18 +86,18 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
-	it("leaves a stored choice unchanged on mount", () => {
+	it("writes a stored choice again on mount, so that a visit renews it", () => {
 		setThemeCookie("dark");
 		const write = vi.spyOn(document, "cookie", "set");
 
 		render(<ThemeProvider defaultTheme="light" />);
 
-		expect(write).not.toHaveBeenCalled();
-		write.mockRestore();
+		expect(write).toHaveBeenCalledExactlyOnceWith(themeCookie("dark", false));
 	});
 
 	it("neither reads nor writes the cookie when it is not persistent", () => {
 		setThemeCookie("dark");
+		const write = vi.spyOn(document, "cookie", "set");
 
 		render(
 			<ThemeProvider defaultTheme="light" persistent={false}>
@@ -106,6 +107,7 @@ describe("ThemeProvider", () => {
 
 		expect(paintedTheme()).toBe("light");
 		fireEvent.click(screen.getByRole("button", { name: "System" }));
+		expect(write).not.toHaveBeenCalled();
 		expect(readThemeCookie(document.cookie)).toBe("dark");
 	});
 });

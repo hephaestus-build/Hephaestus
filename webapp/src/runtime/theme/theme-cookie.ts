@@ -1,6 +1,7 @@
 /**
- * The theme preference is one cookie on the host that serves the app. It is host-only: no other host
- * under the instance host, the docs site included, receives it (ADR 0200).
+ * The theme preference is a cookie that the app writes host-only on the host that serves it (ADR 0200).
+ * Each load writes the stored choice again. That write does not end a shared cookie from an earlier
+ * release: hosts under its domain receive that one until it expires or is cleared.
  * `public/theme-init.js` reads the same name and values before paint.
  */
 export const THEME_COOKIE = "hephaestus-theme";

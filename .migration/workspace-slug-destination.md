@@ -5,5 +5,5 @@
 
 The migration drops `workspace_slug_history.new_slug`.
 It keeps each row with the workspace ID, previous address and time of the rename.
-The previous release writes the deleted column when a workspace changes its address.
+The previous release reads and writes the deleted column.
 To go back, restore the verified backup from before the migration.

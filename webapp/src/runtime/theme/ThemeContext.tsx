@@ -4,6 +4,11 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 
 import { readThemeCookie, type Theme, themeCookie } from "./theme-cookie";
 
+function writeThemeCookie(theme: Theme) {
+	// oxlint-disable-next-line unicorn/no-document-cookie -- theme-init.js reads the choice synchronously before paint.
+	document.cookie = themeCookie(theme, window.location.protocol === "https:");
+}
+
 interface ThemeProviderProps {
 	children?: React.ReactNode;
 	defaultTheme?: Theme;
@@ -46,6 +51,17 @@ export function ThemeProvider({
 		return readThemeCookie(document.cookie) ?? defaultTheme;
 	});
 
+	// A browser counts the cookie's lifetime from its last write, so each visit renews the choice.
+	useEffect(() => {
+		if (!persistent) {
+			return;
+		}
+		const stored = readThemeCookie(document.cookie);
+		if (stored !== undefined) {
+			writeThemeCookie(stored);
+		}
+	}, [persistent]);
+
 	const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
 	const systemTheme = systemDark ? "dark" : "light";
 	const appliedTheme = theme === "system" ? systemTheme : theme;
@@ -71,8 +87,7 @@ export function ThemeProvider({
 		theme,
 		setTheme: (next: Theme) => {
 			if (persistent) {
-				// oxlint-disable-next-line unicorn/no-document-cookie -- theme-init.js reads the choice synchronously before paint.
-				document.cookie = themeCookie(next, window.location.protocol === "https:");
+				writeThemeCookie(next);
 			}
 			setTheme(next);
 		},
