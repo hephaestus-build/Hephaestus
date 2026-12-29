@@ -23,7 +23,7 @@ class AuthEventLoggerTest extends BaseUnitTest {
                 .when(writer)
                 .write(any());
 
-        AuthEventLogger logger = new AuthEventLogger(writer);
+        AuthEventLogger logger = new AuthEventLogger(writer, _ -> false);
 
         assertThat(logger.event(AuthEvent.EventType.IDENTITY_UNLINKED, AuthEvent.Result.SUCCESS)
                         .account(1L)

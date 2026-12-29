@@ -14,26 +14,22 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
-import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -75,81 +71,77 @@ public class ResultAdmissionWriter {
         var copyAuthority = assessment.copyAuthority();
         var admitted = new ArrayList<UUID>();
         var withheld = new ArrayList<WithheldItem>();
-        var seen = new HashSet<ReviewAssignmentId>();
-        for (var c : candidates.stream()
-                .sorted(Comparator.comparingLong(ResultCandidate::practiceId)
-                        .thenComparingLong(ResultCandidate::itemId))
-                .toList()) {
-            var id = new ReviewAssignmentId(reviewId, c.practiceId(), c.itemId());
-            if (!seen.add(id)) throw conflict("An assignment occurs twice in this request.");
-            var member = assignments.lock(ws, review, jobId, c);
-            var currentReason = assessment.reason(c.developerId());
-            if (currentReason != null) {
-                if (member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.STAGED)
-                    throw conflict("Current processing policy no longer permits this proof.");
-                member.withhold(currentReason);
-                member.setAttemptedAt(clock.instant());
-                withheld.add(new WithheldItem(c.practiceId(), c.itemId(), currentReason));
-                continue;
-            }
-            if (member.getState() == ReviewItemState.JUDGED) {
-                if (member.getDetail() == null
-                        || !member.getDetail().has("admissionAttempt")
-                        || member.getDetail().path("admissionAttempt").asInt() != attempt)
-                    throw conflict("Another attempt admitted this assignment.");
-                var prior = results.findByIdAndWorkspaceId(Objects.requireNonNull(member.getResultId()), ws)
-                        .orElseThrow();
-                if (!json.valueToTree(proof.snapshot(prior).candidate()).equals(json.valueToTree(c)))
-                    throw conflict("The admitted body cannot change.");
-                admitted.add(prior.getId());
-                continue;
-            }
-            if (member.getState() == ReviewItemState.TRIED) {
+        var groups = candidates.stream()
+                .collect(Collectors.groupingBy(
+                        c -> new ReviewAssignmentId(reviewId, c.practiceId(), c.itemId()),
+                        LinkedHashMap::new,
+                        Collectors.toList()));
+        for (var group : groups.values()) {
+            var first = group.getFirst();
+            var member = assignments.lock(ws, review, jobId, first);
+            if (group.stream().map(ResultCandidate::developerId).distinct().count() != group.size())
+                throw conflict("Give one result per person.");
+            if (member.getState() == ReviewItemState.JUDGED || member.getState() == ReviewItemState.TRIED) {
                 if (member.getDetail() == null
                         || member.getDetail().path("admissionAttempt").asInt(-1) != attempt)
-                    throw conflict("Another attempt admitted this assignment.");
-                var kept = review.getReport() == null
-                        ? List.<ResultCandidate>of()
-                        : json.treeToValue(review.getReport(), TrialReport.class)
-                                .candidates();
-                if (kept.stream().noneMatch(prior -> json.valueToTree(prior).equals(json.valueToTree(c))))
+                    throw conflict("Another attempt admitted this practice.");
+                var rows = results.ofAssignment(ws, reviewId, first.practiceId(), first.itemId());
+                var prior = member.getState() == ReviewItemState.TRIED
+                        ? json
+                                .treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class)
+                                .candidates()
+                                .stream()
+                                .filter(c -> c.practiceId() == first.practiceId() && c.itemId() == first.itemId())
+                                .toList()
+                        : rows.stream()
+                                .map(row -> proof.snapshot(row).candidate())
+                                .toList();
+                if (prior.size() != group.size() || !prior.containsAll(group))
                     throw conflict("The admitted body cannot change.");
+                for (var candidate : group)
+                    for (var row : rows)
+                        if (Objects.equals(row.getDeveloperId(), candidate.developerId())) admitted.add(row.getId());
                 continue;
             }
             if (member.getState() == ReviewItemState.WITHHELD) {
-                withheld.add(new WithheldItem(c.practiceId(), c.itemId(), Objects.requireNonNull(member.getReason())));
+                withheld.add(new WithheldItem(
+                        first.practiceId(), first.itemId(), Objects.requireNonNull(member.getReason())));
                 continue;
             }
-            if (member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.STAGED)
-                throw conflict("This assignment is already terminal.");
-            var refusal = refusal(c);
-            if (refusal != null) {
-                member.withhold(refusal.wireValue());
-                member.setAttemptedAt(clock.instant());
-                withheld.add(new WithheldItem(c.practiceId(), c.itemId(), refusal.wireValue()));
-                continue;
+            for (int index = 0; index < group.size(); index++) {
+                var c = group.get(index);
+                if (index > 0) assignments.lock(ws, review, jobId, c);
+                var reason = assessment.reason(c.developerId());
+                var refusal = refusal(c);
+                if (reason == null && refusal != null) reason = refusal.wireValue();
+                if (reason != null) {
+                    member.withhold(reason);
+                    member.setAttemptedAt(clock.instant());
+                    withheld.add(new WithheldItem(c.practiceId(), c.itemId(), reason));
+                    break;
+                }
             }
+            if (member.getState() != ReviewItemState.LISTED) continue;
             var at = clock.instant();
             if (review.getAdmittedAt() == null) review.setAdmittedAt(at);
             if (review.getKind() == ReviewKind.TRIAL) {
                 var report = review.getReport() == null
                         ? TrialReport.empty()
                         : json.treeToValue(review.getReport(), TrialReport.class);
-                review.setReport(json.valueToTree(report.with(c)));
+                for (var c : group) report = report.with(c);
+                review.setReport(json.valueToTree(report));
                 member.tried();
-                member.setAttemptedAt(at);
-                member.setDetail(admissionDetail(member, attempt, copyAuthority));
-                continue;
+            } else {
+                for (var c : group)
+                    admitted.add(claims.write(ws, review, c, at, captured, member.getEvidenceCopyId())
+                            .getId());
+                var practice = Objects.requireNonNull(practiceById.get(first.practiceId()));
+                if (practice.getSealedFeedbackMode() == null)
+                    practice.setSealedFeedbackMode(modes.getOrDefault(first.practiceId(), FeedbackMode.OFF));
+                member.judge();
             }
-            var result = claims.write(ws, review, c, at, captured, member.getEvidenceCopyId());
-            // A scan admits its files one by one: the first admission fixes the mode for the review's practice.
-            var reviewPractice = Objects.requireNonNull(practiceById.get(c.practiceId()));
-            if (reviewPractice.getSealedFeedbackMode() == null)
-                reviewPractice.setSealedFeedbackMode(modes.getOrDefault(c.practiceId(), FeedbackMode.OFF));
-            member.judge(result.getId());
             member.setAttemptedAt(at);
             member.setDetail(admissionDetail(member, attempt, copyAuthority));
-            admitted.add(result.getId());
         }
         return new AdmissionReceipt(admitted, withheld);
     }
@@ -192,21 +184,7 @@ public class ResultAdmissionWriter {
                 .anyMatch(x ->
                         x.verification() == null || x.verification().status() != CitationVerificationStatus.VERIFIED))
             return CandidateRefusal.QUOTE_UNVERIFIED;
-        if (citations(c).anyMatch(x -> ElementAnchor.required(x.sourceKind()) && x.anchor() == null))
-            return CandidateRefusal.CITATION_ELEMENT_UNRESOLVED;
         return null;
-    }
-
-    private static Stream<EvidenceCitation> citations(ResultCandidate c) {
-        var example = c.example();
-        return Stream.of(
-                        c.problems().stream().flatMap(p -> p.citations().stream()),
-                        c.evidence().citations().stream(),
-                        c.evidence().openQuestions().stream()
-                                .map(OpenQuestion::citation)
-                                .filter(Objects::nonNull),
-                        example == null ? Stream.<EvidenceCitation>empty() : Stream.of(example.citation()))
-                .flatMap(stream -> stream);
     }
 
     private static ResponseStatusException conflict(String message) {

@@ -268,7 +268,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 failing.getId(),
                 failing.getAttempt(),
                 Objects.requireNonNull(failing.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), null, "Try again."));
+                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), "Try again."));
 
         ask(workspace, main, "The deploy is red. Can you look?");
         ConversationTurn stopped = start(workspace, main);
@@ -286,7 +286,6 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                                         ConversationLedgerFixtures.piId(), "call-1", "read", mapper.createObjectNode()),
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(), "call-1", "read", "Nothing.", false)),
-                        null,
                         null));
 
         ask(workspace, main, "The deploy is red. Can you look?");
@@ -487,7 +486,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(appended), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(appended), null));
     }
 
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */

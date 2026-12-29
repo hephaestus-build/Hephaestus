@@ -435,7 +435,6 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                                 ConversationTurn.Status.DONE,
                                 List.of(ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "A stale answer")),
-                                null,
                                 null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThat(events.stream(
@@ -508,7 +507,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 next.getId(),
                 next.getAttempt(),
                 next.getRunId(),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null));
         assertThat(claims.claim(keptQuestion.turn()).getId())
                 .isEqualTo(firstSubmitted.turn().getId());
     }

@@ -143,7 +143,7 @@ public class Account {
 
     /**
      * IANA time zone the developer's own week runs in, for example {@code Europe/Berlin}, as the developer chose it
-     * in User settings; {@code null} means {@link
+     * in Settings; {@code null} means {@link
      * de.tum.cit.aet.hephaestus.accounts.people.People#DEFAULT_TIME_ZONE}.
      */
     @Column(name = "time_zone", length = 64)

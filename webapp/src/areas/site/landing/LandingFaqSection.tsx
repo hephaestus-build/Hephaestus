@@ -34,7 +34,7 @@ const faqItems = [
 	{
 		key: "who-sees-feedback",
 		q: "Who sees my feedback?",
-		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practices page shows you the full feedback. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. Your conversation with Hephaestus stays out of workspace admin pages. Instance admins cannot open your pages, your Practices page or your conversation. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export reports of repository reviews that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. Feedback on the work is visible to everyone who can see that work, like any review comment.",
+		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practices page shows you the full feedback. Workspace admins see practice results, and the feedback about you with your name and your answers to it. Instance admins can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export reports of repository reviews that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. Feedback on the work is visible to everyone who can see that work, like any review comment.",
 	},
 	{
 		key: "conversation",
@@ -66,7 +66,7 @@ const faqItems = [
 export function LandingFaqSection() {
 	return (
 		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-10 sm:py-14">
-			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 md:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
+			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 min-[1200px]:px-0 sm:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
 				<div>
 					<h2 id="landing-faq-heading" className="text-3xl type-display text-balance sm:text-4xl">
 						Frequently asked questions

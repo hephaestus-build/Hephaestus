@@ -335,7 +335,7 @@ void describe("ci-contract: server", () => {
 			);
 			assert.equal(
 				caller.getIn(["jobs", "Build", "with", "migrations_changed"]),
-				`\${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
+				`\${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}`,
 			);
 			const server = output("server-tests") === "true";
 			// A same-repository pull request leaves the numbered shards and the database tests to its merge
@@ -563,9 +563,9 @@ void describe("ci-contract: server", () => {
 			results["server-test-classes"] = { result: compiled ? "success" : "skipped" };
 			assert.equal(compiled, outputs["migration-only"] !== "true" || !draft, JSON.stringify(run));
 			assert.ok(jobRuns(caller, "Test", "pull_request", results), JSON.stringify(run));
-			// A layer of a stack packages the server for Unit alone: ci-cd.mdx § Light tier for stacked layers.
+			// A layer of a stack runs only Generated API of the build legs: ci-cd.mdx § Light tier for stacked layers.
 			const built = jobRuns(caller, "Build", "pull_request", results);
-			assert.equal(built, light !== "true", JSON.stringify(run));
+			assert.ok(built, JSON.stringify(run));
 			const inputs = Object.fromEntries(
 				["contracts_changed", "queue_tier", "migrations_changed"].map((name) => [
 					name,
@@ -578,8 +578,8 @@ void describe("ci-contract: server", () => {
 			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
 			for (const name of [...databaseWorkers, "postgres-drill"]) {
 				assert.equal(
-					built && jobRuns(build, name, "pull_request", {}, false, inputs),
-					built && !draft,
+					jobRuns(build, name, "pull_request", {}, false, inputs),
+					!draft && light !== "true",
 					`${name}: ${JSON.stringify(run)}`,
 				);
 			}

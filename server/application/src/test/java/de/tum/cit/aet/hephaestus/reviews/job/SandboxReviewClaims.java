@@ -11,27 +11,19 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.EnumSet;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -115,7 +107,7 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewAssignmentProgress.class),
                 context.getBean(ReviewJobAssignments.class),
                 context.getBean(AgentRuns.class),
-                context.getBean(ActiveWorkspaceIds.class),
+                context.getBean(Workspaces.class),
                 sourceHold(context),
                 new SimpleMeterRegistry());
     }
@@ -134,52 +126,28 @@ public final class SandboxReviewClaims {
         return (ReviewSourceHold) context.getAutowireCapableBeanFactory().initializeBean(hold, "reviewSourceHold");
     }
 
-    /** Ends an attempt that has no result, as its sandbox reports it: an exit code and nothing else. */
-    public static void endWithoutResult(ApplicationContext context, UUID jobId, AgentRunFence fence, int exitCode) {
+    public static void providerUnavailable(ApplicationContext context, UUID jobId, AgentRunFence fence) {
         var jobs = context.getBean(ReviewJobRepository.class);
-        var preparation = mock(ReviewAttemptPreparation.class);
-        when(preparation.owned(any(), any()))
-                .thenAnswer(call -> jobs.findById(call.getArgument(0)).orElseThrow());
-        var runner = mock(PracticePiAdapter.class);
-        when(runner.parseResult(any())).thenReturn(new AgentResult(false, Map.of("exitCode", exitCode)));
-        var runs = context.getBean(ReviewRunKind.class);
         var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-        var mapper = context.getBean(ObjectMapper.class);
-        var meters = new SimpleMeterRegistry();
-        new ReviewAttemptResults(
-                        jobs,
-                        mock(ResultAdmissionService.class),
-                        runner,
-                        preparation,
-                        terminal(context),
-                        runs,
-                        context.getBean(ProviderOutages.class),
-                        new ReviewAttemptOutputs(
-                                jobs,
-                                terminal(context),
-                                runs,
-                                transactions,
-                                mapper,
-                                meters,
-                                context.getBean(RunModelUsage.class)),
-                        transactions,
-                        mapper,
-                        meters,
-                        context.getBean(ReviewJobTelemetry.class))
-                .measured(
-                        jobId,
-                        jobs.findById(jobId).orElseThrow(),
-                        fence,
-                        0,
-                        new SandboxResult(exitCode, Map.of(), "", false, Duration.ZERO),
-                        Instant.now());
+        var results = new ReviewAttemptResults(
+                jobs,
+                mock(ResultAdmissionService.class),
+                mock(ReviewAttemptPreparation.class),
+                terminal(context),
+                context.getBean(ReviewRunKind.class),
+                context.getBean(ReviewEnd.class),
+                context.getBean(ProviderOutages.class),
+                transactions,
+                context.getBean(ObjectMapper.class),
+                new SimpleMeterRegistry(),
+                context.getBean(ReviewJobTelemetry.class),
+                mock(ReviewFeedbackHandoff.class));
+        transactions.executeWithoutResult(status ->
+                results.waitForAvailability(jobs.findById(jobId).orElseThrow(), fence, "PROVIDER_UNAVAILABLE"));
     }
 
     public static ReviewJobTerminal terminal(ApplicationContext context) {
         return new ReviewJobTerminal(
-                context.getBean(ReviewJobRepository.class),
-                context.getBean(AgentRuns.class),
-                context.getBean(ReviewCompositionContinuation.class),
-                context);
+                context.getBean(ReviewJobRepository.class), context.getBean(AgentRuns.class), context);
     }
 }

@@ -68,7 +68,6 @@ function createPracticeLink() {
 		isOwner: false,
 		isAppAdmin: false,
 		showConversation: false,
-		returnTo: "/w/acme/admin/practices",
 	}).find((candidate) => candidate.id === "create-practice");
 	if (command?.kind !== "page") {
 		throw new Error("An admin has a Create practice page command");

@@ -1,17 +1,10 @@
 import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
+import { SETTINGS } from "@/lib/commands/settings-pages";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
+
+import { SettingSkeleton, SettingsGroup, SettingSwitch } from "./SettingsGroup";
 
 type EmailPreferencesState =
 	| { status: "loading" }
@@ -32,32 +25,25 @@ export interface EmailPreferencesSectionProps {
 const choices = [
 	{
 		key: "productFeedbackUpdates",
-		label: "Your product feedback updates",
+		label: "Updates to your feedback",
 		confirm: "Turns emails about changes to your product feedback on or off for your account.",
-		description:
-			"Get an email when the GitHub issue for your product feedback changes. These emails are on by default.",
+		description: "When the GitHub issue for feedback you sent changes.",
 	},
 	{
 		key: "workspaceAlerts",
-		label: "Workspace connection alerts",
+		label: "Connection alerts",
 		confirm:
 			"Turns emails about workspace connections that need attention or recover on or off for your account.",
 		description:
-			"Get an email when a connection in a workspace you administer needs attention, such as a refused or expiring token, and when it recovers. These emails are on by default.",
+			"When a connection in a workspace you administer needs attention, such as a refused or expiring token, and when it recovers.",
 	},
 	{
 		key: "productFeedback",
-		label: "New product feedback",
+		label: "New feedback",
 		confirm: "Turns emails about new product feedback on or off for your account.",
-		description:
-			"Get an email when new product feedback arrives. Review it in the private instance-admin inbox. These emails are off by default.",
+		description: "When someone sends feedback about Hephaestus to this server’s inbox.",
 	},
 ] as const;
-
-/** Without email delivery no choice can send, so a stored "on" is not shown as one. */
-export function hasEmailPreferences(state: EmailPreferencesState) {
-	return state.status !== "ready" || state.preferences.deliveryConfigured;
-}
 
 export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesSectionProps) {
 	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
@@ -68,23 +54,14 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 			isAppAdmin ||
 			(state.status === "ready" && state.preferences[choice.key]),
 	);
-
-	if (!hasEmailPreferences(state)) {
-		return null;
-	}
-
-	const change = (patch: Partial<UpdateNotificationPreferences>) => {
-		if (state.status !== "ready" || busy) {
-			return;
-		}
-		state.onChange(patch);
-	};
+	const canSend = state.status !== "ready" || state.preferences.deliveryConfigured;
 
 	return (
-		<Section
-			title="Email notifications"
-			size="lg"
-			aria-busy={state.status === "loading"}
+		<SettingsGroup
+			id="email"
+			title={SETTINGS.email.label}
+			titleHidden
+			busy={state.status === "loading"}
 			actions={
 				<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
 					{showSpinner && state.status === "ready" && (
@@ -95,68 +72,68 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 					)}
 				</p>
 			}
-			description="These settings do not affect essential account emails, such as confirmation when you delete your account."
-		>
-			{state.status === "loading" && (
-				<div className="space-y-5" aria-hidden>
-					{visibleChoices.map((choice) => (
-						<div key={choice.key} className="flex items-center gap-4">
-							<div className="flex-1 space-y-2">
-								<Skeleton className="h-4 w-48" />
-								<Skeleton className="h-10 w-full" />
-							</div>
-							<Skeleton className="h-5 w-8" />
-						</div>
-					))}
-				</div>
-			)}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					title="We could not load your email choices"
-					error={state.error}
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			)}
-			{state.status === "ready" && (
+			description={
+				canSend
+					? "You always get essential emails about your account, such as the confirmation when you delete it."
+					: "This server does not send emails."
+			}
+			notice={
 				<>
-					{!isAppAdmin && state.preferences.productFeedback && (
-						<p className="text-sm text-muted-foreground">
-							Admin emails are paused because you’re no longer an instance admin. You can still
-							unsubscribe.
-						</p>
+					{state.status === "error" && (
+						<QueryErrorAlert title="We could not load your email choices" {...state} />
 					)}
-					{!state.preferences.emailAvailable && (
-						<p className="text-sm text-muted-foreground">
-							To receive more notifications, connect a sign-in provider with a verified email
-							address. You can still unsubscribe.
-						</p>
+					{state.status === "ready" && canSend && (
+						<EmailLimits preferences={state.preferences} isAppAdmin={isAppAdmin} />
 					)}
-					<FieldGroup>
-						{visibleChoices.map((choice) => (
-							<Field key={choice.key} orientation="horizontal">
-								<FieldContent>
-									<FieldLabel>{choice.label}</FieldLabel>
-									<FieldDescription>{choice.description}</FieldDescription>
-								</FieldContent>
-								<Switch
-									checked={state.preferences[choice.key]}
-									disabled={
-										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])
-									}
-									aria-busy={state.pending}
-									data-agent-confirm={choice.confirm}
-									onCheckedChange={(checked, details) => {
-										// The switch shows the server's answer, so it stays where it is until the save returns.
-										details.cancel();
-										change({ [choice.key]: checked });
-									}}
-								/>
-							</Field>
-						))}
-					</FieldGroup>
 				</>
+			}
+		>
+			{state.status === "loading" &&
+				visibleChoices.map((choice) => <SettingSkeleton key={choice.key} />)}
+			{state.status === "ready" &&
+				canSend &&
+				visibleChoices.map((choice) => (
+					<SettingSwitch
+						key={choice.key}
+						label={choice.label}
+						description={choice.description}
+						checked={state.preferences[choice.key]}
+						onChange={(checked) => {
+							if (!busy) {
+								state.onChange({ [choice.key]: checked });
+							}
+						}}
+						loading={state.pending}
+						disabled={busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])}
+						data-agent-confirm={choice.confirm}
+					/>
+				))}
+		</SettingsGroup>
+	);
+}
+
+/** Why a choice cannot be turned on, or does not send although it is on. */
+function EmailLimits({
+	preferences,
+	isAppAdmin,
+}: {
+	preferences: Omit<NotificationPreferences, "etag">;
+	isAppAdmin: boolean;
+}) {
+	return (
+		<>
+			{!isAppAdmin && preferences.productFeedback && (
+				<p className="text-sm text-muted-foreground">
+					Admin emails are paused because you’re no longer an instance admin. You can still turn
+					them off.
+				</p>
 			)}
-		</Section>
+			{!preferences.emailAvailable && (
+				<p className="text-sm text-muted-foreground">
+					To turn on more emails, connect an account that has a verified email address. You can
+					still turn emails off.
+				</p>
+			)}
+		</>
 	);
 }

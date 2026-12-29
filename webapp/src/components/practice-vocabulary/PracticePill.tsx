@@ -3,8 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { HIT_AREA_24 } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 
+import { PracticeIcon } from "@/components/icons/concept-icons";
 import type { GroupMark } from "./group-visuals";
-import { PracticeIcon } from "./level-icons";
 
 /** The practice icon's ink where the surface does not know the group: neutral, not a group's color. */
 const NO_GROUP_INK = "text-muted-foreground";

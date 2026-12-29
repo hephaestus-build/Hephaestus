@@ -9,7 +9,6 @@ import {
 	copyStateDef,
 	FEEDBACK_COPY_KIND_DEFS,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
-import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import {
@@ -26,9 +25,8 @@ export interface ReviewPackageProps {
 	defaultExpanded?: boolean;
 }
 
-// Private destinations must hide copy text and counts even when the caller supplies them.
 export function ReviewPackage({ feedback, defaultExpanded = false }: ReviewPackageProps) {
-	if (feedback.textHidden || adminWithheldText(feedback.destination) !== undefined) {
+	if (feedback.textHidden || feedback.destination === "CONVERSATION") {
 		return <FeedbackBody feedback={feedback} />;
 	}
 	const copies = [...feedback.copies].sort((a, b) => a.position - b.position);

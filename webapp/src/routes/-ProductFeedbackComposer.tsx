@@ -16,13 +16,15 @@ import { receiptLine } from "@/areas/operations/product-feedback/sharing-copy";
 import { InlineLink } from "@/components/ui/inline-link";
 import { toast } from "@/lib/toast";
 
+import { WhoCanHelpContainer } from "./-WhoCanHelpContainer";
+
 interface ProductFeedbackComposerProps {
 	view: ProductFeedbackComposerView;
 	onViewChange: (view: ProductFeedbackComposerView) => void;
 	/** The screen the report is about, without the ids or search of its address. */
 	route: string;
 	workspaceSlug?: string;
-	/** The header button; Close returns focus there. */
+	/** The button of the account menu; Close returns focus there. */
 	returnFocus: RefObject<HTMLElement | null>;
 	messageController: InputController;
 }
@@ -82,6 +84,7 @@ export default function ProductFeedbackComposer({
 			pending={feedback.isPending}
 			error={feedback.error}
 			onSubmit={feedback.submit}
+			whoCanHelp={<WhoCanHelpContainer onLeave={() => onViewChange("closed")} />}
 			reportsLink={
 				<InlineLink
 					render={

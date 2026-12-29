@@ -378,11 +378,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         UUID review = started(asker, stored.versionId());
 
         assertThat(jdbc.queryForList(
-                        "SELECT (detail -> 'developerId')::text FROM review_item WHERE review_id = ?",
+                        "SELECT coalesce(about, 'nobody') FROM review_practice WHERE review_id = ?",
                         String.class,
                         review))
-                .as("a JSON null: without the field, no practice could start")
-                .containsExactly("null");
+                .containsExactly("nobody");
+        assertThat(jdbc.queryForList("SELECT account_id FROM review_person WHERE review_id = ?", Long.class, review))
+                .isEmpty();
     }
 
     /** A review that ended without the whole answer does not keep the member from asking again. */
@@ -629,7 +630,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     @CsvSource(
             nullValues = "none",
             value = {
-                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in Your settings",
+                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it in your settings",
                 "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no AI model",
                 "IN_HOUSE_ONLY, review.refused.no-allowed-ai, OWN_AI_CHOICE, Your AI choice allows no AI model"
             })

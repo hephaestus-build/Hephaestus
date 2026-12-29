@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,11 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class CurrentAccountUsers {
 
-    private final AccountIdentityQuery accountIdentityQuery;
     private final GitProviderRegistry providers;
 
-    public CurrentAccountUsers(AccountIdentityQuery accountIdentityQuery, GitProviderRegistry providers) {
-        this.accountIdentityQuery = accountIdentityQuery;
+    public CurrentAccountUsers(GitProviderRegistry providers) {
         this.providers = providers;
     }
 
@@ -31,22 +27,6 @@ public class CurrentAccountUsers {
     public List<ActorProfile> resolve() {
         return SecurityUtils.getCurrentAccountId()
                 .map(this::resolveAccountUsers)
-                .orElseGet(List::of);
-    }
-
-    /**
-     * The server URL of each active link that the authenticated account holds on a git provider of this
-     * type. A link needs no synced actor.
-     */
-    @Transactional(readOnly = true)
-    public List<String> providerLinks(String providerType) {
-        return SecurityUtils.getCurrentAccountId()
-                .map(accountId -> accountIdentityQuery.activeLinksForAccount(accountId).stream()
-                        .filter(link -> link.providerTeamId().isEmpty()
-                                && providerType.equals(providers.providerTypeName(link.providerId())))
-                        .map(link -> providers.providerServerUrl(link.providerId()))
-                        .filter(Objects::nonNull)
-                        .toList())
                 .orElseGet(List::of);
     }
 

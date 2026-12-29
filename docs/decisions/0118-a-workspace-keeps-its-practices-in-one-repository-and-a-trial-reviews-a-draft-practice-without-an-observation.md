@@ -483,3 +483,15 @@ Revisit when:
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 No trial runs on a team item or a board.
+
+## Update — 2026-12-28: a trial reads each kind of work
+
+An admin could try a practice only on a pull request, a merge request or an issue.
+This replaces the rule on `ReviewCapabilities.triable` in the amendment of 2026-12-22. That field is removed.
+
+- An admin can try a practice on a Slack thread, a document or a repository, and can save each one as a case.
+- Hephaestus still refuses captured work, such as a board. It also refuses one file, and a practice that reviews the files of a repository. Only a scan reviews files.
+- A saved thread ends when somebody deletes one of its messages. An edit does not end it, as for a comment.
+- The notices of a monitored Slack channel say that an admin can try a practice on a thread.
+
+`PracticeTestOnAnyWorkIntegrationTest` runs a trial, a saved case and a comparison on each kind.

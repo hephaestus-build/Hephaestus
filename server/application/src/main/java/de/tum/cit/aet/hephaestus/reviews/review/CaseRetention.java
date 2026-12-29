@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SavedCaseExpiryRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.stereotype.Component;
@@ -17,18 +16,38 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
-@RequiredArgsConstructor
 @Slf4j
 public class CaseRetention {
     private final PersonDataCopyFence fence;
     private final WorkspaceLocks workspaces;
-    private final SavedCaseExpiryRuns runs;
+    private final CleanupRuns.Cleanup cleanup;
     private final OwnerScope owners;
     private final CaseRows cases;
     private final CaseAccess access;
     private final Clock clock;
     private final PracticeTrialProperties trials;
     private final ReviewRequestTransactions transactions;
+
+    CaseRetention(
+            PersonDataCopyFence fence,
+            WorkspaceLocks workspaces,
+            CleanupRuns runs,
+            OwnerScope owners,
+            CaseRows cases,
+            CaseAccess access,
+            Clock clock,
+            PracticeTrialProperties trials,
+            ReviewRequestTransactions transactions) {
+        this.fence = fence;
+        this.workspaces = workspaces;
+        this.cleanup = runs.cleanup("saved_case_retention");
+        this.owners = owners;
+        this.cases = cases;
+        this.access = access;
+        this.clock = clock;
+        this.trials = trials;
+        this.transactions = transactions;
+    }
 
     /** The review batch driver calls this in each of its passes. The floor of the lock spaces the runs. */
     @SchedulerLock(name = "calibration-retention", lockAtMostFor = "PT5M", lockAtLeastFor = "PT3M30S")
@@ -55,9 +74,9 @@ public class CaseRetention {
                     complete = false;
                 }
             }
-            runs.savedCaseExpiryEnded(deleted, complete);
+            cleanup.ended(deleted, complete);
         } catch (RuntimeException failure) {
-            runs.savedCaseExpiryFailed(deleted);
+            cleanup.failed(deleted);
             throw failure;
         }
     }

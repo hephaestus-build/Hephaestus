@@ -47,7 +47,14 @@ export const Ready = meta.story({
 			canvas.getByRole("button", { name: "Allow" }).closest("[data-agent-hidden]"),
 		).not.toBeNull();
 		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
-		await expect(canvas.getByText(/The client cannot read source code/u)).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/the feedback shared with people, and the answers that workspace admins can read/u,
+			),
+		).toBeVisible();
+		await expect(
+			canvas.getByText(/never covers a person’s conversation with Hephaestus/u),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
@@ -340,7 +347,14 @@ export const AsksForARecentSignIn = meta.story({
 			onOpenChange: fn(),
 			state: {
 				status: "ready" as const,
-				providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+				providers: [
+					{
+						registrationId: "github",
+						providerType: "GITHUB",
+						use: "SIGN_IN",
+						displayName: "GitHub",
+					},
+				],
 			},
 			maxAgeSeconds: 300,
 			onSignIn: fn(),

@@ -17,6 +17,7 @@ import {
 	type SessionRecord,
 	SessionStore,
 } from "~/background/session";
+import { workspaceSites } from "~/background/site-access";
 import { required } from "~/testing/required";
 
 vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
@@ -183,6 +184,41 @@ describe("credential lineage across an instance change", () => {
 		const revokesOfA = sent.length;
 		await expect(api?.workspaces()).rejects.toMatchObject({ code: "stale" });
 		expect(sent.slice(revokesOfA)).toStrictEqual([]);
+	});
+
+	it("reads a workspace without a Git login and requests site access only for the connected workspace", async () => {
+		const { store } = worker({ generation: 1, epoch: 1, credentials: family(A, "a") });
+		const course = { workspaceSlug: "course", displayName: "Course", status: "ACTIVE" };
+		const team = {
+			workspaceSlug: "team",
+			displayName: "Team",
+			status: "ACTIVE",
+			providerType: "GITHUB",
+			accountLogin: "team",
+		};
+		const responses = new Map<string, unknown>([
+			["/api/workspaces", [course, team]],
+			["/api/workspaces/course", course],
+			["/api/workspaces/team", team],
+		]);
+		const sent = recordFetch(async (request) =>
+			json(required(responses.get(new URL(request.url).pathname))),
+		);
+		const api = required(AuthenticatedApi.fromSnapshot(await store.snapshot(), store));
+		await expect(api.workspace("course")).resolves.toMatchObject(course);
+		await expect(workspaceSites(api)).resolves.toStrictEqual([
+			{
+				slug: "team",
+				displayName: "Team",
+				providerType: "GITHUB",
+				siteOrigin: "https://github.com",
+			},
+		]);
+		expect(sent.map((request) => request.path)).toStrictEqual([
+			"/api/workspaces/course",
+			"/api/workspaces",
+			"/api/workspaces/team",
+		]);
 	});
 
 	it("goes to the issuer of the stored family, not to a newer configuration", async () => {

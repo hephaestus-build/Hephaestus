@@ -8,6 +8,7 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
     }
     repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
+            headRefOid
             comments(first: $first) {
                 totalCount
                 pageInfo {

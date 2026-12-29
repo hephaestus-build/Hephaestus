@@ -20,7 +20,7 @@ import { server } from "@/mocks/server";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings", "/login"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/account", "/login"), ROUTE_RENDER_WAIT.timeout);
 
 afterEach(restoreNavigation);
 
@@ -30,33 +30,63 @@ interface Connected {
 	origin: LinkedProvider;
 }
 
-function connected(id: number, displayName: string, origin: LinkedProvider): Connected {
+function connected(
+	id: number,
+	displayName: string,
+	origin: LinkedProvider,
+	use: IdentityView["use"],
+): Connected {
 	return {
-		identity: { id, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
+		identity: { id, use, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
 		origin,
 	};
 }
 
-const github = connected(1, "The Octocat", {
-	type: "GITHUB",
-	serverUrl: "https://api.github.com",
-});
-const publicGitLab = connected(2, "Tux on GitLab.com", {
-	type: "GITLAB",
-	serverUrl: "https://gitlab.com",
-});
-const lrzGitLab = connected(3, "Tux at LRZ", {
-	type: "GITLAB",
-	serverUrl: "https://gitlab.lrz.de",
-});
-const acmeOutline = connected(4, "Octo at ACME", {
-	type: "OUTLINE",
-	serverUrl: "https://outline.acme.test",
-});
-const researchOutline = connected(5, "Octo in Research", {
-	type: "OUTLINE",
-	serverUrl: "https://docs.research.test",
-});
+const github = connected(
+	1,
+	"The Octocat",
+	{
+		type: "GITHUB",
+		serverUrl: "https://api.github.com",
+	},
+	"SIGN_IN",
+);
+const publicGitLab = connected(
+	2,
+	"Tux on GitLab.com",
+	{
+		type: "GITLAB",
+		serverUrl: "https://gitlab.com",
+	},
+	"SIGN_IN",
+);
+const lrzGitLab = connected(
+	3,
+	"Tux at LRZ",
+	{
+		type: "GITLAB",
+		serverUrl: "https://gitlab.lrz.de",
+	},
+	"SIGN_IN",
+);
+const acmeOutline = connected(
+	4,
+	"Octo at ACME",
+	{
+		type: "OUTLINE",
+		serverUrl: "https://outline.acme.test",
+	},
+	"LINK_ONLY",
+);
+const researchOutline = connected(
+	5,
+	"Octo in Research",
+	{
+		type: "OUTLINE",
+		serverUrl: "https://docs.research.test",
+	},
+	"LINK_ONLY",
+);
 
 /** What the instance offers to connect, with the canonical origin discovery reports. */
 const providers: IdentityProviderView[] = [
@@ -64,33 +94,43 @@ const providers: IdentityProviderView[] = [
 		registrationId: "github",
 		displayName: "GitHub",
 		providerType: "GITHUB",
+		use: "SIGN_IN",
 		baseUrl: "https://github.com",
 	},
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		baseUrl: "https://gitlab.com",
 	},
 	{
 		registrationId: "gitlab-lrz",
 		displayName: "LRZ GitLab",
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
 	},
 	{
 		registrationId: "outline-acme",
 		displayName: "ACME Outline",
 		providerType: "OUTLINE",
+		use: "LINK_ONLY",
 		baseUrl: "https://outline.acme.test",
 	},
 	{
 		registrationId: "outline-research",
 		displayName: "Research Outline",
 		providerType: "OUTLINE",
+		use: "LINK_ONLY",
 		baseUrl: "https://docs.research.test",
 	},
-	{ registrationId: "dev", displayName: "Developer sign-in", providerType: "DEV" },
+	{
+		registrationId: "dev",
+		displayName: "Developer sign-in",
+		providerType: "DEV",
+		use: "DEV_SIGN_IN",
+	},
 ];
 
 /**
@@ -145,14 +185,15 @@ describe("connected accounts on the settings page", () => {
 					identity: {
 						id: 6,
 						providerType: "FIGMA",
+						use: "SIGN_IN",
 						subject: "figma-42",
 						linkConfirmation: "Example designer",
 					},
 				},
 			]);
-			const cache = renderRouteAt("/settings");
+			const cache = renderRouteAt("/settings/account");
 			const accounts = await connectedAccounts();
-			accounts.getByText("Figma account");
+			accounts.getByText("Figma");
 			expect(success).toHaveBeenCalledWith("Connected Example designer");
 			expect(accounts.queryByText("Example designer")).toBeNull();
 			expect(JSON.stringify(cache.getQueryData(listLinkedIdentitiesQueryKey({})))).not.toContain(
@@ -163,7 +204,7 @@ describe("connected accounts on the settings page", () => {
 		}
 	});
 
-	it.each(["/settings", "/settings?chromeWorkspace=beta#connected-accounts"])(
+	it.each(["/settings/account", "/settings/account?chromeWorkspace=beta#connected-accounts"])(
 		"keeps the current settings destination when connecting an account from %s",
 		async (returnTo) => {
 			serveAccount([github, publicGitLab]);
@@ -188,7 +229,7 @@ describe("connected accounts on the settings page", () => {
 
 	it("offers another GitLab instance while GitLab.com is connected, until that instance is connected too", async () => {
 		const account = serveAccount([github, publicGitLab]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "LRZ GitLab")).toHaveLength(1);
@@ -199,7 +240,7 @@ describe("connected accounts on the settings page", () => {
 		// Connecting goes through the provider's sign-in and back, so the page reads the account anew.
 		account.connected.push(lrzGitLab);
 		cleanup();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const after = await connectedAccounts();
 		await after.findByText("Tux at LRZ");
 		expect(connectAction(after, "LRZ GitLab")).toHaveLength(0);
@@ -208,7 +249,7 @@ describe("connected accounts on the settings page", () => {
 
 	it("keeps a second Outline offered while the first is connected, and offers the first again once it is disconnected", async () => {
 		const account = serveAccount([github, publicGitLab, acmeOutline]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "Research Outline")).toHaveLength(1);
@@ -216,7 +257,7 @@ describe("connected accounts on the settings page", () => {
 
 		account.connected.push(researchOutline);
 		cleanup();
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const both = await connectedAccounts();
 		await both.findByText("Octo in Research");
 		expect(connectAction(both, "Research Outline")).toHaveLength(0);
@@ -240,13 +281,11 @@ describe("connected accounts on the settings page", () => {
 
 	it("keeps the only sign-in account beside a link-only one, and lets the link-only one go", async () => {
 		const account = serveAccount([github, acmeOutline]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		// GitLab is offered to connect, which would let GitHub go; Outline would not.
-		region.getByText(
-			"This is your only sign-in method. Connect another one before you disconnect this account.",
-		);
+		region.getByText("This is your only way to sign in. Connect another one to disconnect it.");
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Octo at ACME" }));
@@ -256,27 +295,42 @@ describe("connected accounts on the settings page", () => {
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 	});
 
-	it("lets either of two sign-in accounts go, and keeps the one left", async () => {
-		const account = serveAccount([github, publicGitLab, acmeOutline]);
+	it("does not offer an unclassified registration or claim it is connected", async () => {
+		serveAccount([github, acmeOutline]);
+		server.use(
+			http.get("*/identity-providers", () =>
+				HttpResponse.json([
+					{ registrationId: "gitlab", providerType: "GITLAB", displayName: "GitLab" },
+				]),
+			),
+		);
 		renderRouteAt("/settings");
 		const region = await connectedAccounts();
-		expect(region.queryByText(/only sign-in method/u)).toBeNull();
+		expect(connectAction(region, "GitLab")).toHaveLength(0);
+		expect(region.queryByText(/connected all available providers/u)).toBeNull();
+	});
+
+	it("lets either of two sign-in accounts go, and keeps the one left", async () => {
+		const account = serveAccount([github, publicGitLab, acmeOutline]);
+		renderRouteAt("/settings/account");
+		const region = await connectedAccounts();
+		expect(region.queryByText(/only way to sign in/u)).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Tux on GitLab.com" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await waitFor(() => expect(account.disconnected).toStrictEqual([2]));
-		await region.findByText(/only sign-in method/u);
+		await region.findByText(/only way to sign in/u);
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 		region.getByRole("button", { name: "Disconnect Octo at ACME" });
 	});
 
 	it("treats a connected account with no recorded origin as unknown, not as every instance", async () => {
 		serveAccount([
-			connected(1, "The Octocat", { type: "GITHUB" }),
-			connected(2, "Tux somewhere", { type: "GITLAB" }),
-			connected(3, "Octo in some Outline", { type: "OUTLINE" }),
+			connected(1, "The Octocat", { type: "GITHUB" }, "SIGN_IN"),
+			connected(2, "Tux somewhere", { type: "GITLAB" }, "SIGN_IN"),
+			connected(3, "Octo in some Outline", { type: "OUTLINE" }, "LINK_ONLY"),
 		]);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "GitLab")).toHaveLength(1);

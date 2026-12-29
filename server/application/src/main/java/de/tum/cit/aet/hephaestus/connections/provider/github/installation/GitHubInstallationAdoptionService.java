@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceSummary;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -37,7 +37,7 @@ public class GitHubInstallationAdoptionService {
     private final GitHubInstallations gate;
     private final GitHubInstallationReader github;
     private final GitHubInstallationBinding binding;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final AccountRoleHold roles;
     private final AuditLog audit;
     private final TransactionTemplate transactions;
@@ -47,7 +47,7 @@ public class GitHubInstallationAdoptionService {
             GitHubInstallations gate,
             GitHubInstallationReader github,
             GitHubInstallationBinding binding,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             AccountRoleHold roles,
             AuditLog audit,
             PlatformTransactionManager transactionManager) {
@@ -149,11 +149,11 @@ public class GitHubInstallationAdoptionService {
     }
 
     private List<GitHubInstallationDTO> described(List<View> views) {
-        var described = workspaces.findAllByIds(
+        var described = workspaces.findAll(
                 views.stream().map(View::workspaceId).filter(Objects::nonNull).toList());
         return views.stream()
                 .map(view -> {
-                    WorkspaceSummary workspace = view.workspaceId() == null ? null : described.get(view.workspaceId());
+                    WorkspaceFacts workspace = view.workspaceId() == null ? null : described.get(view.workspaceId());
                     var outlook = view.status() == GitHubInstallationStatus.ADOPTED
                             ? null
                             : binding.foresee(view.accountId(), view.accountLogin(), view.accountType());

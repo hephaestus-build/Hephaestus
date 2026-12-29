@@ -60,7 +60,11 @@ public interface AgentRunHandler {
     sealed interface LossOutcome permits Requeue, End, Continued {}
 
     @NamedInterface(name = "runs", propagate = false)
-    record Requeue() implements LossOutcome {}
+    record Requeue(AgentRuns.Charge charge) implements LossOutcome {
+        public Requeue() {
+            this(AgentRuns.Charge.SPEND);
+        }
+    }
 
     @NamedInterface(name = "runs", propagate = false)
     record End() implements LossOutcome {}

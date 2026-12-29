@@ -441,12 +441,11 @@ async function endReview(
 	await query(
 		`WITH found AS (
 			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
+				person_account_id, outcome, summary, explanation, evidence, source_kinds,
 				recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
 				$3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
-				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
 			RETURNING id, workspace_id
@@ -458,11 +457,11 @@ async function endReview(
 		[resultId, reviewId, person, summary, citations, problemId, source],
 	);
 	await query(
-		`UPDATE review_item SET state = 'JUDGED', result_id = $1, attempted_at = now(),
+		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
 			detail = coalesce(detail, '{}'::jsonb)
 				|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
-		WHERE review_id = $2`,
-		[resultId, reviewId],
+		WHERE review_id = $1`,
+		[reviewId],
 	);
 	return { resultId, problemId };
 }
@@ -495,7 +494,7 @@ export async function finishedWorkReview(
 	);
 	await query(
 		`INSERT INTO review_item SELECT later.* FROM review_item i, jsonb_populate_record(i,
-			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'result_id', NULL, 'job_id', NULL,
+			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'job_id', NULL,
 				'evidence_copy_id', NULL, 'attempted_at', NULL, 'detail', NULL)) later WHERE i.review_id = $2`,
 		[id, reviewId],
 	);
@@ -505,8 +504,22 @@ export async function finishedWorkReview(
 	};
 }
 
-/** The one step, with its contents, of a program that reviewed a team's work. No agent runs here that could store it. */
-export async function storedStep(reviewId: string): Promise<string> {
+/** A stored call of a review. A feedback call holds the result that the developer can read. */
+export async function storedCall(
+	reviewId: string,
+	privateCall?: { reader: string; result: string; text: string },
+): Promise<string> {
+	const content = privateCall
+		? {
+				answer: privateCall.text,
+				feedbackReader: {
+					person: privateCall.reader,
+					place: "PAGE",
+					results: [privateCall.result],
+					history: [],
+				},
+			}
+		: { answer: "The plan has no owner." };
 	return insert(
 		`WITH run AS (
 			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
@@ -523,12 +536,14 @@ export async function storedStep(reviewId: string): Promise<string> {
 			FROM review r CROSS JOIN run WHERE r.id = $1
 			RETURNING id, workspace_id, run_id, attempt
 		)
-		INSERT INTO review_step (id, workspace_id, job_id, path, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
-			workflow_digest, input_digest, lost_calls, status, started_at, ended_at, content, content_bytes)
-		SELECT gen_random_uuid(), workspace_id, id, 'check', 'CODE', gen_random_uuid(), attempt, run_id, 1, $2, $2, 0,
-			'SUCCEEDED', now(), now(), $3::jsonb, octet_length($3::text)
+		INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
+			status, asked_at, started_at, ended_at, content, content_bytes, reader_id, reader_key, model)
+		SELECT gen_random_uuid(), workspace_id, id, $2, CASE WHEN $4::bigint IS NULL THEN 'WORKFLOW' ELSE 'AGENT' END,
+			gen_random_uuid(), attempt, run_id, 1, 'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text),
+			$4::bigint, CASE WHEN $4::bigint IS NOT NULL THEN gen_random_uuid() END,
+			CASE WHEN $4::bigint IS NOT NULL THEN 'STRONG' END
 		FROM job`,
-		[reviewId, sha256("check"), JSON.stringify({ output: "The plan has no owner." })],
+		[reviewId, sha256("check"), JSON.stringify(content), privateCall?.reader ?? null],
 	);
 }
 

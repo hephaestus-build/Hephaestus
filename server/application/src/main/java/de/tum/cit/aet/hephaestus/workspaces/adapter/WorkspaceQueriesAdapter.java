@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -24,18 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProviderAccounts, ActiveWorkspaceIds {
     private final WorkspaceRepository workspaces;
-    private final ReviewScopeRepositoryRepository targets;
     private final WorkspaceQueryService metadata;
-
-    @Override
-    public List<Long> activeWorkspaceIds() {
-        return metadata.findActiveIds();
-    }
-
-    @Override
-    public List<Long> activeTeamWorkspaceIds() {
-        return workspaces.findIdsByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
-    }
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
@@ -44,15 +32,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                 .findById(workspaceId)
                 .map(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .orElse(false);
-    }
-
-    @Override
-    public boolean isActiveTeam(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .filter(workspace -> !workspace.isPersonal())
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
-                .isPresent();
     }
 
     @Override
@@ -82,26 +61,8 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public List<RepositoryTarget> reviewRepositoryTargets(long workspaceId) {
-        return targets.findByWorkspaceId(workspaceId).stream()
-                .map(row -> new RepositoryTarget(row.getRepositoryMonitorId(), row.getBaseBranches()))
-                .toList();
-    }
-
-    @Override
     public @Nullable IdentityProviderType scmProviderType(long workspaceId) {
         return workspaces.findById(workspaceId).map(metadata::scmProviderType).orElse(null);
-    }
-
-    @Override
-    public Optional<PublishedWorkspace> publicActivityWorkspace(String slug) {
-        return workspaces
-                .findPublicActivityWorkspace(slug)
-                .map(workspace -> new PublishedWorkspace(
-                        workspace.getId(),
-                        workspace.getDisplayName(),
-                        workspace.isPublicActivityContributorsWithoutAccount(),
-                        workspace.isPublicActivitySearchEngines()));
     }
 
     @Override

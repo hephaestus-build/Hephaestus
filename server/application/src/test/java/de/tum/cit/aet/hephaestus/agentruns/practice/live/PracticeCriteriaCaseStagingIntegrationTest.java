@@ -105,12 +105,11 @@ class PracticeCriteriaCaseStagingIntegrationTest {
                                 commentsKind.equals("scm.issue.comments")
                                         ? "scm.pull-request.comments"
                                         : "scm.issue.comments"));
-        var task = mapper.readTree(
-                workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME).toFile());
-        assertThat(task.path("task").path("prompt").asString())
-                .doesNotContain(scenario.path("reason").asString());
-        var files = mapper.readTree(workspace.resolve("work/change/files.json").toFile())
-                .path("files");
+        var change = mapper.readTree(workspace.resolve("context/change.json").toFile());
+        var files = PracticeCriteriaCaseFixtures.changedFiles(
+                workspace,
+                change.path("base_sha").asString(),
+                change.path("head_sha").asString());
         // The change is the difference between the base files and the files: added, changed and removed paths.
         var supplied = scenario.path("files");
         var baseFiles = scenario.path("baseFiles");
@@ -138,7 +137,6 @@ class PracticeCriteriaCaseStagingIntegrationTest {
         changedPaths.addAll(renamedTo.keySet());
         assertThat(changedPaths).as("changed files in %s", scenario.path("id")).isEqualTo(changed);
         // The supplied before-state is committed; a base file the case leaves out is deleted at head.
-        var change = mapper.readTree(workspace.resolve("context/change.json").toFile());
         Path repo = workspace.resolve(SandboxLayout.REPO_MOUNT_RELATIVE);
         for (var entry : baseFiles.properties()) {
             String path = entry.getKey().substring("repo/".length());
@@ -242,7 +240,9 @@ class PracticeCriteriaCaseStagingIntegrationTest {
                 workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json").toFile());
         assertThat(index).hasSize(1);
         assertThat(index.get(0).path("slug").asString()).isEqualTo("scope-one-reviewable-change");
-        assertThat(index.get(0).path("exhaustiveSources")).isEmpty();
+        assertThat(index.get(0).path("exhaustiveSources"))
+                .extracting(JsonNode::asString)
+                .containsExactly("scm.pull-request.diff");
         assertThat(index.get(0).path("readsSources"))
                 .extracting(JsonNode::asString)
                 .containsExactly(

@@ -14,15 +14,18 @@ final class ReviewsDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ObjectMapper mapper;
     private final BoardReviewExportAdapter reviews;
+    private final EvidenceFolderPersonDataCatalog evidenceFolder;
 
     ReviewsDataOwner(
             ObjectMapper mapper,
             EvidenceFolderPersonDataCatalog evidenceFolder,
+            ReviewPeoplePersonDataCatalog people,
             ReviewOccasionPersonDataCatalog occasions,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(evidenceFolder, occasions);
+        local = OwnedStores.of(evidenceFolder, people, occasions);
         this.mapper = mapper;
         this.reviews = reviews;
+        this.evidenceFolder = evidenceFolder;
     }
 
     @Override
@@ -38,8 +41,12 @@ final class ReviewsDataOwner implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return local.records((Frozen) request);
-        return List.of(new Section(
-                PortableField.BOARD_REVIEW_OBSERVATIONS,
-                mapper.valueToTree(reviews.observations(current.accountId()))));
+        return List.of(
+                new Section(
+                        PortableField.BOARD_REVIEW_OBSERVATIONS,
+                        mapper.valueToTree(reviews.observations(current.accountId()))),
+                new Section(
+                        PortableField.FEEDBACK_CALLS,
+                        mapper.valueToTree(evidenceFolder.ownFeedbackCalls(current.accountId()))));
     }
 }

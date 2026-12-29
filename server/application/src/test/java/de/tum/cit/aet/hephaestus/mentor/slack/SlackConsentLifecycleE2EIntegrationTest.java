@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -82,8 +81,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -314,12 +313,13 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         slackMessageService,
                         new SlackChannelActivation(
                                 monitoredChannelRepository, consentEventRepository, event -> {}, retention),
-                        context.getBean(WorkspaceSummaryQuery.class),
+                        context.getBean(Workspaces.class),
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))
                 .thenAnswer(invocation ->
                         new PersonIdentity(slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         handler = new SlackInteractivityHandler(
+                mapper,
                 identityResolver,
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
@@ -430,7 +430,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(candidate.getParticipantAccountIds()).containsExactlyInAnyOrder(u1MemberId, u2MemberId);
 
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> handler.receive(optOut("U1"), EventArrivalFixture.of(workspaceId)));
+                .executeWithoutResult(status -> handler.receive(
+                        SlackReceipt.click(workspaceId, optOut("U1"), Instant.now()), new SlackReceipt(1, 1)));
         assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, "U1"))
                 .isTrue();

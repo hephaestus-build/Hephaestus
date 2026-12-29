@@ -471,7 +471,7 @@ const DRAFT_TIER = [
 ].toSorted();
 
 /** What a layer of a stack leaves to its merge group, of the legs that a draft runs. */
-const NOT_IN_A_LAYER = ["Build / Generated API", "Server tests / Architecture"];
+const NOT_IN_A_LAYER = ["Server tests / Architecture"];
 
 /** What a ready pull request adds: the shared suites that a draft leaves to its ready run. */
 const READY_ONLY = [
@@ -694,7 +694,7 @@ void describe("ci-contract: draft tier", () => {
 		assert.deepEqual(rerun.legs, simulate({ draft: false, full: "false" }).legs);
 	});
 
-	void test("a layer of a stack runs the quality legs, and for a server change the package and Unit", () => {
+	void test("a layer of a stack runs the quality legs, and for a server change the package, Generated API and Unit", () => {
 		const light = DRAFT_TIER.filter((leg) => !NOT_IN_A_LAYER.includes(leg));
 		for (const draft of [true, false]) {
 			assert.deepEqual(simulate({ draft, full: "false", layer: true }).legs, light, String(draft));
@@ -703,11 +703,19 @@ void describe("ci-contract: draft tier", () => {
 		const migration = filterOutputs([
 			"server/application/src/main/resources/db/changelog/next/20260101000000.xml",
 		]);
-		assert.deepEqual(layerServerLegs(migration), [
+		const serverLegs = [
+			"Build / Generated API",
 			"Server package",
 			"Server test classes",
 			"Server tests / Unit",
-		]);
+		];
+		assert.deepEqual(layerServerLegs(migration), serverLegs);
+		// The drills stay with the merge group, also when the layer changes what they read.
+		const drill = {
+			...filterOutputs(["server/application/src/main/java/de/tum/cit/aet/hephaestus/A.java"]),
+			"postgres-drill": "true",
+		};
+		assert.deepEqual(layerServerLegs(drill), serverLegs);
 		assert.deepEqual(
 			layerServerLegs(filterOutputs(["webapp/src/components/practice/PracticeCard.tsx"])),
 			[],

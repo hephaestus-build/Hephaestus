@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -171,10 +171,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query(
             "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
-    Optional<Workspace> findByAccountLoginIgnoreCase(@Param("login") String login);
-
-    @Query(
-            "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
     /** The workspaces, in any status, that are named after the provider account of a person with this login. */
@@ -230,12 +226,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.id FROM Workspace w")
     List<Long> findIds();
 
-    @Query("SELECT w.id FROM Workspace w WHERE w.status = :status ORDER BY w.id")
-    List<Long> findIdsByStatus(@Param("status") Workspace.WorkspaceStatus status);
+    record Facts(long id, String slug, String displayName, WorkspaceKind kind, Workspace.WorkspaceStatus status) {}
 
-    @Query("SELECT w.id FROM Workspace w WHERE w.status = :status AND w.kind = :kind ORDER BY w.id")
-    List<Long> findIdsByStatusAndKind(
-            @Param("status") Workspace.WorkspaceStatus status, @Param("kind") WorkspaceKind kind);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$Facts(
+            w.id, w.workspaceSlug, w.displayName, w.kind, w.status)
+        FROM Workspace w WHERE w.id IN :ids
+        """)
+    List<Facts> findFactsByIds(@Param("ids") Collection<Long> ids);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$Facts(
+            w.id, w.workspaceSlug, w.displayName, w.kind, w.status)
+        FROM Workspace w WHERE w.status = :status ORDER BY w.id
+        """)
+    List<Facts> findFactsByStatus(@Param("status") Workspace.WorkspaceStatus status);
 
     @Query("""
         SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.publicActivityEnabled = true
@@ -388,7 +393,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces$Undecided(
             w.id, w.closingAt)
         FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED

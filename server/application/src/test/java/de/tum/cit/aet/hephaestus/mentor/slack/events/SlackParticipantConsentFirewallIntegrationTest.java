@@ -436,8 +436,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Test
     @DisplayName("an opted-out author is not stored; a non-opted-out author on the same ACTIVE channel is")
     void personFirewall_dropsOptedOutAuthor_keepsAllowedAuthor() {
-        // OPTED_OUT_USER has explicitly opted out of ingestion; ALLOWED_USER has no consent row.
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
+        // The message at 100.1 comes after the opt-out. The history cutoff alone must not reject it.
+        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
 
         ingestService.ingestChannelMessage(
                 TEAM,

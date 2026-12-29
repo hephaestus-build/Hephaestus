@@ -90,8 +90,8 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @NativeQuery("SELECT r.practice_id FROM result r WHERE r.person_account_id = :accountId")
     List<Long> observationPractice(long accountId);
 
-    @NativeQuery("SELECT j.status, j.exit_code FROM review_job j WHERE j.review_id = :reviewId")
-    List<Object[]> jobExitCode(UUID reviewId);
+    @NativeQuery("SELECT j.status, j.outcome FROM review_job j WHERE j.review_id = :reviewId")
+    List<Object[]> jobOutcome(UUID reviewId);
 
     @NativeQuery("SELECT jsonb_agg(j ORDER BY j.id) FROM review_job j WHERE j.workspace_id = :workspaceId")
     List<String> aggregatedJob(long workspaceId);
@@ -114,7 +114,7 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @NativeQuery("SELECT CASE WHEN j.id = :jobId THEN j ELSE NULL END FROM review_job j")
     List<Object> conditionalJob(long jobId);
 
-    @NativeQuery("SELECT b.payload FROM review_composition_basis b WHERE b.workspace_id = :workspaceId")
+    @NativeQuery("SELECT s.content FROM review_step s WHERE s.workspace_id = :workspaceId")
     List<String> stagedHistory(long workspaceId);
 
     @NativeQuery("SELECT public.review_job.output FROM public.review_job WHERE workspace_id = :workspaceId")

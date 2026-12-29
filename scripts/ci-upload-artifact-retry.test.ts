@@ -21,6 +21,7 @@ const REPORTS = [
 	"ci-browser-tests.yml: Upload diagnostics (webapp-e2e-results)",
 	`ci-build.yml: Retain full database test reports (database-\${{ env.DATABASE_SHARD }}-test-reports-\${{ github.run_attempt }})`,
 	"ci-build.yml: Keep the patch of the generated files (generated-files)",
+	"ci-quality-gates.yml: Keep the proposed bundle record (bundle-record)",
 	`ci-quality-gates.yml: Retain application test reports (\${{ env.QUALITY_LEG == 'extension' && 'extension' || 'webapp' }}-unit-reports-\${{ github.run_attempt }})`,
 	`ci-quality-gates.yml: Retain full Storybook test diagnostics (storybook-\${{ env.STORY_HALF }}-reports-\${{ github.run_attempt }})`,
 	`ci-quality-gates.yml: Retain the generated images (storybook-images-\${{ github.run_attempt }})`,

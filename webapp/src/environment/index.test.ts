@@ -7,6 +7,7 @@ const record = {
 	xsrfCookieName: "__Host-XSRF-TOKEN",
 	deploymentEnvironment: "staging",
 	commit: "a".repeat(40),
+	startedAt: "2026-12-29T09:15:00.123456Z",
 	browserFaultReports: true,
 	pageExperienceMetrics: true,
 	pageTools: true,
@@ -41,7 +42,7 @@ describe("config record", () => {
 		expect(environment.clientUrl).toBe("https://app.example.test");
 		expect(environment.serverUrl).toBe("https://app.example.test/api");
 		expect(environment.deployment.name).toBe("Staging");
-		expect(environment.buildInfo.commit).toBe("a".repeat(40));
+		expect(environment.build.commit).toBe("a".repeat(40));
 		expect(environment.browserFaultReports).toBe(true);
 		expect(environment.pageExperienceMetrics).toBe(true);
 		expect(environment.pageTools).toBe(true);
@@ -55,12 +56,37 @@ describe("config record", () => {
 
 describe("deployment name", () => {
 	it.each([
+		["production", "Production"],
 		["preview", "Preview"],
 		["capacity-bench", "Capacity-bench"],
-	])("names the %s deployment %s, never Local", async (deploymentEnvironment, name) => {
+	])("names the deployment %j %s, never Local", async (deploymentEnvironment, name) => {
 		const { deployment } = await environmentFor({ ...record, deploymentEnvironment });
 
 		expect(deployment.name).toBe(name);
+	});
+});
+
+describe("deployment name beside production", () => {
+	it.each([
+		["staging", "Staging"],
+		["production", undefined],
+		// What a server reports when nobody set the name.
+		["local", undefined],
+	])("shows for %j the name %s", async (deploymentEnvironment, name) => {
+		const { deployment } = await environmentFor({ ...record, deploymentEnvironment });
+
+		expect(deployment.nameBesideProduction).toBe(name);
+	});
+});
+
+describe("development server", () => {
+	it("names the branch and the commit of its checkout", async () => {
+		vi.resetModules();
+		document.head.innerHTML =
+			'<meta name="hephaestus-branch" content="feat/x"><meta name="hephaestus-commit" content="abc1234">';
+		const { default: environment } = await import("./index");
+
+		expect(environment.build).toMatchObject({ branch: "feat/x", commit: "abc1234" });
 	});
 });
 
@@ -80,14 +106,14 @@ describe("without a config record", () => {
 		expect(environment.clientUrl).toBe(window.location.origin);
 		expect(environment.serverUrl).toBe(`${window.location.origin}/api`);
 		expect(environment.xsrfCookieName).toBe("__Host-XSRF-TOKEN");
-		expect(environment.deployment.name).toBe("Unknown");
+		expect(environment.deployment.name).toBeUndefined();
 		expect(environment.browserFaultReports).toBe(false);
 		expect(environment.pageExperienceMetrics).toBe(false);
 		expect(environment.pageTools).toBe(false);
 	});
 
 	it("names the development server's run Local", async () => {
-		vi.stubEnv("DEV", true);
+		vi.stubEnv("MODE", "development");
 		const environment = await environmentFor(undefined);
 
 		expect(environment.deployment.name).toBe("Local");

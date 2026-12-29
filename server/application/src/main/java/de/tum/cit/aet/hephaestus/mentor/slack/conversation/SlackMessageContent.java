@@ -42,7 +42,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -71,7 +72,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final ConversationTurnCompletion completion;
     private final ModelLinkHosts linkHosts;
     private final ObjectMapper mapper;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final OutboundEgressGuard egressGuard;
     private final SlackReplyRemoval removals;
     private final ObjectProvider<SlackOnboardingService> onboarding;
@@ -209,10 +210,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 : SlackConversationPosts.failedReply(turn.turn().getError());
         // Only the first answer of a DM or thread names the workspace, so only it reads the name.
         String workspaceName = answered && turn.firstAnswer()
-                ? workspaces
-                        .findById(workspace)
-                        .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
-                        .orElse(null)
+                ? workspaces.find(workspace).map(WorkspaceFacts::displayName).orElse(null)
                 : null;
         var footer = answered && turn.answerId() != null
                 ? SlackConversationPosts.answerFooter(
@@ -517,10 +515,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     /** Withheld while the workspace is not active; else the connection is gone, and nobody can receive the post. */
     private ActionResult notConnected(ActionAttempt attempt, long workspace) {
-        boolean active = workspaces
-                .findState(workspace)
-                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                .isPresent();
+        boolean active =
+                workspaces.find(workspace).filter(WorkspaceFacts::active).isPresent();
         return unavailable(
                 attempt, active ? ActionStopReason.RECIPIENT_UNAVAILABLE : ActionStopReason.WORKSPACE_INACTIVE);
     }
@@ -589,24 +585,13 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 if (delivered.isEmpty() || delivered.get().answerRedacted()) {
                     UUID taken = turn.getId();
                     messages.linkTakenBack(workspace, taken, receipt.ts());
-                    completion.recordUncertain(workspace, taken);
                     return;
                 }
                 var answer = delivered.get();
-                var reply = reply(answer);
                 if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
-                if (reply.text().isBlank()) {
-                    completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
-                    return;
-                }
-                var seen = reply.shownIn(
-                        SlackConversationPosts.shownText(reply.text(), linkHosts.forWorkspace(workspace)));
-                completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
-            } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
-            else {
+            } else if (ended.state() != ActionState.UNCERTAIN) {
                 if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
                 if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
-                else completion.recordDelivery(workspace, turn.getId(), Set.of(), Set.of());
             }
         });
     }

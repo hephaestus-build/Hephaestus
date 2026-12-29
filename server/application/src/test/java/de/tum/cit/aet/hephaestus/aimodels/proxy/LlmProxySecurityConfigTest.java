@@ -10,7 +10,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenInvalidException;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -486,22 +486,6 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         return request;
     }
 
-    /** The result upload is bounded by the archive budget, not by the model-call bound. */
-    @Test
-    void boundsTheResultUploadByTheOutputArchiveBudget() throws Exception {
-        String path = "/internal/llm/runtime/" + UUID.randomUUID() + "/result";
-        MockHttpServletRequest tooLarge = request("POST", path, GATEWAY_PORT);
-        tooLarge.setContent(new byte[GATEWAY.maxRequestBytes() + 1]);
-        MockHttpServletRequest undeclared = new MockHttpServletRequest("POST", path);
-        undeclared.setLocalPort(GATEWAY_PORT);
-        undeclared.addHeader("Transfer-Encoding", "chunked");
-
-        assertThat(answerTo(tooLarge))
-                .as("a small archive is not held to the model-call bound")
-                .isEqualTo(401);
-        assertThat(answerTo(undeclared)).isEqualTo(411);
-    }
-
     /**
      * The one status the gateway does not hide. A sandbox is told where the capabilities are, so a
      * credential that has expired mid-job has to say so — a {@code 404} there would send an operator
@@ -534,9 +518,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 "/internal/llm/responses",
                 "/internal/llm/v1/messages",
                 "/internal/llm/chat/completions",
-                "/internal/llm/admit-results",
-                "/internal/llm/stage-result",
-                "/internal/llm/check-result")) {
+                "/internal/llm/admit-results")) {
             MockHttpServletRequest request = request("POST", path, GATEWAY_PORT);
             request.setCookies(
                     new Cookie("__Host-HEPHAESTUS_AT", "current-attempt"), new Cookie("JSESSIONID", "current-attempt"));
@@ -588,12 +570,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         "POST,/internal/llm/chat/completions",
         "POST,/internal/llm/responses",
         "POST,/internal/llm/v1/messages",
-        "POST,/internal/llm/admit-results",
-        "POST,/internal/llm/stage-result",
-        "POST,/internal/llm/check-result",
-        "GET,/internal/llm/runtime/{job}",
-        "GET,/internal/llm/runtime/{job}/workspace",
-        "POST,/internal/llm/runtime/{job}/result"
+        "POST,/internal/llm/admit-results"
     })
     void shouldServeEveryCapabilityWhenTheJobsOneTokenCallsIt(String method, String path) throws Exception {
         ReviewJob job = runningJobOnAttempt(1);
@@ -601,8 +578,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 .when(jobRepository.findCall(job.getId(), job.getWorkspaceId()))
                 .thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
         when(jwtVerifier.verify("job-token")).thenReturn(jobJwt(job, 1));
-        MockHttpServletRequest request =
-                request(method, path.replace("{job}", job.getId().toString()), GATEWAY_PORT);
+        MockHttpServletRequest request = request(method, path, GATEWAY_PORT);
         request.addHeader("Authorization", "Bearer job-token");
 
         assertThat(answerTo(request)).isEqualTo(200);
@@ -646,22 +622,23 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
     }
 
     /**
-     * A revoked or expired job token is rejected by the signature check, even while this replica still holds the
+     * A revoked or expired sandbox token is rejected by the signature check, even while this replica still holds the
      * review's input archive.
      */
     @ParameterizedTest
     @ValueSource(strings = {"revoked", "expired"})
-    void shouldRefuseARejectedJobTokenWhenItsReviewSessionIsStillOpen(String reason, @TempDir Path directory)
+    void shouldRefuseARejectedSandboxTokenWhenItsReviewSessionIsStillOpen(String reason, @TempDir Path directory)
             throws Exception {
         var sessions = new SandboxGatewaySessions();
         UUID job = UUID.randomUUID();
         String token = reason + "-job-token";
-        when(jwtVerifier.verify(token)).thenThrow(new AttemptTokenInvalidException("job token " + reason, reason));
+        when(jwtVerifier.verifySandbox(token))
+                .thenThrow(new AttemptTokenInvalidException("sandbox token " + reason, reason));
         var review = sessions.register(job, new InputArchive(Files.createFile(directory.resolve("input.tar.gz")), 0));
         try (review) {
             assertThat(sessions.jobIds()).containsExactly(job);
             for (String suffix : List.of("", "/workspace")) {
-                String path = "/internal/llm/runtime/" + job + suffix;
+                String path = "/internal/agent/runs/" + job + "/runtime" + suffix;
                 assertThat(answerTo(withToken(request("GET", path, GATEWAY_PORT), token)))
                         .as(path)
                         .isEqualTo(401);

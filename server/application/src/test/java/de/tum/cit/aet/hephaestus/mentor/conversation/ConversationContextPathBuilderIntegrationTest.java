@@ -98,7 +98,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(outcome, appended, null, null));
+                new ConversationTurnService.Ending(outcome, appended, null));
         return turn;
     }
 
@@ -475,7 +475,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         "search_conversation",
                                         "Operation aborted",
                                         true)),
-                        null,
                         null));
 
         List<ObjectNode> path = mainPath();
@@ -534,7 +533,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         false),
                                 onlyReasoning,
                                 answer),
-                        null,
                         null));
 
         List<ObjectNode> path = mainPath();
@@ -585,7 +583,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         "erased words",
                                         false),
                                 answer),
-                        null,
                         null));
         UUID toolResult = entryRepository
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
@@ -655,7 +652,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         "One message.",
                                         false),
                                 answer),
-                        null,
                         null));
 
         List<ObjectNode> path = mainPath();
@@ -713,7 +709,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         "fetch_context",
                                         "colleague data",
                                         false)),
-                        null,
                         null));
         ConversationEntry toolResult = entryRepository
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
@@ -754,7 +749,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                         JsonNodeFactory.instance.objectNode().put("path", "team/alex.md")),
                                 result,
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Sam does.")),
-                        null,
                         null));
 
         ConversationEntry stored = entryRepository
@@ -800,7 +794,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                                 ConversationLedgerFixtures.compaction(
                                         ConversationLedgerFixtures.piId(), "Alex is on leave until May.", call),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Sam does.")),
-                        null,
                         null));
 
         List<ObjectNode> path = mainPath();

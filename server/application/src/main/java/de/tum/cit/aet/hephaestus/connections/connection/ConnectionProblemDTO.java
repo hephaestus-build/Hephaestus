@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -12,6 +13,9 @@ public record ConnectionProblemDTO(
 
         @NonNull ConnectionProblemAction action,
 
+        @Schema(description = "What an admin can do to repair the connection")
+        String repair,
+
         @Schema(description = "When Hephaestus found the problem; absent when it has no record of the time") @Nullable
         Instant since,
 
@@ -22,12 +26,17 @@ public record ConnectionProblemDTO(
         @Nullable
         List<String> projects) {
     /** @param projects the names of the projects of the problem that the workspace monitors */
-    static @Nullable ConnectionProblemDTO from(@Nullable ConnectionProblem problem, List<String> projects) {
+    static @Nullable ConnectionProblemDTO from(
+            IntegrationKind kind, @Nullable ConnectionProblem problem, List<String> projects, boolean disabled) {
         return problem == null
                 ? null
                 : new ConnectionProblemDTO(
                         problem.type(),
                         problem.action(),
+                        disabled
+                                ? "The connection can be repaired after " + kind.displayName()
+                                        + " is enabled on this instance."
+                                : problem.action().repair(kind, problem.type()),
                         problem.since(),
                         problem.projectIds().isEmpty() ? null : projects);
     }

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.docs.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -37,7 +35,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                 new ItemEventDefinition(
                         DocumentEvents.PUBLISHED,
                         "Published",
-                        Set.of(new EventTypeKey(IntegrationKind.OUTLINE, "document")),
+                        ItemEventDefinition.Trigger.PROVIDER,
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
@@ -45,7 +43,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                 new ItemEventDefinition(
                         DocumentEvents.UPDATED,
                         "Content changed",
-                        Set.of(new EventTypeKey(IntegrationKind.OUTLINE, "document")),
+                        ItemEventDefinition.Trigger.PROVIDER,
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
@@ -53,7 +51,7 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                 new ItemEventDefinition(
                         DocumentEvents.ARCHIVED,
                         "Archived",
-                        Set.of(new EventTypeKey(IntegrationKind.OUTLINE, "document")),
+                        ItemEventDefinition.Trigger.PROVIDER,
                         ItemVersionScheme.TERMINAL_STATE,
                         false,
                         true,
@@ -103,7 +101,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         Set.of("ACTIVE", "ARCHIVED"))),
                 Set.of(),
                 Set.of(),
-                Set.of(),
-                false);
+                Set.of());
     }
 }

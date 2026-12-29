@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.resource;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;

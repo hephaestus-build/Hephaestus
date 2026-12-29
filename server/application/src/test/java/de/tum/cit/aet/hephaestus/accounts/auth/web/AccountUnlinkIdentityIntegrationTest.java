@@ -147,6 +147,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         var before = links.activeLinksForAccounts(List.of(ownerId));
         assertThat(before).containsOnlyKeys(ownerId);
         assertThat(before.get(ownerId)).containsExactlyInAnyOrder(viewOf(remaining), viewOf(removed));
+        assertThat(links.linkedServers(ownerId, IdentityProviderType.GITLAB)).containsExactly("https://gitlab.com");
         assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
                 .contains(ownerId);
 
@@ -161,6 +162,8 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(links.activeLinksForAccounts(accounts))
                 .isEqualTo(Map.of(ownerId, List.of(viewOf(remaining)), otherId, List.of(viewOf(sameSubject))));
+        assertThat(links.linkedServers(ownerId, IdentityProviderType.GITLAB)).isEmpty();
+        assertThat(links.linkedServers(ownerId, IdentityProviderType.GITHUB)).containsExactly("https://github.com");
         assertThat(links.linksForAccounts(accounts))
                 .isEqualTo(Map.of(
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
@@ -316,6 +319,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         .filteredOn(view -> view.providerType().equals("FIGMA"))
                         .singleElement()
                         .satisfies(view -> {
+                            assertThat(view.use()).isEqualTo(IdentityProviderUse.SIGN_IN);
                             assertThat(view.linkedAt()).isNotNull();
                             assertThat(view.linkConfirmation()).isNull();
                             assertThat(view.displayName()).isNull();

@@ -52,7 +52,7 @@ public record WorkspaceDTO(
         @Nullable
         Instant deletionRequestedAt,
 
-        @NonNull @Schema(description = "Git provider account login associated with this workspace")
+        @Nullable @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
         @Schema(description = "Integration kind backing this workspace (GITHUB or GITLAB)") @Nullable

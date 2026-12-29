@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdmittedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 

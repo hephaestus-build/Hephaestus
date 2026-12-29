@@ -10,8 +10,8 @@ Any other practice, also one from an entry that does not ship with Hephaestus, g
 The migration Job fills them during the [stopped upgrade](../upgrade#stopped-schema-upgrades).
 Use this procedure to make sure that it is complete.
 
-A later release removes the identity and the comparability class.
-If you upgrade directly to that release, the column `identity_key` does not exist, and this procedure does not apply.
+The release that removes the practice identity drops the column `identity_key`.
+After that upgrade, this procedure does not apply.
 
 ## Before you start
 

@@ -9,7 +9,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/ai"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -17,7 +17,7 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-describe("practice feedback in User settings", () => {
+describe("practice feedback in the settings", () => {
 	it.each([
 		{ status: 200, checked: false, errors: 0 },
 		{ status: 500, checked: true, errors: 1 },
@@ -40,7 +40,7 @@ describe("practice feedback in User settings", () => {
 					return HttpResponse.json(settings, { status });
 				}),
 			);
-			renderRouteAt("/settings");
+			renderRouteAt("/settings/ai");
 
 			const toggle = await screen.findByRole(
 				"switch",
@@ -67,9 +67,44 @@ describe("practice feedback in User settings", () => {
 			);
 			expect(toggle.getAttribute("aria-checked")).toBe(String(checked));
 			expect(writes).toHaveLength(1);
-			expect(screen.getByRole("combobox", { name: "Time zone" }).textContent).toContain(
-				"Asia/Tokyo",
-			);
 		},
 	);
+
+	it("saves nothing else while the choice is on its way", async () => {
+		const user = userEvent.setup();
+		let settings = { practiceFeedbackDeliveryEnabled: true, timeZone: "Europe/Berlin" };
+		const response = deferred();
+		const writes: UpdateUserSettings[] = [];
+		server.use(
+			http.get("*/user/settings", () => HttpResponse.json(settings)),
+			http.post<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
+				const write = await request.json();
+				writes.push(write);
+				await response.promise;
+				settings = { ...settings, ...write };
+				return HttpResponse.json(settings);
+			}),
+		);
+		renderRouteAt("/settings/ai");
+		await user.click(
+			await screen.findByRole("switch", { name: "Comments on your work" }, ROUTE_RENDER_WAIT),
+		);
+		await waitFor(() => expect(writes).toHaveLength(1));
+
+		await user.click(screen.getByRole("link", { name: "General" }));
+		const zone = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
+		expect(zone).toHaveProperty("disabled", true);
+
+		response.resolve();
+		await waitFor(() => expect(zone).toHaveProperty("disabled", false));
+		await user.click(zone);
+		await user.type(await screen.findByRole("combobox", { name: "Search time zones" }), "Tokyo");
+		await user.click(await screen.findByRole("option", { name: "Asia/Tokyo (GMT+9)" }));
+		await waitFor(() =>
+			expect(writes).toStrictEqual([
+				{ practiceFeedbackDeliveryEnabled: false },
+				{ practiceFeedbackDeliveryEnabled: false, timeZone: "Asia/Tokyo" },
+			]),
+		);
+	});
 });

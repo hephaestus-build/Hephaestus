@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
@@ -279,7 +279,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws);
 
         String id = type == OutlineEventType.DOCUMENT ? document.getDocumentId() : document.getCollectionId();
-        retention.applyDeletion(source, new OutlineDeletion(type, id, Instant.now()), EventSteps.untracked());
+        retention.applyDeletion(new Removal(source, type, id, Instant.now()), EventSteps.untracked());
 
         assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
         assertThat(exists(result)).isTrue();
@@ -653,7 +653,6 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "It said to pin versions.")),
-                        null,
                         null));
 
         assertThat(ConversationLedgerFixtures.turnEntries(entityManager, ws, turn.getId()))
@@ -756,7 +755,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
         return ConversationLedgerFixtures.turnEntries(entityManager, ws, turn.getId()).stream()
                 .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
                 .filter(entry -> entry.getText().equals(answer))

@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -44,7 +43,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.ArrayDeque;
@@ -107,17 +106,16 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
             ConnectedRepositories.class,
             ConversationContextLocks.class,
+            EventAdmission.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
-            OutlineChanges.class,
-            ProcessedEventListener.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
             MemberAiReadiness.class,
             MembershipSearch.class,
-            ReviewScopeModes.class,
+            MemberReviewScope.class,
             WorkspaceAiAvailability.class,
             WorkspaceSyncStart.class);
 
@@ -318,6 +316,8 @@ class ConnectionsStartsAloneIntegrationTest {
 
         private static <T> T standIn(Class<T> type) {
             T standIn = Mockito.mock(type);
+            if (standIn instanceof EventAdmission admission)
+                Mockito.when(admission.tool()).thenReturn("slack");
             // Each GraphQL client is built from the answers of its model, so these cannot be empty.
             if (standIn instanceof GitHubGraphQlModel model) {
                 Mockito.when(model.documents()).thenReturn(name -> Mono.empty());

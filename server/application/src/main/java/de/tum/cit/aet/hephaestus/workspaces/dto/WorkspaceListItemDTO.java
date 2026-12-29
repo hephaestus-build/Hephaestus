@@ -47,7 +47,7 @@ public record WorkspaceListItemDTO(
         @Nullable
         Instant deletionRequestedAt,
 
-        @NonNull @Schema(description = "Git provider account login associated with this workspace")
+        @Nullable @Schema(description = "Git provider account login associated with this workspace")
         String accountLogin,
 
         @Schema(description = "High-level git provider type (GITHUB or GITLAB), or null if no SCM connection bound")

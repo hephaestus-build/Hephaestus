@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.registry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import jakarta.annotation.PostConstruct;
@@ -28,17 +28,17 @@ public class IntegrationFrameworkBootstrap {
     private static final Logger log = LoggerFactory.getLogger(IntegrationFrameworkBootstrap.class);
 
     private final IntegrationManifestRegistry manifests;
-    private final List<ConnectableTool> tools;
+    private final Connections connections;
     private final List<CapabilityImplementation> implementations;
     private final ReviewContractValidator reviewContract;
 
     public IntegrationFrameworkBootstrap(
             IntegrationManifestRegistry manifests,
-            List<ConnectableTool> tools,
+            Connections connections,
             List<CapabilityImplementation> implementations,
             ReviewContractValidator reviewContract) {
         this.manifests = manifests;
-        this.tools = tools;
+        this.connections = connections;
         this.implementations = implementations;
         this.reviewContract = reviewContract;
     }
@@ -49,11 +49,12 @@ public class IntegrationFrameworkBootstrap {
         // Descriptor rules first: they hold regardless of which vendors are enabled, so reporting
         // them ahead of the per-vendor ones puts the root cause on top.
         violations.addAll(reviewContract.validateDescriptors());
+        var enabledTools = connections.enabledTools();
         for (IntegrationKind kind : manifests.registeredKinds()) {
             IntegrationManifest manifest = manifests.manifestFor(kind).orElseThrow();
             var declared = manifest.capabilities().declared();
             checkUndeclared(kind, declared, violations);
-            if (tools.stream().noneMatch(tool -> tool.kind() == kind && tool.turnedOn())) {
+            if (!enabledTools.contains(kind.path())) {
                 // A tool that is off can leave out its beans, so these checks would only report the switch.
                 log.info("Integration {} is not turned on; skipping its capability and provenance checks", kind);
                 continue;

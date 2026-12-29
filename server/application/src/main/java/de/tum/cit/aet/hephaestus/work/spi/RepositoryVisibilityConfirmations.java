@@ -9,8 +9,6 @@ import java.util.Set;
  * provider listed ({@link PublicRepositoryVisibility} holds how recent).
  */
 public interface RepositoryVisibilityConfirmations {
-    boolean confirmedPublic(long workspaceId, long nativeId);
-
     /** The monitors that can reach their repository on the provider. */
     List<AvailableMonitor> availableMonitors(long workspaceId);
 

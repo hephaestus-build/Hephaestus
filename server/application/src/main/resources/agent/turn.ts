@@ -48,7 +48,13 @@ import {
 } from "./conversation-host-protocol.ts";
 import type { KindRunner, RunContext } from "./driver.ts";
 import { untilGatewayTakes } from "./gateway-connection.ts";
-import { outsideWorkspace, redactCredentials, TOOL_SPAWN_HOOK } from "./pi-agent-sandbox.ts";
+import {
+	COMMAND_TIMEOUT_SECONDS,
+	commandSeconds,
+	outsideWorkspace,
+	redactCredentials,
+	TOOL_SPAWN_HOOK,
+} from "./pi-agent-sandbox.ts";
 import { errorText } from "./pi-error-text.ts";
 import {
 	asReasoningEffort,
@@ -72,8 +78,6 @@ const CONVERSATION_WORKING_TOKENS = 49_152;
 const PARTIAL_INTERVAL_MS = 250;
 
 const REQUEST_TIMEOUT_MS = 60_000;
-/** The longest a command runs, in seconds: the worker's bound, which also never passes the turn's deadline. */
-const EXEC_TIMEOUT_SECONDS = 60;
 
 /**
  * The codes the worker's LLM proxy starts an error message with when the provider sent nothing for its idle bound,
@@ -123,7 +127,6 @@ const DOCUMENT_STAGES: Readonly<Record<string, PartialSnapshot["stage"]>> = {
 	issue: WORK_STAGE,
 	results_history: PRACTICE_STAGE,
 	delivered_feedback: PRACTICE_STAGE,
-	prepared_conversation_feedback: PRACTICE_STAGE,
 	practice_profile: PRACTICE_STAGE,
 	practice_catalog: PRACTICE_STAGE,
 	review_attempts: PRACTICE_STAGE,
@@ -925,14 +928,6 @@ const LINK_TOOL_WORDS = [
 		purpose:
 			"one problem: one located problem of a Not met observation. Use it when you discuss that one problem.",
 	},
-	{
-		name: "show_feedback",
-		label: "Show Feedback",
-		noun: "prepared feedback",
-		purpose:
-			"one prepared piece of feedback listed for this conversation. Use its feedbackId when you raise the " +
-			"prepared point.",
-	},
 ] as const satisfies readonly {
 	name: LinkToolName;
 	label: string;
@@ -959,7 +954,7 @@ function bashDescription(folder: string, canLoad: boolean): string {
 	return (
 		`Execute a bash command in the current working directory, ${folder}, the context folder. Returns stdout and ` +
 		`stderr. Output is truncated to last ${LIMITS}. If truncated, full output is saved to a file that read opens. ` +
-		`Optionally provide a timeout in seconds; ${EXEC_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
+		`Optionally provide a timeout in seconds; ${COMMAND_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
 		"git, rg, grep, find, jq, sed, awk and node, and no network. It sees INDEX.md, FIELDS.md and the documents " +
 		`under inputs/${canLoad ? ", and the loaded repositories under repos/" : ""}, which are read-only. Write scratch files elsewhere ` +
 		"under /tmp. The folder starts empty again with your next answer. Prefer small, targeted commands: rg with a " +
@@ -1017,14 +1012,10 @@ function contextFolderTools(
 		...piBash,
 		description: bashDescription(folder.root, canLoad),
 		execute: async (toolCallId, params, signal, onUpdate, ctx) => {
-			const { timeout } = params;
-			if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
-				throw new Error("Invalid timeout: must be a finite number of seconds");
-			}
+			const timeout = commandSeconds(params.timeout);
 			const bounded = signalOf(signal);
 			await prepared(bounded);
-			const seconds = Math.min(timeout ?? EXEC_TIMEOUT_SECONDS, EXEC_TIMEOUT_SECONDS);
-			return piBash.execute(toolCallId, { ...params, timeout: seconds }, bounded, onUpdate, ctx);
+			return piBash.execute(toolCallId, { ...params, timeout }, bounded, onUpdate, ctx);
 		},
 	});
 	const loadContext = defineTool({
@@ -1278,7 +1269,7 @@ export function breakpointBeforeSituation(payload: unknown): unknown {
  * Only the latest completed turn's `read`, `bash` and `load_context` results stay verbatim. Every result among the
  * first `stored` entries, the ones stored before this turn, that no edit replaced yet becomes a note of what was read
  * and when, so Hephaestus reads current data instead of trusting an old read. Each turn has a new context folder, so a
- * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem`, `show_feedback` and
+ * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem` and
  * `search_conversation` results stay: they record what was shown and found.
  */
 function staleContextResults(
@@ -1446,7 +1437,6 @@ function writesText(message: PartialMessage): boolean {
 }
 
 interface PartialStream {
-	snapshot: () => PartialSnapshot | null;
 	observe: (event: AgentSessionEvent) => void;
 	/** The turn is over: no later event changes the partial answer, and the snapshot not yet sent is dropped. */
 	stop: () => void;
@@ -1548,7 +1538,6 @@ export function partialStream(
 	/** The turn's finished assistant messages; the one Pi writes now follows them in a snapshot. */
 	const written: PartialMessage[] = [];
 	let latest: PartialSnapshot | null = null;
-	let published: PartialSnapshot | null = null;
 	/** The stage of a tool that started in the window not yet sent. */
 	let heldStage: PartialSnapshot["stage"] | null = null;
 	/** `latest` was not sent yet. */
@@ -1569,7 +1558,6 @@ export function partialStream(
 			// No reader keeps it, so it is not sent; the answer itself is stored at the end.
 			return;
 		}
-		published = snapshot;
 		try {
 			await api.partial(encode(text, Date.now()));
 		} catch (error) {
@@ -1639,7 +1627,6 @@ export function partialStream(
 	}
 
 	return {
-		snapshot: () => published,
 		observe(event) {
 			if (event.type === "message_update" && event.message.role === "assistant") {
 				const writing = partialMessage(event.message);
@@ -1743,7 +1730,6 @@ export async function runTurn(
 	let ended = false;
 	// An answer cut off before its first word and the request for another, which no later turn reads.
 	const leftOut = new Set<string>();
-	let partials: PartialStream | null = null;
 	// The only write of the turn's entries (ConversationTurnService.end).
 	const end: Ending = async (outcome, reason, detail, failure) => {
 		const turnEntries =
@@ -1764,7 +1750,6 @@ export async function runTurn(
 			entries,
 			reason,
 			detail: detail ?? null,
-			lastPartial: partials?.snapshot() ?? null,
 		};
 		try {
 			await api.end(ending);
@@ -1853,7 +1838,7 @@ export async function runTurn(
 		agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
 		state.session = agent;
 		appended = { manager: sessionManager, stored };
-		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
+		const partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
 		const stream = partials;
 		const summaries = summaryThinkingOff(agent);
 		const unsubscribe = agent.subscribe((event) => {

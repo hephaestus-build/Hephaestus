@@ -39,7 +39,7 @@ export function useGetStartedHidden(workspaceSlug: string) {
 		scope,
 		onSuccess: async (data, variables) => {
 			await updateCache(data, variables);
-			toast.info("Get started is hidden. Get started in your account menu shows it again.", {
+			toast.info("Get started is hidden. You find it again under Help.", {
 				action: { label: "Undo", onAction: show },
 			});
 		},

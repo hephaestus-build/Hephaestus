@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -305,7 +307,7 @@ public class GitHubIssueSyncService {
 
                 // Reset retry counter after successful page
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
@@ -485,7 +487,8 @@ public class GitHubIssueSyncService {
             // Process embedded comments
             EmbeddedCommentsDTO embeddedComments = issueWithComments.embeddedComments();
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (commentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (commentProcessor.process(commentDTO, entity.getNumber(), context, CommentRead.UNCONFIRMED)
+                        != null) {
                     commentsSynced++;
                 }
             }

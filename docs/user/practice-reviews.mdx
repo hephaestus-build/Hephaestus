@@ -64,6 +64,10 @@ These two words look alike but mean different things:
 - A **Withheld** practice was not reviewed, for example because Hephaestus could not read a source that it needs.
 - **Feedback on the work: withheld** means that Hephaestus wrote feedback and did not send it.
 
+A practice about people can give each eligible person their own result.
+For example, a practice about writing clear replies can give three authors three results in the same Slack thread.
+Hephaestus can get a result wrong. Each quote from an AI check leads to the call that produced it.
+
 The list also shows how many model calls each practice needed, how long it took, and when it ran within the review.
 Practices run side by side, so their times overlap.
 These values appear when the review saves them, not while a practice runs.
@@ -235,7 +239,7 @@ A draft pull request or merge request gets no feedback on the work.
 When the developer marks it ready, a practice that reviews on **Marked ready for review** can comment.
 
 Feedback that is held back for the state of the work appears under **The work moved on**, with a sentence that says why.
-A developer who turns off **Comments on your work** in [Your settings](./user-settings.mdx#practice-feedback) gets no new comments on their work.
+A developer who turns off **Comments on your work** in [their settings](./user-settings.mdx#practice-feedback) gets no new comments on their work.
 
 ## Check delivery
 
@@ -293,7 +297,8 @@ The next review decides what to say on the work.
 
 The web app cannot remove an older mark from a personal observation. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
 
-A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
+The details of a piece of feedback show the developer's answer, rating and note under **Answer**.
+An answer from before this version does not show there, also when the developer changes it.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
 ### When you cannot mark the observation
@@ -369,6 +374,7 @@ Hephaestus uses nothing personal of the person who asked, such as their goal, hi
 
 No admin page shows the content of a board review.
 Under **Reviews → All reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
+The details of the review also name the person who asked for it.
 
 To ask Hephaestus about the feedback, ask a question in your own conversation. Nothing from the board is attached.
 

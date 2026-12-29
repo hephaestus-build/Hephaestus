@@ -108,6 +108,7 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
     @Test
     void admissionAuthenticatesWithoutConfigurationOrSpendQueries() throws Exception {
         var job = running();
+        var configuration = job.getConfigSnapshot().deepCopy();
         var jwt = jwt(job);
         when(verifier.verify("valid-token")).thenReturn(jwt);
         when(jobs.findCall(job.getId(), job.getWorkspaceId()))
@@ -126,7 +127,7 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         assertThat(principal.get()).isInstanceOf(JobTokenAuthentication.class);
         assertThat(((JobTokenAuthentication) principal.get()).getPrincipal().job())
                 .isEqualTo(ProxyAttempt.of(jwt));
-        assertThat(job.getConfigSnapshot()).isNull();
+        assertThat(job.getConfigSnapshot()).isEqualTo(configuration);
         verify(jobs).findCall(job.getId(), job.getWorkspaceId());
         verify(runs)
                 .isCurrent(new AgentRunRef(jwt.runId(), job.getWorkspaceId()), ReviewRunKind.epoch(job.getAttempt()));
@@ -173,17 +174,13 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         verifyNoInteractions(turns);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"workspace", "path"})
-    void rejectsCredentialOutsideItsOwnJob(String mismatch) throws Exception {
+    @Test
+    void rejectsCredentialOutsideItsWorkspace() throws Exception {
         var job = running();
-        var jwt = jwt(job.getId(), mismatch.equals("workspace") ? 999L : job.getWorkspaceId(), job.getAttempt());
+        var jwt = jwt(job.getId(), 999L, job.getAttempt());
         when(verifier.verify("valid-token")).thenReturn(jwt);
-        when(jobs.findCall(job.getId(), job.getWorkspaceId()))
-                .thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
-        var request = request(
-                mismatch.equals("path") ? "/internal/llm/runtime/" + UUID.randomUUID() : "/internal/llm/admit-results",
-                "Bearer valid-token");
+        when(jobs.findCall(job.getId(), 999L)).thenReturn(Optional.empty());
+        var request = request("/internal/llm/admit-results", "Bearer valid-token");
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (incoming, outgoing) -> {
             throw new AssertionError("Unauthenticated request served");
@@ -211,25 +208,6 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-    }
-
-    @Test
-    void nonOwnerResultUploadReportsConflictOnlyForItsOwnRuntimeUrl() throws Exception {
-        // The job runs, but no longer under this credential's lease.
-        var job = running();
-        when(verifier.verify("valid-token")).thenReturn(jwt(job));
-        when(jobs.findCall(job.getId(), job.getWorkspaceId()))
-                .thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
-        for (var id : new UUID[] {job.getId(), UUID.randomUUID()}) {
-            var response = new MockHttpServletResponse();
-            filter.doFilter(
-                    request("/internal/llm/runtime/" + id + "/result", "Bearer valid-token"),
-                    response,
-                    (incoming, outgoing) -> {
-                        throw new AssertionError("Non-owner upload served");
-                    });
-            assertThat(response.getStatus()).isEqualTo(id.equals(job.getId()) ? 409 : 401);
-        }
     }
 
     @ParameterizedTest

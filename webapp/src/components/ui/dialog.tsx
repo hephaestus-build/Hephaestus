@@ -14,6 +14,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -89,12 +90,15 @@ function DialogContent({
 	showCloseButton = true,
 	motion = "default",
 	placement = "center",
+	size = "default",
 	...props
 }: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children" | "inline"> & {
 	children?: React.ReactNode;
 	showCloseButton?: boolean;
 	motion?: keyof typeof DIALOG_MOTION;
 	placement?: "center" | "docked" | "inline";
+	/** `panes` for a centered dialog with its own navigation: a fixed size, and the whole screen of a phone. */
+	size?: "default" | "panes";
 }) {
 	return (
 		<>
@@ -117,21 +121,38 @@ function DialogContent({
 						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
 						motion === "default" && DOCKED_MOTION,
 					],
-					placement === "center" && [
-						"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-						DIALOG_MOTION[motion].content,
-						// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
-						// resize the dialog under the user's finger.
-						"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
-						"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
-					],
+					placement === "center" &&
+						size === "panes" && [
+							"fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm outline-none before:h-[env(safe-area-inset-top)] before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
+							DIALOG_MOTION[motion].content,
+						],
+					placement === "center" &&
+						size === "default" && [
+							"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm text-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+							DIALOG_MOTION[motion].content,
+							// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
+							// resize the dialog under the user's finger.
+							"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
+							"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
+						],
 					className,
 				)}
 			>
 				{children}
 				{showCloseButton && (
 					<DialogClosePrimitive
-						render={<Button variant="ghost" className="absolute end-2 top-2" size="icon-sm" />}
+						render={
+							<Button
+								variant="ghost"
+								className={cn(
+									"absolute end-2",
+									size === "panes"
+										? "top-[calc(env(safe-area-inset-top)+0.5rem)] md:top-1.5"
+										: "top-2",
+								)}
+								size="icon-sm"
+							/>
+						}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
@@ -169,7 +190,8 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 			data-slot="dialog-body"
 			// A scrollport clips the ring on the first and last field. Borrow 4 px from each gap.
 			className={cn(
-				"-mx-4 -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"-mx-4 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:py-4",
 				className,
 			)}

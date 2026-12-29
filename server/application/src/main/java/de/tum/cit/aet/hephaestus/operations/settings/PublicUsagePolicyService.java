@@ -70,7 +70,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
             lastKnownAllowed =
                     Optional.ofNullable(choices.readPublicUsageAllowed()).orElse(configuredDefault);
         } catch (DataAccessException | TransactionException unavailable) {
-            log.debug("Could not read whether Hephaestus in numbers is on", unavailable);
+            log.debug("Could not read whether the Statistics page is on", unavailable);
         }
     }
 

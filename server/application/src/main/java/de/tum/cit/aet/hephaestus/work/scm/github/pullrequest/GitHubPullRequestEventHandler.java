@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
-import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,8 +62,8 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
      */
     @Override
     protected void handlePayload(Event delivery, GitHubPullRequestEventDTO event, EventSteps attempt) {
-        ProcessingContext context = transactionTemplate.execute(
-                status -> handleEventAndReturnContext(event, delivery.receivedAt(), attempt));
+        ProcessingContext context =
+                transactionTemplate.execute(status -> handleEventAndReturnContext(delivery, event, attempt));
         GitHubPullRequestDTO prDto = event.pullRequest();
         if (context != null && context.repository() != null && prDto != null && refreshesAfter(event.actionType())) {
             syncService.refreshPullRequest(context.scopeId(), context.repository(), prDto.number(), attempt);
@@ -80,7 +79,7 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
     }
 
     private @Nullable ProcessingContext handleEventAndReturnContext(
-            GitHubPullRequestEventDTO event, Instant arrivedAt, EventSteps attempt) {
+            Event delivery, GitHubPullRequestEventDTO event, EventSteps attempt) {
         GitHubPullRequestDTO prDto = event.pullRequest();
 
         if (prDto == null) {
@@ -95,8 +94,8 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
         ProcessingContext context = contextFactory
-                .forWebhookEvent(event)
-                .map(resolved -> resolved.withObservedAt(arrivedAt))
+                .forWebhookEvent(delivery, event)
+                .map(resolved -> resolved.withObservedAt(delivery.receivedAt()))
                 .orElse(null);
         if (context == null) {
             return null;

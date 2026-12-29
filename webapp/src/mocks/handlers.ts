@@ -17,7 +17,7 @@ import type {
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
-	ReviewSteps,
+	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
@@ -84,15 +84,16 @@ export const reviewCoverageHandler = http.get(
 		} satisfies ReviewFileCoverage),
 );
 
-/** Every review sheet reads the steps of the review; by default its program stored none. */
-export const reviewStepsHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/steps",
+/** The review sheet reads the call journal. By default it is empty. */
+export const reviewCallsHandler = http.get(
+	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/calls",
 	({ params }) =>
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			contentState: "SHOWN",
-			steps: [],
-		} satisfies ReviewSteps),
+			calls: [],
+			workflows: [],
+		} satisfies ReviewCalls),
 );
 
 export const handlers = [
@@ -134,7 +135,7 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
-	reviewStepsHandler,
+	reviewCallsHandler,
 	reviewTraceHandler,
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
@@ -214,7 +215,7 @@ export const handlers = [
 	http.get("*/public/workspaces/:slug/activity", () => notFound()),
 	http.get("*/user/public-activity/workspaces/:slug/onboarding", () => notFound()),
 	http.get("*/user/public-activity", () => HttpResponse.json({ visible: true })),
-	// Hephaestus in numbers is off unless a test or story turns it on.
+	// The Statistics page is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: false, withdrawals: [] }),

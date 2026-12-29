@@ -8,7 +8,7 @@ import { server } from "@/mocks/server";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings", "/login"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/account", "/login"), ROUTE_RENDER_WAIT.timeout);
 
 const realLocation = window.location;
 
@@ -20,7 +20,7 @@ beforeEach(() => {
 	server.use(
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
 			]),
 		),
 	);
@@ -39,7 +39,7 @@ function captureNavigation(): string[] {
 		configurable: true,
 		value: {
 			origin: realLocation.origin,
-			pathname: "/settings",
+			pathname: "/settings/account",
 			search: "",
 			assign: (url: string) => assigned.push(url),
 		},
@@ -72,7 +72,7 @@ describe("account deletion on the settings page", () => {
 	it("shows the accepted notice without another logout request", async () => {
 		const logout = vi.fn(() => HttpResponse.error());
 		server.use(http.post("*/auth/logout", logout));
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const assigned = captureNavigation();
 
 		await confirmDeletion();
@@ -84,7 +84,7 @@ describe("account deletion on the settings page", () => {
 	});
 
 	it("does not show the notice to another person who signs in and out in the same tab", async () => {
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const assigned = captureNavigation();
 		await confirmDeletion();
 		await waitFor(() => expect(assigned).toStrictEqual(["/login"]));
@@ -92,8 +92,8 @@ describe("account deletion on the settings page", () => {
 		// The tab stays, and another person signs in through the sign-in dialog.
 		cleanup();
 		server.use(http.get("*/user", () => HttpResponse.json({ ...currentUser, id: 7 })));
-		renderRouteAt("/settings");
-		await screen.findByRole("heading", { name: "Danger zone" }, ROUTE_RENDER_WAIT);
+		renderRouteAt("/settings/account");
+		await screen.findByRole("button", { name: "Delete account" }, ROUTE_RENDER_WAIT);
 
 		// They sign out, and later the sign-in page opens in this tab.
 		await expect(signInPageNotice()).resolves.toBeNull();
@@ -101,7 +101,7 @@ describe("account deletion on the settings page", () => {
 
 	it("records no notice when the server refuses the deletion", async () => {
 		server.use(http.delete("*/user", () => new HttpResponse(null, { status: 500 })));
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/account");
 		const assigned = captureNavigation();
 
 		await confirmDeletion();

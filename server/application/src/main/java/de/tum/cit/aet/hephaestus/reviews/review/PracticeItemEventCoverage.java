@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFac
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -96,6 +97,6 @@ public class PracticeItemEventCoverage {
     private boolean raisedByAnIngestedEvent(ItemEventName event) {
         return eventOptions.all().stream()
                 .flatMap(d -> d.events().stream())
-                .anyMatch(e -> e.name().equals(event) && !e.producedBy().isEmpty());
+                .anyMatch(e -> e.name().equals(event) && e.trigger() == ItemEventDefinition.Trigger.PROVIDER);
     }
 }

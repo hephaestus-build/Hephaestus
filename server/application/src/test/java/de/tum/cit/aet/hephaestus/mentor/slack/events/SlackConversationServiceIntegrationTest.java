@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -87,7 +86,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -421,7 +419,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(pi), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(pi), null));
         UUID answerId = Objects.requireNonNull(turns.findAnswer(workspace.getId(), running.getId())
                 .orElseThrow()
                 .answerEntryId());
@@ -591,7 +589,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
+                        ProviderEvents.details(verified.about().toArray(String[]::new)),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(

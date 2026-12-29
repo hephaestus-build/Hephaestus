@@ -8,7 +8,7 @@ import { server } from "@/mocks/server";
 import { type Deferred, deferred, nextFrame } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/security"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -16,12 +16,12 @@ beforeEach(() => {
 });
 
 async function sessionsRegion(): Promise<HTMLElement> {
-	return screen.findByRole("region", { name: "Active sessions" }, ROUTE_RENDER_WAIT);
+	return screen.findByRole("region", { name: "Sessions" }, ROUTE_RENDER_WAIT);
 }
 
 describe("active sessions on the settings page", () => {
 	it("lists every session the server returns", async () => {
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 
 		await within(region).findByRole("listitem", { name: "Chrome 124 on macOS" }, ROUTE_RENDER_WAIT);
@@ -40,7 +40,7 @@ describe("active sessions on the settings page", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const row = await within(region).findByRole(
 			"listitem",
@@ -65,7 +65,7 @@ describe("active sessions on the settings page", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const clicked = within(
 			await within(region).findByRole(
@@ -95,12 +95,12 @@ describe("active sessions on the settings page", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
-		// A row's button reads "Signing out …" while its request runs.
+		// A row's button is busy while its request runs.
 		const signOut = (name: string) =>
 			within(within(region).getByRole("listitem", { name })).getByRole("button", {
-				name: /^Sign(?:ing)? out /u,
+				name: /^Sign out /u,
 			});
 		await within(region).findByRole(
 			"listitem",
@@ -134,7 +134,7 @@ describe("active sessions on the settings page", () => {
 				HttpResponse.json({ status: 500 }, { status: 500 }),
 			),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const row = await within(region).findByRole(
 			"listitem",
@@ -157,7 +157,7 @@ describe("active sessions on the settings page", () => {
 			http.get("*/user/sessions", () => HttpResponse.json({ status: 503 }, { status: 503 })),
 			http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const row = await within(region).findByRole(
 			"listitem",
@@ -198,13 +198,13 @@ describe("active sessions on the settings page", () => {
 			}),
 			http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		await within(region).findByRole("listitem", { name: extension }, ROUTE_RENDER_WAIT);
-		// A row's button reads "Signing out …" while its request runs.
+		// A row's button is busy while its request runs.
 		const signOut = (name: string) =>
 			within(within(region).getByRole("listitem", { name })).getByRole("button", {
-				name: /^Sign(?:ing)? out /u,
+				name: /^Sign out /u,
 			});
 
 		fireEvent.click(signOut(extension));
@@ -231,7 +231,7 @@ describe("active sessions on the settings page", () => {
 			http.get("*/user/sessions", () => HttpResponse.json({ status: 503 }, { status: 503 })),
 			http.delete("*/user/sessions", () => new HttpResponse(null, { status: 204 })),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		await within(region).findByRole(
 			"listitem",
@@ -261,7 +261,7 @@ describe("active sessions on the settings page", () => {
 				),
 			),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 
 		fireEvent.click(
@@ -288,7 +288,7 @@ describe("active sessions on the settings page", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 
 		fireEvent.click(
@@ -319,7 +319,7 @@ describe("active sessions on the settings page", () => {
 				),
 			),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 
 		fireEvent.click(
@@ -352,7 +352,7 @@ describe("active sessions on the settings page", () => {
 				),
 			),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const row = await within(region).findByRole(
 			"listitem",
@@ -371,7 +371,7 @@ describe("active sessions on the settings page", () => {
 		server.use(
 			http.get("*/user/sessions", () => new HttpResponse(null, { status: 500 }), { once: true }),
 		);
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/security");
 		const region = await sessionsRegion();
 		const alert = await within(region).findByRole("alert", {}, ROUTE_RENDER_WAIT);
 		expect(alert.textContent).toContain("We could not load your sessions");

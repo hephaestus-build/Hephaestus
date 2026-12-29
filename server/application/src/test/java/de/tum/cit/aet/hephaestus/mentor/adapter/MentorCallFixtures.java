@@ -20,10 +20,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Optional;
 
 /** The Mentor's real answers to the model proxy for its attempts, over a proxy test's own mocks. */
@@ -41,7 +41,7 @@ public final class MentorCallFixtures {
             BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage) {
-        return calls(sources, fence, routes, models, sharedWorkAi, reviews, usage, mock(SealedAdmissions.class));
+        return calls(sources, fence, routes, models, sharedWorkAi, reviews, usage, mock(ResultAdmissionService.class));
     }
 
     public static CallOwner calls(
@@ -52,7 +52,7 @@ public final class MentorCallFixtures {
             BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage,
-            SealedAdmissions admissions) {
+            ResultAdmissionService admissions) {
         return new MentorAttemptCalls(
                 sources,
                 fence,

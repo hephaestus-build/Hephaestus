@@ -181,6 +181,14 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     Optional<SettledCandidateRow> findConsentedCandidateRow(
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId);
 
+    @Query("""
+        SELECT COUNT(t) > 0 FROM SlackThread t
+        JOIN SlackMonitoredChannel c ON c.workspaceId = t.workspaceId AND c.slackChannelId = t.slackChannelId
+        WHERE t.workspaceId = :workspaceId AND t.id = :threadId
+          AND c.consentState = de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.PAUSED
+        """)
+    boolean isPaused(long workspaceId, long threadId);
+
     interface SettledCandidateRow {
         long getWorkspaceId();
 

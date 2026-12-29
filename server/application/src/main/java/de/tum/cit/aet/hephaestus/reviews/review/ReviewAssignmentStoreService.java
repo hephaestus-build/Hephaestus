@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
@@ -13,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -23,11 +21,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -46,13 +42,11 @@ public class ReviewAssignmentStoreService
         implements ReviewAssignmentStore, ReviewAssignmentProgress, EndedVersionAssignments {
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
-    private final ReviewStagedPayloadRepository payloads;
     private final ReviewPracticeRepository practices;
     private final ReviewInvocationFence fence;
     private final Clock clock;
     private final ReviewRuntimeQuery runtime;
     private final HistoryCustodyQuery custody;
-    private final ReuseCandidateQuery reuseCandidates;
     private final ReviewItemCustody custodies;
 
     @Override
@@ -110,21 +104,22 @@ public class ReviewAssignmentStoreService
 
     @Override
     @Transactional(readOnly = true)
-    public boolean hasStaged(long workspaceId, UUID reviewId, UUID jobId) {
+    public boolean hasSavedResults(long workspaceId, UUID reviewId, UUID jobId) {
         return items.existsByWorkspaceIdAndReviewIdAndJobIdAndState(
-                workspaceId, reviewId, jobId, ReviewItemState.STAGED);
+                        workspaceId, reviewId, jobId, ReviewItemState.JUDGED)
+                || items.existsByWorkspaceIdAndReviewIdAndJobIdAndState(
+                        workspaceId, reviewId, jobId, ReviewItemState.TRIED);
     }
 
     @Override
     @Transactional
-    public Set<Long> capture(
+    public void capture(
             long workspaceId,
             UUID reviewId,
             UUID jobId,
             int attempt,
             @Nullable UUID copyId,
             List<ReviewCaptureDecision> decisions) {
-        var reused = new HashSet<Long>();
         var review = fence.lock(workspaceId, reviewId, jobId, attempt);
         // The copy is not published yet, and no later step writes the custody of a practice that is withheld here.
         var copied = copyId == null
@@ -173,13 +168,7 @@ public class ReviewAssignmentStoreService
                 // The pair is the requested scope. Capture and admission can each narrow it independently.
                 detail.put("captureStatus", decision.status().name());
                 if (review.getKind() == ReviewKind.SCAN) detail.set("captureDecision", decision.facts());
-                var reusable = reusable(workspaceId, review, decision, member.getItemId());
-                if (reusable.isPresent()) {
-                    custodies.record(locked, detail, reusable.orElseThrow().custody());
-                    locked.reuse(reusable.orElseThrow().result().getId());
-                    assignment.finish();
-                    reused.add(decision.practiceId());
-                } else if (!refused) locked.setEvidenceCopyId(copyId);
+                if (!refused) locked.setEvidenceCopyId(copyId);
                 locked.setDetail(detail);
                 if (refused) {
                     locked.withhold(Objects.requireNonNull(decision.reason()));
@@ -187,31 +176,6 @@ public class ReviewAssignmentStoreService
                 }
             }
         }
-        return Set.copyOf(reused);
-    }
-
-    /**
-     * The current result that a requested review keeps: the candidate a scan would reuse, whose own capture read the same
-     * sources. Only a person's request asks for this. An opened or ready occasion measures again by decision.
-     */
-    private Optional<ReuseCandidateQuery.ReusableResult> reusable(
-            long workspaceId, Review review, ReviewCaptureDecision decision, long itemId) {
-        if (review.getKind() != ReviewKind.ITEM
-                || review.getOrigin() != ReviewOrigin.REQUEST
-                || decision.status() != ReviewPracticeStatus.READY) return Optional.empty();
-        return reuseCandidates.findWithCapture(
-                workspaceId, new ReviewAssignmentId(review.getId(), decision.practiceId(), itemId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<Long> reusedPractices(long workspaceId, UUID reviewId, UUID jobId) {
-        return items
-                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId, jobId)
-                .stream()
-                .filter(member -> member.getState() == ReviewItemState.REUSED)
-                .map(ReviewItem::getPracticeId)
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -236,17 +200,13 @@ public class ReviewAssignmentStoreService
                 items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId, jobId)) {
             var locked = items.lockAssignment(workspaceId, reviewId, member.getPracticeId(), member.getItemId())
                     .orElseThrow();
-            if (locked.getState() == ReviewItemState.LISTED || locked.getState() == ReviewItemState.STAGED) {
+            if (locked.getState() == ReviewItemState.LISTED) {
                 locked.withhold(
                         ReviewWithholdings.VERSION_UNAVAILABLE,
                         "The submitted version that it reviewed is no longer available.",
                         clock.instant());
                 withheld.add(new WithheldItem(
                         locked.getPracticeId(), locked.getItemId(), ReviewWithholdings.VERSION_UNAVAILABLE));
-            }
-            if (locked.getStagedAttempt() != null) {
-                locked.setStagedAttempt(null);
-                payloads.write(workspaceId, reviewId, locked.getPracticeId(), locked.getItemId(), null);
             }
         }
         return withheld;
@@ -256,7 +216,7 @@ public class ReviewAssignmentStoreService
             long workspaceId, ReviewAssignmentId id, String reason, String message, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
         var review = reviews.lockByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
-        // The resumed composition of an ended review settles again. That review already recorded its gaps.
+        // An ended review already recorded its gaps.
         if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
@@ -264,13 +224,10 @@ public class ReviewAssignmentStoreService
             throw new IllegalArgumentException(
                     "Use a withholding detail of at most " + MAX_WITHHOLDING_DETAIL + " characters.");
         var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
-        // An erased result takes the membership that reused it, and the review still settles.
+        // Erasure can remove an assignment, and the review still settles.
         if (terminalFailure && listed.isEmpty()) return;
         var member = listed.orElseThrow();
-        if (member.getState() != ReviewItemState.LISTED
-                && !(terminalFailure && member.getState() == ReviewItemState.STAGED)) return;
-        // A practice is staged while its attempt runs (ADR 0063), so the bound invocation may end one as soon as it
-        // fails, and after the attempt ends until its processing settles.
+        if (member.getState() != ReviewItemState.LISTED) return;
         if (failedBy != null
                 && (!failedBy.equals(member.getJobId())
                         || !(runtime.activeJobIds(workspaceId, id.reviewId()).contains(failedBy)
@@ -278,9 +235,5 @@ public class ReviewAssignmentStoreService
                                         .contains(failedBy))))
             throw new IllegalStateException("Only the bound invocation can record an execution failure.");
         member.withhold(reason, message, clock.instant());
-        if (member.getStagedAttempt() != null) {
-            member.setStagedAttempt(null);
-            payloads.write(workspaceId, id.reviewId(), id.practiceId(), id.itemId(), null);
-        }
     }
 }

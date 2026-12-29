@@ -325,7 +325,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "standing-replacement")))));
         var receipt = store.admit(
                 scenario.workspace().getId(),

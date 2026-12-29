@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -96,26 +95,6 @@ public class ReviewJob {
     private UUID runId;
 
     /**
-     * The producer of the review's outcomes, copied from the review's pin when this job seals (ADR 0160). Null until a
-     * seal chooses it, and for ever on a job that hands off to no producer, such as a trial. A row from before the
-     * column could be null holds LEGACY, and holds no reason when its server did not know the pin. Decide what runs
-     * with {@link #isLegacyProducer()}; report a choice only from a non-null value.
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "feedback_producer", length = 16)
-    private @Nullable FeedbackProducer feedbackProducer;
-
-    /** Why the seal chose {@link #feedbackProducer}; null until a seal that knows the pin chooses. */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "feedback_producer_reason", length = 32)
-    private @Nullable FeedbackProducerReason feedbackProducerReason;
-
-    /** Whether the legacy composition acts on this job: no seal has chosen a producer yet, or the seal chose LEGACY. */
-    public boolean isLegacyProducer() {
-        return feedbackProducer == null || feedbackProducer == FeedbackProducer.LEGACY;
-    }
-
-    /**
      * The model pool that last admitted this job's measurement. The pool counts its running measurements when it decides
      * whether to admit another (ReviewPoolAdmission). Null until a measurement is admitted.
      */
@@ -129,11 +108,7 @@ public class ReviewJob {
     @Column(name = "admitted_at")
     private @Nullable Instant admittedAt;
 
-    /**
-     * The measuring run that handed this job on to its composition ({@link ReviewRunKind#continueToCompose}), kept as the
-     * job's history and deleted with it. {@link ReviewJobRepository#handOffToRun} is its only writer, and the database
-     * keeps it write-once.
-     */
+    /** The first run of a job that handed off before feedback was written in the review. Retention deletes both runs. */
     @Setter(AccessLevel.NONE)
     @Column(name = "handed_off_run_id", insertable = false, updatable = false)
     private @Nullable UUID handedOffRunId;
@@ -172,6 +147,14 @@ public class ReviewJob {
     @Column(name = "config_snapshot", nullable = false, columnDefinition = "jsonb")
     private JsonNode configSnapshot;
 
+    public static final String FEEDBACK_ATTEMPT = "feedbackAttempt";
+    public static final String PLANNING_BUDGET = "planningBudgetTokens";
+    static final String MEASUREMENT_STOP = "measurementStop";
+
+    public static JsonNode programConfig() {
+        return programConfig(null);
+    }
+
     public static JsonNode programConfig(@Nullable JsonNode feedback) {
         var config = JsonNodeFactory.instance
                 .objectNode()
@@ -182,9 +165,11 @@ public class ReviewJob {
         return config;
     }
 
-    /** The feedback model stays out of dispatch and proxy routing until the measuring run ends. */
-    public static @Nullable JsonNode feedbackConfig(JsonNode snapshot) {
-        return withoutModel(snapshot) ? snapshot.get("feedback") : snapshot;
+    /** The frozen configuration for feedback. A program-only review never uses it while measuring. */
+    public static @Nullable JsonNode feedbackModelConfig(@Nullable JsonNode snapshot) {
+        if (snapshot == null) return null;
+        var feedback = withoutModel(snapshot) ? snapshot.path("feedback") : snapshot;
+        return feedback.path("model").isObject() ? feedback : null;
     }
 
     /** Only the explicit marker counts. A damaged or older model snapshot still needs model admission. */
@@ -214,25 +199,6 @@ public class ReviewJob {
     @Enumerated(EnumType.STRING)
     @Column(name = "outcome", length = 32)
     private @Nullable RefusalOutcome outcome;
-
-    /**
-     * How the measurement ended, when it did not complete and its admitted review was handed on. The composition ends
-     * the job with it.
-     */
-    @Setter(AccessLevel.NONE)
-    @Enumerated(EnumType.STRING)
-    @Column(name = "measured_status", length = 20)
-    private @Nullable MeasuredStatus measuredStatus;
-
-    /** The error of that measurement, in the server's own words. */
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @Column(name = "measured_error", columnDefinition = "text")
-    @RawObservationAccess
-    private @Nullable String measuredError;
-
-    @Column(name = "exit_code")
-    private @Nullable Integer exitCode;
 
     @ToString.Exclude
     @Column(name = "error_message", columnDefinition = "text")
@@ -331,6 +297,11 @@ public class ReviewJob {
         return status == ReviewJobStatus.RUNNING && this.attempt == attempt;
     }
 
+    /** Whether the current attempt saved the end of a practice. Such an attempt spends no retry when it is lost. */
+    public boolean progressed() {
+        return capture != null && capture.path("answerAttempt").asInt(-1) == attempt;
+    }
+
     /**
      * Whether the job ended under the claim that ran {@code attempt} on this run, for what the attempt still releases or
      * reads after its end. Never true while the job waits: its next attempt then owns it.
@@ -340,40 +311,10 @@ public class ReviewJob {
         return ended && this.attempt == attempt && this.runId.equals(runId);
     }
 
-    /** Keeps an attempt's report in place of the earlier report, outcome and measurement's end. */
-    public void keepReport(JsonNode report) {
-        replaceOutput(report, null, null, null);
-    }
-
-    /** Keeps the report of a measurement that did not complete, with how it ended. */
-    public void keepReport(JsonNode report, MeasuredStatus status, @Nullable String error) {
-        replaceOutput(report, null, status, error);
-    }
-
-    /** Records why the job ends, in place of the report and the measurement's end. The caller ends the job. */
+    /** A refusal clears the report that an earlier release could store. */
     public void dropReport(RefusalOutcome outcome) {
-        replaceOutput(null, outcome, null, null);
-    }
-
-    /** An update of {@link ReviewJobRepository} that sets an outcome replaces the same four columns together. */
-    private void replaceOutput(
-            @Nullable JsonNode report,
-            @Nullable RefusalOutcome outcome,
-            @Nullable MeasuredStatus status,
-            @Nullable String error) {
-        this.output = report;
+        this.output = null;
         this.outcome = outcome;
-        this.measuredStatus = status;
-        this.measuredError = error;
-    }
-
-    /** Keeps the report, the measurement and the admitted results when composition cannot record all its decisions. */
-    public void markCompositionUnrecorded() {
-        outcome = RefusalOutcome.COMPOSITION_UNCONFIRMED;
-    }
-
-    public boolean compositionUnrecorded() {
-        return outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
     }
 
     public AgentRunRef run() {
@@ -392,11 +333,8 @@ public class ReviewJob {
         executionStartedAt = null;
     }
 
-    /**
-     * An admitted attempt that composes nothing and lost its run before it recorded its end. Its seal was its last step,
-     * so the job completes, and settlement runs as after a composition.
-     */
-    public void completeHandedOff(Instant at) {
+    /** Completes the review and schedules settlement. */
+    public void complete(Instant at) {
         if (status == ReviewJobStatus.QUEUED) {
             move(ReviewJobStatus.RUNNING);
             startedAt = at;

@@ -192,6 +192,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "AuthEventRepository.findForAdmin",
                     // Atomic JPQL terminal transition; Spring Data query parameters must remain individually bound.
                     "SyncJobRepository.completeActiveJob",
+                    // The append of an answer; each column is a distinct @Param.
+                    "FeedbackResponseRepository.append",
                     // Each atomic ledger update binds its immutable scope, receipt and lease facts individually.
                     "FeedbackCopyRepository.confirmPosted",
                     "FeedbackCopyRepository.recordConversationDelivered",
@@ -471,6 +473,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
+                    "WorkspaceSyncStarter", // Workspace activation exists on each role. Only the server starts stored
+                    // syncs.
                     "SyncJobWorkspacePurgeGuard", // Exists wherever workspaces are purged; SyncRuns is server-only.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
@@ -491,10 +495,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
-                    "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
-                    // the same circular reference WorkspaceProvisioningAdapter
-                    // handled; the workspace-side trigger sits on the GitHub adapter
-                    // post-SPI extraction
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)

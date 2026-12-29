@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +34,10 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public long createForPerson(String slug, String name, String login, AccountType type, long owner) {
-        if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
+    public long createForPerson(
+            String slug, String name, @Nullable String login, @Nullable AccountType type, long owner) {
+        var write = login == null ? Removals.AccountWrite.RECORD : Removals.AccountWrite.CONTENT;
+        if (!removals.holdForAccount(owner, write)) {
             throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
         }
         if (settings.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY

@@ -37,7 +37,8 @@ class ReviewDetailQueryServiceTest {
                         false,
                         ReviewStopReason.CANCELLED,
                         List.of(new ReviewLivePracticeDTO(
-                                "tests", "Tests", ReviewPracticeStage.DONE, "SOME_REASON", 3, 3))));
+                                "tests", "Tests", ReviewPracticeStage.DONE, "SOME_REASON", 3, 3)),
+                        null));
         var ended = mock(ReviewSummaryDTO.class);
         when(ended.contentState()).thenReturn(ReviewContentState.HIDDEN);
         var summaries = mock(ReviewSummaryQueryService.class);
@@ -48,9 +49,10 @@ class ReviewDetailQueryServiceTest {
         when(issues.forReview(1L, id, true)).thenReturn(List.of("Issue not read"));
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 
-        var detail = new ReviewDetailQueryService(live, summaries, runtime, issues).detailForRequester(1L, id, 2L);
+        var detail = new ReviewDetailQueryService(live, summaries, runtime, mock(ReviewReferences.class), issues)
+                .detailForRequester(1L, id, 2L);
 
-        assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of()));
+        assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of(), null));
         assertThat(detail.linkedIssueNotes()).isEmpty();
     }
 }

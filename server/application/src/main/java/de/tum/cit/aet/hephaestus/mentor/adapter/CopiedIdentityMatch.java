@@ -7,7 +7,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
  * {@code (type, server_url)}, so the provider type and origin bind it to exactly one provider. An Outline request
  * without a team covers the person in every team, as the receipt store reads it.
  *
- * <p>No other query compares a copied identity's subject. {@code NativeIdProviderBindingArchTest} pins this text.
+ * <p>An opt-out matches one exact team. This predicate also covers requests without a team. {@code NativeIdProviderBindingArchTest} pins this text.
  */
 public final class CopiedIdentityMatch {
     // One literal: the gate reads each string literal by itself, so the whole predicate must be one.

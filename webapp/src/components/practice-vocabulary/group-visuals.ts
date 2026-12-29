@@ -4,7 +4,7 @@ import { CircleDashed, type LucideIcon } from "lucide-react";
 
 import { hasText } from "@/lib/text";
 
-import { PracticeGroupIcon } from "./level-icons";
+import { PracticeGroupIcon } from "@/components/icons/concept-icons";
 
 /**
  * Said under a table of colored group names: the color names the group and carries no rating. The

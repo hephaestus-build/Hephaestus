@@ -16,7 +16,7 @@ export interface VersionTest extends Pick<
 > {
 	title: string;
 	name: string;
-	steps?: ReactNode;
+	calls?: ReactNode;
 	onCancel?: () => void;
 	cancelling?: boolean;
 }

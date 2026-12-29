@@ -4,13 +4,18 @@ import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Set;
 
 /**
- * The synchronized comments on one pull request that feedback delivery in one workspace recorded posting, whatever
- * became of that feedback since. Only a recorded provider identity counts, never a marker or an author.
+ * Feedback matches its recorded provider identity, whatever became of the feedback since. A command answer
+ * matches a trailing reply marker by key against comments on this pull request in this workspace.
  */
 @SourceControlContract
 public interface DeliveredPullRequestCommentLookup {
     CommentIds findForPullRequest(long workspaceId, long pullRequestId, ItemKind kind);
 
     /** Native ids of the mirrored ordinary comments ({@code general}), line comments ({@code inline}) and submitted reviews ({@code reviews}). */
-    record CommentIds(Set<Long> general, Set<Long> inline, Set<Long> reviews) {}
+    record CommentIds(Set<Long> general, Set<Long> inline, Set<Long> reviews, Set<Long> inlineFeedback) {
+        /** Provider receipts identify feedback only. */
+        public CommentIds(Set<Long> general, Set<Long> inline, Set<Long> reviews) {
+            this(general, inline, reviews, inline);
+        }
+    }
 }

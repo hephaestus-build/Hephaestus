@@ -200,17 +200,15 @@ public class GitLabOrganizationLinkService {
 
     @Transactional
     public void link(Workspace workspace) {
-        if (workspace.getOrganizationId() != null
-                || workspace.getAccountLogin() == null
-                || workspace.getAccountLogin().isBlank()) {
+        String login = workspace.getAccountLogin();
+        if (workspace.getOrganizationId() != null || login == null || login.isBlank()) {
             return;
         }
         // Another GitLab instance can host the same group path, so only the connected instance's
         // row is linked.
         actorSelector
                 .connectedProviderId(workspace.getId())
-                .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(
-                        workspace.getAccountLogin(), providerId))
+                .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(login, providerId))
                 .ifPresent(org -> {
                     if (providerAccounts.organizationBound(org.getId())
                             && !providerAccounts.bindsOrganization(workspace.getId(), org.getId())) {

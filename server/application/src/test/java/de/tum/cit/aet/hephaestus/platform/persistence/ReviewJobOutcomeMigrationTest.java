@@ -35,14 +35,16 @@ class ReviewJobOutcomeMigrationTest {
                            'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE', 'AUTHORITY_CHANGED',
                            'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED')
                            THEN output ->> 'outcome' ELSE '-' END,
-                       COALESCE(jsonb_typeof(output -> 'measured') = 'object', false),
+                       CASE WHEN jsonb_typeof(output -> 'measured') = 'object'
+                           THEN CASE WHEN output #>> '{measured,status}' = 'TIMED_OUT' THEN 'TIMED_OUT' ELSE 'FAILED' END
+                           ELSE '-' END,
                        CASE WHEN jsonb_typeof(output #> '{measured,error}') = 'string'
                            THEN output #>> '{measured,error}' ELSE '-' END)
             FROM review_job WHERE workspace_id = 975001 ORDER BY id
             """;
 
     private static final String READ_FROM_THE_COLUMNS = """
-            SELECT concat_ws('|', right(id::text, 2), COALESCE(outcome, '-'), measured_status IS NOT NULL,
+            SELECT concat_ws('|', right(id::text, 2), COALESCE(outcome, '-'), COALESCE(measured_status, '-'),
                        COALESCE(measured_error, '-'))
             FROM review_job WHERE workspace_id = 975001 ORDER BY id
             """;
@@ -108,20 +110,14 @@ class ReviewJobOutcomeMigrationTest {
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.expect.sql"));
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "outcome = 'ANOTHER_OUTCOME'",
-                "measured_status = 'COMPLETED'",
-                "measured_status = NULL, measured_error = 'It stopped.'"
-            })
-    void shouldRefuseAValueThatTheServerCannotRead(String change) throws Exception {
+    @Test
+    void shouldRefuseAnOutcomeThatTheServerCannotRead() throws Exception {
         var owner = database();
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.seed.sql"));
 
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
-                        owner, "UPDATE review_job SET " + change + " WHERE workspace_id = 975001"))
+                        owner, "UPDATE review_job SET outcome = 'ANOTHER_OUTCOME' WHERE workspace_id = 975001"))
                 .hasStackTraceContaining("ck_review_job_");
     }
 

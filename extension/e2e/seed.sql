@@ -324,13 +324,12 @@ BEGIN
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-        person_account_id, outcome, summary, explanation, evidence, coverage, recorded_at)
+        person_account_id, outcome, summary, explanation, evidence, recorded_at)
       VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader,
         f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
         'Synthetic explanation for deterministic browser validation only.',
         jsonb_build_object('citations', CASE WHEN f.ordinal IN (1, 2) THEN jsonb_build_array(citation)
-          ELSE '[]'::jsonb END, 'openQuestions', '[]'::jsonb),
-        '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb, fixture_time)
+          ELSE '[]'::jsonb END, 'openQuestions', '[]'::jsonb), fixture_time)
       ON CONFLICT (id) DO NOTHING;
       -- A not met result has at least one problem; the check runs when the transaction commits.
       IF f.outcome = 'NOT_MET' THEN
@@ -341,7 +340,7 @@ BEGIN
           '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
         ON CONFLICT (id) DO NOTHING;
       END IF;
-      UPDATE review_item SET state = 'JUDGED', result_id = this_result
+      UPDATE review_item SET state = 'JUDGED'
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';
     END LOOP;

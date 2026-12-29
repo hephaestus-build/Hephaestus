@@ -84,7 +84,6 @@ erDiagram
         TEXT explanation
         JSONB evidence
         JSONB example
-        JSONB coverage
         SMALLINT evidence_version "NOT NULL"
         TIMESTAMPTZ recorded_at "NOT NULL"
         TIMESTAMPTZ ended_at
@@ -93,6 +92,7 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
+        JSONB facts
     }
 
     ResultMark {
@@ -140,6 +140,8 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK
+        VARCHAR(16) feedback_writing
+        TIMESTAMPTZ work_feedback_at
     }
 
     ReviewAttemptInput {
@@ -189,20 +191,6 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
-    ReviewCompositionBasi {
-        UUID job_id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        INTEGER admission_attempt "NOT NULL"
-        VARCHAR(64) admission_digest
-        VARCHAR(64) basis_digest "NOT NULL"
-        INTEGER basis_version "NOT NULL"
-        UUID copy_id "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        JSONB payload "NOT NULL"
-        JSONB copies "NOT NULL"
-        JSONB tools "NOT NULL"
-    }
-
     ReviewItem {
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id PK,FK,UK
@@ -210,13 +198,10 @@ erDiagram
         BIGINT item_id PK,FK,UK
         TEXT item_version
         VARCHAR(16) state "NOT NULL"
-        UUID result_id FK
         UUID job_id FK
         TIMESTAMPTZ attempted_at
         VARCHAR(128) reason
         JSONB detail
-        INTEGER staged_attempt
-        JSONB staged_payload
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
@@ -248,7 +233,6 @@ erDiagram
         JSONB config_snapshot "NOT NULL"
         JSONB capture
         JSONB output
-        INTEGER exit_code
         TEXT error_message
         VARCHAR(32) cancellation_reason
         INTEGER admission_attempt
@@ -262,11 +246,7 @@ erDiagram
         UUID handed_off_run_id FK,UK
         TIMESTAMPTZ admitted_at
         BIGINT call_pool_id
-        VARCHAR(16) feedback_producer
-        VARCHAR(32) feedback_producer_reason
         VARCHAR(32) outcome
-        VARCHAR(20) measured_status
-        TEXT measured_error
         INTEGER attempt "NOT NULL"
         UUID evidence_copy_id
     }
@@ -305,6 +285,7 @@ erDiagram
         JSONB method
         VARCHAR(16) sealed_feedback_mode
         VARCHAR(8) level "NOT NULL"
+        VARCHAR(16) about
     }
 
     ReviewSchedule {
@@ -323,6 +304,12 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
+    ReviewScopeRepository {
+        BIGINT workspace_id PK,FK
+        BIGINT repository_monitor_id PK,FK
+        JSONB base_branches "NOT NULL"
+    }
+
     ReviewSetting {
         BIGINT workspace_id PK,FK
         VARCHAR(24) review_scope_people "NOT NULL"
@@ -331,24 +318,28 @@ erDiagram
     }
 
     ReviewStep {
-        UUID id PK
+        UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID job_id FK,UK "NOT NULL"
-        VARCHAR(512) path UK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
-        UUID evidence_copy_id "NOT NULL"
+        UUID evidence_copy_id FK,UK "NOT NULL"
         INTEGER job_attempt "NOT NULL"
         UUID run_id "NOT NULL"
         INTEGER lease_epoch "NOT NULL"
-        VARCHAR(64) workflow_digest "NOT NULL"
-        VARCHAR(64) input_digest "NOT NULL"
-        INTEGER lost_calls "NOT NULL"
         VARCHAR(16) status "NOT NULL"
         VARCHAR(32) reason
-        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ started_at
         TIMESTAMPTZ ended_at
         JSONB content
         INTEGER content_bytes "NOT NULL"
+        VARCHAR(64) call_key UK "NOT NULL"
+        UUID parent_id FK
+        VARCHAR(128) phase
+        VARCHAR(6) model
+        VARCHAR(6) effort
+        TIMESTAMPTZ asked_at "NOT NULL"
+        BIGINT reader_id FK
+        UUID reader_key
     }
 
     Account["Account · Accounts"]
@@ -358,12 +349,12 @@ erDiagram
     Membership["Membership · Workspaces"]
     Practice["Practice · Practices"]
     PracticeVersion["PracticeVersion · Practices"]
+    RepositoryToMonitor["RepositoryToMonitor · Work"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Problem ||--|| ProblemLineage : has
-    ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
     Workspace ||--|| ReviewSetting : reviewed
@@ -402,11 +393,9 @@ erDiagram
     Account ||--o{ ReviewBatch : requested_by_account_id
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
-    Workspace ||--o{ ReviewCompositionBasi : reviewed
     Item ||--o{ ReviewItem : reviewed
     ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
-    Result ||--o{ ReviewItem : reviewed
     Workspace ||--o{ ReviewItem : reviewed
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
     Review ||--o{ ReviewJob : reviewed
@@ -419,11 +408,15 @@ erDiagram
     Account ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSchedule : reviewed
     ReviewJob ||--o{ ReviewStep : reviewed
+    ReviewStep ||--o{ ReviewStep : reviewed
+    Account ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
     Item }o--o{ ReviewBatchTarget : reviewed
     Workspace }o--o{ ReviewBatchTarget : reviewed
+    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
+    Workspace }o--o{ ReviewScopeRepository : reviewed
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -438,4 +431,5 @@ erDiagram
     class Membership referenceEntity
     class Practice referenceEntity
     class PracticeVersion referenceEntity
+    class RepositoryToMonitor referenceEntity
     class Workspace referenceEntity

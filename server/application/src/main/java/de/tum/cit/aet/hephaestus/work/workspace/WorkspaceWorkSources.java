@@ -13,18 +13,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.CollectionReadiness;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSetupDTO.WorkSourceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,8 +36,7 @@ public class WorkspaceWorkSources {
     private final ActiveConnections scm;
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
-    private final ReviewScopeModes scope;
-    private final WorkspaceQueries workspaces;
+    private final ReviewedMonitors reviewed;
     private final DocumentServers documents;
     private final Optional<DocumentRequests> requests;
     private final CollectionReadiness collections;
@@ -84,14 +81,11 @@ public class WorkspaceWorkSources {
     }
 
     private WorkSourceDTO repositories(long id, ActiveConnection connection, boolean running) {
-        var all = scope.modes(id).orElseThrow().allRepositories();
-        var targets = all
-                ? Set.<Long>of()
-                : workspaces.reviewRepositoryTargets(id).stream()
-                        .map(WorkspaceQueries.RepositoryTarget::repositoryMonitorId)
-                        .collect(Collectors.toSet());
-        var selected = monitors.monitors(id).stream()
-                .filter(row -> all || targets.contains(row.getId()))
+        var repositories = monitors.monitors(id);
+        var admitted = reviewed.inScope(
+                id, repositories.stream().map(row -> row.getId()).collect(Collectors.toSet()));
+        var selected = repositories.stream()
+                .filter(row -> admitted.contains(row.getId()))
                 .toList();
         boolean usable = running
                 && scm.findForRequests(id)

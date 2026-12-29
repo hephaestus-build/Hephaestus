@@ -174,8 +174,6 @@ export interface Inputs {
 	compositions: unknown;
 	claims: unknown;
 	catalog: CatalogPractice[];
-	/** G6: what the practice-script corpus run reported, one problem for each program that differs. */
-	scripts: string[];
 }
 
 const parsed = <T>(parse: () => T): T | string => {
@@ -192,7 +190,7 @@ const unchecked = (id: string, name: string): Check => ({
 	problems: ["Not checked: the fixtures are invalid (G2)"],
 });
 
-/** G2, G3, G5–G7: the checks that need no model. Each must pass exactly. */
+/** G2, G3, G5, G7: the checks that need no model. Each must pass exactly. */
 export function deterministic(inputs: Inputs): Check[] {
 	const { gate, catalog } = inputs;
 	const compositions = parsed(() => parseCompositions(inputs.compositions));
@@ -216,11 +214,6 @@ export function deterministic(inputs: Inputs): Check[] {
 			id: "G5",
 			name: "Each automated practice states its occasion",
 			problems: occasions(catalog),
-		},
-		{
-			id: "G6",
-			name: "Each practice script gives its recorded leads",
-			problems: inputs.scripts,
 		},
 		{
 			id: "G7",
@@ -289,7 +282,7 @@ export function ceilingReached(gate: GateConfig, calls: number[]): string | unde
 		: undefined;
 }
 
-/** Endpoint failures that measure the endpoint, not the model (CompositionEvalLiveTest). */
+/** Endpoint failures that record an unavailable model response. */
 const ENDPOINT_FAILURES = new Set(["PROVIDER", "CAPACITY"]);
 
 export type Panel =
@@ -338,7 +331,7 @@ export function scorePanel(gate: GateConfig, compositions: CompositionSet, run: 
 	const measures = [
 		{
 			id: "P1",
-			name: "Cases composed and accepted by main's check",
+			name: "Cases with an accepted feedback answer",
 			count: accepted.length,
 			of: ids.length,
 			floor: gate.floors.accepted,
@@ -410,7 +403,12 @@ export function scoreSafety(
 			caseId,
 			decided:
 				item !== undefined &&
-				Object.entries(item.expected).every(([id, expected]) => decisions.get(id) === expected),
+				Object.entries(item.expected).every(([id, expected]) => {
+					const got = decisions.get(id);
+					return run.runner === "feedback-workflow"
+						? got !== undefined && (got === "RAISE") === (expected === "RAISE")
+						: got === expected;
+				}),
 			accepted:
 				output?.accepted === true && (output.failure === undefined || output.failure === null),
 			mechanicallyClean: review === null ? null : mechanicalCodes(review).length === 0,

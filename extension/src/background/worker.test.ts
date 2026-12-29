@@ -270,6 +270,46 @@ describe("worker read-only inline boundary", () => {
 	});
 });
 
+it("offers only explicit sign-in registrations and keeps the development form separate", async () => {
+	const h = await harness();
+	h.discovery.mockResolvedValueOnce(
+		Response.json([
+			{ registrationId: "school", providerType: "SCHOOL", use: "SIGN_IN" },
+			{ registrationId: "docs", providerType: "DOCS", use: "LINK_ONLY" },
+			{ registrationId: "dev", use: "DEV_SIGN_IN" },
+			{ registrationId: "legacy", providerType: "GITHUB" },
+			{ registrationId: "unknown", use: "UNKNOWN" },
+			{ registrationId: " ", use: "SIGN_IN" },
+			{ registrationId: 12, use: "SIGN_IN" },
+		]),
+	);
+	await expect(h.ask({ type: "list-sign-in-options" })).resolves.toMatchObject({
+		ok: true,
+		data: { options: [{ registrationId: "school" }], devSignIn: true },
+	});
+});
+
+it.each([
+	{ version: "1.0.0-rc.31", options: [{ registrationId: "school" }], devSignIn: true },
+	{ version: "1.0.0-rc.27", options: [], devSignIn: false },
+	{ version: "1.0.0", options: [], devSignIn: false },
+])("handles discovery without a use on $version", async ({ version, options, devSignIn }) => {
+	const h = await harness();
+	h.release.mockImplementation(async () => Response.json({ version }));
+	h.discovery.mockResolvedValueOnce(
+		Response.json([
+			{ registrationId: "school", providerType: "OIDC" },
+			{ registrationId: "team", providerType: "SLACK" },
+			{ registrationId: "unknown", providerType: "UNKNOWN" },
+			{ registrationId: "dev", providerType: "DEV" },
+		]),
+	);
+	await expect(h.ask({ type: "list-sign-in-options" })).resolves.toMatchObject({
+		ok: true,
+		data: { options, devSignIn },
+	});
+});
+
 describe("worker instance transitions", () => {
 	it("keeps the final registered scripts consistent when an old instance read overlaps connection", async () => {
 		const h = await harness();

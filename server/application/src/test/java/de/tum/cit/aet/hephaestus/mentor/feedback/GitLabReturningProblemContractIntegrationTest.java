@@ -27,38 +27,32 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
-import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -71,7 +65,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -82,7 +76,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,10 +108,13 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private ReviewAdmissionData admissions;
 
     @Autowired
+    private AfterReview feedbackWriter;
+
+    @Autowired
     private ResultAdmissionService admission;
 
     @Autowired
-    private CompositionAdmissions compositionAdmissions;
+    private FeedbackHistoryQuery history;
 
     @Autowired
     private JobEvidenceFiles files;
@@ -198,11 +194,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         // Review 1: the problem is new. The summary and a diff note on the problem reach the merge request.
         UUID first;
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
-            var admitted = admitStaged(review, notMet(review));
-            var context = compositionAdmissions
-                    .publicFeedbackHistory(review.identity())
-                    .publicationContext();
-            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
+            saveStaged(review, notMet(review));
+            writeFeedback(review);
+            seal(review);
             ActionTestSupport.drain(executor, jdbc);
             first = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -226,7 +220,8 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
         // Review 2: the cited code is gone and the review finds no problem. The resolver resolves T1 on GitLab.
         try (var review = claimed(work, "2".repeat(40), 20, FIXED)) {
-            admitStaged(review, met(review));
+            saveStaged(review, met(review));
+            seal(review);
         }
         String lane = "feedback-thread:" + resolution(work, thread);
         ActionTestSupport.due(jdbc, lane);
@@ -237,38 +232,33 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
         // Review 3: the problem is back. GitLab never reopens T1, so the same summary and a new note say it again.
         try (var review = claimed(work, "3".repeat(40), 10, QUOTE)) {
-            var admitted = admitStaged(review, notMet(review));
+            saveStaged(review, notMet(review));
             ActionTestSupport.drain(executor, jdbc);
             assertThat(gitlab.threadWrites(work.iid())).containsExactly(discussion + " resolved=true");
             // The resolved note no longer stands as advice, so its summary words do not hold the new note back.
             assertThat(copies.findClosedAsFixed(work.workspaceId(), List.of(note.getId())))
                     .containsExactly(note.getId());
-            // The composer reads it so: T1 is closed as fixed, and as it was review 1's only note on the practice, the
-            // piece no longer stands as that practice's advice, although its summary rests on the practice too.
-            var history = compositionAdmissions
-                    .publicFeedbackHistory(review.identity())
-                    .history();
-            assertThat(history.feedback())
-                    .filteredOn(entry -> entry.id().equals(first))
+            // The resolved note no longer stands as advice for the practice.
+            assertThat(history.deliveredOnWork(
+                            work.workspaceId(), review.itemId(), work.developerId(), review.reviewId(), 10))
+                    .filteredOn(entry -> entry.feedbackId().equals(first))
                     .singleElement()
                     .satisfies(entry -> {
-                        assertThat(entry.closedPractices()).containsExactly(work.practiceSlug());
-                        assertThat(entry.copies())
-                                .filteredOn(copy -> copy.id().equals(note.getId()))
+                        var saved = Objects.requireNonNull(entry.publicHistory());
+                        assertThat(saved.path("closedPractices").get(0).asString())
+                                .isEqualTo(work.practiceSlug());
+                        assertThat(saved.path("copies").values())
+                                .filteredOn(copy -> copy.path("id")
+                                        .asString()
+                                        .equals(note.getId().toString()))
                                 .singleElement()
-                                .satisfies(
-                                        copy -> assertThat(copy.closedAsFixed()).isTrue());
-                        assertThat(entry.copies())
-                                .filteredOn(copy -> copy.kind() == FeedbackCopyKind.SUMMARY)
-                                .singleElement()
-                                .satisfies(
-                                        copy -> assertThat(copy.closedAsFixed()).isFalse());
+                                .satisfies(copy -> assertThat(
+                                                copy.path("closedAsFixed").asBoolean())
+                                        .isTrue());
                     });
 
-            var context = compositionAdmissions
-                    .publicFeedbackHistory(review.identity())
-                    .publicationContext();
-            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
+            assertThat(writeFeedback(review).said()).isEmpty();
+            seal(review);
             var third = FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
             assertThat(feedback.findByIdAndWorkspaceId(third, work.workspaceId()))
                     .hasValueSatisfying(row -> assertThat(row.getStopReason()).isNull());
@@ -346,11 +336,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     /** Admits and publishes one review of the work whose problem is not met, then runs the send. */
     private UUID publish(Work work) {
         try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
-            var admitted = admitStaged(review, notMet(review));
-            var context = compositionAdmissions
-                    .publicFeedbackHistory(review.identity())
-                    .publicationContext();
-            compositionAdmissions.publishPackage(review.identity(), composition(admitted, context));
+            saveStaged(review, notMet(review));
+            writeFeedback(review);
+            seal(review);
             ActionTestSupport.drain(executor, jdbc);
             return FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
         }
@@ -386,6 +374,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private record Claimed(
+            long developerId,
             ResultAdmissionService.AdmissionIdentity identity,
             UUID reviewId,
             String practiceSlug,
@@ -527,9 +516,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         staged.put("context/citable/old/" + PATH, file("    export();").getBytes(StandardCharsets.UTF_8));
         var captured = capture(staged, head);
         staged.put("INDEX.json", mapper.writeValueAsBytes(captured.path("manifest")));
-        files.beginPersonCapture(job);
+        UUID copy = files.beginPersonCapture(job);
         recorder.recordIdentity(new PersonCopyIdentity(
                 "GITLAB", ScriptedGitLabNotes.SERVER, Long.toString(work.authorNativeId()), null));
+        admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(Map.copyOf(staged), null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(
@@ -553,6 +543,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         jobs.saveAndFlush(job);
         gitlab.diffVersion(work.iid(), BASE, START, head, PATH, hunk(line));
         return new Claimed(
+                work.developerId(),
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), work.workspaceId(), 0, job.getRunId()),
                 pending.review().getId(),
                 work.practiceSlug(),
@@ -606,21 +597,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     /** A complete read of the reviewed file, which makes the review's coverage a proof of absence. */
-    private ReadReceipt receipt(Claimed review) {
-        return new ReadReceipt(
-                new SourceKind(DIFF),
-                CHANGE,
-                PATH,
-                review.head(),
-                ReadReceiptStatus.COMPLETE,
-                sha(review.text().getBytes(StandardCharsets.UTF_8)),
-                null,
-                null,
-                null,
-                null);
-    }
-
-    private SubmittedResultDTO notMet(Claimed review) {
+    private PracticeAnswer notMet(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"NOT_MET","summary":"The export handler drops the failure cause",
              "explanation":"The merge request's export handler returns without the failure cause, so an operator cannot trace a failed export.",
@@ -636,7 +613,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO met(Claimed review) {
+    private PracticeAnswer met(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"MET","summary":"The export handler keeps the failure cause",
              "explanation":"The merge request's export handler rethrows the failure with its cause.",
@@ -647,60 +624,47 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO submitted(Claimed review, ObjectNode candidate) {
-        var receipts = List.of(receipt(review));
-        candidate
-                .putObject("coverage")
-                .put("source", "host")
-                .put("reads", 1)
-                .put("truncatedReads", 0)
-                .put("failedReads", 0)
-                .put("complete", true)
-                .set("receipts", mapper.valueToTree(receipts));
-        return new SubmittedResultDTO(
-                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts, null);
+    private PracticeAnswer submitted(Claimed review, ObjectNode candidate) {
+        return ReviewAnswerFixtures.result(review.practiceSlug(), candidate, review.developerId());
     }
 
-    private AdmissionResponseDTO admitStaged(Claimed review, SubmittedResultDTO result) {
+    private void saveStaged(Claimed review, PracticeAnswer result) {
+        saveAnswers(review.identity(), ReviewAnswerFixtures.answers(List.of(result), List.of()));
+    }
+
+    private void seal(Claimed review) {
         var identity = review.identity();
-        admission.stage(
-                identity,
-                new AdmissionRequestDTO(
-                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of()));
-        return compositionAdmissions.admit(
-                identity,
-                new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
-                () -> {});
+        admission.seal(identity, new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()));
     }
 
-    /* The same summary and one diff note on the admitted problem, composed from the named public history. */
-    private static FeedbackPackage composition(AdmissionResponseDTO admitted, @Nullable String publicationContext) {
-        var result = admitted.admitted().getFirst();
-        var problem = result.problems().getFirst().id();
-        var support = List.of(new FeedbackCompositionTrace.Support(result.resultId(), problem));
-        return new FeedbackPackage(
-                List.of(result.resultId()),
-                List.of(new ComposedFeedback(
-                        FeedbackDestination.ON_WORK,
-                        List.of(result.resultId()),
-                        SUMMARY,
-                        List.of(new ComposedFeedback.Note(problem, 0, NOTE)),
-                        null,
-                        new FeedbackCompositionTrace(
-                                List.of(
-                                        new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.SUMMARY, 0, support),
-                                        new FeedbackCompositionTrace.CopySupport(
-                                                FeedbackCopyKind.LINE_NOTE, 1, support)),
-                                List.of(),
-                                null,
-                                result.resultId()),
-                        null)),
-                true,
-                publicationContext,
-                null);
+    private AfterReview.Reader writeFeedback(Claimed review) {
+        var identity = review.identity().feedback();
+        var reader = feedbackWriter.readers(identity, () -> {}).stream()
+                .filter(next -> next.place() == AfterReview.Place.WORK)
+                .findFirst()
+                .orElseThrow();
+        var result = reader.results().getFirst();
+        var quote = result.problems().getFirst().evidence().getFirst();
+        var answer = mapper.valueToTree(new AfterReview.WorkText(
+                SUMMARY, List.of(result.id()), List.of(new AfterReview.Note(result.id(), quote.index(), NOTE))));
+        feedbackWriter.check(identity, reader.id(), answer, () -> {});
+        feedbackWriter.store(
+                identity,
+                () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
+                (id, value) -> reader.id().equals(id) && answer.equals(value),
+                id -> null,
+                () -> {});
+        return reader;
     }
 
     private void silence(boolean engaged) {
         SilentModeRows.set(jdbc, engaged);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

@@ -43,9 +43,6 @@ class ThreadMessage {
     @Nullable
     String provider;
 
-    @Nullable
-    Boolean reopens;
-
     @Column(name = "resolve_written", nullable = false)
     boolean resolveWritten;
 
@@ -63,25 +60,23 @@ class ThreadMessage {
     }
 
     boolean current(int asked) {
-        return generation == asked && pending();
+        return generation == asked && resolved() && pending();
     }
 
-    void ask(boolean resolve) {
-        if (resolved() != resolve) actor = null;
-        wanted = resolve;
+    void ask() {
+        if (!resolved()) actor = null;
+        wanted = true;
         seen = null;
         generation++;
     }
 
-    void begin(String tool, boolean mayReopen, String writer) {
+    void begin(String tool, String writer) {
         actor = writer;
         provider = tool;
-        reopens = mayReopen;
-        if (resolved()) resolveWritten = true;
+        resolveWritten = true;
     }
 
     void confirm() {
         seen = wanted;
-        if (!resolved()) resolveWritten = false;
     }
 }
