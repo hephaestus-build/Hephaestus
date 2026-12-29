@@ -12,10 +12,10 @@ import {
 	practiceReviewTiming,
 	quietPracticeReviewOverview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { mergeBreakdowns } from "@/components/patterns/metrics/review-timeline";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { groupsOf } from "@/lib/resource-groups";
 import { REVIEW_RANGE_DEFS, type ReviewRange } from "@/lib/review-range";
-import { mergeBreakdowns } from "@/lib/review-timeline";
 
 export type Phase = "new" | "first" | "busy" | "held" | "quiet" | "recovered" | "fault";
 const dayMs = 86_400_000;

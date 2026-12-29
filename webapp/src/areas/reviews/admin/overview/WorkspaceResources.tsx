@@ -7,6 +7,7 @@ import type {
 	PeriodModelUsage,
 } from "@/api/types.gen";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
+import { byDate, type Timeline } from "@/components/patterns/metrics/review-timeline";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Meter } from "@/components/ui/meter";
@@ -15,7 +16,6 @@ import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 import { groupsOf, resourcePurpose as group } from "@/lib/resource-groups";
-import { byDate, type Timeline } from "@/lib/review-timeline";
 import { ActivityRow } from "./ActivityRow";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;

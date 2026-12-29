@@ -36,8 +36,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toUtcDayParam } from "@/lib/date-range-search";
 
+import { alignReviewDates, type Timeline } from "@/components/patterns/metrics/review-timeline";
 import { isKnownItemKind, itemKindNoun, itemKindIcon } from "@/lib/item-kinds";
-import { alignReviewDates, type Timeline } from "@/lib/review-timeline";
 import { exactCount, sumText } from "@/lib/small-counts";
 import { ActivityRow } from "./ActivityRow";
 import { runSlots } from "./run-outcomes";

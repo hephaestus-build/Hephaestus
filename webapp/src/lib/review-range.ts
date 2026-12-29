@@ -1,5 +1,3 @@
-import type { FilterOption } from "@/components/patterns/results/FilterToggle";
-
 /** Every review since the workspace's first: no first day, and no period before to compare with. */
 export const ALL_TIME = "all";
 
@@ -73,13 +71,11 @@ export const REVIEW_RANGE_DEFS = {
 	},
 } as const satisfies Record<ReviewRange, ReviewRangeDef>;
 
-export const REVIEW_RANGE_OPTIONS: readonly FilterOption<ReviewRange>[] = REVIEW_RANGES.map(
-	(value) => ({
-		value,
-		label: REVIEW_RANGE_DEFS[value].label,
-		shortLabel: REVIEW_RANGE_DEFS[value].shortLabel,
-	}),
-);
+export const REVIEW_RANGE_OPTIONS = REVIEW_RANGES.map((value) => ({
+	value,
+	label: REVIEW_RANGE_DEFS[value].label,
+	shortLabel: REVIEW_RANGE_DEFS[value].shortLabel,
+}));
 
 /** The length of every UTC day. */
 export const UTC_DAY_MS = 24 * 60 * 60 * 1000;

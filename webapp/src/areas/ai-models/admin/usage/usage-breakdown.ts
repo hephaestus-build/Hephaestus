@@ -1,11 +1,11 @@
 import type { PeriodModelUsage, PeriodUsage, WorkspaceRunDay } from "@/api/types.gen";
+import { byDate, runTimeline } from "@/components/patterns/metrics/review-timeline";
 import { durationText } from "@/lib/dates";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import { resourcePurpose, groupsOf } from "@/lib/resource-groups";
 import { reviewRangeStart, UTC_DAY_MS, type ReviewRange } from "@/lib/review-range";
-import { byDate, runTimeline } from "@/lib/review-timeline";
 
 export function usageWindows(month: string, range: ReviewRange | undefined, now: number) {
 	if (range === "all") {

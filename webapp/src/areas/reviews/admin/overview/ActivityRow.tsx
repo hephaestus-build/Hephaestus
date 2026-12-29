@@ -4,10 +4,10 @@ import { TrendingDownIcon, TrendingUpIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode, ReactElement } from "react";
 
 import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/BucketBars";
+import type { Timeline } from "@/components/patterns/metrics/review-timeline";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Timeline } from "@/lib/review-timeline";
 
 interface ActivityRowProps {
 	icon: LucideIcon;
