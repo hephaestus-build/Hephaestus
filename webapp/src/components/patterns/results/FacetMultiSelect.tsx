@@ -2,7 +2,7 @@ import type { ChangeDetails } from "@ui-sdk/core";
 import { type LucideIcon, PlusCircleIcon } from "lucide-react";
 
 import { cn } from "cn";
-import type { BrandIcon } from "@/components/icons/brand";
+import type { Glyph } from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { SelectClear, SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
@@ -17,7 +17,7 @@ export interface FacetOption<TValue extends string | number = string> {
 	 * The same icon the value's badge carries elsewhere, so a filter reads as the thing it filters.
 	 * Options built from a status registry get this for free; see `statusFacetOptions`.
 	 */
-	icon?: LucideIcon | BrandIcon;
+	icon?: LucideIcon | Glyph;
 	/** Tone for `icon`, matching its badge variant. */
 	iconClassName?: string;
 }

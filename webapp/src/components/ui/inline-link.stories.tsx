@@ -165,3 +165,19 @@ export const InContext = meta.story({
 		</div>
 	),
 });
+
+export const InAList = meta.story({
+	args: {
+		external: true,
+		href: "https://example.org/notes",
+		revealArrowOnIntent: true,
+		children: "the field notes",
+	},
+	play: async ({ canvas, userEvent }) => {
+		const link = canvas.getByRole("link", { name: "the field notes (opens in a new tab)" });
+		const arrow = link.querySelector("svg");
+		await userEvent.tab();
+		await expect(link).toHaveFocus();
+		await expect(arrow).toHaveStyle({ opacity: "1" });
+	},
+});

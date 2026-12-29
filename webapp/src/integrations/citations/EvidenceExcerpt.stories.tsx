@@ -1,0 +1,228 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { ReviewFrame } from "@/stories/ReviewFrame";
+import { minutesBefore } from "@/stories/story-clock";
+
+import { BoardSelection } from "./BoardSelection";
+import { EvidenceExcerpt } from "./EvidenceExcerpt";
+import {
+	board,
+	conversation,
+	diff,
+	discussion,
+	feedback,
+	header,
+	messages,
+	passage,
+} from "./fixtures";
+
+const meta = preview.meta({
+	component: EvidenceExcerpt,
+	subcomponents: { BoardSelection },
+	parameters: { layout: "padded" },
+	args: { state: { status: "ready", piece: diff } },
+	render: (args) => (
+		<div className="mx-auto max-w-2xl">
+			<EvidenceExcerpt {...args} />
+		</div>
+	),
+});
+
+export const LineComment = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Selected new line").parentElement).toHaveTextContent("43");
+		await expect(canvas.getByText(diff.suggestion)).toBeVisible();
+		await expect(canvas.queryByText("Applied")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Version" }));
+		await expect(await canvas.findByText(diff.version)).toBeVisible();
+	},
+});
+
+const examples = [
+	["EV-02", "Resolved discussion", discussion],
+	["EV-03", "Nearby messages", messages],
+	["EV-04", "Document passage", passage],
+	["EV-05", "Editor selection", board],
+	["EV-06", "Stored header", header],
+	["EV-07", "Feedback preview", feedback],
+] as const;
+
+/** Both columns use the same recorded occurrence. */
+export const LightAndDark = meta.story({
+	render: (args) => (
+		<div className="mx-auto grid max-w-6xl gap-6">
+			<ReviewFrame id="EV-01" label="Line comment and suggestion">
+				<div className="w-full min-w-0">
+					<EvidenceExcerpt {...args} />
+				</div>
+			</ReviewFrame>
+			{examples.map(([id, label, piece]) => (
+				<ReviewFrame key={id} id={id} label={label}>
+					<div className="w-full min-w-0">
+						<EvidenceExcerpt state={{ status: "ready", piece }} />
+					</div>
+				</ReviewFrame>
+			))}
+		</div>
+	),
+});
+
+export const BeforeTheChange = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				...diff,
+				source: discussion.source,
+				side: "OLD",
+				path: "packages/timetable/src/international/overnight/ArrivalAfterServiceDayBoundary.ts",
+				comment: undefined,
+				suggestion: undefined,
+			},
+		},
+	},
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("-43")).toBeVisible();
+		await expect(canvas.queryByText("Suggested change")).toBeNull();
+		await expectNoPageOverflow();
+	},
+});
+
+export const ResolvedDiscussion = meta.story({
+	args: { state: { status: "ready", piece: discussion } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Cited comment").closest("li")).toHaveTextContent(
+			"It leaves at 23:57",
+		);
+		await expect(canvas.getByText("Resolved")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+export const OpenConversation = meta.story({
+	args: { state: { status: "ready", piece: conversation } },
+});
+
+/** An absent decision has no status badge. */
+export const NoRecordedResolution = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: { ...discussion, resolved: undefined, observedAt: undefined },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/^(?:Resolved|Open thread)$/u)).toBeNull();
+	},
+});
+
+export const MessageInContext = meta.story({
+	args: { state: { status: "ready", piece: messages } },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const cited = canvas.getByText("Cited message").closest("li");
+		await expect(cited).toHaveTextContent("Rae Bell");
+		await expect(cited).toHaveTextContent("The <time> element");
+		await expect(cited?.querySelector("time")).toBeNull();
+		await expectNoPageOverflow();
+	},
+});
+
+export const InTheDocument = meta.story({
+	args: { state: { status: "ready", piece: passage } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(passage.quote).tagName).toBe("MARK");
+		await expectNoPageOverflow();
+	},
+});
+
+/** Historical evidence can keep the quote without access to the rest of the document. */
+export const QuoteOnly = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				kind: "QUOTE",
+				quote: passage.quote,
+				omissions: ["The document has changed since this review."],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+export const EditorSelection = meta.story({
+	args: { state: { status: "ready", piece: board } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Cited element").closest("li")).toHaveTextContent(
+			"Arrive 00:04 on Saturday",
+		);
+		await expect(canvas.getByText("7 minutes").closest("li")).toHaveTextContent(
+			"From Depart 23:57 on Friday",
+		);
+		await expectNoPageOverflow();
+	},
+});
+
+export const StoredHeader = meta.story({
+	args: { state: { status: "ready", piece: header } },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Checks" })).toHaveTextContent("Unit tests");
+		await expectNoPageOverflow();
+	},
+});
+
+export const Preview = meta.story({
+	args: { state: { status: "ready", piece: feedback } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Preview of feedback from Hephaestus")).toBeVisible();
+		await expect(canvas.queryByText(/Hephaestus sent feedback/u)).toBeNull();
+	},
+});
+export const Sent = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: { ...feedback, source: diff.source, sentAt: minutesBefore(18) },
+		},
+	},
+});
+export const Unavailable = meta.story({
+	args: { state: { status: "ready", piece: { kind: "UNAVAILABLE" } } },
+});
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+
+export const LoadError = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
+	},
+});
+export const Retrying = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, pending: true, onRetry: fn() } },
+});
+
+const tooOld = "This message is too old to show here.";
+export const ExpiredMessage = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: { ...messages, turns: [], selected: -1, omissions: [tooOld] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(tooOld)).toBeVisible();
+		await expect(canvas.queryByText("This evidence isn’t available.")).toBeNull();
+	},
+});

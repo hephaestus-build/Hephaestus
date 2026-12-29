@@ -24,6 +24,7 @@ import { oneSoftFill } from "./rules/one-soft-fill.ts";
 import { ownedInteraction } from "./rules/owned-interaction.ts";
 import { playMustAssert } from "./rules/play-must-assert.ts";
 import { preferAutoStoryTitle } from "./rules/prefer-auto-story-title.ts";
+import { providerVocabulary } from "./rules/provider-vocabulary.ts";
 import { samePageSearchKeepsScroll } from "./rules/same-page-search-keeps-scroll.ts";
 import { svgNeedsAccessibleName } from "./rules/svg-needs-accessible-name.ts";
 
@@ -57,6 +58,7 @@ export default definePlugin({
 		"owned-interaction": ownedInteraction,
 		"play-must-assert": playMustAssert,
 		"prefer-auto-story-title": preferAutoStoryTitle,
+		"provider-vocabulary": providerVocabulary,
 		"same-page-search-keeps-scroll": samePageSearchKeepsScroll,
 		"svg-needs-accessible-name": svgNeedsAccessibleName,
 	},

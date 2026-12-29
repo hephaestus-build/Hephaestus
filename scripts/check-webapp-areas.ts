@@ -7,7 +7,15 @@ import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.
 import { asRecord } from "./lib/json.ts";
 
 const SOURCE = "webapp/src";
-const TREES = ["areas", "components", "hooks", "lib", "runtime"];
+const TREES = ["areas", "components", "hooks","integrations", "lib", "runtime"];
+const tools = new Set(["github","gitlab","slack","outline","figma"]);
+function breaksIntegrationBoundary(from:string,to:string){
+ if (to.startsWith("integrations/") && (from.startsWith("components/") || from.startsWith("lib/"))) {return true;}
+ if (!from.startsWith("integrations/")) {return false;}
+ const tool=from.split("/")[1] ?? "";
+ const target=to.split("/")[1] ?? "";
+ return to.startsWith("integrations/") && tools.has(tool) && tools.has(target) && tool!==target;
+}
 const layers = new Set([
 	"brand",
 	"design-system",
@@ -160,7 +168,8 @@ export function measure(root: string) {
 			specifiersOf(from, source).flatMap((specifier) => resolve(from, specifier, files) ?? []),
 		);
 		for (const to of targets) {
-			const imported = owner(to);
+			if (breaksIntegrationBoundary(from,to)) { violations.push(`${from} imports ${to}`); continue;}
+            const imported = owner(to);
 			if (imported.area === "base") {
 				if (
 					from.startsWith("components/ui/") &&

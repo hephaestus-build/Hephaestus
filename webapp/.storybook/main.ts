@@ -15,6 +15,15 @@ const require = createRequire(import.meta.url);
 function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
+const toolOrder = [
+	"Overview",
+	"Foundations",
+	"Components",
+	"Items",
+	"Citations",
+	"Feedback",
+	"Examples",
+];
 const shared = sharedStories();
 
 export default defineMain({
@@ -40,6 +49,22 @@ export default defineMain({
 				["Foundations", "Library", "Workflows", "brand", "icons", "examples", "Checks", "Tools"],
 				"ui",
 				groups.map(({ name }) => name),
+				"integrations",
+				[
+					"Overview",
+					"Items",
+					"Citations",
+					"GitHub",
+					toolOrder,
+					"GitLab",
+					toolOrder,
+					"Slack",
+					toolOrder,
+					"Outline",
+					toolOrder,
+					"Figma",
+					toolOrder,
+				],
 				"patterns",
 				Object.values(patternGroups),
 				"product",
@@ -57,7 +82,13 @@ export default defineMain({
 		getAbsolutePath("@storybook/addon-themes"),
 	],
 	features: { sidebarOnboardingChecklist: false },
-	core: { disableTelemetry: true },
+	core: {
+		disableTelemetry: true,
+		allowedHosts:
+			process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS === undefined
+				? []
+				: [process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS],
+	},
 	framework: {
 		name: getAbsolutePath("@storybook/react-vite"),
 		options: {},
@@ -82,8 +113,12 @@ export default defineMain({
 			}
 			handler(level, log);
 		};
-		// The story index lists every story with its preload dependencies, so it grows with each story.
-		// It is application code: its own chunk keeps it out of the preview runtime's tooling budget.
+		// Each story loads on demand. The index must not repeat the dependency graph of
+		// every dynamic import. Vite keeps the CSS needed before a story can render.
+		viteConfig.build.modulePreload = {
+			resolveDependencies: (_url, dependencies, { hostId }) =>
+				hostId.includes("storybook-stories-") ? [] : dependencies,
+		};
 		viteConfig.build.rolldownOptions.output ??= {};
 		const { output } = viteConfig.build.rolldownOptions;
 		if (Array.isArray(output)) {
@@ -136,6 +171,19 @@ export default defineMain({
 		return mergeConfig(viteConfig, {
 			define: {
 				__STORY_IMPORTS__: JSON.stringify(graph),
+				__INTEGRATION_PAGES__: JSON.stringify(
+					Object.fromEntries(
+						[...shared.titles.values()]
+							.filter((title) => title.startsWith("integrations/"))
+							.map((title) => {
+								const segments = title.split("/");
+								return [
+									`${segments[1]?.toUpperCase() ?? ""}/${segments.at(-1)?.replace(/(?:Overview|Guide)$/u, "") ?? ""}`,
+									title,
+								];
+							}),
+					),
+				),
 				__PRIMITIVE_PARTS__: JSON.stringify(parts),
 			},
 		});

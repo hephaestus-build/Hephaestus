@@ -1,0 +1,31 @@
+import type { Source } from "./grammar";
+
+/** The name remains visible in forced colors. */
+function SourceName({ source }: { source: Source }) {
+	const Mark = source.mark;
+	return (
+		<span className="inline-flex max-w-full shrink-0 items-center gap-1.5 text-xs font-normal text-foreground">
+			{Mark && (
+				<Mark
+					aria-hidden
+					size={14}
+					className="shrink-0 text-black dark:text-white forced-colors:hidden"
+				/>
+			)}
+			<bdi className="wrap-anywhere">{source.name}</bdi>
+		</span>
+	);
+}
+
+export function SourceLabel({ source }: { source: Source }) {
+	return (
+		<span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 align-middle">
+			<SourceName source={source} />
+			{source.server !== undefined && (
+				<bdi dir="ltr" className="text-xs wrap-anywhere text-muted-foreground">
+					{source.server}
+				</bdi>
+			)}
+		</span>
+	);
+}

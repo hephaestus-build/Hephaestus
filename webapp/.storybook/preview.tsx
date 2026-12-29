@@ -28,7 +28,7 @@ import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
 import { setChangeSourceInput } from "@/stories/change-source-input";
 import { nextFrame } from "@/test/async";
 
-import "@/styles.css";
+import "./preview.css";
 
 // A component reads the time from `useNow`; in a story that is the story clock, so the fixtures and
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
