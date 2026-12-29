@@ -962,7 +962,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
                     .isInstanceOf(WorkspacePurgeBlockedException.class)
-                    .hasMessageContaining("AI runs are queued");
+                    .hasMessage(
+                            "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
+                                    + " delivery. Cancel queued and running runs, wait for pending feedback delivery to finish,"
+                                    + " then try again.");
 
             assertThat(workspaceRepository
                             .findById(workspace.getId())

@@ -65,10 +65,11 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(provider.findAll(Set.of(1L))).thenReturn(Map.of(1L, listing));
         when(provider.findAll(Set.of(2L))).thenReturn(Map.of(2L, new ConnectedProvider.Listing(null, Set.of())));
 
-        assertThat(local.forWorkspace(1L))
+        assertThat(local.of(1L))
                 .isEqualTo(local.withInstanceHosts(listing.linkHosts()))
                 .containsExactlyInAnyOrder("app.example.org", "docs.example.org");
-        assertThat(local.forWorkspace(2L)).containsExactly("app.example.org");
+        assertThat(local.of(2L)).containsExactly("app.example.org");
+        assertThat(new ModelLinkHosts(provider, "https://bad host").of(2L)).isEmpty();
     }
 
     @Test
