@@ -559,14 +559,14 @@ Copies made while an issue was public can remain.
 Sign-in and its cookies are on the instance host.
 The web app asks for no cookie choice, because it sets no optional cookie.
 The theme is one cookie, `hephaestus-theme`, on the instance host only (`SameSite=Lax`, and `Secure` on HTTPS).
-No other host receives it, and the documentation site keeps its own choice in the browser's local storage.
-It is a strictly necessary preference cookie that the reader sets, and it expires one year after the reader last opened the web app.
+The documentation site keeps its own choice in the browser's local storage.
+It is a strictly necessary preference cookie that the reader sets, and it expires one year after the reader chooses a theme.
 
 If a proxy or CDN serves the instance host, it is a recipient.
 Name it in the notice.
 
 ```md
 Sign-in and its cookies are on [example.org]. [example.org] also sets one
-strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year after your last visit.
+strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year after you choose it.
 [If a proxy or CDN serves this address: its provider, role and transfer basis.]
 ```

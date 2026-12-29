@@ -1,24 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-import environment from "@/environment";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
-import { legacyThemeCookieDomain, readThemeCookie, type Theme, themeCookies } from "./theme-cookie";
-
-function cookieScope() {
-	return {
-		hostname: window.location.hostname,
-		secure: window.location.protocol === "https:",
-		instanceHost: new URL(environment.clientUrl).hostname,
-	};
-}
-
-function writeThemeCookie(theme: Theme) {
-	for (const cookie of themeCookies(theme, cookieScope())) {
-		// oxlint-disable-next-line unicorn/no-document-cookie -- `theme-init.js` must read it synchronously before paint; the async Cookie Store cannot serve that read.
-		document.cookie = cookie;
-	}
-}
+import { readThemeCookie, type Theme, themeCookie } from "./theme-cookie";
 
 interface ThemeProviderProps {
 	children?: React.ReactNode;
@@ -62,18 +46,6 @@ export function ThemeProvider({
 		return readThemeCookie(document.cookie) ?? defaultTheme;
 	});
 
-	// Earlier releases shared the cookie with every host under the instance host. Writing the stored
-	// choice again ends that cookie, so a person who never changes the theme stops sending it too.
-	useEffect(() => {
-		if (!persistent || legacyThemeCookieDomain(cookieScope()) === undefined) {
-			return;
-		}
-		const stored = readThemeCookie(document.cookie);
-		if (stored !== undefined) {
-			writeThemeCookie(stored);
-		}
-	}, [persistent]);
-
 	const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
 	const systemTheme = systemDark ? "dark" : "light";
 	const appliedTheme = theme === "system" ? systemTheme : theme;
@@ -99,7 +71,8 @@ export function ThemeProvider({
 		theme,
 		setTheme: (next: Theme) => {
 			if (persistent) {
-				writeThemeCookie(next);
+				// oxlint-disable-next-line unicorn/no-document-cookie -- theme-init.js reads the choice synchronously before paint.
+				document.cookie = themeCookie(next, window.location.protocol === "https:");
 			}
 			setTheme(next);
 		},

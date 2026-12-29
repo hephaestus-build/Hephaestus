@@ -85,18 +85,14 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
-	// A host that no instance host contains can hold no shared cookie, so the stored choice stays as it is.
-	it("does not write a stored choice again where no shared cookie can exist", () => {
+	it("leaves a stored choice unchanged on mount", () => {
 		setThemeCookie("dark");
-		const writes: string[] = [];
-		vi.spyOn(document, "cookie", "set").mockImplementation((cookie) => {
-			writes.push(cookie);
-		});
+		const write = vi.spyOn(document, "cookie", "set");
 
 		render(<ThemeProvider defaultTheme="light" />);
 
-		expect(writes).toStrictEqual([]);
-		vi.restoreAllMocks();
+		expect(write).not.toHaveBeenCalled();
+		write.mockRestore();
 	});
 
 	it("neither reads nor writes the cookie when it is not persistent", () => {
@@ -152,6 +148,7 @@ describe("theme-init.js", () => {
 	it.each([
 		["hephaestus-theme=dark", "dark", "dark"],
 		["a=1; hephaestus-theme=light; b=2", "light", "light"],
+		["hephaestus-theme=light; hephaestus-theme=dark", "dark", "dark"],
 		["hephaestus-theme=solarized; hephaestus-theme=dark", "dark", "dark"],
 		["hephaestus-theme=", undefined, "light"],
 		["other-hephaestus-theme=dark", undefined, "light"],

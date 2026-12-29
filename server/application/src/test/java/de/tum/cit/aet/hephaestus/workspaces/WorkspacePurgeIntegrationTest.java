@@ -274,7 +274,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
         slugHistory.setWorkspace(workspace);
         slugHistory.setOldSlug("old-" + slug);
-        slugHistory.setNewSlug(slug);
         slugHistory.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(slugHistory);
 
@@ -856,7 +855,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
             slugHistory.setWorkspace(workspace);
             slugHistory.setOldSlug("old-cleanup");
-            slugHistory.setNewSlug("cleanup-ws");
             slugHistory.setChangedAt(Instant.now());
             workspaceSlugHistoryRepository.save(slugHistory);
 
