@@ -37,9 +37,36 @@ export default defineMain({
 		{
 			order: [
 				"design-system",
-				["Foundations", "Library", "Workflows", "brand", "icons", "examples", "Checks", "Tools"],
+				[
+					"Start",
+					"Foundations",
+					"Library",
+					"Workflows",
+					"ReadingList",
+					"brand",
+					"icons",
+					"examples",
+					"Checks",
+					"Tools",
+				],
 				"ui",
 				groups.map(({ name }) => name),
+				"providers",
+				[
+					"Guide",
+					"Ladder",
+					"GitHub",
+					"GitLab",
+					"Slack",
+					"Outline",
+					"Figma",
+					"Compare",
+					"Grammar",
+					"Tokens",
+					"Primitives",
+					"Compositions",
+					"Add a provider",
+				],
 				"patterns",
 				Object.values(patternGroups),
 				"product",
@@ -132,10 +159,14 @@ export default defineMain({
 			"@tanstack/react-query-devtools",
 			"@tanstack/react-router-devtools",
 		];
-		const { graph, parts } = componentIndex(shared.titles);
+		const { graph, parts, modules } = componentIndex(shared.titles);
 		return mergeConfig(viteConfig, {
 			define: {
 				__STORY_IMPORTS__: JSON.stringify(graph),
+				__COMPONENT_MODULES__: JSON.stringify(modules),
+				__PROVIDER_GUIDES__: JSON.stringify(
+					[...shared.titles.values()].filter((title) => title.startsWith("providers/")),
+				),
 				__PRIMITIVE_PARTS__: JSON.stringify(parts),
 			},
 		});

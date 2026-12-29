@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import * as concepts from "@/components/icons/concept-icons";
 import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -229,6 +230,22 @@ function DesignGuide() {
 			</div>
 			<FormStates />
 			<section className="space-y-3">
+				<h2 className="text-xl type-display">Concept icons</h2>
+				<p className="text-muted-foreground">
+					Import these names from{" "}
+					<code className="wrap-anywhere">@/components/icons/concept-icons</code>. Use the same icon
+					for a concept in navigation, tables and settings.
+				</p>
+				<ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+					{Object.entries(concepts).map(([name, Icon]) => (
+						<li key={name} className="flex items-center gap-3">
+							<Icon aria-hidden className="size-4 shrink-0" />
+							<code className="text-sm">{name}</code>
+						</li>
+					))}
+				</ul>
+			</section>
+			<section className="space-y-3">
 				<h2 className="text-xl type-display">Motion and focus</h2>
 				<Tabs>
 					<TabsList aria-label="Interaction">
@@ -258,6 +275,7 @@ function DesignGuide() {
 
 // This gallery shows the relationship between the theme and multiple controls.
 const meta = preview.meta({
+	tags: ["!autodocs", "!dev"],
 	parameters: { layout: "fullscreen" },
 	render: () => <DesignGuide />,
 });

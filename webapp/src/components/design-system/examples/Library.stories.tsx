@@ -8,6 +8,7 @@ declare const __PRIMITIVE_PARTS__: Record<string, string[]>;
 
 /** Live previews use the same controls, theme and overlay behavior as their individual stories. */
 const meta = preview.meta({
+	tags: ["!autodocs", "!dev"],
 	component: PrimitiveCatalog,
 	render: () => <PrimitiveCatalog exportsByFile={__PRIMITIVE_PARTS__} />,
 	parameters: {
@@ -60,5 +61,18 @@ export const FindByExport = meta.story({
 		);
 		await expect(canvas.getByText("SearchInput")).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+export const CompareThemes = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("searchbox", { name: "Find a primitive" }), "UI-62");
+		const toggle = canvas.getByRole("button", { name: "Compare themes" });
+		await userEvent.click(toggle);
+		await expect(canvas.getByRole("group", { name: "Item, light" })).toBeVisible();
+		await expect(canvas.getByRole("group", { name: "Item, dark" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy UI-62" })).toBeEnabled();
+		await userEvent.click(toggle);
+		await expect(canvas.queryByRole("group", { name: "Item, dark" })).toBeNull();
 	},
 });

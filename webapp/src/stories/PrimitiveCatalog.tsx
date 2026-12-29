@@ -12,6 +12,8 @@ import {
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import { GuideHeader } from "@/stories/GuideHeader";
+import { reviewIds } from "./review-ids";
+import { ReviewFrame } from "./ReviewFrame";
 
 import { previews } from "./PrimitivePreviews";
 import styles from "./PrimitiveCatalog.module.css";
@@ -28,6 +30,7 @@ const categories = ["All components", ...groups.map(({ name }) => name)].map((la
 export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<string, string[]> }) {
 	const [query, setQuery] = useState("");
 	const [category, setCategory] = useState("All components");
+	const [compare, setCompare] = useState(false);
 	const [rtl, setRtl] = useState(false);
 	const [revision, setRevision] = useState(0);
 	const term = query.trim().toLowerCase();
@@ -44,7 +47,9 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 									exported.toLowerCase().startsWith(symbol),
 								)
 							: undefined;
-					return { part, match, score: fuzzyScore(part, term) };
+					const id = reviewIds[primitiveFile(part)];
+					const reference = id?.toLowerCase().replace("-", "") === symbol;
+					return { part, id, match, score: reference ? 2 : fuzzyScore(part, term) };
 				})
 				.filter(({ score, match }) => byTask || match !== undefined || score > 0)
 				.sort((a, b) => b.score - a.score);
@@ -65,7 +70,7 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 						<InputGroupInput
 							type="search"
 							aria-label="Find a primitive"
-							placeholder="Search by name or task"
+							placeholder="Name, task or ID"
 							value={query}
 							onValueChange={setQuery}
 						/>
@@ -78,6 +83,15 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 						</InputGroupAddon>
 					</InputGroup>
 				</div>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label="Reset previews"
+					title="Reset previews"
+					onClick={() => setRevision(revision + 1)}
+				>
+					<RotateCcwIcon aria-hidden />
+				</Button>
 				<Select
 					items={categories}
 					value={category}
@@ -88,6 +102,9 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 					</SelectTrigger>
 					<SelectContent aria-label="Component group" />
 				</Select>
+				<Toggle pressed={compare} onPressedChange={setCompare} variant="outline">
+					Compare themes
+				</Toggle>
 				<Toggle
 					pressed={rtl}
 					onPressedChange={setRtl}
@@ -97,15 +114,6 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 				>
 					RTL
 				</Toggle>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Reset previews"
-					title="Reset previews"
-					onClick={() => setRevision(revision + 1)}
-				>
-					<RotateCcwIcon aria-hidden />
-				</Button>
 			</div>
 			<div key={revision} className="space-y-10">
 				{visible.map(({ name, hint, parts }) => (
@@ -114,8 +122,8 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 							<h2 className="text-xl type-display">{name}</h2>
 							<p className="text-sm text-muted-foreground">{hint}</p>
 						</header>
-						<div className={styles.grid}>
-							{parts.map(({ part, match }) => (
+						<div className={compare ? styles.pairs : styles.grid}>
+							{parts.map(({ part, id, match }) => (
 								<div key={part} className={styles.tile}>
 									<h3 className="text-sm font-medium">
 										<a
@@ -132,9 +140,24 @@ export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<str
 											<ArrowUpRightIcon aria-hidden className="size-4" />
 										</a>
 									</h3>
-									<div dir={rtl ? "rtl" : "ltr"} className={styles.sample}>
-										{previews[part]}
-									</div>
+									{compare && id !== undefined ? (
+										<div className="p-3">
+											<ReviewFrame id={id} label={part}>
+												<div dir={rtl ? "rtl" : "ltr"} className={styles.sample}>
+													{previews[part]}
+												</div>
+											</ReviewFrame>
+										</div>
+									) : (
+										<>
+											<div dir={rtl ? "rtl" : "ltr"} className={styles.sample}>
+												{previews[part]}
+											</div>
+											<code className="px-4 pb-3 text-xs text-muted-foreground select-all">
+												{id}
+											</code>
+										</>
+									)}
 								</div>
 							))}
 						</div>

@@ -9,7 +9,7 @@ interface ReviewFrameProps {
 	id: string;
 	label: string;
 	/** Both copies mount at once. Use useId for relationships inside the example. */
-	children: ReactNode;
+	children: ReactNode | ((theme: "light" | "dark") => ReactNode);
 	details?: ReactNode;
 }
 
@@ -25,7 +25,7 @@ export function ReviewFrame({ id, label, children, details }: ReviewFrameProps) 
 						aria-label={`${label}, ${theme}`}
 						className={`${theme === "light" ? "light scheme-light" : "dark scheme-dark"} flex min-w-0 items-center justify-center bg-background p-4 text-foreground`}
 					>
-						{children}
+						{typeof children === "function" ? children(theme) : children}
 					</div>
 				))}
 			</div>

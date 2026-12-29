@@ -106,7 +106,7 @@ export function patternGroup(key: string) {
 export const rootLabels: Record<string, string> = {
 	ui: "Primitives",
 	patterns: "Patterns",
-	product: "Product",
+	product: "Product areas",
 };
 
 export function primitiveFile(part: string) {

@@ -2,6 +2,7 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { InlineLink } from "@/components/ui/inline-link";
 
 const guides = {
+	start: "How to build here",
 	foundations: "Foundations",
 	library: "Component library",
 	workflows: "Workflows",
