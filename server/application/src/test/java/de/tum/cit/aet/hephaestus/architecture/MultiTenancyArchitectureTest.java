@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -317,6 +318,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
+            // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).
+            WorkspaceJoinController.class,
             WorkspaceCreationController.class,
             GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the

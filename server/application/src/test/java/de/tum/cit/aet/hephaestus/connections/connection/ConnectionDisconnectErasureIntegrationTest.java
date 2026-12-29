@@ -744,7 +744,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private void linkOrganization() {
         var organization = new Organization();
         organization.setNativeId(System.nanoTime());
-        organization.setLogin(workspace.getAccountLogin());
+        organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
         organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
         organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         workspace.setOrganizationId(organizations.save(organization).getId());

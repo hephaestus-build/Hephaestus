@@ -206,6 +206,10 @@ tags:
 - name: review-request
 - name: review-schedule
 - name: workspace
+- description: "Nonmembers prove access with the token and slug together, outside\
+    \ the member-only workspace filter."
+  name: workspace-join
+- name: workspace-join-link
 - name: workspace-onboarding
 - name: workspace-passkey-policy
 - name: workspace-registry
@@ -7814,6 +7818,78 @@ paths:
       summary: Record the measurements of one page visit
       tags:
       - Web vitals
+  /workspace-joins/{workspaceSlug}:
+    post:
+      operationId: joinWorkspace
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinPreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join
+  /workspace-joins/{workspaceSlug}/preview:
+    post:
+      operationId: previewWorkspaceJoin
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinPreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join
   /workspaces:
     get:
       operationId: listWorkspaces
@@ -8169,6 +8245,37 @@ paths:
           description: A problem. Its type names the kind.
       security: []
       summary: List available workspace creation providers
+      tags:
+      - workspace-registry
+  /workspaces/providers/without-source:
+    post:
+      operationId: createWorkspaceWithoutSource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceWithoutSourceRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+          description: Workspace created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Create a workspace without a Git source
       tags:
       - workspace-registry
   /workspaces/{workspaceSlug}:
@@ -13472,6 +13579,102 @@ paths:
       summary: Assign a workspace role
       tags:
       - membership
+  /workspaces/{workspaceSlug}/members/join-link:
+    delete:
+      operationId: revokeWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
+    get:
+      operationId: getWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
+    post:
+      operationId: replaceWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
   /workspaces/{workspaceSlug}/members/me:
     delete:
       description: "Ends your own membership. Sync with GitHub or GitLab does not\
@@ -23575,7 +23778,6 @@ components:
         workspaceSlug:
           type: string
       required:
-      - accountLogin
       - createdAt
       - displayName
       - hasOwner
@@ -26542,6 +26744,26 @@ components:
       - accountLogin
       - displayName
       - kind
+      - workspaceSlug
+    CreateWorkspaceWithoutSourceRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+          description: Human-readable name of the workspace
+          example: My Workspace
+          maxLength: 120
+          minLength: 0
+        workspaceSlug:
+          type: string
+          description: Non-reserved lowercase ASCII DNS label. Consecutive hyphens
+            are prohibited.
+          example: my-workspace
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      required:
+      - displayName
       - workspaceSlug
     CurrentUserView:
       type: object
@@ -43483,7 +43705,6 @@ components:
           description: URL-friendly identifier for the workspace
           example: my-workspace
       required:
-      - accountLogin
       - boardReviewsEnabled
       - createdAt
       - displayName
@@ -43586,6 +43807,33 @@ components:
       - split
       - yourBasis
       - yourStanding
+    WorkspaceJoinLink:
+      type: object
+      properties:
+        available:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+      required:
+      - available
+    WorkspaceJoinPreview:
+      type: object
+      properties:
+        displayName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - displayName
+      - workspaceSlug
+    WorkspaceJoinRequest:
+      type: object
+      properties:
+        token:
+          type: string
     WorkspaceListItem:
       type: object
       description: Summary information about a workspace for list views
@@ -43658,7 +43906,6 @@ components:
           description: URL-friendly identifier for the workspace
           example: my-workspace
       required:
-      - accountLogin
       - createdAt
       - displayName
       - id
