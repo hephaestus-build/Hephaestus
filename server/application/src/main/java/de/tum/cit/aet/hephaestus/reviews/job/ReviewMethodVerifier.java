@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -29,6 +30,11 @@ public class ReviewMethodVerifier {
 
     public FrozenModel freeze(ModelRoute route) {
         return freeze(route, models.pin(route));
+    }
+
+    @Nullable
+    public FrozenModel freezeIfAvailable(ModelRoute route) {
+        return models.pinIfAvailable(route).map(model -> freeze(route, model)).orElse(null);
     }
 
     private FrozenModel freeze(ModelRoute route, ModelPin model) {
