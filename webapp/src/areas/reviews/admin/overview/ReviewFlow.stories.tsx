@@ -55,7 +55,7 @@ export const Recovering = meta.story({
 		await expect(hours[5]).toHaveFocus();
 		const tip = await screen.findByRole("tooltip");
 		await expectSettledVisible(tip);
-		await expect(tip).toHaveTextContent(/Requested46Finished65Open at end48/u);
+		await expect(tip).toHaveTextContent(/Requested46Finished65Open at end of hour48/u);
 		await userEvent.keyboard("{Escape}");
 	},
 });
@@ -63,7 +63,7 @@ export const Draining = meta.story({ args: { queue: loads.draining } });
 export const Stalled = meta.story({
 	args: { queue: loads.stalled },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No reviews finished in two hours")).toBeVisible();
+		await expect(canvas.getByText("No reviews finished in the last 2 hours")).toBeVisible();
 		await expect(canvas.getByText("157 over the usual time")).toBeVisible();
 		await expect(canvas.getByText("9 h 47 min")).toBeVisible();
 	},
@@ -115,7 +115,7 @@ export const MultipleHolds = meta.story({
 		await expectSettledVisible(tip);
 		await expect(tip).toHaveTextContent("Changes held43");
 		await expect(tip).toHaveTextContent("No review model available36");
-		await expect(tip).toHaveTextContent("Reviews need budget7");
+		await expect(tip).toHaveTextContent("Reviews need an AI budget7");
 		await userEvent.unhover(last);
 	},
 });

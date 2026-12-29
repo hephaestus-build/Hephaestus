@@ -41,14 +41,14 @@ import { ReviewFlow } from "./ReviewFlow";
 import { delayLabel, WorkspaceRunRow, RunLine } from "./WorkspaceRunRow";
 
 export type MentoringState = PanelState<{ activity: MentoringActivity }>;
-interface WorkspaceNowProps {
+export interface WorkspaceNowProps {
 	workspaceSlug: string;
 	queue: ReviewQueueState;
 	mentoring: MentoringState;
 	comparisons: PanelState<{ comparisons: ActiveComparison[] }>;
 }
 
-function isRunning({ state }: { state: string }) {
+export function isRunning({ state }: { state: string }) {
 	return state === "LEASED" || state === "RUNNING";
 }
 
@@ -91,7 +91,7 @@ function RunDetails({
 				) : (
 					<span>Requested {formatDateTime(run.startedAt)}</span>
 				)}
-				{run.attempt != null && run.attempt > 1 && <span>Try {run.attempt}</span>}
+				{run.attempt != null && run.attempt > 1 && <span>Attempt {run.attempt}</span>}
 				{run.tokens != null && <span>{run.tokens.toLocaleString()} tokens</span>}
 				{"cost" in run && run.cost != null && <span>{formatCostUsd(run.cost)} so far</span>}
 			</div>
@@ -122,7 +122,7 @@ function RunDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{label === "Mentoring"
-							? "Usage includes model calls that have finished."
+							? "Usage includes completed model calls only."
 							: "These tests use saved work. They do not send feedback or change live results."}
 					</DialogDescription>
 				</DialogHeader>
@@ -261,8 +261,22 @@ function reviewRows(queue: ReviewQueue) {
 	});
 }
 
+export function WorkspaceNow(props: WorkspaceNowProps) {
+	return (
+		<Section title="Now">
+			<WorkspaceNowDetails {...props} />
+		</Section>
+	);
+}
+
 /** Live review traffic stays independent of the dates in Activity. A comparison counts once, even with multiple tests. */
-export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: WorkspaceNowProps) {
+export function WorkspaceNowDetails({
+	workspaceSlug,
+	queue,
+	mentoring,
+	comparisons,
+	headline = true,
+}: WorkspaceNowProps & { headline?: boolean }) {
 	const reviews = queue.status === "ready" ? queue.queue : undefined;
 	const activity = mentoring.status === "ready" ? mentoring.activity : undefined;
 	const tests = comparisons.status === "ready" ? comparisons.comparisons : undefined;
@@ -329,7 +343,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 			.length;
 	const otherWorkIdle =
 		activity != null && tests != null && groups.length === 0 && mentors.length === 0;
-	let selection = running ? "longest runs first" : "oldest waits first";
+	let selection = running ? "longest runs first" : "longest waits first";
 	if (visible[0]?.over === true) {
 		selection = "delays first";
 	}
@@ -345,10 +359,10 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 									{visible.length} of {formatNumber(total)}, {selection}
 								</InlineLink>
 								<PopoverContent align="start">
-									<PopoverTitle>How we choose these rows</PopoverTitle>
+									<PopoverTitle>How the queue is sorted</PopoverTitle>
 									<PopoverDescription>
-										Reviews over their usual time come first, then running work and the oldest
-										waits. We keep one row for running work when available.
+										Reviews taking longer than usual appear first, followed by work in progress and
+										then the longest waits. One row is reserved for work in progress when available.
 									</PopoverDescription>
 									{oldest && (
 										<InlineLink
@@ -405,24 +419,23 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 			</Card>
 		) : null;
 	return (
-		<Section title="Now">
-			<div className="@container grid min-h-14 gap-4 text-sm tabular-nums">
-				{reviews ? (
-					<ReviewFlow
-						workspaceSlug={workspaceSlug}
-						queue={reviews}
-						runs={runs}
-						otherWorkIdle={otherWorkIdle}
-						compact={visible.length < 3}
-					/>
-				) : (
-					runs
-				)}
-				{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
-				{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}
-				{comparisons.status !== "ready" && <ReadStatus state={comparisons} name="Calibration" />}
-			</div>
-		</Section>
+		<div className="@container grid min-h-14 gap-4 text-sm tabular-nums">
+			{reviews ? (
+				<ReviewFlow
+					workspaceSlug={workspaceSlug}
+					queue={reviews}
+					runs={runs}
+					otherWorkIdle={otherWorkIdle}
+					compact={visible.length < 3}
+					headline={headline}
+				/>
+			) : (
+				runs
+			)}
+			{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
+			{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}
+			{comparisons.status !== "ready" && <ReadStatus state={comparisons} name="Calibration" />}
+		</div>
 	);
 }
 function ReadStatus({ state, name }: { state: PanelState<never>; name: string }) {

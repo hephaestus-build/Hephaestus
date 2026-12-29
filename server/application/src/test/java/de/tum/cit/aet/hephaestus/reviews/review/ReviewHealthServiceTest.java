@@ -73,29 +73,29 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportAStallOnlyAboveBothWaitThresholdsWithNoRecentCompletion() {
-        p90(2400.5);
-        queue(2, NOW.minusMillis(2_400_500), 0, 0);
+    void shouldReportAStallOnlyWhenReviewsWaitedTwoHoursAndNoneFinishedInThatWindow() {
+        var start = NOW.minus(Duration.ofHours(2));
+        queue(2, start.plusMillis(1), 0, 0);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
 
-        queue(2, NOW.minusMillis(2_400_501), 0, 0);
+        queue(2, start, 0, 0);
+        p90(7500.0);
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(2, 2400.501, 0, 2400.5, null),
+                        new QueueStallEvidenceDTO(2, 7200.0, 0, 7500.0, null),
                         "get_review_queue"));
 
-        queue(2, NOW.minusSeconds(2500), 0, 1);
-        assertThat(health.health(CONTEXT, READER)).isEmpty();
-        queue(0, null, 0, 0);
+        // The last hour is empty, but a review finished in the hour before it.
+        when(queue.finishedInWindow(WORKSPACE, start, NOW)).thenReturn(true);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
     @Test
     void shouldReportAStallWithCountsOnlyWhenEveryWaitingReviewIsHidden() {
         p90(null);
-        queue(4, NOW.minusSeconds(3600), null, 0, 0);
+        queue(4, NOW.minusSeconds(7200), null, 0, 0);
 
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
@@ -119,33 +119,18 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseOnlyTheThirtyMinuteThresholdWhenP90IsMissing() {
-        p90(null);
-        queue(1, NOW.minusSeconds(1800), 0, 0);
-        assertThat(health.health(CONTEXT, READER)).isEmpty();
-
-        queue(1, NOW.minusSeconds(1801), 0, 0);
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.QUEUE_STALLED,
-                        Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(1, 1801.0, 0, null, null),
-                        "get_review_queue"));
-    }
-
-    @Test
     void shouldIncludeDispatchEvidenceWhenTheProviderIsPresent() {
         var holds = mock(ReviewDispatchHolds.class);
         dispatch.registerSingleton("reviewDispatchHolds", holds);
         when(holds.heldByReason(WORKSPACE)).thenReturn(Map.of(ReviewHoldReason.FULL, 2L));
         p90(null);
-        queue(3, NOW.minusSeconds(2000), 0, 0);
+        queue(3, NOW.minusSeconds(7200), 0, 0);
 
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(3, 2000.0, 0, null, new DispatchHoldEvidenceDTO(0, 0, 2, 0, 0)),
+                        new QueueStallEvidenceDTO(3, 7200.0, 0, null, new DispatchHoldEvidenceDTO(0, 0, 2, 0, 0)),
                         "get_review_queue"));
     }
 

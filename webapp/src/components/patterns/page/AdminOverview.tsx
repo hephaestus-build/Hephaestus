@@ -175,12 +175,12 @@ export function OverviewAttention({
 }
 
 export function OverviewDecisions({ children }: { children: ReactNode }) {
-	return <Section title="To decide">{children}</Section>;
+	return <Section title="Pending decisions">{children}</Section>;
 }
 
 export function OverviewStatus({
 	rows,
-	title = "How it stands",
+	title = "Current status",
 }: {
 	title?: string;
 	rows: readonly {
