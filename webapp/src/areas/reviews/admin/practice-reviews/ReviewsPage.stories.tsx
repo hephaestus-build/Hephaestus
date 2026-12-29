@@ -100,9 +100,9 @@ export const Default = meta.story({
 		await expect(
 			within(table).queryByRole("link", { name: /opens in a new tab/u }),
 		).not.toBeInTheDocument();
-		await expect(
-			levelsOpenedBy(within(table).getByRole("link", { name: /^Open review of #1423,/u })),
-		).toEqual(["review:11111111-1111-1111-1111-111111111111"]);
+		await expect(levelsOpenedBy(within(table).getByRole("link", { name: /#1423,/u }))).toEqual([
+			"review:11111111-1111-1111-1111-111111111111",
+		]);
 	},
 });
 

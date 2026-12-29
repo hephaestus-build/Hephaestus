@@ -59,11 +59,11 @@ export const WorkflowAndFeedback = meta.story({
 		changes: <p>Two earlier reviews of this work</p>,
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Workflow" }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Workflow\b/u }));
 		await expect(canvas.getByText("The check read the pull request description.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Feedback" }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Feedback\b/u }));
 		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Changes\b/u }));
 		await expect(canvas.getByText("Two earlier reviews of this work")).toBeVisible();
 	},
 });

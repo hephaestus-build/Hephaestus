@@ -119,7 +119,7 @@ function twoCompleteReviews(): [ReviewSummary, ReviewSummary] {
 }
 
 function reviewLinkName(review: ReviewSummary): RegExp {
-	return new RegExp(`^Open review of ${review.item.label},`, "u");
+	return new RegExp(`${review.item.label},`, "u");
 }
 
 /**

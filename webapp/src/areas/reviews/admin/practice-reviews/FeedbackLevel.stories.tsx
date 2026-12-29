@@ -285,7 +285,7 @@ export const CommentNotFound = meta.story({
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Summary not found");
-		events.getByText(/A person may have removed it, so Hephaestus doesn’t post it again/u);
+		events.getByText(/A person may have removed it, so Hephaestus does not post it again/u);
 		await expect(events.queryByText(/failed before any text appeared/u)).toBeNull();
 	},
 });

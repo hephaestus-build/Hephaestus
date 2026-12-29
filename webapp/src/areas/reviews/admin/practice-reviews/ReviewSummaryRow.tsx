@@ -110,7 +110,9 @@ export function ReviewSummaryRow({
 					<InlineLink
 						render={render}
 						data-row-link=""
-						aria-label={`Open review of ${name}, ${when}`}
+						aria-label={
+							title === name || title === label ? `${title}, ${when}` : `${title}, ${name}, ${when}`
+						}
 					>
 						{title}
 					</InlineLink>

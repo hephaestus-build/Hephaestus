@@ -242,11 +242,7 @@ describe("a row's own record, Track and Trace", () => {
 	 */
 	it("opens a review, then its trace, from its row; the path closes the trace and the sheet over it", async () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/reviews");
-		const [open] = await screen.findAllByRole(
-			"link",
-			{ name: /^Open review of #/u },
-			ROUTE_RENDER_WAIT,
-		);
+		const [open] = await screen.findAllByRole("link", { name: /#\d+,/u }, ROUTE_RENDER_WAIT);
 		assert(open);
 		await userEvent.click(open);
 		const review = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);

@@ -197,12 +197,7 @@ export function ReviewPage({
 								open={view === key}
 								onOpenChange={(open) => setView(open ? key : "evidence")}
 							>
-								<Card
-									flush
-									size="sm"
-									variant="interactive"
-									render={<CollapsibleTrigger aria-label={label} />}
-								>
+								<Card flush size="sm" variant="interactive" render={<CollapsibleTrigger />}>
 									<span className="flex w-full items-center gap-3 p-4 text-start text-sm">
 										<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 										<span className="flex min-w-0 flex-1 flex-col gap-1">

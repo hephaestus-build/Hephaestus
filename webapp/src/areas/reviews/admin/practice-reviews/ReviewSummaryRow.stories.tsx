@@ -71,9 +71,9 @@ export const Complete = meta.story({
 		canvas.getByText("Event");
 		await expect(canvas.getByText(/^Duration /u)).toBeVisible();
 		await expect(canvas.queryByText("Failed")).toBeNull();
-		await expect(
-			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),
-		).toEqual([`review:${completed.id}`]);
+		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /#1423,/u }))).toEqual([
+			`review:${completed.id}`,
+		]);
 	},
 });
 
@@ -85,7 +85,9 @@ export const BoardReview = meta.story({
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
 		const day = utcDayOf(completed.createdAt);
-		canvas.getByRole("link", { name: `Open review of Captured board, ${formatCalendarDate(day)}` });
+		canvas.getByRole("link", {
+			name: new RegExp(`Captured board, ${formatCalendarDate(day)}$`, "u"),
+		});
 		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
 });
@@ -165,7 +167,7 @@ export const Continuing = meta.story({
 export const AConversation = meta.story({
 	args: { review: conversation },
 	play: async ({ canvas }) => {
-		canvas.getByRole("link", { name: /^Open review of #engineering,/u });
+		canvas.getByRole("link", { name: /#engineering,/u });
 	},
 });
 
@@ -196,7 +198,7 @@ export const PartialScan = meta.story({
 });
 
 async function expectCompactRow({ canvas }: Pick<StoryContext, "canvas">) {
-	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
+	const link = canvas.getByRole("link", { name: /#1423,/u });
 	await expect(link).toHaveTextContent(completed.item.title ?? completed.item.label);
 	await expect(
 		canvas.getByRole("button", { name: /^More actions for review of #1423,/u }),
