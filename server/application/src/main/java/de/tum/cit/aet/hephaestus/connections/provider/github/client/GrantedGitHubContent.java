@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationUnit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -49,7 +50,7 @@ record GrantedGitHubContent(
         if (!document.matches("[_A-Za-z][_A-Za-z0-9]*")) return new Failed(Failure.INVALID);
         try {
             var text = model.documents().getDocument(document).block();
-            var variables = new HashMap<String, Object>(args.text());
+            Map<String, @Nullable Object> variables = new HashMap<>(args.text());
             variables.putAll(args.numbers());
             var page = args.first();
             if (variables.containsKey("first")
@@ -73,7 +74,7 @@ record GrantedGitHubContent(
             if (!response.isValid()) return new Failed(reason(ProviderReply.graphQlSignal(response, null, e -> false)));
             var gaps = new ArrayList<Gap>();
             for (var error : response.getErrors()) {
-                var cause = reason(ProviderReply.graphQlSignal(response, null, other -> other != error));
+                var cause = reason(ProviderReply.graphQlSignal(response, null, other -> !error.equals(other)));
                 if (error.getPath() == null || error.getPath().isEmpty()) return new Failed(cause);
                 gaps.add(new Gap(error.getPath(), cause));
             }
@@ -109,7 +110,7 @@ record GrantedGitHubContent(
         }
     }
 
-    static boolean query(String text, String name, Map<String, Object> variables) {
+    static boolean query(String text, String name, Map<String, @Nullable Object> variables) {
         var document = Parser.parse(text);
         var operations = document.getDefinitionsOfType(OperationDefinition.class);
         int fragments = document.getDefinitionsOfType(FragmentDefinition.class).size();
@@ -124,7 +125,7 @@ record GrantedGitHubContent(
                     && variable.getDefaultValue() == null
                     && variables.get(variable.getName()) == null) return false;
         }
-        return unused.isEmpty() && (!(variables.get("first") instanceof Integer size) || size > 0 && size <= 100);
+        return unused.isEmpty() && (!(variables.get("first") instanceof Integer size) || (size > 0 && size <= 100));
     }
 
     private static ClientGraphQlResponse execute(GraphQlClient.RequestSpec request) throws InterruptedException {
