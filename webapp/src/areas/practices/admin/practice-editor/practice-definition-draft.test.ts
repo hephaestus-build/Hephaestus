@@ -24,7 +24,7 @@ function draft(overrides: Partial<PracticeDefinitionDraft> = {}): PracticeDefini
 }
 
 function saved(value: PracticeDefinitionDraft) {
-	return definitionOfDraft(value, mockPullRequestItemType, mockDefinitionOptions.sourceContract);
+	return definitionOfDraft(value, mockPullRequestItemType);
 }
 
 describe("definitionOfDraft", () => {
@@ -101,25 +101,21 @@ describe("definitionOfDraft", () => {
 		expect(guidance.whyItMatters).toBeNull();
 	});
 
-	it("writes the source contract the options offer and moves the practice out of its group", () => {
+	it("keeps the reads and moves the practice out of its group", () => {
 		const value = saved(draft({ groupSlug: NO_GROUP }));
 		expect(value.groupSlug).toBeNull();
-		expect(
-			definitionOfDraft(draft(), mockPullRequestItemType, "2.1.0").definition.reads.contract,
-		).toBe("2.1.0");
+		expect(value.definition.reads).toStrictEqual({ sources: draft().settings.reads });
 	});
 
-	it("preserves the saved scan block during an unrelated edit and a source contract update", () => {
+	it("preserves the saved scan block during an unrelated edit", () => {
 		const scan = {
 			...mockScan,
 			include: ["src/**/*.ts", "src/**/*.ts"],
-			reads: { ...mockScan.reads, contract: "1.0.0" },
 		};
 		const loaded = draftOf(practiceValueOf({ scan }));
 		const value = definitionOfDraft(
 			{ ...loaded, name: "Explain every change" },
 			mockPullRequestItemType,
-			"2.1.0",
 		);
 		expect(value.definition.name).toBe("Explain every change");
 		expect(value.definition.scan).toStrictEqual(scan);

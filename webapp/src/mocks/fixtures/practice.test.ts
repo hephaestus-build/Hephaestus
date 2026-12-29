@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -9,6 +9,12 @@ import { mockPracticeDefinitionOptions } from "./practice";
 
 const citationRequirement = z.enum(["REQUIRED", "OPTIONAL", "FORBIDDEN"]);
 
+const catalogs = globSync(
+	"../server/application/src/main/resources/contracts/source-use/*/catalog.json",
+);
+if (catalogs.length !== 1 || !catalogs[0]) {
+	throw new Error("Expected one source catalog");
+}
 const catalog = z
 	.object({
 		sources: z.array(
@@ -21,20 +27,13 @@ const catalog = z
 			}),
 		),
 	})
-	.parse(
-		JSON.parse(
-			readFileSync(
-				`../server/application/src/main/resources/contracts/source-use/${mockPracticeDefinitionOptions.sourceContract}/catalog.json`,
-				"utf8",
-			),
-		),
-	);
+	.parse(JSON.parse(readFileSync(catalogs[0], "utf8")));
 
 const needsOf = (supportsComplete: boolean | undefined) =>
 	supportsComplete === true ? ["REQUIRED", "COMPLETE", "OPTIONAL"] : ["REQUIRED", "OPTIONAL"];
 
 describe("practice definition options fixture", () => {
-	it("matches its declared source contract for every offered read source", () => {
+	it("matches the source catalog for every offered read source", () => {
 		for (const itemType of [
 			...mockPracticeDefinitionOptions.itemTypes,
 			...mockDefinitionOptions.itemTypes,

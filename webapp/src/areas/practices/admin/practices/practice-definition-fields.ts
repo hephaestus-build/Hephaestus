@@ -111,12 +111,9 @@ export function readLines(
 	reads: PracticeReads,
 	sourceLabel: (source: string) => string = (source) => source,
 ): string[] {
-	return [
-		`Read contract: ${reads.contract}`,
-		...reads.sources.map(
-			({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
-		),
-	];
+	return reads.sources.map(
+		({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
+	);
 }
 
 /** What a practice does in a repository review. One about the repository itself chooses no files. */
