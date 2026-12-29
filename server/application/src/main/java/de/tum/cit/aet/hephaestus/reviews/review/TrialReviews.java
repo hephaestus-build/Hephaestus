@@ -43,7 +43,8 @@ public interface TrialReviews {
     List<TrialRun> runs(long workspaceId, Set<Long> versionIds);
 
     @NamedInterface(name = "review", propagate = false)
-    record HistoryEntry(long versionId, UUID reviewId, boolean canOpenOwnTest, ReviewStatus status, Instant createdAt) {}
+    record HistoryEntry(
+            long versionId, UUID reviewId, boolean canOpenOwnTest, ReviewStatus status, Instant createdAt) {}
 
     Page<HistoryEntry> history(long workspaceId, long practiceId, Pageable page);
 

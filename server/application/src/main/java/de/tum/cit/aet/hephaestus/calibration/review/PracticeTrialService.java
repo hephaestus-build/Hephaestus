@@ -80,9 +80,11 @@ public class PracticeTrialService {
             throw new EntityNotFoundException("Practice", Long.toString(practiceId));
         var rows = trials.history(workspaceId, practiceId, PageRequest.of(page, 25));
         var versionFacts = practices.versions(
-                workspaceId, rows.stream().map(TrialReviews.HistoryEntry::versionId).collect(Collectors.toSet()));
+                workspaceId,
+                rows.stream().map(TrialReviews.HistoryEntry::versionId).collect(Collectors.toSet()));
         var usage = runtime.usageByReview(
-                workspaceId, rows.stream().map(TrialReviews.HistoryEntry::reviewId).collect(Collectors.toSet()));
+                workspaceId,
+                rows.stream().map(TrialReviews.HistoryEntry::reviewId).collect(Collectors.toSet()));
         var summaries = rows.stream()
                 .filter(row -> versionFacts.containsKey(row.versionId()))
                 .map(row -> {
