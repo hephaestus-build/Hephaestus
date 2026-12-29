@@ -206,7 +206,7 @@ public class AdmittedResultProjectionService {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record ProjectedQuestion(
             String openQuestion,
-            String wouldSettleIt,
+            @Nullable String wouldSettleIt,
             @Nullable ProjectedCitationDTO citation) {}
 
     private record ProjectedExample(ProjectedCitationDTO citation, String note) {}

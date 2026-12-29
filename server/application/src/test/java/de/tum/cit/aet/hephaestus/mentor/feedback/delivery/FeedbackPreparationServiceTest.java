@@ -354,7 +354,7 @@ class FeedbackPreparationServiceTest {
             case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
             default -> new Results.Held.Stands();
         };
-        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), null)
+        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), null, true)
                 .draft();
     }
 

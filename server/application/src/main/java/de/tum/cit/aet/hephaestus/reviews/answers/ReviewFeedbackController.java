@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -113,7 +114,10 @@ public class ReviewFeedbackController {
         } catch (JacksonException invalid) {
             throw new JobDeliveryException("Give feedback as a JSON object.");
         }
-        if (!request.isObject() || request.size() != 1 || request.has("pieces") == request.has("failure"))
+        if (request == null
+                || !request.isObject()
+                || request.size() != 1
+                || request.has("pieces") == request.has("failure"))
             throw new JobDeliveryException("Give either pieces or failure.");
         if (request.has("failure")) return failure(request.path("failure"));
         var values = request.path("pieces");
@@ -125,6 +129,8 @@ public class ReviewFeedbackController {
     }
 
     private static AfterReview.Failure failure(JsonNode value) {
+        if (!value.isObject() || !Set.of("reason", "message", "at").containsAll(value.propertyNames()))
+            throw new JobDeliveryException("Use reason, message and optional at in failure.");
         var reason = value.path("reason").asString("");
         var message = value.path("message");
         var at = value.path("at");
@@ -143,6 +149,7 @@ public class ReviewFeedbackController {
     }
 
     private static AfterReview.Piece piece(JsonNode value) {
+        if (!value.isObject() || value.size() != 2) throw new JobDeliveryException("Give a reader and its answer.");
         var reader = value.path("reader");
         if (!reader.isString()) throw new JobDeliveryException("Give reader as an entry id.");
         UUID id;
