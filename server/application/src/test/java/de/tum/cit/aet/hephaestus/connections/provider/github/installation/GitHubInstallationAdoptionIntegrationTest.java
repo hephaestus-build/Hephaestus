@@ -177,7 +177,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
                 .isEmpty();
-        assertThat(workspaces.findByAccountLoginIgnoreCase(login)).isEmpty();
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
         GitHubInstallation request = request();
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
         assertThat(request.getAccountId()).isEqualTo(accountId);
@@ -840,7 +840,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request.getWorkspaceId()).isNull();
         assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
                 .isEmpty();
-        assertThat(workspaces.findByAccountLoginIgnoreCase(login)).isEmpty();
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
     }
 
     private void givenGitHubConfirms(String targetType) {

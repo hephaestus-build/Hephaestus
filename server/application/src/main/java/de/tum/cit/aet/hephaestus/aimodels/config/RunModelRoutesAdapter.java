@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

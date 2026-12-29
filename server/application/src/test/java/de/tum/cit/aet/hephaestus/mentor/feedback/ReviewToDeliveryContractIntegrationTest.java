@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -56,9 +59,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -75,9 +81,11 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -87,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
@@ -103,6 +112,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -117,7 +127,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import jakarta.validation.Validator;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -130,6 +141,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -143,6 +155,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -380,6 +393,64 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.practiceId(),
                             review.item().itemId()))
                     .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED));
+        }
+    }
+
+    @Test
+    void shouldSaveNothingWhenAWriterRefusesAiAfterTheCaptureWasRead() {
+        var subject = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+        var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
+            UUID jobId = review.identity().jobId();
+            var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
+            var answers = answersWith(copyReads);
+            doAnswer(read -> {
+                        Object checked = read.callRealMethod();
+                        refusesAi(writer);
+                        return checked;
+                    })
+                    .when(copyReads)
+                    .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
+
+            assertThatThrownBy(() -> ReviewAnswerFixtures.save(answers, review.identity(), request(review)))
+                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+
+            assertThat(resultIds(review)).isEmpty();
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
+        }
+    }
+
+    @Test
+    void shouldGiveFeedbackBothAnswersWhenPracticesReadTheirInputsTogether() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC);
+                var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sibling = sibling(review, "parallel-practice", DefinitionTestFixtures.definition());
+            UUID jobId = review.identity().jobId();
+            var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
+            var answers = answersWith(copyReads);
+            var bothReading = new CyclicBarrier(2);
+            doAnswer(read -> {
+                        bothReading.await(15, TimeUnit.SECONDS);
+                        return read.callRealMethod();
+                    })
+                    .when(copyReads)
+                    .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
+
+            var first = executor.submit(() -> ReviewAnswerFixtures.save(answers, review.identity(), request(review)));
+            var second = executor.submit(() -> ReviewAnswerFixtures.save(
+                    answers, review.identity(), requestForPractice(review, sibling.getSlug())));
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+
+            assertThat(resultIds(review)).hasSize(2).doesNotHaveDuplicates();
+            assertThat(workReader(review.identity()).results())
+                    .extracting(AfterReview.StoredResult::id)
+                    .containsExactlyInAnyOrderElementsOf(resultIds(review));
         }
     }
 
@@ -1262,6 +1333,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private void assignToCapturedWork(ClaimedReview review, Practice practice) {
         admissions.assigned(review.pending(), practice);
+        var practices = context.getBean(ReviewPracticeRepository.class);
+        var original = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(review.workspaceId(), review.reviewId(), review.practiceId())
+                .orElseThrow();
+        var added = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(review.workspaceId(), review.reviewId(), practice.getId())
+                .orElseThrow();
+        added.setCaptureDecision(original.getCaptureDecision());
+        practices.saveAndFlush(added);
         recordCaptureOfOpenPractices(review);
     }
 
@@ -1329,6 +1409,28 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         public void close() {
             inputs.close();
         }
+    }
+
+    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads) {
+        var saving = new AnswerAdmission(
+                jobs,
+                assignments,
+                copyReads,
+                mapper,
+                context.getBean(PlatformTransactionManager.class),
+                context.getBean(ReviewWriteGuard.class),
+                context.getBean(ReviewCompletion.class),
+                admission);
+        return new ReviewAnswers(
+                List.copyOf(context.getBeansOfType(CitationVerifier.class).values()),
+                context.getBean(ClasspathSourceCatalogRegistry.class),
+                mapper,
+                saving,
+                admission,
+                assignments,
+                context.getBean(EvidenceFileReads.class),
+                context.getBean(Validator.class),
+                context.getBean(ItemDescriptorRegistry.class));
     }
 
     @Autowired

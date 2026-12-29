@@ -33,7 +33,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 
 /** The board seal's authority, pin and inbox event. */
 @Tag("unit")
@@ -49,7 +48,6 @@ class BoardReviewSealTest {
     private final SealedBoardReviewHandoff handoff = mock(SealedBoardReviewHandoff.class);
     private final BoardFeedbackPort boardFeedback = mock(BoardFeedbackPort.class);
     private final SharedWorkAiPermission sharedWorkAi = mock(SharedWorkAiPermission.class);
-    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
 
     @BeforeEach
@@ -185,14 +183,6 @@ class BoardReviewSealTest {
 
     private BoardReviewSeal selection() {
         return new BoardReviewSeal(
-                pins,
-                mock(OwnerScope.class),
-                events,
-                reviews,
-                workspaces,
-                boards,
-                handoff,
-                boardFeedback,
-                sharedWorkAi);
+                pins, mock(OwnerScope.class), reviews, workspaces, boards, handoff, boardFeedback, sharedWorkAi);
     }
 }

@@ -27,17 +27,27 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = """
         SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
             SELECT q.id FROM review q
-            WHERE CAST(:person AS bigint) IS NULL AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
+            WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT m.review_id FROM review_item m
-            WHERE (CAST(:person AS bigint) IS NULL OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint))) AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL)
+                OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint)))
+              AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT r.review_id FROM result r
-            WHERE (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.person_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
+             UNION SELECT q.id FROM review q
+              JOIN review_item_copied_identity copy ON copy.workspace_id=q.workspace_id AND copy.review_id=q.id
+              JOIN jsonb_to_record(CAST(:copied AS jsonb)) AS person("providerType" text, "providerOrigin" text, subject text, "teamId" text)
+                ON copy.provider_type=person."providerType" AND copy.provider_origin=person."providerOrigin"
+                AND copy.subject=person.subject AND copy.team_id=person."teamId"
+            WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND q.item_kind LIKE :kinds
+              AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
-    List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+    List<LockedReview> lockReviews(
+            long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
 
     @Query(value = """
         SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND item_kind LIKE :kinds

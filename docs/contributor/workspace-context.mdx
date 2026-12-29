@@ -312,6 +312,18 @@ The role of the acting person is one of these facts. `MembershipDecisions` reads
 A service or a query does not compare a role, a role source or an end itself to decide a wish.
 A write that another transaction can overtake also names the row state that it expects in SQL.
 
+### Invitation links
+
+Row security restricts `workspace_join_link` to the bound workspace.
+To read, replace or revoke a link, `WorkspaceJoinLinks` locks the workspace and checks the current admin role again.
+A signed-in person can follow a link before they have a workspace role.
+The service finds the active workspace by its short name, binds that workspace and checks the token before and after the lock.
+It refuses the invitation if a Git provider controls membership.
+
+`WorkspaceBoundPurge` removes the link in the workspace transaction.
+Account erasure cannot bind a workspace in its person transaction.
+Recovery revokes restored links in a separate transaction for each workspace.
+
 ## May work go on
 
 `Members` answers if work for a person may go on in a workspace.

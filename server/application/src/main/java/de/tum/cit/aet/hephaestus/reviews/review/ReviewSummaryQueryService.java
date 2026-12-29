@@ -86,7 +86,7 @@ public class ReviewSummaryQueryService {
     public Review requireForTrialReader(long ws, UUID id, long accountId) {
         var review = require(ws, id);
         boolean readable = review.isSavedTrial()
-                ? !review.isTrialOfAnother(accountId) && saved.available(ws, id)
+                ? !review.isTrialOfAnother(accountId) && saved.available(review)
                 : access.permitsInHistory(review, accountId);
         if (!readable) throw new EntityNotFoundException("Review", id.toString());
         return review;

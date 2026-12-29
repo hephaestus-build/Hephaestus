@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -29,10 +29,8 @@ class StoredGitHubEvents implements GitHubWaitingEvents {
     }
 
     @Override
-    public void end(String item, EventSteps deletion) {
-        Long workspaceId = IntegrationDispatchScope.current()
-                .map(IntegrationDispatchScope::workspaceId)
-                .orElse(null);
+    public void end(Event delivery, String item, EventSteps deletion) {
+        Long workspaceId = delivery.workspaceId();
         if (workspaceId == null) return;
         transactions.executeWithoutResult(status -> {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.

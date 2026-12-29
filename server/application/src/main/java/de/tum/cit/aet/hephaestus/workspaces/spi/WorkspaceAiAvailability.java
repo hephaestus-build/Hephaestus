@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

@@ -25,6 +25,8 @@ const NAMES: Readonly<Record<string, string>> = {
 	accountIds: "account",
 	callId: "call",
 	expectedVersionId: "practiceVersion",
+	feedbackId: "feedback",
+	resultId: "workResult",
 	groupSlug: "group",
 	itemId: "item",
 	itemUrl: "address",
@@ -36,6 +38,7 @@ const NAMES: Readonly<Record<string, string>> = {
 	trialId: "trial",
 	versionId: "draftVersion",
 	"get_review_call reviewId": "workReview",
+	"list_reviews reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
 	"publish_practice expectedVersionId": "draftVersion",
 	"publish_practice practiceSlug": "draft",
@@ -58,6 +61,10 @@ const NAMES: Readonly<Record<string, string>> = {
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
 		"list_practice_cases cursor",
+	],
+	"A position in the version of the detail that the caller can read.": [
+		"get_review_feedback cursor",
+		"get_review_result cursor",
 	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",

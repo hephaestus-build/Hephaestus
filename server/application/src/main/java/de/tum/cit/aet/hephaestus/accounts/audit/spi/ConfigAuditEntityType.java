@@ -38,7 +38,7 @@ public enum ConfigAuditEntityType {
      */
     STOPPED_PROJECT_WORK,
     WORKSPACE_STATUS,
-    /** The workspace's stored SCM access token (rotation only — the value is never recorded). */
+    /** Workspace invitation links and SCM token rotation. Neither secret is recorded. */
     WORKSPACE_TOKEN,
     WORKSPACE_VISIBILITY,
     /** The workspace's own support resources, which replace the instance's in that workspace. */

@@ -109,6 +109,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     private static final int GATEWAY_PORT = FixedGatewayPort.pick();
     private static final Path ROOT = temporaryRoot();
+    protected static final String OUTLINE = "https://wiki.example.com";
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
 
     /** The local upstream of each repository that a test created, by its id. */
@@ -124,6 +125,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         // A scan pins and captures the repository from its mirror.
         registry.add("hephaestus.git.enabled", () -> "true");
         registry.add("hephaestus.fabric.root", () -> ROOT.resolve("fabric").toString());
+        // A test of a practice can read a document.
+        registry.add("hephaestus.integration.outline.enabled", () -> "true");
+        registry.add("hephaestus.integration.outline.allowed-origins", () -> OUTLINE);
     }
 
     /** A repository that a workspace monitors, on a local upstream at {@code source}, and the admin who scans it. */

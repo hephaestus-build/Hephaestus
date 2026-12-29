@@ -34,17 +34,13 @@ describe("workspace provider availability", () => {
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Connect GitHub" }));
 	});
 
-	it("shows the empty state without a GitHub setup link when no provider is configured", async () => {
+	it("offers a workspace without code when no provider is configured", async () => {
 		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		renderRouteAt("/workspaces/new");
 
-		await screen.findByText(
-			"No providers are available. Contact an instance admin.",
-			{},
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByText("Start without code", {}, ROUTE_RENDER_WAIT);
 		expect(
-			screen.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+			screen.queryByRole("link", { name: /^Start with GitHub Install the Hephaestus GitHub App/u }),
 		).toBeNull();
 	});
 
@@ -57,12 +53,12 @@ describe("workspace provider availability", () => {
 
 		const gitlab = await screen.findByRole(
 			"link",
-			{ name: /^GitLab Connect with an access token/u },
+			{ name: /^Start with GitLab Connect with an access token/u },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(gitlab.getAttribute("href")).toBe("/workspaces/new/gitlab");
 		expect(
-			screen.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+			screen.queryByRole("link", { name: /^Start with GitHub Install the Hephaestus GitHub App/u }),
 		).toBeNull();
 	});
 
@@ -91,7 +87,7 @@ describe("workspace provider availability", () => {
 		await user.click(
 			await screen.findByRole(
 				"link",
-				{ name: /^GitHub Install the Hephaestus GitHub App/u },
+				{ name: /^Start with GitHub Install the Hephaestus GitHub App/u },
 				ROUTE_RENDER_WAIT,
 			),
 		);

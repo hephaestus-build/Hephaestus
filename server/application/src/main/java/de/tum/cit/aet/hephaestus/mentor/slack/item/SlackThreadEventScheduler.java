@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
@@ -8,17 +7,13 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,7 +24,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,8 +40,6 @@ public class SlackThreadEventScheduler {
     private final SlackThreadCandidateSource candidates;
     private final ThreadItemSource source;
     private final ItemIndexService items;
-    private final SlackThreadRepository threads;
-    private final ReviewService reviews;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -55,15 +47,11 @@ public class SlackThreadEventScheduler {
             SlackThreadCandidateSource candidates,
             ThreadItemSource source,
             ItemIndexService items,
-            SlackThreadRepository threads,
-            ReviewService reviews,
             TransactionTemplate transactions,
             Clock clock) {
         this.candidates = candidates;
         this.source = source;
         this.items = items;
-        this.threads = threads;
-        this.reviews = reviews;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -126,30 +114,5 @@ public class SlackThreadEventScheduler {
             }
         }
         return offered;
-    }
-
-    @ApplicationModuleListener
-    public void onReviewCompleted(ReviewCompleted event) {
-        reviews.find(event.workspaceId(), event.reviewId()).ifPresent(review -> {
-            var reviewed = review.version();
-            if (!ThreadEvents.THREAD.equals(review.item().kind()) || reviewed == null) return;
-            Long sourceId = review.item().sourceId();
-            if (sourceId == null) return;
-            threads.findByWorkspaceIdAndId(event.workspaceId(), sourceId).ifPresent(thread -> {
-                String reviewedThrough = thread.getLastTs();
-                if (reviewedThrough == null) return;
-                if (readsAt(review.item(), reviewed))
-                    candidates.markReviewed(event.workspaceId(), sourceId, reviewedThrough);
-            });
-        });
-    }
-
-    /** Whether the thread reads at {@code version} now. One that cannot be read stays unreviewed for a later offer. */
-    private boolean readsAt(ItemRef item, ItemVersion version) {
-        try {
-            return source.pin(item, null).version().equals(version);
-        } catch (ItemCaptureException unavailable) {
-            return false;
-        }
     }
 }

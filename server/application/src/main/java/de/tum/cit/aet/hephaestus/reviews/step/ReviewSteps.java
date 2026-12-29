@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -52,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.BooleanNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Writes with the run held first, then the permission and copy holds, then the journal. */
@@ -150,7 +152,7 @@ class ReviewSteps {
         var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
-            var plan = readerPlan(job, reader);
+            var plan = readerPlan(job, reader, call.asked());
             var journalCall = reader == null ? call : call.forReader(reader, Objects.requireNonNull(plan));
             if (plan != null) {
                 long person = plan.path("person").asLong();
@@ -220,13 +222,22 @@ class ReviewSteps {
         return begun;
     }
 
-    private @Nullable JsonNode readerPlan(OpenJob job, @Nullable UUID reader) {
+    private @Nullable JsonNode readerPlan(OpenJob job, @Nullable UUID reader, JsonNode asked) {
         if (reader == null) return null;
         var registered = job.getFeedbackReaders();
         if (registered == null) throw refused("Choose a reader of this review.");
-        var plan = json.readTree(registered).path(reader.toString());
-        if (!plan.isObject()) throw refused("Choose a reader of this review.");
-        return plan;
+        var readers = json.readTree(registered);
+        if (!(readers.path(reader.toString()) instanceof ObjectNode plan))
+            throw refused("Choose a reader of this review.");
+        if (!plan.path("place").asString().equals(AfterReview.Place.PAGE.name())
+                || !BooleanNode.TRUE.equals(asked.path("data").path("onWork"))) return plan;
+        var work = AfterReview.readerId(job.getReviewId(), plan.path("person").asLong(), AfterReview.Place.WORK);
+        var workHistory = readers.path(work.toString()).path("history");
+        var history = json.createArrayNode();
+        Stream.concat(plan.path("history").valueStream(), workHistory.valueStream())
+                .distinct()
+                .forEach(history::add);
+        return json.createObjectNode().setAll(plan).set("history", history);
     }
 
     private void requireRecipient(AgentRunFence fence, OpenJob job, UUID stepId) {

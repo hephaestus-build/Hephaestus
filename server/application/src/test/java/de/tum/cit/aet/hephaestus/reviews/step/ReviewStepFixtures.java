@@ -5,8 +5,10 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class ReviewStepFixtures {
@@ -41,6 +44,50 @@ public final class ReviewStepFixtures {
                 """, workspace, job, identities, repositories);
     }
 
+    /** Record a workflow through the journal that handles calls of a running job. */
+    public static UUID workflow(ApplicationContext context, UUID jobId, String practice) {
+        var job = context.getBean(ReviewJobRepository.class).findById(jobId).orElseThrow();
+        var jdbc = PostgreSQLTestContainer.ownerJdbc();
+        UUID copy = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',
+              jsonb_build_object('attempt',?,'identities','[]'::jsonb,'repositories','[]'::jsonb,
+                'dependencies','COMPLETE','copy',jsonb_build_object('expiresAt',now()+interval '24 hours')))
+            """, copy, job.getWorkspaceId(), jobId, job.getAttempt());
+        jdbc.update(
+                "UPDATE review_job SET evidence_copy_id=? WHERE workspace_id=? AND id=?",
+                copy,
+                job.getWorkspaceId(),
+                jobId);
+        var journal = context.getBean(ReviewSteps.class);
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        var json = new JsonMapper();
+        var asked = json.createObjectNode().put("workflow", "review");
+        asked.putArray("practices").add(practice);
+        asked.putArray("people");
+        var id = journal.begin(
+                        fence,
+                        new ReviewSteps.Begin(
+                                CanonicalDigest.sha256Hex("root"),
+                                null,
+                                ReviewStepKind.WORKFLOW,
+                                null,
+                                null,
+                                null,
+                                null,
+                                asked))
+                .id();
+        journal.start(fence, id);
+        var content = json.createObjectNode();
+        content.putArray("answer")
+                .addObject()
+                .put("practice", practice)
+                .put("outcome", "MET")
+                .put("reason", "The guard is present.");
+        journal.end(fence, id, new ReviewSteps.Finish(null, content));
+        return id;
+    }
+
     public static UUID store(
             long workspace, UUID job, String key, ReviewStepView.State status, @Nullable String content) {
         var id = UUID.randomUUID();
@@ -65,6 +112,34 @@ public final class ReviewStepFixtures {
                         job,
                         workspace);
         return id;
+    }
+
+    public static UUID answeredFeedback(
+            ApplicationContext context, UUID jobId, UUID reader, JsonNode data, JsonNode answer) {
+        var job = context.getBean(ReviewJobRepository.class).findById(jobId).orElseThrow();
+        var fence = RuntimeJobTestData.fence(PostgreSQLTestContainer.ownerJdbc(), job);
+        var journal = context.getBean(ReviewSteps.class);
+        var json = new JsonMapper();
+        var asked = json.createObjectNode().set("data", data);
+        var call = journal.begin(
+                        fence,
+                        new ReviewSteps.Begin(
+                                CanonicalDigest.sha256Hex(reader.toString()),
+                                null,
+                                ReviewStepKind.AGENT,
+                                null,
+                                null,
+                                ReviewStepView.Model.STRONG,
+                                null,
+                                asked),
+                        reader)
+                .id();
+        journal.start(fence, call);
+        journal.end(
+                fence,
+                call,
+                new ReviewSteps.Finish(null, json.createObjectNode().set("answer", answer)));
+        return call;
     }
 
     public static List<UUID> agents(ReviewJob job, List<Long> practices) {

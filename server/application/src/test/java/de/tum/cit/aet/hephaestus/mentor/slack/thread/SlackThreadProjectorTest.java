@@ -411,6 +411,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, @Nullable String text) {
-        return new SlackThreadMessageRow(ts, "T1", "U" + authorAccountId, authorAccountId, text, null);
+        return new SlackThreadMessageRow(1L, ts, "T1", "U" + authorAccountId, authorAccountId, text, null);
     }
 }

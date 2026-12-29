@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -21,7 +20,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventHandling;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
@@ -48,7 +48,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabMemberEventHandler extends WorkEventHandling<GitLabMemberEventDTO> {
+public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMemberEventHandler.class);
 
@@ -120,12 +120,12 @@ public class GitLabMemberEventHandler extends WorkEventHandling<GitLabMemberEven
         // The event only says that a membership changed: the membership stored is the one GitLab reports now, so a
         // forged or stale event can neither grant, change nor remove access. Without an admitted route nothing is
         // written.
-        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
+        Optional<GitLabEventPreparation.AdmittedRoute> route = GitLabEventPreparation.current();
         if (route.isEmpty()) {
             log.warn("Skipped member event: reason=noAdmittedRoute, groupPath={}", safeGroupPath);
             return;
         }
-        Optional<GitLabEventInterceptor.ReportedMembership> reported = GitLabEventInterceptor.reportedMembership();
+        Optional<GitLabEventPreparation.ReportedMembership> reported = GitLabEventPreparation.reportedMembership();
         // The organization adapter runs a provider sync in this transaction. Keep the order of ProviderSyncLocks:
         // the person's keys, the workspace row, then the connection (#6803).
         var person = new PersonIdentity(route.get().providerId(), Long.toString(event.userId()), null);
@@ -144,8 +144,8 @@ public class GitLabMemberEventHandler extends WorkEventHandling<GitLabMemberEven
      */
     void applyReportedMembership(
             long userId,
-            GitLabEventInterceptor.AdmittedRoute route,
-            GitLabEventInterceptor.ReportedMembership membership) {
+            GitLabEventPreparation.AdmittedRoute route,
+            GitLabEventPreparation.ReportedMembership membership) {
         long providerId = route.providerId();
         // An erased person is handled as one GitLab reports no access for: no membership is stored, and a stored one
         // is removed with the grant it gave (#6185).

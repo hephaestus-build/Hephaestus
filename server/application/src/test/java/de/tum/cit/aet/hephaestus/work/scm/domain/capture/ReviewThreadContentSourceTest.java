@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -371,10 +372,19 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Test
     void shouldKeepOnlyThreadsWithDiscussionWhenReviewCommandsArePresent() throws Exception {
         var commandOnly = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 1, null);
-        commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review")));
+        var answer = comment(null, "Already running.");
+        answer.setNativeId(89L);
+        commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review"), answer));
+        var anotherAnswer = comment(null, "Nothing to post.");
+        anotherAnswer.setNativeId(90L);
+        when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
+                .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(
+                        Set.of(), Set.of(89L, 90L), Set.of(), Set.of()));
         var withDiscussion = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 2, null);
-        withDiscussion.setComments(
-                Set.of(comment("reviewer", "/hephaestus review"), comment("reviewer", "/hephaestus review please")));
+        withDiscussion.setComments(Set.of(
+                comment("reviewer", "/hephaestus review"),
+                comment("reviewer", "/hephaestus review please"),
+                anotherAnswer));
         stubThreads(List.of(commandOnly, withDiscussion));
 
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
@@ -431,6 +441,30 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decisions).hasSize(1);
         assertThat(decisions.get(0).path("body").asString()).isEqualTo(human.getBody());
         assertThat(decisions.get(0).path("quotesHephaestusMarker").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldIdentifyOnlyAKnownApprovalWhenTheProviderReportsADismissal() {
+        var submitted = Instant.parse("2025-06-01T10:00:00Z");
+        var recorded = review(PullRequestReview.State.DISMISSED, "reviewer", submitted);
+        recorded.setUpdatedAt(submitted.plusSeconds(60));
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+                .thenReturn(List.of(recorded));
+
+        var github = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+        var gitlab = provider.capture(
+                ScmCaptureFixtures.context(metadataWithPr(), 1L, false, IntegrationKind.GITLAB),
+                provider.sourceKinds());
+        assertThat(objectMapper
+                        .readTree(github.files().get(FILE_KEY))
+                        .at("/reviewDecisions/0/state")
+                        .asString())
+                .isEqualTo("DISMISSED");
+        var decision = objectMapper.readTree(gitlab.files().get(FILE_KEY)).at("/reviewDecisions/0");
+        assertThat(decision.path("state").asString()).isEqualTo("APPROVED");
+        assertThat(decision.path("dismissed").asBoolean()).isTrue();
+        assertThat(decision.path("submittedAt").asString()).isEqualTo(submitted.toString());
+        assertThat(decision.has("dismissedAt")).isFalse();
     }
 
     @Test

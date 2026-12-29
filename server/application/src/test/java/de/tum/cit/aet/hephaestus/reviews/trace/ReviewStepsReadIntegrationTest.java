@@ -14,6 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -25,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -41,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -99,6 +108,15 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private FeedbackRepository feedback;
+
+    @Autowired
+    private FeedbackCopyRepository feedbackCopies;
 
     private Scenario scenario;
     private String admin;
@@ -249,6 +267,92 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEraseAPageCallThatReadsAdviceWrittenFromEarlierWorkFeedback() {
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long workspace = workspace(scenario);
+        admin = "mock-jwt-member-" + reader;
+        var review = admissions.onCloudModel(admissions.about(scenario, reader, ReviewAudience.OPERATIONAL));
+        ReviewStepFixtures.workflow(context, review.jobId(), scenario.practice().getSlug());
+        var source = recordedResult(scenario);
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                """
+                INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,
+                    destination,state,body,delivered_at,copied_identities_recorded)
+                VALUES (?,?,?,?,?,?,'ON_WORK','DELIVERED','Earlier work feedback',now(),true)
+                """,
+                earlier,
+                workspace,
+                source.review(),
+                scenario.item().getId(),
+                scenario.item().getKind().value(),
+                reader);
+        owner.update("""
+                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+                VALUES (gen_random_uuid(),?,?,?,?,0)
+                """, workspace, earlier, source.result(), reader);
+        var published = feedback.findById(earlier).orElseThrow();
+        feedbackCopies.saveAndFlush(
+                RetainedFeedbackTestData.posted(published, FeedbackCopyKind.SUMMARY, 0, "comment-reference", null));
+        assertThat(context.getBean(FeedbackHistoryQuery.class).find(workspace, earlier, reader))
+                .hasValueSatisfying(history -> {
+                    assertThat(history.wordsAllowed()).isTrue();
+                    assertThat(history.body()).isEqualTo("Earlier work feedback");
+                    assertThat(history.copyAuthorityComplete()).isTrue();
+                });
+
+        var work = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.WORK);
+        var page = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.PAGE);
+        var plan = json.createObjectNode();
+        plan.putObject(work.toString())
+                .put("person", reader)
+                .put("place", "WORK")
+                .putArray("history")
+                .add(earlier.toString());
+        var pagePlan = plan.putObject(page.toString()).put("person", reader).put("place", "PAGE");
+        pagePlan.putArray("history");
+        pagePlan.putArray("results").add(source.result().toString());
+        owner.update("""
+                UPDATE review_job SET capture=jsonb_set(coalesce(capture,'{}'::jsonb),'{feedbackReaders}',CAST(? AS jsonb))
+                WHERE workspace_id=? AND id=?
+                """, json.writeValueAsString(plan), workspace, review.jobId());
+        ReviewStepFixtures.answeredFeedback(
+                context,
+                review.jobId(),
+                work,
+                json.createObjectNode(),
+                json.createObjectNode().put("text", "Work advice"));
+        var answer = json.createObjectNode().put("text", WORDS);
+        var call = ReviewStepFixtures.answeredFeedback(
+                context, review.jobId(), page, json.createObjectNode().put("onWork", true), answer);
+        var job = context.getBean(ReviewJobRepository.class)
+                .findById(review.jobId())
+                .orElseThrow();
+        assertThat(context.getBean(ReviewStepQuery.class)
+                        .acceptedFeedbackAnswer(
+                                new AdmissionIdentity(review.jobId(), workspace, job.getAttempt(), job.getRunId()),
+                                page,
+                                answer))
+                .isTrue();
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains(WORDS);
+
+        assertThat(owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier))
+                .isOne();
+
+        assertThat(owner.queryForObject(
+                        "SELECT content::text FROM review_step WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        call))
+                .as("the page call that used earlier on-work advice")
+                .isNull();
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader).toString()).doesNotContain(WORDS);
+    }
+
+    @Test
     void shouldHideACallFromThePageAndExportWhenItsResultLosesItsSource() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
@@ -358,6 +462,15 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     private record ReadResult(UUID result, UUID review, UUID job) {}
 
     private ReadResult recordResultRead(UUID call, Scenario of) {
+        var source = recordedResult(of);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,results}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, source.result(), workspace(of), call);
+        return source;
+    }
+
+    private ReadResult recordedResult(Scenario of) {
         var result = data.operationalResult(of, ResultOutcome.NOT_MET, Instant.now());
         var job = data.job(result, null, 0);
         long workspace = workspace(of);
@@ -366,10 +479,6 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=? AND item_id=?
                 """, job, workspace, result.getReviewId(), result.getItemId());
         ReviewStepFixtures.copied(workspace, job, "[]", "[]");
-        owner.update("""
-                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,results}',jsonb_build_array(?::text))
-                WHERE workspace_id=? AND id=?
-                """, result.getId(), workspace, call);
         return new ReadResult(result.getId(), result.getReviewId(), job);
     }
 

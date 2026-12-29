@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -12,26 +13,21 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -72,54 +68,6 @@ public class ResultAdmissionService {
         this.transactions = new TransactionTemplate(manager);
         this.writeGuard = writeGuard;
         this.completion = completion;
-    }
-
-    public <T> T readAnswer(AdmissionIdentity identity, Function<ReviewJob, T> read) {
-        receipts.ensureAttemptFolder(identity);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var open = open(identity, false);
-            if (isAdmitted(open.job())
-                    || !receipts.vouchesForLiveAttempt(identity)
-                    || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
-                throw new StaleAttemptException();
-            return read.apply(open.job());
-        }));
-    }
-
-    public record PracticeEnd(
-            List<ResultCandidate> results,
-            @Nullable ReviewStopReason failure,
-            @Nullable String message) {}
-
-    public void saveAnswer(
-            AdmissionIdentity identity,
-            String practice,
-            JsonNode end,
-            Runnable requireAuthority,
-            BiFunction<ReviewJob, ReviewAssignmentSnapshot, PracticeEnd> check) {
-        receipts.ensureAttemptFolder(identity);
-        transactions.executeWithoutResult(status -> {
-            var opened = open(identity, false);
-            var job = opened.job();
-            requireAuthority.run();
-            // The review keeps nothing of a version that ended. The attempt goes on to its end, which withholds.
-            if (opened.ended()) return;
-            if (!receipts.vouchesForLiveAttempt(identity)
-                    || receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
-                throw new StaleAttemptException();
-            var assignment = assignments.admissible(job).stream()
-                    .filter(value -> value.practiceSlug().equals(practice))
-                    .findFirst()
-                    .orElseThrow(() -> new JobDeliveryException("Choose a practice assigned to this attempt."));
-            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
-            if (isAdmitted(job)) throw new StaleAttemptException();
-            if (completion.alreadySaved(job, assignment, digest)) return;
-            var checked = check.apply(job, assignment);
-            requireAuthority.run();
-            completion.save(job, identity, assignment, digest, checked);
-            requireAuthority.run();
-            jobs.saveAndFlush(job);
-        });
     }
 
     public void finishAnswers(
@@ -200,7 +148,7 @@ public class ResultAdmissionService {
         var receipt = completion.receipt(owned);
         // The receipt can admit an applicability result whose evidence belongs to an earlier capture.
         receipts.adoptWriters(identity, completion.savedCopies(owned));
-        var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
+        var retained = completion.copyCapture(owned);
         retained.set("admission", mapper.valueToTree(receipt));
         retained.remove("program");
         if (retained.path(ReviewJob.FEEDBACK_ATTEMPT) instanceof ObjectNode feedbackAttempt)
@@ -298,7 +246,14 @@ public class ResultAdmissionService {
     }
 
     private <T> T withSeal(AdmissionIdentity identity, Function<Opened, T> operation) {
-        return Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
+        Supplier<T> seal =
+                () -> Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
+        try {
+            return seal.get();
+        } catch (AttemptFolderBusyException missing) {
+            receipts.ensureAttemptFolder(identity);
+            return seal.get();
+        }
     }
 
     public AdmissionIdentity identity(AgentRunFence fence) {
@@ -312,6 +267,11 @@ public class ResultAdmissionService {
         var job = jobs.findByIdAndWorkspaceIdForUpdate(identity.jobId(), identity.workspaceId())
                 .orElseThrow(StaleAttemptException::new);
         if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
+        requireCurrentRun(identity);
+        return job;
+    }
+
+    void requireCurrentRun(AdmissionIdentity identity) {
         // The job row first, then its run, as every writer of both takes them; the lease holds until this commits.
         try {
             runs.requireCurrent(new AgentRunFence(
@@ -319,7 +279,6 @@ public class ResultAdmissionService {
         } catch (StaleRunException lost) {
             throw new StaleAttemptException(lost);
         }
-        return job;
     }
 
     static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {

@@ -105,6 +105,7 @@ class MembershipRequestTest extends BaseUnitTest {
             }
         }
         wishes.add(new MembershipRequest.Leave(owners));
+        wishes.add(new MembershipRequest.JoinByLink());
         wishes.add(new MembershipRequest.DroppedByProvider());
         for (boolean yes : new boolean[] {true, false}) {
             wishes.add(new MembershipRequest.AppointOwner(owners, yes));
@@ -127,6 +128,7 @@ class MembershipRequestTest extends BaseUnitTest {
             case "REMOVE" -> new MembershipRequest.Remove(given(actor), given(owners));
             case "LEAVE" -> new MembershipRequest.Leave(given(owners));
             case "APPOINT" -> new MembershipRequest.AppointOwner(given(owners), words[1].equals("active"));
+            case "JOIN_BY_LINK" -> new MembershipRequest.JoinByLink();
             case "CREATE" -> new MembershipRequest.Create(WorkspaceRole.valueOf(words[1]));
             case "ADMIT" -> new MembershipRequest.AdmitFromRoster(Account.Status.valueOf(words[1]));
             case "NAMED" -> new MembershipRequest.NamedByProvider(words[1].equals("listed"));

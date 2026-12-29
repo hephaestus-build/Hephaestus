@@ -85,7 +85,8 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + "..spi..",
         BASE_PACKAGE + ".connections.connection",
         BASE_PACKAGE + ".connections.inbox",
-        BASE_PACKAGE + ".connections.provider"
+        BASE_PACKAGE + ".connections.provider",
+        BASE_PACKAGE + ".workspaces.contract"
     };
 
     /**

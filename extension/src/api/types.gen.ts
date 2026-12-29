@@ -385,7 +385,7 @@ export type AdminWorkspaceLlmUsage = {
  * Metadata-only workspace summary for the instance-admin overview
  */
 export type AdminWorkspaceView = {
-	accountLogin: string;
+	accountLogin?: string;
 	/**
 	 * When the workspace closed because its GitHub App was uninstalled. Absent otherwise
 	 */
@@ -2262,6 +2262,17 @@ export type CreateWorkspaceRequest = {
 	 * The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.
 	 */
 	serverUrl?: string;
+	/**
+	 * Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.
+	 */
+	workspaceSlug: string;
+};
+
+export type CreateWorkspaceWithoutSourceRequest = {
+	/**
+	 * Human-readable name of the workspace
+	 */
+	displayName: string;
 	/**
 	 * Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.
 	 */
@@ -11433,7 +11444,7 @@ export type Workspace = {
 	/**
 	 * Git provider account login associated with this workspace
 	 */
-	accountLogin: string;
+	accountLogin?: string;
 	/**
 	 * Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.
 	 */
@@ -11563,6 +11574,21 @@ export type WorkspaceGroupSplit = {
 	yourStanding: Standing | null;
 };
 
+export type WorkspaceJoinLink = {
+	available: boolean;
+	expiresAt?: string;
+	token?: string;
+};
+
+export type WorkspaceJoinPreview = {
+	displayName: string;
+	workspaceSlug: string;
+};
+
+export type WorkspaceJoinRequest = {
+	token?: string;
+};
+
 /**
  * Summary information about a workspace for list views
  */
@@ -11570,7 +11596,7 @@ export type WorkspaceListItem = {
 	/**
 	 * Git provider account login associated with this workspace
 	 */
-	accountLogin: string;
+	accountLogin?: string;
 	/**
 	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
@@ -19196,6 +19222,70 @@ export type ReportWebVitalsResponses = {
 
 export type ReportWebVitalsResponse = ReportWebVitalsResponses[keyof ReportWebVitalsResponses];
 
+export type JoinWorkspaceData = {
+	body: WorkspaceJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspace-joins/{workspaceSlug}";
+};
+
+export type JoinWorkspaceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type JoinWorkspaceError = JoinWorkspaceErrors[keyof JoinWorkspaceErrors];
+
+export type JoinWorkspaceResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceJoinPreview;
+};
+
+export type JoinWorkspaceResponse = JoinWorkspaceResponses[keyof JoinWorkspaceResponses];
+
+export type PreviewWorkspaceJoinData = {
+	body: WorkspaceJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspace-joins/{workspaceSlug}/preview";
+};
+
+export type PreviewWorkspaceJoinErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewWorkspaceJoinError =
+	PreviewWorkspaceJoinErrors[keyof PreviewWorkspaceJoinErrors];
+
+export type PreviewWorkspaceJoinResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceJoinPreview;
+};
+
+export type PreviewWorkspaceJoinResponse =
+	PreviewWorkspaceJoinResponses[keyof PreviewWorkspaceJoinResponses];
+
 export type ListWorkspacesData = {
 	body?: never;
 	path?: never;
@@ -19461,6 +19551,37 @@ export type GetProvidersResponses = {
 };
 
 export type GetProvidersResponse = GetProvidersResponses[keyof GetProvidersResponses];
+
+export type CreateWorkspaceWithoutSourceData = {
+	body: CreateWorkspaceWithoutSourceRequest;
+	path?: never;
+	query?: never;
+	url: "/workspaces/providers/without-source";
+};
+
+export type CreateWorkspaceWithoutSourceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateWorkspaceWithoutSourceError =
+	CreateWorkspaceWithoutSourceErrors[keyof CreateWorkspaceWithoutSourceErrors];
+
+export type CreateWorkspaceWithoutSourceResponses = {
+	/**
+	 * Workspace created
+	 */
+	201: Workspace;
+};
+
+export type CreateWorkspaceWithoutSourceResponse =
+	CreateWorkspaceWithoutSourceResponses[keyof CreateWorkspaceWithoutSourceResponses];
 
 export type PurgeWorkspaceData = {
 	body?: never;
@@ -23422,6 +23543,111 @@ export type AssignMemberRoleResponses = {
 };
 
 export type AssignMemberRoleResponse = AssignMemberRoleResponses[keyof AssignMemberRoleResponses];
+
+export type RevokeWorkspaceJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/join-link";
+};
+
+export type RevokeWorkspaceJoinLinkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeWorkspaceJoinLinkError =
+	RevokeWorkspaceJoinLinkErrors[keyof RevokeWorkspaceJoinLinkErrors];
+
+export type RevokeWorkspaceJoinLinkResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
+export type GetWorkspaceJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/join-link";
+};
+
+export type GetWorkspaceJoinLinkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceJoinLinkError =
+	GetWorkspaceJoinLinkErrors[keyof GetWorkspaceJoinLinkErrors];
+
+export type GetWorkspaceJoinLinkResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceJoinLink;
+};
+
+export type GetWorkspaceJoinLinkResponse =
+	GetWorkspaceJoinLinkResponses[keyof GetWorkspaceJoinLinkResponses];
+
+export type ReplaceWorkspaceJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/join-link";
+};
+
+export type ReplaceWorkspaceJoinLinkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplaceWorkspaceJoinLinkError =
+	ReplaceWorkspaceJoinLinkErrors[keyof ReplaceWorkspaceJoinLinkErrors];
+
+export type ReplaceWorkspaceJoinLinkResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceJoinLink;
+};
+
+export type ReplaceWorkspaceJoinLinkResponse =
+	ReplaceWorkspaceJoinLinkResponses[keyof ReplaceWorkspaceJoinLinkResponses];
 
 export type LeaveWorkspaceData = {
 	body?: never;

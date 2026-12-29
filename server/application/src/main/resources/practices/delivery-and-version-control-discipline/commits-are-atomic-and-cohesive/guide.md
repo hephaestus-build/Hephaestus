@@ -8,9 +8,9 @@
 
 ## When it does not apply
 
-- Every commit in the pull request or merge request is an automatic merge commit, such as “Merge branch …”. There is no split of your own to check.
+- Every commit in the pull request or merge request has two or more parents. The review skips these merge commits.
 
-It still applies when the pull request or merge request has only one commit that you wrote.
+The review checks a commit with zero or one parent even if its subject starts with “Merge”.
 
 ## Common mistakes
 

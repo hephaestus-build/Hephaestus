@@ -130,6 +130,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),
+                OutlineClientFixture.deletionCheck(access, outlineApiClient),
                 new OutlineDeletionSweep(
                         OutlineClientFixture.deletionCheck(access, outlineApiClient), collectionRepository, retention),
                 documentRepository,

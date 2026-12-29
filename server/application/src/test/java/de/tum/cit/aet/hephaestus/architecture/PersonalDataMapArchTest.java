@@ -190,6 +190,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",
+            // The shared link has no recipient, creator or record of who used it.
+            "workspace_join_link",
             "workspace_llm_model",
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.

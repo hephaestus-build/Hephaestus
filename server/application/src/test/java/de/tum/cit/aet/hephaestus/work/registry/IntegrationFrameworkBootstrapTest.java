@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
@@ -22,7 +22,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         // EnumSet.copyOf refuses an empty collection, so an empty declaration needs its own case.
         IntegrationManifestRegistry registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of())));
-        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, List.of());
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, () -> Set.of("slack"), List.of());
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
     }
@@ -31,7 +31,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     void declaredCapabilityWithoutItsBeanFailsLoud() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.GITHUB, Set.of(Capability.WEBHOOK_INGEST))));
-        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, List.of());
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, () -> Set.of("github"), List.of());
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
@@ -43,7 +43,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
 
-        assertThatThrownBy(bootstrap(registry, List.of())::validate)
+        assertThatThrownBy(bootstrap(registry, () -> Set.of("slack"), List.of())::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SLACK declares MESSAGING, but 0 beans implement it, not one");
     }
@@ -54,6 +54,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
         var bootstrap = bootstrap(
                 registry,
+                () -> Set.of("gitlab"),
                 List.of(
                         implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH),
                         implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
@@ -66,7 +67,8 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare() {
         var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
-        var bootstrap = bootstrap(registry, List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
+        var bootstrap =
+                bootstrap(registry, Set::of, List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
@@ -78,22 +80,18 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
 
-        assertThatCode(bootstrap(registry, List.of(), false)::validate).doesNotThrowAnyException();
+        assertThatCode(bootstrap(registry, () -> Set.of("github"), List.of())::validate)
+                .doesNotThrowAnyException();
     }
 
     private static IntegrationFrameworkBootstrap bootstrap(
-            IntegrationManifestRegistry registry, List<CapabilityImplementation> implementations) {
-        return bootstrap(registry, implementations, true);
-    }
-
-    private static IntegrationFrameworkBootstrap bootstrap(
-            IntegrationManifestRegistry registry, List<CapabilityImplementation> implementations, boolean turnedOn) {
+            IntegrationManifestRegistry registry,
+            Connections connections,
+            List<CapabilityImplementation> implementations) {
         // These tests are about capabilities: no manifest below contributes to a review.
         return new IntegrationFrameworkBootstrap(
                 registry,
-                registry.registeredKinds().stream()
-                        .map(kind -> new ConnectableTool(kind, turnedOn))
-                        .toList(),
+                connections,
                 implementations,
                 new ReviewContractValidator(new ItemDescriptorRegistry(List.of()), List.of()));
     }

@@ -6,7 +6,6 @@
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
-            "accounts::auth-ratelimit",
             "accounts::auth-spi",
             "accounts::auth-types",
             "accounts::auditlog",
@@ -27,6 +26,7 @@
             "platform::http",
             "platform::logging",
             "platform::persistence",
+            "platform::ratelimit",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",
@@ -36,7 +36,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::contract",
-            "workspaces::events",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

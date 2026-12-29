@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Rule;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -19,6 +20,26 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
 
     private final FeedbackTextPolicy policy = FeedbackTextPolicy.suppliedBy(List.of(
             "Failures follow the [export guide](" + SUPPLIED + ").", "Retries follow " + PROBLEM_SUPPLIED + "."));
+
+    @Test
+    void shouldPermitTheAnswerWhenEveryFieldPasses() {
+        assertThat(policy.refusal(Map.of(
+                        "text",
+                        "Keep the failure cause.",
+                        "notes[0].text",
+                        "See the [export guide](" + SUPPLIED + ").")))
+                .isNull();
+    }
+
+    @Test
+    void shouldReportTheFirstUnsafeFieldAfterSafeText() {
+        var texts = new LinkedHashMap<String, String>();
+        texts.put("text", "Keep the failure cause.");
+        texts.put("notes[0].text", "Ask @octocat to review.");
+        texts.put("notes[1].text", "See https://other.example.net/fix.");
+
+        assertThat(policy.refusal(texts)).isEqualTo(new Refusal(Rule.MENTION, "notes[0].text"));
+    }
 
     @ParameterizedTest
     @ValueSource(
@@ -108,13 +129,9 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 "```java\nvar token = \"%s\";\n```",
                 "See [the call](https://docs.example.org/export?access_token=%s)."
             })
-    void shouldRefuseTheValueOfACredentialAlsoInCodeAndNameOnlyItsKind(String text) {
-        var refusal = Objects.requireNonNull(policy.refusal(Map.of("summary", text.formatted(TOKEN))));
-
-        assertThat(refusal).hasToString("CREDENTIAL (GitHub token) in summary");
-        assertThat(refusal.correction())
-                .startsWith("The summary repeats a key, token or password (GitHub token).")
-                .doesNotContain(TOKEN);
+    void shouldRefuseTheValueOfACredentialEvenInCode(String text) {
+        assertThat(policy.refusal(Map.of("text", text.formatted(TOKEN))))
+                .isEqualTo(new Refusal(Rule.CREDENTIAL, "text"));
     }
 
     @ParameterizedTest

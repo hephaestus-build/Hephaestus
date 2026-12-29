@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Docume
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import java.util.Optional;
 
-/** Asks Outline about one item that its lists did not contain, because absence from a list alone proves no deletion. */
+/**
+ * Asks Outline about one item that its lists did not contain or that an event names. Neither proves alone that the item
+ * is gone.
+ */
 public interface OutlineDeletionCheck {
     /** The document, also when it is archived or in the trash. Empty when Outline does not know it or refuses it to the key. */
     Optional<OutlineDocumentModel> findReadableDocument(DocumentGrant grant, String documentId);

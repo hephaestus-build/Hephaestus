@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
@@ -258,6 +259,34 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnOversizedRetainedChangeEvenWhenItsManifestIsSmall() {
+        var job = runningJob("oversized-retained-change");
+        var server = new Server(temporary.resolve("a"), job);
+        var path = "context/change.json";
+        var small = "{}".getBytes(StandardCharsets.UTF_8);
+        try (var captured = server.capture(job, Map.of(), Map.of(path, small), null, () -> {})) {
+            var recorded = record(job, captured, null);
+            var manifest = EvidenceSnapshotFixtures.snapshot(mapper);
+            var source = EvidenceSnapshotFixtures.availableSource(manifest, "scm.pull-request.core", null);
+            EvidenceSnapshotFixtures.file(manifest, source, path, ProvenanceDigest.sha256Hex(small))
+                    .put("bytes", small.length);
+            recorded.setCapture(manifest);
+            assertThat(server.reads.pinnedChange(recorded)).contains("{}");
+
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.update("""
+                UPDATE review_attempt_input SET content=decode(repeat('00', ?), 'hex')
+                WHERE workspace_id=? AND job_id=? AND path=?
+                """, 32 * 1024 * 1024 + 1, job.getWorkspaceId(), job.getId(), path))
+                    .isOne();
+
+            assertThatThrownBy(() -> server.reads.pinnedChange(recorded))
+                    .as("an oversized retained file is unavailable to the bounded read")
+                    .isInstanceOf(CheckoutUnverifiedException.class);
+        }
+    }
+
+    @Test
     void shouldBuildAMissingFolderBeforeStagingTakesItsLocksAndNotBeforeASeal() throws Exception {
         var job = runningJob("evidence-admission-rebuild");
         var a = new Server(temporary.resolve("a"), job);
@@ -268,7 +297,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
             // Reading an answer builds the missing folder before the transaction that verifies the request.
             var staging = new Replica("answer", recorded);
-            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> {
+            assertThatThrownBy(() -> staging.answers.readAnswer(identity, _ -> () -> {
                         throw new StaleAttemptException();
                     }))
                     .isInstanceOf(StaleAttemptException.class);
@@ -712,6 +741,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         final List<String> builds = new ArrayList<>();
         final Server server;
         final ResultAdmissionService admission;
+        final AnswerAdmission answers;
 
         Replica(String name, ReviewJob job) {
             server = new Server(
@@ -721,6 +751,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         checkouts.copy(workspaceId, key, target, verified);
                     });
             admission = admission(server.receipts);
+            answers = new AnswerAdmission(
+                    jobs,
+                    context.getBean(ReviewJobAssignments.class),
+                    server.receipts,
+                    mapper,
+                    transactions,
+                    context.getBean(ReviewWriteGuard.class),
+                    context.getBean(ReviewCompletion.class),
+                    admission);
         }
     }
 

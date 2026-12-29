@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -291,7 +292,8 @@ public class CommitAuthorEnrichmentService {
         for (String email : unresolvedAuthorEmails) {
             Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId);
+                int updated = sourceWrites.writeLocal(
+                        () -> commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug("Enriched {} commits author by email: userId={}, repoId={}", updated, userId, repositoryId);
             }
@@ -300,7 +302,8 @@ public class CommitAuthorEnrichmentService {
         for (String email : unresolvedCommitterEmails) {
             Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId);
+                int updated = sourceWrites.writeLocal(
+                        () -> commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits committer by email: userId={}, repoId={}", updated, userId, repositoryId);
@@ -897,7 +900,7 @@ public class CommitAuthorEnrichmentService {
             try {
                 sourceWrites.writeWithRetry(grant, () -> userProcessor.ensureExists(dto, providerId));
                 processed++;
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 log.debug(

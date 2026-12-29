@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushEventHandler;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -118,9 +117,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private ApplicationEventPublisher publisher;
 
     @Autowired
-    private ScopeIdResolver scopes;
-
-    @Autowired
     private SourceWrites sourceWrites;
 
     @Autowired
@@ -188,6 +184,11 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         verify(git).ensureRepository(eq(clone(personal)), eq(CLONE_URL), signsInWith("personal-token"));
         verify(git, times(2)).ensureRepository(any(), any(), any());
         verify(appTokens).installationToken(INSTALLATION);
+        assertThat(jdbc.queryForList("""
+                SELECT workspace_id FROM connection_activity
+                WHERE workspace_id IN (?, ?) AND last_event_type = 'repository.push' AND last_event_at IS NOT NULL
+                """, Long.class, installed.getId(), personal.getId()))
+                .containsExactlyInAnyOrder(installed.getId(), personal.getId());
     }
 
     @Test
@@ -267,7 +268,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 persister,
                 authorResolver,
                 publisher,
-                scopes,
                 sourceWrites,
                 transactions);
         var dispatcher = new ProviderEventHandlerResolver(
@@ -281,7 +281,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
-                mock(ProcessedEventListener.class),
                 new ProviderEventNotifications(null),
                 properties,
                 publisher,

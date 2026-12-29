@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -21,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -117,5 +122,39 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         assertThatThrownBy(() -> reader.readText(job, "large", DIGEST))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("read bound");
+    }
+
+    @Test
+    void shouldReadOnlyThePinnedChangeForInlineFeedback() {
+        var job = job();
+        var folders = mock(JobEvidenceFiles.class);
+        recordPinnedChange(job, BYTES.length);
+        when(folders.retainedFile(job, "context/change.json", 32 * 1024 * 1024L))
+                .thenReturn(Optional.of(BYTES));
+
+        assertThat(reads(folders).pinnedChange(job)).contains("Captured text\n");
+        verify(folders).retainedFile(job, "context/change.json", 32 * 1024 * 1024L);
+        verify(folders, never()).retainedFile(job, "repos/reviewed/uncited.txt", 32 * 1024 * 1024L);
+    }
+
+    @Test
+    void shouldLeaveAnOversizedChangeUnreadWhenPlacingFeedback() {
+        var job = job();
+        var folders = mock(JobEvidenceFiles.class);
+        recordPinnedChange(job, 32 * 1024 * 1024L + 1);
+
+        assertThat(reads(folders).pinnedChange(job)).isEmpty();
+        verify(folders, never()).retainedFile(job, "context/change.json", 32 * 1024 * 1024L);
+    }
+
+    private void recordPinnedChange(ReviewJob job, long bytes) {
+        var json = new JsonMapper();
+        var capture = EvidenceSnapshotFixtures.snapshot(json);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.core", null);
+        EvidenceSnapshotFixtures.file(capture, source, "context/change.json", DIGEST)
+                .put("bytes", bytes);
+        EvidenceSnapshotFixtures.file(capture, source, "repos/reviewed/uncited.txt", DIGEST)
+                .put("bytes", BYTES.length);
+        job.setCapture(capture);
     }
 }

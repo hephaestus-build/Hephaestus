@@ -866,6 +866,56 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** A detached read of the frozen inputs. The answer's transaction subsequently checks its copy ID. */
+    @Transactional(readOnly = true)
+    @Query("SELECT j FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId")
+    Optional<ReviewJob> findAnswerSnapshot(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    interface AnswerHold {
+        UUID getReviewId();
+
+        @Nullable
+        UUID getCopyId();
+
+        boolean isAdmitted();
+
+        boolean isCaptured();
+    }
+
+    /** Locks the owning job without reading its captured file inventory. */
+    @NativeQuery("""
+        SELECT review_id AS "reviewId", evidence_copy_id AS "copyId",
+               admission_digest IS NOT NULL AND admission_attempt IS NOT NULL AS admitted,
+               capture IS NOT NULL AS captured
+        FROM review_job WHERE id=:id AND workspace_id=:workspaceId AND status='RUNNING'
+          AND (CAST(:runId AS uuid) IS NULL OR run_id=:runId) AND attempt=:attempt FOR NO KEY UPDATE
+        """)
+    Optional<AnswerHold> lockRunningAttempt(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("runId") @Nullable UUID runId,
+            @Param("attempt") int attempt);
+
+    /** Records the answer on the held job without replacing its frozen capture. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+        UPDATE review_job SET capture = jsonb_set(
+            CASE WHEN CAST(:nonResult AS jsonb) IS NULL THEN capture
+                 ELSE jsonb_set(capture, '{nonResults}', COALESCE(capture->'nonResults', '[]'::jsonb)
+                     || jsonb_build_array(CAST(:nonResult AS jsonb))) END,
+            '{answerAttempt}', to_jsonb(CAST(:attempt AS integer)))
+        WHERE id=:id AND workspace_id=:workspaceId AND run_id=:runId AND attempt=:attempt AND status='RUNNING'
+          AND evidence_copy_id IS NOT DISTINCT FROM :copyId AND capture IS NOT NULL
+          AND (admission_digest IS NULL OR admission_attempt IS NULL)
+        """, nativeQuery = true)
+    int recordAnswer(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("runId") UUID runId,
+            @Param("attempt") int attempt,
+            @Param("copyId") @Nullable UUID copyId,
+            @Param("nonResult") @Nullable String nonResult);
+
     @Modifying(flushAutomatically = true)
     @Query("UPDATE ReviewJob j SET j.capture = :capture WHERE j.id = :id AND j.workspaceId = :workspaceId"
             + " AND j.runId = :runId AND j.attempt = :attempt AND j.status = 'RUNNING'")

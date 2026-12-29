@@ -206,6 +206,19 @@ export const runReview: RunReview = async (input, outside) => {
 					)),
 			schema: request.schema,
 		};
+		const asked = askedFor({
+			prompt: request.prompt,
+			data: feedback?.asked ?? request.data,
+			parts: parts.map(({ title, sources, paths, characters }) => ({
+				title,
+				sources,
+				paths,
+				characters,
+			})),
+		});
+		if (onWork !== undefined && typeof asked.data === "string") {
+			asked.data = { onWork: true };
+		}
 		const call: Call = {
 			key: identify(frame.row?.call, [
 				trace.system,
@@ -223,16 +236,7 @@ export const runReview: RunReview = async (input, outside) => {
 			label: request.label,
 			effort: effort ?? undefined,
 			model,
-			asked: askedFor({
-				prompt: request.prompt,
-				data: feedback?.asked ?? request.data,
-				parts: parts.map(({ title, sources, paths, characters }) => ({
-					title,
-					sources,
-					paths,
-					characters,
-				})),
-			}),
+			asked,
 		};
 		const journal = await server.begin(call);
 		frame.agents.asked += 1;
