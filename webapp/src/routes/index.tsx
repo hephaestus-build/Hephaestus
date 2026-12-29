@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { defaultWorkspace } from "@/hooks/use-active-workspace";
@@ -12,7 +11,7 @@ import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
 import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/")({
-	head: pageHead("An open-source AI mentor for learning through real project work"),
+	head: pageHead("Your personal AI mentor"),
 	staticData: { surface: "bleed" },
 	beforeLoad: async ({ context }) => {
 		const user = await resolveCurrentUser(context.queryClient);
@@ -46,11 +45,6 @@ function IndexPage() {
 			<NoWorkspaceContainer />
 		</StandardPageSurface>
 	) : (
-		<LandingContainer />
+		<LandingPage host={window.location.host} />
 	);
-}
-
-function LandingContainer() {
-	const openLogin = useLoginNavigation();
-	return <LandingPage onSignIn={openLogin} />;
 }

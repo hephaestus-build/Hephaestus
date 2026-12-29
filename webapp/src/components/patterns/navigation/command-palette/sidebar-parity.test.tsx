@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -60,14 +59,7 @@ async function sidebarEntries(
 			<AppSidebar
 				brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
 				account={null}
-				area={
-					context === "admin" ? (
-						<AreaNavigation
-							filterLabel="Filter"
-							groups={instanceGroups("acme", 0, () => undefined)}
-						/>
-					) : undefined
-				}
+				area={context === "admin" ? <InstanceNavigation workspaceSlug="acme" /> : undefined}
 				isAdmin={role.isAdmin}
 				isOwner={role.isOwner}
 				showConversation={role.showConversation}

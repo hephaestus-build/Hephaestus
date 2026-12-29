@@ -14,19 +14,17 @@ it("introduces Hephaestus and opens the example of feedback for a signed-out vis
 
 	const main = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
 	await main.findByRole("heading", { level: 1, name: "Your personal AI mentor." });
-	main.getByText("Hephaestus gets to know you and helps you grow.");
+	main.getByText(window.location.host);
 	expect(main.getByRole("link", { name: /^What can I ask/u }).getAttribute("href")).toContain(
 		"user/ask-hephaestus#try-something-out",
 	);
 	expect(
 		main.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 	).toStrictEqual([
-		"How Hephaestus gets to know you",
-		"Learn from a change you made.",
-		"How the feedback works",
-		"Open source, from TUM",
-		"Frequently asked questions",
-		"Start with the work in front of you.",
+		"What happens next?",
+		"Who is Hephaestus for today?",
+		"Your choices and privacy",
+		"Set up Hephaestus",
 	]);
 	const example = main.getByRole("link", { name: "See an example of feedback" });
 	expect(example.getAttribute("href")).toBe("/example");

@@ -100,20 +100,6 @@ describe("contextual sign-in", () => {
 		await waitFor(() => expect(document.activeElement).toBe(signIn));
 	});
 
-	it("opens the same sign-in dialog from the landing page", async () => {
-		renderRouteAtWithRouter("/");
-		await screen.findAllByRole("button", { name: "Sign in" }, ROUTE_RENDER_WAIT);
-		await userEvent.click(
-			within(
-				screen.getByRole("region", { name: "Start with the work in front of you." }),
-			).getByRole("button", {
-				name: "Sign in",
-			}),
-		);
-		const dialog = await screen.findByRole("dialog");
-		within(dialog).getByRole("button", { name: "Continue with GitHub" });
-	});
-
 	it("renders a standalone login for a shared URL without a background page", async () => {
 		renderRouteAtWithRouter("/login?returnTo=%2Fabout");
 		await screen.findByRole("button", { name: "Continue with GitHub" }, ROUTE_RENDER_WAIT);
@@ -137,7 +123,7 @@ describe("contextual sign-in", () => {
 		renderRouteAtWithRouter("/login");
 		const notice = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(notice.textContent).toContain("Your account is deleted");
-		expect(notice.textContent).toContain("nobody can sign in to this account again");
+		expect(notice.textContent).toContain("Nobody can sign in to this account again");
 		// A fresh render models the reload.
 		cleanup();
 		renderRouteAtWithRouter("/login");
@@ -147,7 +133,7 @@ describe("contextual sign-in", () => {
 
 	it.each([
 		["account-erasure-pending", "Your deletion request was accepted"],
-		["account-erasure-needs-admin", "Your deletion request needs an administrator"],
+		["account-erasure-needs-admin", "Your deletion request needs an instance admin"],
 	] as const)("shows the %s notice after sign-out", async (state, title) => {
 		recordAccountDeleted(String(currentUser.id), state);
 		renderRouteAtWithRouter("/login");

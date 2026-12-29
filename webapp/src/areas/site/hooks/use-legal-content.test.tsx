@@ -56,6 +56,6 @@ describe("useLegalContent", () => {
 			http.get("*/legal/_disclaimer/imprint.md", () => new HttpResponse(null, { status: 404 })),
 		);
 		const { result } = renderHook(() => useLegalContent("imprint"), { wrapper: wrapper() });
-		await waitFor(() => expect(result.current).toStrictEqual({ status: "error" }));
+		await waitFor(() => expect(result.current).toMatchObject({ status: "error", pending: false }));
 	});
 });

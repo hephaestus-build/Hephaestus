@@ -8,7 +8,7 @@ export interface ResolvedLegalContent {
 /** The text of a legal page, while it loads and after. */
 export type LegalContentState =
 	| { status: "loading" }
-	| { status: "error" }
+	| { status: "error"; onRetry: () => void; pending: boolean }
 	| { status: "ready"; content: ResolvedLegalContent };
 
 // Restrict hyperlink protocols in operator-supplied markdown. `javascript:`,

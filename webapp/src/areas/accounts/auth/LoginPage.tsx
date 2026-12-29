@@ -3,13 +3,16 @@ import { cn } from "cn";
 import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notice";
 
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
+import { SignInDestination } from "@/areas/accounts/auth/SignInDestination";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { hasText } from "@/lib/text";
-import { FeedbackTrustNote } from "./FeedbackTrustNote";
+import { FEEDBACK_TRUST } from "./feedback-trust";
 
 // Never display raw OAuth error parameters; they can contain provider details. A `Map` rather than
 // an object literal, so a code of `__proto__` cannot reach an inherited value.
@@ -39,22 +42,23 @@ const ACCOUNT_DELETION_COPY = {
 	"account-deleted": {
 		title: "Your account is deleted",
 		description:
-			"You’re signed out on all devices. Hephaestus is erasing your personal data, and nobody can sign in to this account again.",
+			"You’re signed out on all devices. Nobody can sign in to this account again. Hephaestus has started erasing your personal data.",
 	},
 	"account-erasure-pending": {
 		title: "Your deletion request was accepted",
-		description:
-			"You’re signed out on all devices. Hephaestus will finish erasing your personal data when it can.",
+		description: "You’re signed out on all devices. Your data erasure is still pending.",
 	},
 	"account-erasure-needs-admin": {
-		title: "Your deletion request needs an administrator",
+		title: "Your deletion request needs an instance admin",
 		description:
-			"You’re signed out on all devices. Contact your instance administrator to finish erasing your personal data.",
+			"You’re signed out on all devices. Contact an instance admin to finish erasing your personal data.",
 	},
 } satisfies Record<AccountDeletionNotice, { title: string; description: string }>;
 
 export interface LoginPageProps extends SignInButtonsProps {
 	title?: string;
+	/** The address of this server. */
+	host: string;
 	error?: string;
 	/** Something the reader must know before signing in, such as their own account deletion. */
 	notice?: AccountDeletionNotice;
@@ -63,11 +67,12 @@ export interface LoginPageProps extends SignInButtonsProps {
 /**
  * The standalone sign-in surface, for the visitors the dialog cannot serve: a shared or bookmarked
  * link, a reload, and the return trip from a provider. All of them came here to pick a provider, so
- * the page holds that choice, one line that says what Hephaestus is, and the note that its feedback
- * can be wrong, for a visitor who has not seen the landing page.
+ * the page holds that choice, the address of the server, and the note that Hephaestus is AI and can be
+ * wrong, for a visitor who has not seen the landing page.
  */
 export function LoginPage({
 	title = "Sign in to Hephaestus",
+	host,
 	error,
 	notice,
 	...signIn
@@ -93,10 +98,10 @@ export function LoginPage({
 				<CardHeader>
 					<h1 className="text-2xl type-display">{title}</h1>
 					<CardDescription>
-						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
+						<SignInDestination host={host} />
 					</CardDescription>
 					{/* A first-contact page says that Hephaestus is software and can be wrong (ADR 0124). */}
-					<FeedbackTrustNote className="text-sm text-muted-foreground" />
+					<p className="text-sm text-pretty text-muted-foreground">{FEEDBACK_TRUST}</p>
 				</CardHeader>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error
 				    lands in it or nothing is announced, and as a flex or space-y sibling its empty box
@@ -118,10 +123,14 @@ export function LoginPage({
 							</Alert>
 						) : null}
 					</div>
+					<SignInNotice className="mb-4" />
 					<SignInButtons {...signIn} />
-					<SignInNotice className="mt-4" />
 				</CardContent>
 			</Card>
+			<div className="flex flex-col items-center gap-2 text-xs">
+				<DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
+				<LegalLinks />
+			</div>
 		</div>
 	);
 }

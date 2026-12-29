@@ -23,7 +23,7 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	if (options.status === "error") {
 		return (
 			<Alert variant="destructive">
-				<AlertTitle>We could not load the sign-in options.</AlertTitle>
+				<AlertTitle>We could not load the sign-in options</AlertTitle>
 				<AlertAction>
 					<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
 						{options.pending ? "Retrying…" : "Retry"}
@@ -48,8 +48,11 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	if (oauthProviders.length === 0 && !hasDevSignIn) {
 		return (
 			<Alert>
-				<AlertTitle>No sign-in options are configured.</AlertTitle>
-				<AlertDescription>Contact your instance operator.</AlertDescription>
+				<AlertTitle>No sign-in options available</AlertTitle>
+				<AlertDescription>
+					Ask whoever shared this address how to sign in, or look for the server operator under
+					Imprint.
+				</AlertDescription>
 			</Alert>
 		);
 	}

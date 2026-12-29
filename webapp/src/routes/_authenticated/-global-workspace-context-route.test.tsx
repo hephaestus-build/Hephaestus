@@ -16,8 +16,7 @@ import { testQueryClient } from "@/test/router-harness";
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -50,10 +49,7 @@ function Chrome() {
 				}
 				area={
 					pathname.startsWith("/admin") ? (
-						<AreaNavigation
-							filterLabel="Filter instance administration"
-							groups={instanceGroups(active.chromeWorkspaceSlug, 0, () => undefined)}
-						/>
+						<InstanceNavigation workspaceSlug={active.chromeWorkspaceSlug} />
 					) : undefined
 				}
 				isAdmin={false}

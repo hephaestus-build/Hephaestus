@@ -9,7 +9,6 @@ import {
 	useLocation,
 	useMatch,
 	useMatches,
-	useMatchRoute,
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
@@ -41,11 +40,9 @@ import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
 import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
 import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
-import { SendFeedbackContext } from "@/components/patterns/navigation/shell/send-feedback";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
 import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import type { ShellSearch } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
@@ -61,7 +58,6 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
-import { currentEntry } from "@/lib/commands/navigation-entry";
 import { pageOf } from "@/lib/commands/page-view";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { type SettingsView, settingsIn, settingsViewOf } from "@/lib/commands/settings-pages";
@@ -197,7 +193,6 @@ function AppLayout({
 			loadCommandPalette().catch(() => undefined);
 		},
 	};
-	const sendFeedback = () => actions.current?.sendFeedback();
 	let header: ReactNode;
 	if (!isAuthenticated) {
 		header = <PublicHeaderContainer />;
@@ -250,9 +245,7 @@ function AppLayout({
 					{surface === "standard" ? (
 						<StandardPageSurface className="flex-1">
 							<PageSectionContainer>
-								<SendFeedbackContext value={isAuthenticated ? sendFeedback : undefined}>
-									<Outlet />
-								</SendFeedbackContext>
+								<Outlet />
 							</PageSectionContainer>
 						</StandardPageSurface>
 					) : (
@@ -773,7 +766,6 @@ function AppSidebarContainer({
 }) {
 	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin } = useAuth();
 	const navigate = useNavigate();
-	const matchRoute = useMatchRoute();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
 	const {
@@ -796,16 +788,7 @@ function AppSidebarContainer({
 	let areaNavigation: ReactNode;
 	if (/^\/admin(?:\/|$)/u.test(pathname)) {
 		areaNavigation = (
-			<AreaNavigation
-				filterLabel="Filter instance administration"
-				groups={instanceGroups(chromeWorkspaceSlug, waitingReports, (entries) =>
-					currentEntry(
-						entries,
-						({ to, params }, fuzzy) =>
-							matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
-					),
-				)}
-			/>
+			<InstanceNavigation workspaceSlug={chromeWorkspaceSlug} waitingReports={waitingReports} />
 		);
 	}
 
@@ -916,6 +899,7 @@ function PublicLoginOverlay() {
 	return (
 		<LoginDialog
 			open={Boolean(open) && !isAuthenticated}
+			host={window.location.host}
 			options={providers}
 			onSignIn={(registrationId) => login(registrationId, returnTo)}
 			onDevSignIn={async (username) => devLogin(username, returnTo)}

@@ -16,9 +16,8 @@ import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/Ph
 import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
 import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -117,7 +116,7 @@ export function ShellExample({
 				}
 				footer={<PublicFooter showPublicUsage />}
 			>
-				<LandingPage onSignIn={fn()} />
+				<LandingPage host="hephaestus.example.org" />
 			</AppShell>
 		);
 	}
@@ -134,22 +133,12 @@ export function ShellExample({
 		slug === undefined
 			? linkOptions({ to: "/" })
 			: linkOptions({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: slug } });
-	const current = (entries: readonly NavigationEntry[]) =>
-		currentEntry(
-			entries,
-			({ to, params }, fuzzy) => matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
-		);
 
 	let area: ReactNode;
 	let entries: readonly NavigationEntry[] = [];
 	if (pathname.startsWith("/admin")) {
 		entries = instanceEntries(slug);
-		area = (
-			<AreaNavigation
-				filterLabel="Filter instance administration"
-				groups={instanceGroups(slug, waitingReports, current)}
-			/>
-		);
+		area = <InstanceNavigation workspaceSlug={slug} waitingReports={waitingReports} />;
 	} else if (active !== undefined) {
 		entries = [
 			...memberEntries({
@@ -164,7 +153,10 @@ export function ShellExample({
 	if (administrationWorkspace !== undefined) {
 		entries = nonMemberEntries(administrationWorkspace.workspaceSlug);
 	}
-	const entry = current(entries);
+	const entry = currentEntry(
+		entries,
+		({ to, params }, fuzzy) => matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
+	);
 
 	return (
 		<AppShell

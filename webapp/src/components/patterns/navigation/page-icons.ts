@@ -5,7 +5,6 @@ import {
 	LibraryBig,
 	type LucideIcon,
 	MessageSquareText,
-	Milestone,
 	Target,
 	Users,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import {
 	ConnectionIcon,
 	ConversationIcon,
 	InstanceIcon,
+	MentoringIcon,
 	PracticeIcon,
 	ReviewIcon,
 	SettingsIcon,
@@ -33,7 +33,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"practices-across-the-workspace": PracticeIcon,
 	teams: Users,
 	"practice-reviews": ReviewIcon,
-	"sent-feedback": Milestone,
+	"sent-feedback": MentoringIcon,
 	integrations: ConnectionIcon,
 	"workspace-ai-models": AiIcon,
 	"workspace-settings": SettingsIcon,
@@ -48,7 +48,7 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"research-datasets": FlaskConical,
 	"user-settings": SettingsIcon,
 	"personal-goal": Target,
-	"your-mentoring-plans": Milestone,
+	"your-mentoring-plans": MentoringIcon,
 	"feedback-history": History,
 	"ai-choice": AiIcon,
 };

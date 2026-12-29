@@ -14,7 +14,6 @@ import {
 	type LucideIcon,
 	Megaphone,
 	MessageSquarePlus,
-	Milestone,
 	Monitor,
 	Moon,
 	Network,
@@ -30,7 +29,12 @@ import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { GitHubIcon } from "@/components/icons/brand";
-import { PracticeIcon, PrivacyIcon, ReviewIcon } from "@/components/icons/concept-icons";
+import {
+	MentoringIcon,
+	PracticeIcon,
+	PrivacyIcon,
+	ReviewIcon,
+} from "@/components/icons/concept-icons";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
 	Command as CommandRoot,
@@ -69,7 +73,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"review-observations": ReviewIcon,
 	"review-problems": ReviewIcon,
 	"review-settings": ScanEye,
-	"mentoring-plans": Milestone,
+	"mentoring-plans": MentoringIcon,
 	"workspace-ai-usage": CircleDollarSign,
 	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,

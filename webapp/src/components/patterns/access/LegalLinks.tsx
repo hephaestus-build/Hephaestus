@@ -14,7 +14,7 @@ export function LegalLinks({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<LegalLink to="/privacy">Privacy notice</LegalLink>
+			<LegalLink to="/privacy">Privacy</LegalLink>
 			<DotSeparator />
 			<LegalLink to="/imprint">Imprint</LegalLink>
 			<DotSeparator />

@@ -1,4 +1,4 @@
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -60,7 +60,16 @@ export const ContentsInABar = meta.story({
 	},
 });
 
-export const SignedOut = meta.story({ args: { reader: "signed-out" } });
+/** The settings of an account lead through the sign-in. */
+export const SignedOut = meta.story({
+	args: { reader: "signed-out" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Export account data" })).toHaveAttribute(
+			"href",
+			"/settings/account#export",
+		);
+	},
+});
 
 /** What anybody reads where the operator published nothing. */
 export const NotPublishedVisitor = meta.story({
@@ -89,7 +98,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { state: { status: "error" } },
+	args: { state: { status: "error", onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"We could not load the privacy notice",

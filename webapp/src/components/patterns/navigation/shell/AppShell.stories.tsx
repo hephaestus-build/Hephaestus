@@ -9,8 +9,8 @@ import { hoursBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
 import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { SidebarBrand } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { AccountMenu } from "./AccountMenu";
 import { AppShell } from "./AppShell";
@@ -68,7 +68,7 @@ const meta = preview.meta({
 		AppSidebar,
 		SidebarBrand,
 		EnvironmentBadge,
-		AreaNavigation,
+		InstanceNavigation,
 		AccountMenu,
 		PhoneNavigationButton,
 		PublicHeader,

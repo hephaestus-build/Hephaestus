@@ -33,14 +33,13 @@ export function PhoneNavigationButton({ waiting, ref }: PhoneNavigationButtonPro
 				)}
 			>
 				<SidebarTrigger ref={ref} className="size-11">
-					{/* At the size that Lucide draws it, each line falls on whole pixels. */}
-					<PanelLeftIcon aria-hidden className="size-6 text-foreground rtl:-scale-x-100" />
+					<PanelLeftIcon aria-hidden className="rtl:-scale-x-100" />
 					{waiting !== undefined && <span className="sr-only">{waiting}, </span>}
 				</SidebarTrigger>
 				{waiting !== undefined && (
 					<span
 						aria-hidden
-						className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
+						className="pointer-events-none absolute end-2.5 top-2.5 size-2 rounded-full bg-primary ring-2 ring-background"
 					/>
 				)}
 			</div>

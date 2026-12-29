@@ -11,38 +11,33 @@ const meta = preview.meta({
 	component: AccessibilityPage,
 	decorators: [withStandardPage],
 	parameters: { layout: "fullscreen" },
-	args: { reader: "member", state: NOT_PUBLISHED, onReport: fn() },
+	args: { reader: "member", state: NOT_PUBLISHED },
 	tags: ["page"],
 });
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Report a barrier" })).toBeVisible();
-	},
-});
-
-export const SignedOut = meta.story({
-	args: { reader: "signed-out", onReport: undefined },
-	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: /^report a barrier on GitHub/u }),
+			canvas.getByRole("link", { name: /^Open a public issue on GitHub/u }),
 		).toHaveAttribute("target", "_blank");
 	},
 });
+
+export const SignedOut = meta.story({ args: { reader: "signed-out" } });
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => expectNoPageOverflow(),
 });
 
-/** A public body publishes its own statement, which takes the place of what the project knows. */
+/** The statement of the operator comes first. What the project tested stays below it. */
 export const Published = meta.story({
 	args: { state: PUBLISHED_ACCESSIBILITY },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "Accessibility statement" }),
 		).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Accessibility status" })).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "What the project tested" })).toBeVisible();
 		await expect(canvas.getByText("Last updated: 3 November 2026")).toBeVisible();
 	},
 });
@@ -58,8 +53,8 @@ export const Loading = meta.story({
 
 /** The page still says what the project knows. */
 export const LoadFailed = meta.story({
-	args: { state: { status: "error" } },
+	args: { state: { status: "error", onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Accessibility status" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "What the project tested" })).toBeVisible();
 	},
 });

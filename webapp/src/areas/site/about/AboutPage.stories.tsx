@@ -31,7 +31,7 @@ export const Default = meta.story({
 			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0",
 		);
 		await expect(
-			within(canvas.getByRole("navigation", { name: "More about this server" }))
+			within(canvas.getByRole("navigation", { name: "Related pages" }))
 				.getAllByRole("link")
 				.map((link) => link.textContent),
 		).toEqual(["Privacy", "Imprint", "Accessibility"]);

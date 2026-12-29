@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
+import { cn } from "cn";
 import type { SiteReader } from "@/areas/site/OperatorText";
-import { SiteDocument } from "@/areas/site/SiteDocument";
+import { SiteDocument, TEXT_COLUMN } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -46,7 +47,7 @@ export function AboutPage({
 			// The picture has room beside the flame, so the flame itself stands on the edge of the text.
 			picture={<HephaestusFlame interactive className="-ms-2.5 w-14" />}
 			title="About Hephaestus"
-			lead="AI should expand what people are capable of, not just what they can get done. Hephaestus is an open-source AI mentor built to make mentoring available to more people."
+			lead="A good mentor asks questions you learn to ask yourself. We’re building Hephaestus to make that kind of mentoring available to more people."
 			facts={
 				<MetaRow
 					captions={[
@@ -76,27 +77,19 @@ export function AboutPage({
 				/>
 			}
 		>
-			<Section size="lg" title="How Hephaestus helps you grow">
+			<div className={cn("space-y-3", TEXT_COLUMN)}>
 				<p>
-					You can talk with Hephaestus about the skills you want to develop. It can use examples
-					from your work to explain what you’re doing well and where you can improve. You can
-					revisit the conversation as your goals change.
+					Hephaestus is an open-source AI mentor. You choose what you want to learn. For example,
+					you can rehearse asking a teammate for help and come back later to talk about how it went.
 				</p>
 				<p>
-					Your team can give you a mentoring plan. You decide which milestones to keep and when
-					you’ve reached them.
+					As your goals change, you can pick up where you left off. Hephaestus doesn’t assess your
+					performance. AI can make mistakes, so check its feedback against your work.
 				</p>
-			</Section>
-			<Section size="lg" title="Feedback on your work">
 				<p>
-					Hephaestus reviews your work against the practices your team has agreed on. It doesn’t
-					assess your performance.
+					<DocLink doc="foundations">Our principles</DocLink>
 				</p>
-				<p>AI can make mistakes. Check the feedback against your work before you act on it.</p>
-				<p>
-					<DocLink doc="foundations">Read the Foundations</DocLink>
-				</p>
-			</Section>
+			</div>
 			<Section size="lg" title="Who makes Hephaestus">
 				<p>
 					The{" "}
@@ -107,24 +100,41 @@ export function AboutPage({
 					<InlineLink tone="prose" external href="https://www.tum.de/en/">
 						Technical University of Munich
 					</InlineLink>{" "}
-					(TUM) maintains Hephaestus. Hephaestus is open source under the{" "}
-					<InlineLink tone="prose" external href={LICENSE_URL}>
-						MIT license
+					(TUM) maintains Hephaestus.
+				</p>
+				<Team members={people.team} />
+				<p>
+					A different organization may run this server. Look for its contact details in the{" "}
+					<InlineLink tone="prose" render={<Link to="/imprint" />}>
+						Imprint
 					</InlineLink>
 					.
 				</p>
-				<p>
-					<DocLink doc="research">Researchers at TUM</DocLink> study whether AI feedback helps
-					developers apply engineering practices.
-				</p>
-				<Team members={people.team} />
 			</Section>
-			<Contributors {...people} />
-			<Section size="lg" title="Take part">
+			<Section size="lg" title="What we’re studying">
+				<p>
+					Researchers at TUM study whether AI feedback helps developers apply engineering practices.
+				</p>
+				<p>
+					If this server invites you to take part in research, you decide. Saying no doesn’t change
+					your access or feedback.
+				</p>
+				<p>
+					<DocLink doc="research">The study and your choices</DocLink>
+				</p>
+			</Section>
+			<Section size="lg" title="Source code and contributions">
+				<p>
+					Hephaestus uses the{" "}
+					<InlineLink tone="prose" external href={LICENSE_URL}>
+						MIT license
+					</InlineLink>
+					. If you run it yourself, you provide the hosting and choose the AI models.
+				</p>
 				<ul className="space-y-2">
 					<li>
 						<InlineLink tone="prose" external href={REPOSITORY_URL}>
-							View the source
+							View source on GitHub
 						</InlineLink>
 					</li>
 					<li>
@@ -140,6 +150,7 @@ export function AboutPage({
 					</li>
 				</ul>
 			</Section>
+			<Contributors {...people} />
 		</SiteDocument>
 	);
 }

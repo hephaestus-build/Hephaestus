@@ -32,6 +32,7 @@ export const DOC_TARGETS = {
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },
 	useInACourse: { path: "user/use-in-a-course" },
 	userGuide: { path: "user/overview" },
+	yourAiChoice: { path: "user/privacy", anchor: "your-ai-choice" },
 	whoCanSeeWhat: { path: "user/privacy", anchor: "who-can-see-what" },
 
 	// Setup steps that the reader finishes outside Hephaestus.

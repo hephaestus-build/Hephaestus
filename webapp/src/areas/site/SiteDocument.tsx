@@ -31,11 +31,11 @@ export interface SiteDocumentProps {
 	picture?: ReactNode;
 	/** The title, where it is more than the name of the page. */
 	title?: string;
-	/** One sentence that says what the reader finds here. */
-	lead: string;
-	/** The date of the text, where the page has one text. */
+	/** Why the page exists, on About. The other pages start with the operator's own text. */
+	lead?: string;
+	/** The date of the text, where the title of the page is also the title of the text. */
 	updated?: string;
-	/** `document` for a long text with its contents and facts beside it. */
+	/** `document` for a long text with its contents beside it. */
 	width?: Extract<PageLayoutProps["width"], "narrow" | "document">;
 	/** Facts that end the page, in one block with the links to the other pages. */
 	facts?: ReactNode;
@@ -61,23 +61,14 @@ export function SiteDocument({
 				className={TEXT_COLUMN}
 				picture={picture}
 				title={title}
-				description={
-					hasText(updated) ? (
-						<div className="space-y-2">
-							<p>{lead}</p>
-							<LastUpdated>{updated}</LastUpdated>
-						</div>
-					) : (
-						lead
-					)
-				}
+				description={hasText(updated) ? <LastUpdated>{updated}</LastUpdated> : lead}
 			/>
 			{children}
 			<footer className={cn("flex flex-col gap-2 text-sm text-muted-foreground", TEXT_COLUMN)}>
 				{facts}
 				{/* Signed out, the footer of the site has these links. */}
 				{reader !== "signed-out" && (
-					<nav aria-label="More about this server">
+					<nav aria-label="Related pages">
 						<MetaRow
 							captions={PAGES.filter(({ id }) => id !== page).map(({ id, link }) => (
 								<InlineLink key={id} tone="muted" render={<Link {...link} />}>

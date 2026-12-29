@@ -71,7 +71,7 @@ export function NavEntries({
 	);
 }
 
-export interface NavItemProps {
+interface NavItemProps {
 	label: string;
 	icon: ReactNode;
 	link: LinkOptions;
@@ -81,8 +81,7 @@ export interface NavItemProps {
 	agentConfirm?: string;
 }
 
-/** One row of the sidebar: the workspace's entries and those of a second sidebar look the same. */
-export function NavItem({ label, icon, link, active, mark, agentConfirm }: NavItemProps) {
+function NavItem({ label, icon, link, active, mark, agentConfirm }: NavItemProps) {
 	const fullName = mark ? `${label}, ${mark.label}` : label;
 	return (
 		<SidebarMenuItem>

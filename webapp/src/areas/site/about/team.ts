@@ -27,7 +27,7 @@ export const TEAM: readonly TeamMember[] = [
 		id: 744_067,
 		login: "krusche",
 		name: "Prof. Dr. Stephan Krusche",
-		role: "Guiding professor",
+		role: "Research group lead",
 		avatarUrl: "https://avatars.githubusercontent.com/u/744067",
 		htmlUrl: "https://github.com/krusche",
 		websiteUrl: "https://aet.cit.tum.de/people/krusche/",
