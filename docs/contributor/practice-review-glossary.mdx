@@ -194,6 +194,8 @@ The delivery gate checks the stop before the mode and refuses each piece with th
 After a resume, it still refuses a piece that was not delivered when its review was asked for before the stop.
 
 Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
+New team workspaces store Automatic with the work copy on. Existing workspaces keep their settings.
+A workspace with no stored mode uses Automatic with the work copy off.
 
 The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
 A practice or group can only narrow it.
