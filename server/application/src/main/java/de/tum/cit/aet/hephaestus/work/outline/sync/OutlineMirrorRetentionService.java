@@ -116,7 +116,7 @@ public class OutlineMirrorRetentionService {
 
     /**
      * Clears each document of a collection that Outline deleted. Outline cannot restore a collection, so no copy is too
-     * new for this. The mark and the documents are one transaction, so a marked collection holds no text.
+     * new for this. The mark and the documents are one transaction.
      */
     public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
         mirrorWriter.markCollectionDeleted(source, collectionId, attempt);

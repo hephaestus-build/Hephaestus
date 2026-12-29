@@ -241,8 +241,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /**
      * Frees mirrored bodies for the size cap: null {@code body_markdown} and stamp
-     * {@code body_evicted_at} for the given rows. {@code content_hash} is deliberately KEPT so the
-     * unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
+     * {@code body_evicted_at} for the given rows, which it locks in id order.
+     * {@code content_hash} is deliberately KEPT so the unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
      * re-evicted) on every pass; the body comes back only when upstream changes or a targeted refresh
      * asks for it. {@code version} moves, because another writer shares the connection with this one: an update that
      * loaded the row before fails instead of writing the body back. Returns rows affected.
@@ -253,10 +253,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Modifying
     @Transactional
-    @Query(
-            value =
-                    "UPDATE outline_document SET body_markdown = NULL, body_evicted_at = now(), version = version + 1 WHERE workspace_id = :workspaceId AND id IN (:ids)",
-            nativeQuery = true)
+    @Query(value = """
+            UPDATE outline_document d
+            SET body_markdown = NULL, body_evicted_at = now(), version = d.version + 1
+            FROM (SELECT id FROM outline_document
+                  WHERE workspace_id = :workspaceId AND id IN (:ids)
+                  ORDER BY id FOR UPDATE) held
+            WHERE d.workspace_id = :workspaceId AND d.id = held.id
+            """, nativeQuery = true)
     int evictBodies(@Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids);
 
     /**

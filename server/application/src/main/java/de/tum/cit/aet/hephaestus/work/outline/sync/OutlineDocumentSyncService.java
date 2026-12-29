@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -92,6 +93,7 @@ public class OutlineDocumentSyncService {
 
     private final DocumentRequests access;
     private final OutlineContentClient outlineApiClient;
+    private final OutlineDeletionCheck deletionCheck;
     private final OutlineDeletionSweep deletionSweep;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
@@ -107,6 +109,7 @@ public class OutlineDocumentSyncService {
     public OutlineDocumentSyncService(
             DocumentRequests access,
             OutlineContentClient outlineApiClient,
+            OutlineDeletionCheck deletionCheck,
             OutlineDeletionSweep deletionSweep,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
@@ -116,6 +119,7 @@ public class OutlineDocumentSyncService {
             OutlineDocumentEventRecorder eventRecorder) {
         this.access = access;
         this.outlineApiClient = outlineApiClient;
+        this.deletionCheck = deletionCheck;
         this.deletionSweep = deletionSweep;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
@@ -347,8 +351,9 @@ public class OutlineDocumentSyncService {
     /**
      * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
      * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
-     * else reads the document from Outline and upserts it if its collection is mirrored. A document that vanished or is
-     * not published tombstones. A notice from another collection, or about a new document in none, asks Outline nothing.
+     * else reads the document from Outline and upserts it if its collection is mirrored. A document that Outline
+     * does not show or that is not published tombstones. A notice from another collection, or about a new document in
+     * none, asks Outline nothing.
      */
     public void refreshDocument(
             DocumentGrant grant,
@@ -391,7 +396,7 @@ public class OutlineDocumentSyncService {
         if (removes || (archives && notice.updatedAt() == null)) {
             // A failed confirmation must reach the consumer retry before deletion can be applied.
             Optional<OutlineDocumentModel> current = ctx.limitWaits()
-                    .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
+                    .read(() -> deletionCheck.findReadableDocument(ctx.grant(), documentId))
                     .filter(OutlineDocumentSyncService::isPublished);
             if (current.isEmpty()) {
                 mirrored.filter(d -> !d.isDeleted())
@@ -479,7 +484,7 @@ public class OutlineDocumentSyncService {
             return;
         }
         OutlineDocumentModel meta = ctx.limitWaits()
-                .read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId))
+                .read(() -> deletionCheck.findReadableDocument(ctx.grant(), documentId))
                 .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {
@@ -837,6 +842,8 @@ public class OutlineDocumentSyncService {
                 documentId,
                 upstreamUpdatedAt,
                 doc -> {
+                    // Somebody unpublished or deleted the document after this pass read the mirror.
+                    if (existingRow != null && !existingRow.isDeleted() && doc.isDeleted()) return;
                     if (existingRow != null
                             && ProviderStateVersion.cannotReplace(upstreamUpdatedAt, doc.getOutlineUpdatedAt())
                             && !Objects.equals(existingRow.version(), doc.getVersion())) return;
@@ -940,6 +947,8 @@ public class OutlineDocumentSyncService {
                 documentId,
                 meta.getUpdatedAt(),
                 doc -> {
+                    // Somebody unpublished or deleted the document after this pass read the mirror.
+                    if (snapshot != null && !snapshot.isDeleted() && doc.isDeleted()) return;
                     if (snapshot != null
                             && ProviderStateVersion.cannotReplace(meta.getUpdatedAt(), doc.getOutlineUpdatedAt())
                             && !Objects.equals(snapshot.version(), doc.getVersion())) return;
