@@ -44,6 +44,19 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 					},
 				],
 			};
+		} else if (body.includes("redacted-outcome")) {
+			assert.match(body, /repeated-missing-outcome.*redacted-outcome.*incorrect-clock/u);
+			answer = {
+				cards: [
+					{
+						practice: "record-retry-outcomes",
+						title: "Check what each retry record says",
+						text: "The queue omits the outcome. Reminder reporting #19 stores a full name in reminders/audit.ts. Ticket events #16 uses the planned time in tickets/record.ts.",
+						nextStep: "Check one retry record against the completed operation.",
+						results: ["repeated-missing-outcome"],
+					},
+				],
+			};
 		} else if (body.includes("repeated-missing-outcome")) {
 			answer = { nothing: true };
 		} else if (body.includes("retry-reminder")) {
@@ -90,7 +103,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 		10,
 	);
 
-	assert.equal(requests.length, 30);
+	assert.equal(requests.length, 41);
 	assert.equal(requests.filter((body) => body.includes("retry-reminder")).length, 11);
 	assert.equal(
 		requests.filter(
@@ -103,6 +116,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 		[
 			["WRITTEN"],
 			["WRITTEN", "WRITTEN", "WRITTEN"],
+			["WRITTEN"],
 			["NOTHING_TO_SAY", "NOTHING_TO_SAY"],
 			["FAILED"],
 			["WRITTEN", "WRITTEN"],
@@ -117,18 +131,33 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 	}
 	assert.equal(result.cases.at(-1)?.providerFailed, true);
 	assert.ok(Object.values(result.privacy).every(Boolean));
+	const samples = result.pageSamples?.cases;
+	assert.ok(samples);
+	for (const { attempts } of samples) {
+		for (const { results, earlier, input } of attempts) {
+			assert.ok(input);
+			assert.ok(input.prompt.includes(`"results":${JSON.stringify(results)}`));
+			assert.ok(input.prompt.includes(`"earlier":${JSON.stringify(earlier)}`));
+		}
+	}
 	assert.deepEqual(
-		result.pageSamples?.cases.map(
-			({ case: name, cards, withCards, nothingToSay, failed, attempts }) => ({
-				name,
-				cards,
-				withCards,
-				nothingToSay,
-				failed,
-				replies: attempts.filter(({ modelCalls }) => modelCalls?.[0]?.output !== undefined).length,
-			}),
-		),
+		samples.map(({ case: name, cards, withCards, nothingToSay, failed, attempts }) => ({
+			name,
+			cards,
+			withCards,
+			nothingToSay,
+			failed,
+			replies: attempts.filter(({ modelCalls }) => modelCalls?.[0]?.output !== undefined).length,
+		})),
 		[
+			{
+				name: "different-problems-in-one-practice",
+				cards: 10,
+				withCards: 10,
+				nothingToSay: 0,
+				failed: 0,
+				replies: 10,
+			},
 			{ name: "nothing-to-say", cards: 0, withCards: 0, nothingToSay: 10, failed: 0, replies: 10 },
 			{
 				name: "work-and-page-with-a-place",

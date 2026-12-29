@@ -231,9 +231,9 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 			},
 		],
 	};
-	const nothingOnPage: Reader = {
+	const differentProblems: Reader = {
 		...first,
-		id: "nothing-page",
+		id: "different-problems-page",
 		results: [repeated],
 		earlier: [
 			earlier(
@@ -264,6 +264,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 			),
 		],
 	};
+	const nothingOnPage = { ...differentProblems, id: "nothing-page", earlier: [] };
 	const welcome = finding(
 		"retry-notification",
 		retry,
@@ -308,6 +309,10 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 			...(await writeSyntheticFeedback([work, first, second], traced, allow)),
 		},
 		{
+			case: "different-problems-in-one-practice",
+			...(await writeSyntheticFeedback([differentProblems], traced, allow)),
+		},
+		{
 			case: "nothing-to-say",
 			...(await writeSyntheticFeedback([nothingOnWork, nothingOnPage], traced, allow)),
 		},
@@ -349,6 +354,13 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		pageSamples = {
 			workAnswer: workAnswer ?? null,
 			cases: [
+				await samplePage(
+					"different-problems-in-one-practice",
+					[differentProblems],
+					differentProblems,
+					traced,
+					samples,
+				),
 				await samplePage("nothing-to-say", [nothingOnPage], nothingOnPage, traced, samples),
 				await samplePage(
 					"work-and-page-with-a-place",

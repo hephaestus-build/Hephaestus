@@ -51,6 +51,7 @@ if (values.set === "proof") {
 	const expected = [
 		["WRITTEN"],
 		["WRITTEN", "WRITTEN", "WRITTEN"],
+		["WRITTEN"],
 		["NOTHING_TO_SAY", "NOTHING_TO_SAY"],
 		["FAILED"],
 		["WRITTEN", "WRITTEN"],
