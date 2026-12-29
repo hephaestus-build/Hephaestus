@@ -46,7 +46,7 @@ public class GitLabEventPreparation {
 
     /**
      * The connection, GitLab instance and group of an admitted delivery. At dispatch, Connections checks the stored
-     * sender and issues the opaque reference {@code proof}. Each write uses it to check that the authority still holds.
+     * sender and issues the opaque reference {@code proof}. Guarded writes of the event use this reference.
      */
     public record AdmittedRoute(
             long connectionId,
