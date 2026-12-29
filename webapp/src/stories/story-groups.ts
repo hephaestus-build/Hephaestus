@@ -84,6 +84,7 @@ export const productAreas = [
 export const patternGroups = {
 	page: "Page structure",
 	navigation: "App navigation",
+	"navigation-study": "Navigation 1.0",
 	details: "Links and drawers",
 	forms: "Forms and actions",
 	access: "Access",
