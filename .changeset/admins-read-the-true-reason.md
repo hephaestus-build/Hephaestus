@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Workspace admins now read the real reason when Hephaestus did not review something, for example that the developer’s AI choice does not allow a review. The **Members** tab of **People** shows who chose to hide from the public activity page, and the Slack page lists the people who opted out and counts the messages of each channel. The Mentor tells you plainly why your own work is missing when it knows the reason. Your conversation with the Mentor, your goals and your plans stay private.
+When Hephaestus skips a review, workspace admins can now read the recorded reason, such as missing consent to read the work. The **Members** tab of **People** shows who chose to hide from the public activity page, and the Slack page lists the people who opted out and counts the messages of each channel. The Mentor tells you plainly why your own work is missing when it knows the reason. Your conversation with the Mentor, your goals and your plans stay private.
 
 **Hephaestus in numbers** shows three current totals instead of half-year releases: workspaces, developers whose work was reviewed, and reviewed work. It shows them from 5 developers on. The switch works at once in both directions, and nobody withdraws single figures any more.
 

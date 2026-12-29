@@ -23,6 +23,6 @@ If a withdrawn figure must stay out of the public page, turn the page off before
 
 The page then stays off after the upgrade, until an instance admin turns it on.
 
-If your statement or your works agreement says that admins cannot read who turned AI off or who opted out in Slack, correct it before the upgrade.
+Before upgrading, correct your statement or works agreement if it says admins cannot see missing consent to read work or who opted out in Slack.
 
 **To go back.** Restore the database from the restore point of this window before you start the previous release.
