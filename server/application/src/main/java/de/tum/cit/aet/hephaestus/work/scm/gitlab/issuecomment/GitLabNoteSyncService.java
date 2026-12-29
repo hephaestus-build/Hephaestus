@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -315,7 +316,9 @@ public class GitLabNoteSyncService {
                 updatedAt);
 
         // Handled, not skipped: the writer withholds an erased person's note and a note that GitLab deleted.
-        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null
+        return issueCommentProcessor.processFromSync(
+                                syncData, parent, providerId, scopeId, null, CommentRead.UNCONFIRMED)
+                        != null
                 || issueCommentProcessor.isErasedAuthor(syncData, providerId)
                 || issueCommentProcessor.isDeleted(
                         Objects.requireNonNull(parent.getRepository()).getId(), noteId);

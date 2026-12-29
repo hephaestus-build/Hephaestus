@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -17,13 +17,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MentoringPlanExportAdapter {
     private final MentoringPlanPersonMilestoneRepository changes;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     // ExportGenerationWorker binds the owner before this read.
     public List<Milestone> milestones(long accountId) {
         var own = changes.findOwnEverywhere(accountId);
-        var named =
-                workspaces.findAllByIds(own.stream().map(Changed::workspaceId).collect(Collectors.toSet()));
+        var named = workspaces.findAll(own.stream().map(Changed::workspaceId).collect(Collectors.toSet()));
         return own.stream()
                 .map(change -> new Milestone(
                         // A change goes with its plan, and a plan with its workspace, so each one has its workspace.

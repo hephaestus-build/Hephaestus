@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
@@ -83,7 +83,7 @@ class SlackJoinAdapter implements ActionAdapter {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
     private final MessageTeams connections;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ObjectMapper mapper;
 
     @Override
@@ -186,7 +186,7 @@ class SlackJoinAdapter implements ActionAdapter {
     }
 
     private boolean active(long workspace) {
-        return workspaces.findState(workspace).filter(WorkspaceState::active).isPresent();
+        return workspaces.find(workspace).filter(WorkspaceFacts::active).isPresent();
     }
 
     /** The join's channel row, consent setup and Slack team are still the ones it was proposed for. */

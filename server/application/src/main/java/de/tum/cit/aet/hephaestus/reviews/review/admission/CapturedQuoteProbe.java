@@ -45,8 +45,7 @@ public final class CapturedQuoteProbe implements CapturedTextProbe {
     public Presence presence(EvidenceCitation cited) {
         read = 0;
         var kind = cited.sourceKind();
-        if (cited.side() == CitationSide.OLD || !captured.capturedWhole(kind) || captured.leftPartOut(kind))
-            return Presence.UNKNOWN;
+        if (cited.side() == CitationSide.OLD || !captured.capturedWhole(kind)) return Presence.UNKNOWN;
         List<CitableText> versions = captured.texts(kind).stream()
                 .filter(text -> text.commit() != null)
                 .toList();
@@ -62,7 +61,7 @@ public final class CapturedQuoteProbe implements CapturedTextProbe {
         var found = search(atPath, quote);
         if (found != Presence.GONE) return found;
         boolean change = versions.stream().anyMatch(text -> text.side() == CitationSide.OLD);
-        if (!change) return atPath.isEmpty() ? Presence.UNKNOWN : Presence.GONE;
+        if (!change) return Presence.GONE;
         return search(
                 reviewed.stream()
                         .filter(text -> !text.path().equals(cited.path()))

@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +89,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(ConversationTurnCompletion.class),
                 mock(ModelLinkHosts.class),
                 mapper,
-                mock(WorkspaceSummaryQuery.class),
+                mock(Workspaces.class),
                 EgressGuards.of(() -> true, () -> false),
                 mock(SlackReplyRemoval.class),
                 beans.getBeanProvider(SlackOnboardingService.class),

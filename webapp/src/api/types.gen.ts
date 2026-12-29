@@ -1306,6 +1306,10 @@ export type ConnectionProblem = {
 	 */
 	projects?: Array<string>;
 	/**
+	 * What an admin can do to repair the connection
+	 */
+	repair?: string;
+	/**
 	 * When Hephaestus found the problem; absent when it has no record of the time
 	 */
 	since?: Date;
@@ -3823,7 +3827,12 @@ export type Identity = {
 export type IdentityProviderType = string;
 
 /**
- * One row per sign-in option. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IdentityProviderUse = string;
+
+/**
+ * One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
  * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
  * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
  * accounts can match it to a linked identity's provider.
@@ -3838,6 +3847,7 @@ export type IdentityProviderView = {
 	displayName?: string;
 	providerType?: string;
 	registrationId?: string;
+	use: IdentityProviderUse;
 };
 
 export type IdentityView = {
@@ -3849,6 +3859,7 @@ export type IdentityView = {
 	linkedAt?: Date;
 	providerType: string;
 	subject: string;
+	use?: IdentityProviderUse;
 	username?: string;
 };
 
@@ -4691,6 +4702,7 @@ export type LoginProviderView = {
 	seededFromEnv?: boolean;
 	type: string;
 	updatedAt: Date;
+	use: IdentityProviderUse;
 };
 
 export type MarkedCommentState = "ON_WORK" | "TAKEN_BACK";
@@ -11926,6 +11938,10 @@ export type WorkspaceNotice = {
 	cause: ConnectionProblemType;
 	closedAt?: Date;
 	openedAt: Date;
+	/**
+	 * What an admin can do about the problem. Absent for a closed notice
+	 */
+	repair?: string;
 	tool: IntegrationKind;
 };
 

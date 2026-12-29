@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkNounDTO;
@@ -65,10 +66,9 @@ public class WorkOptionsController {
     private static WorkOptionDTO option(IntegrationManifest manifest, ItemDescriptor descriptor) {
         var contribution = manifest.reviewContribution();
         var kind = descriptor.kind();
-        var raised = contribution.raises().getOrDefault(kind, Set.of());
-        // A scheduled event, such as a discussion settling, needs no provider delivery.
         var events = descriptor.events().stream()
-                .filter(event -> event.producedBy().isEmpty() || raised.contains(event.name()))
+                .filter(event -> event.trigger() == ItemEventDefinition.Trigger.SCHEDULED
+                        || contribution.raises().containsKey(event.name()))
                 .map(event -> new WorkEventDTO(event.name().value(), event.displayName(), event.versionScheme()))
                 .toList();
         var copies = contribution.delivers().getOrDefault(kind, Set.of()).stream()

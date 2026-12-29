@@ -123,6 +123,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -429,8 +430,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void aTrialKeepsItsAnswerWithoutRetainingWorkForComposition() {
         var practice = RuntimeReviewTestData.assignment(5L, null);
-        var member = ReviewItem.builder().jobId(job.getId()).build();
         var copy = UUID.randomUUID();
+        var member =
+                ReviewItem.builder().jobId(job.getId()).evidenceCopyId(copy).build();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(member));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.TRIAL, practice));
         when(assignments.admissible(job)).thenReturn(List.of(practice));
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
@@ -439,6 +443,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
         when(output.save(eq(job), any())).thenAnswer(call -> {
             member.tried();
+            member.setDetail(mapper.createObjectNode().put("admissionAttempt", 0));
             return new AdmissionReceipt(List.of(), List.of());
         });
         submit(practice.practiceSlug());
@@ -564,6 +569,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .practiceId(31)
                 .itemId(2)
                 .jobId(job.getId())
+                .evidenceCopyId(UUID.randomUUID())
                 .detail(mapper.createObjectNode().put("admissionAttempt", 0).put("answerDigest", "answer"))
                 .build();
         judged.judge();
@@ -602,6 +608,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         sealable();
         var skipped = ReviewItem.builder()
                 .state(ReviewItemState.JUDGED)
+                .evidenceCopyId(UUID.randomUUID())
                 .detail(mapper.createObjectNode().put("admissionAttempt", 0))
                 .build();
         when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
@@ -662,6 +669,42 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                                 .build()));
 
         assertThat(completion.savedCopies(job)).containsExactlyInAnyOrder(judged, tried);
+    }
+
+    @Test
+    void shouldIncludeTheCopyOfAnApplicabilityResultAdmittedDuringSeal() {
+        sealable();
+        var copy = UUID.randomUUID();
+        var saved = new ArrayList<ReviewItem>();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(saved);
+        doAnswer(_ -> {
+                    saved.add(ReviewItem.builder()
+                            .state(ReviewItemState.JUDGED)
+                            .evidenceCopyId(copy)
+                            .detail(mapper.createObjectNode().put("admissionAttempt", 0))
+                            .build());
+                    return null;
+                })
+                .when(output)
+                .applicability(job);
+
+        service.seal(identity(), sealRequest());
+
+        verify(receipts).adoptWriters(identity(), Set.of(copy));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewItemState.class,
+            names = {"JUDGED", "TRIED"})
+    void shouldRefuseToReadSavedCopiesWhenAFinishedPracticeHasNoCopy(ReviewItemState state) {
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(ReviewItem.builder().state(state).build()));
+
+        assertThatThrownBy(() -> completion.savedCopies(job))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("A judged or tried review item has no evidence copy.");
     }
 
     @Test
@@ -982,8 +1025,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var deadline = Instant.now().plusSeconds(3600);
         var request = admissionWithRetainedInputs(deadline);
         var practice = RuntimeReviewTestData.assignment(5L, null);
-        var member = ReviewItem.builder().jobId(job.getId()).build();
         var copy = UUID.randomUUID();
+        var member =
+                ReviewItem.builder().jobId(job.getId()).evidenceCopyId(copy).build();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(member));
         when(assignments.admissible(job)).thenReturn(List.of(practice));
         when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
         when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));

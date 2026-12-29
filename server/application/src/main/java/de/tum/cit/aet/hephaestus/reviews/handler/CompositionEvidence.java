@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -108,15 +107,10 @@ final class CompositionEvidence {
         basis.setCopies(copies);
     }
 
-    private static List<EvidenceCitation> citations(@Nullable ResultCandidate candidate) {
-        if (candidate == null) return List.of();
+    private static List<EvidenceCitation> citations(ResultCandidate candidate) {
         var citations = new ArrayList<>(candidate.evidence().citations());
         var example = candidate.example();
         if (example != null) citations.add(example.citation());
-        candidate.evidence().openQuestions().forEach(question -> {
-            var citation = question.citation();
-            if (citation != null) citations.add(citation);
-        });
         candidate.problems().forEach(problem -> citations.addAll(problem.citations()));
         return citations;
     }

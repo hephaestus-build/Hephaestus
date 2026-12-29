@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +30,7 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
 
     private final WorkspaceLlmConnectionRepository connectionRepository;
     private final WorkspaceLlmModelRepository modelRepository;
-    private final WorkspaceSummaryQuery workspaceSummaries;
+    private final Workspaces workspaceSummaries;
     private final EgressPolicy egressPolicy;
     private final InstanceLlmSettingsService instanceLlmSettingsService;
     private final LlmModelLimitDiscovery limitDiscovery;
@@ -68,7 +68,7 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
             throw new LlmConnectionSlugConflictException(slug);
         }
 
-        if (workspaceSummaries.findById(workspaceId).isEmpty())
+        if (workspaceSummaries.find(workspaceId).isEmpty())
             throw new EntityNotFoundException("Workspace", workspaceContext.slug());
 
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.settings;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * An empty repository selection admits no repository work; an empty person selection admits nobody.
  * A selected repository without branches admits all its branches.
  */
+@NamedInterface(name = "review", propagate = false)
 public record WorkspaceReviewScope(
         @NonNull @NotNull ReviewScopeMode repositoryMode,
         @NonNull @NotNull ReviewScopeMode personMode,
