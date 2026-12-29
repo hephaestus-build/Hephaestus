@@ -471,7 +471,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("externalRef") String externalRef);
 
     /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved. A withdrawn or
+     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved, or a restore check confirmed it. A withdrawn or
      * unconfirmed resolve can still have reached the provider. A reply, a missing thread or a refusal of ownership
      * ends the attempt without a resolve. A thread that a person changed stays in the history.
      */
@@ -481,7 +481,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
         JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND (m.resolve_written OR m.seen IS TRUE)
           AND (t.stop_reason IS NULL OR t.stop_reason NOT IN ('REPLIED', 'GONE', 'UNSUPPORTED', 'WRITTEN_BY_ANOTHER_ACCOUNT'))
           AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN LATERAL public.comment_receipts(h.workspace_id,ARRAY[h.id]) other ON other.owner_id=h.feedback_id JOIN feedback hf ON hf.id = h.feedback_id
               AND hf.workspace_id = h.workspace_id

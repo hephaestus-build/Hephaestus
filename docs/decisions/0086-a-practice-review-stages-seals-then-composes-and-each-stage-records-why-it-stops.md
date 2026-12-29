@@ -341,11 +341,9 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldCompareWithNoResultThatAPersonMarkedIncorrect`
 - `CapturedQuoteProbeTest`
 
-## Update — 2026-11-21: problem lineage resolves and reopens threads
+## Update — 2026-11-21: problem lineage resolves threads
 
-A later change removed automatic reopen requests. The [thread resolution guide](../contributor/practice-review-pipeline.mdx#thread-resolution) describes the current rules.
-
-This update ships the second part of decision 19: the server resolves a thread from problem lineage, and reopens it.
+This update ships the second part of decision 19: the server resolves a thread from problem lineage.
 Repeats by identity and the composer's view of lineage stay decided, not shipped.
 [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) keeps the rule: resolution is a server path, not a model tool.
 
@@ -369,26 +367,12 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   The migration derives it for rows of a problem with a key: `key:` and the key.
   It drops the rows of a problem without a key, whose identity is a hash that SQL cannot reproduce exactly.
   A key is not unique across practices or items, so the match stays within one practice, item and developer.
-- **Reopen.** When one cited problem is present again, the server reopens the thread.
-  A later review finds the problem as New, Unchanged or Updated.
-  A problem without standing does not reopen a thread: no proof is no claim.
-  It withdraws a resolve that has not begun to write.
-  The one exception is a person's incorrect mark on a result whose lineage proved a cited problem gone.
-  The mark takes back the proof, so that resolved thread reopens when its problems lost their standing.
-  A mark on a result that the note itself rests on reopens nothing.
-  The note is retracted, and its thread stops.
-  When a cited problem is present again, a resolve that still waits is withdrawn.
-  The same applies when such a mark takes back its proof.
-  The server then asks for the thread open.
-  On GitLab, it does not ask when a resolve began to write.
-  When the proof is only unknown, it withdraws only a resolve that has not begun, and it asks for nothing.
-  On GitHub, the attempt of a reopen reads the thread first, and it writes nothing when the thread is open.
-  It reopens a resolved thread only when the provider names its own account as the resolver.
-  The decision holds the item's lock, the lock of the seal, while it reads standing and asks.
-  So no newer lineage commits in between, and two decisions for one thread never race.
-  The server reopens only where the provider can tell its own reopen from a person's: on GitHub, not on GitLab.
-- **A note closed as fixed.** On GitLab, a thread that the server resolved stays resolved, so its note no longer stands as advice.
-  Any resolve that began counts, also an unconfirmed one.
+- **A resolve that still waits.** When proof for a cited problem no longer stands, withdraw a resolve that has not started.
+  The decision holds the item's lock while it reads standing and asks.
+  No newer lineage commits in between, and two decisions for one thread cannot race.
+- **A note closed as fixed.** A thread that Hephaestus resolved can leave its note in the history as closed rather than advice.
+  A resolve that may have reached the provider counts, as does a resolve confirmed by a restore check.
+  A reply or a provider refusal of ownership leaves the note in the history as advice.
   The history that the next review on the work reads marks that note `closedAsFixed`.
   A thread that a person changed is theirs, so its note is not marked.
   It names the practices whose every note in the piece is closed.
@@ -398,11 +382,10 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   When the practice closes, that problem can be raised again.
   This repeats feedback rather than hiding it.
   The piece is then no witness for `ALREADY_SAID` or `NO_MATERIAL_CHANGE` on those practices, and its other notes still stand.
-  So a problem that came back is raised again in a new note.
+  Hephaestus can raise a returning problem in a new note.
   The closed note does not hold it back.
   Its summary can repeat the words of the earlier summary.
   If that earlier piece has a note closed as fixed, preparation does not withhold it as `REPEATS_DELIVERED_NOTE`.
-  On GitHub the server reopens the thread instead, so the piece keeps standing as advice.
 - **A person's state wins.** A person's resolve, reopen or reply hands the thread to people for good.
   - An event is Hephaestus's own only when its actor is the account that writes the open change.
     That change must also ask for the state that the event reports.
@@ -411,7 +394,7 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   - Any other event is a person's.
     An event without an actor is a person's too.
     So a person can resolve a thread while Hephaestus's resolve still waits.
-    That person then owns the thread, and Hephaestus never reopens it.
+    That person then owns the thread.
   - The event of an earlier own write can arrive after the next change asked for the other state.
     It then reads as a person's, and the thread goes to people. That errs toward people.
   - The writing account and the event's actor can fail to match.
@@ -426,7 +409,7 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
     A person can still reply between the server's read and its write. That window is inherent.
   - The writer reads who resolved a thread.
     A thread that another account resolved is a person's, even when no event told the server.
-    The server hands it over, and it never reopens it.
+    The server hands it over.
 - **Permission.** Before it writes, the server checks that the evidence of the note still permits practice feedback delivery.
   It checks again just before the write, after it asked the provider who the account is.
   It also checks that the feedback is not withdrawn and that the developer's data is not held.
@@ -437,20 +420,15 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
 
 Integrations:
 
-- **GitHub**: `resolveReviewThread` and `unresolveReviewThread`.
+- **GitHub:** `resolveReviewThread`.
   The writing account is the token's viewer: for a GitHub App, its bot, which webhooks name as the sender.
   GitHub names a bot as the resolver of a thread too, with the id of its account.
-  A resolved thread that names no resolver can be a person's, so the server never reopens it.
   The pull request review thread webhook now records its sender as the event's actor.
   The activity of a reopened thread now names that sender, not the pull request's author.
 - **GitLab: resolve only, no reopen.** The server resolves the discussion through its `resolved` flag, as the token's user.
   GitLab resolves notes one by one, so a discussion counts as resolved only when every resolvable note is.
   A failed read of the discussion is read again, never taken for a thread that is not the server's.
   A synced resolve names the discussion's resolver.
-  A synced reopen names no actor, so GitLab cannot tell the server's own reopen from a person's.
-  A reopen of its own would hand the thread to people and mark its own feedback human-controlled.
-  So the server never reopens on GitLab, and the thread stays resolved.
-  A problem that comes back reaches the developer in a new note.
 - **A personal access token.** When a connection uses a person's token, the writing account is that person.
   A change that the person makes in the direction that the server asked for then reads as the server's own.
 - **Slack and Outline: not applicable.** Their feedback has no note on the work, and no thread that the server opened.
@@ -458,17 +436,17 @@ Integrations:
 
 Enforced by:
 
-- `FeedbackThreadResolutionIntegrationTest#shouldResolveAThreadWhenItsProblemIsNoLongerPresentAndReopenItWhenTheProblemComesBack`
+- `FeedbackThreadResolutionIntegrationTest#shouldKeepAGitHubThreadResolvedWhenItsProblemComesBack`
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveANoteThatCitesTwoProblemsOnlyWhenBothAreNoLongerPresent`
 - `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleWhenAPersonResolvesItWhileHephaestusStillWaitsAndNeverReopenIt`
 - `FeedbackThreadResolutionIntegrationTest#shouldTakeTheThreadEventOfItsOwnWriteAsItsOwnEvenWhenItArrivesBeforeTheWriteIsConfirmed`
 - `FeedbackThreadResolutionIntegrationTest#shouldTakeAThreadEventWithoutAnActorAsAPersons`
-- `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote`
+- `FeedbackThreadResolutionIntegrationTest#shouldKeepAThreadInHistoryWhenAPersonRepliedAfterTheNote`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAnOpenThreadAsItIsWhenTheProblemComesBackBeforeItsResolveRan`
-- `FeedbackThreadResolutionIntegrationTest#shouldReopenOnlyItsOwnResolvedThreadWhenTheProblemComesBack`
+- `FeedbackThreadResolutionIntegrationTest#shouldCountAResolveConfirmedByRestoreWithoutAWrite`
 - `FeedbackThreadResolutionIntegrationTest#shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent`
-- `FeedbackThreadResolutionIntegrationTest#shouldReopenAResolvedThreadWhenAPersonMarksItsProofIncorrect`
+- `FeedbackThreadResolutionIntegrationTest#shouldKeepAResolvedThreadWhenAPersonMarksItsProofIncorrect`
 - `FeedbackThreadResolutionIntegrationTest#shouldNotReopenAThreadWhenAPersonMarksTheResultItsNoteRestsOnIncorrect`
 - `FeedbackThreadResolutionIntegrationTest#shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack`
 - `ReviewOnWorkPriorAdviceTest#shouldRaiseAProblemAgainWhenHephaestusClosedTheNoteThatGaveItsAdviceAsFixed`
@@ -606,7 +584,7 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere`
-- `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
+- `FeedbackThreadResolutionIntegrationTest#shouldResolveAThreadAcrossModels`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`
 
 ## Update — 2026-12-27: model calls for each person in a review

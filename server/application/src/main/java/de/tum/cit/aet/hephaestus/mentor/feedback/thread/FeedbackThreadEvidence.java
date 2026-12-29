@@ -25,18 +25,8 @@ class FeedbackThreadEvidence {
     private final ThreadEvidence results;
     private final ObjectMapper mapper;
 
-    /** What the lineage says about a note's problems now. */
-    enum Verdict {
-        /** Every cited problem is No longer present. */
-        GONE,
-        /** At least one cited problem is present: a later review found it as New, Unchanged or Updated. */
-        PRESENT,
-        /** Neither is proven: a problem has no usable lineage, or its chain to now is broken, {@code unchained}. */
-        UNKNOWN
-    }
-
-    /** A verdict and the results whose lineage decided it. */
-    record Standing(Verdict verdict, Set<UUID> deciding) {}
+    /** Whether every cited problem is gone, and the results whose lineage decided it. */
+    record Standing(boolean allGone, Set<UUID> deciding) {}
 
     /**
      * The problems that the note of one copy cites, from the composition support its revision was prepared with. Empty
@@ -69,7 +59,7 @@ class FeedbackThreadEvidence {
     }
 
     Standing standing(long workspaceId, List<UUID> cited) {
-        if (cited.isEmpty()) return new Standing(Verdict.UNKNOWN, Set.of());
+        if (cited.isEmpty()) return new Standing(false, Set.of());
         var rows = results.standing(workspaceId, cited);
         var deciding = new HashSet<UUID>();
         var gone = new HashSet<UUID>();
@@ -80,7 +70,6 @@ class FeedbackThreadEvidence {
             if (ProblemBaselineState.ABSENT.name().equals(row.comparison())) gone.add(row.problemId());
             else present = true;
         }
-        var verdict = present ? Verdict.PRESENT : gone.containsAll(cited) ? Verdict.GONE : Verdict.UNKNOWN;
-        return new Standing(verdict, Set.copyOf(deciding));
+        return new Standing(!present && gone.containsAll(cited), Set.copyOf(deciding));
     }
 }

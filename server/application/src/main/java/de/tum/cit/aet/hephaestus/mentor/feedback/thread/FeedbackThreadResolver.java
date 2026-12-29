@@ -65,8 +65,7 @@ class FeedbackThreadResolver {
             if (!held.contains(thread.getFeedbackId())) continue;
             if (resolutions.humanControlled(workspaceId, itemId, thread.getThreadRef())) continue;
             var cited = evidence.cited(workspaceId, thread.getReviewId(), thread.getFeedbackId(), thread.getPosition());
-            var verdict = evidence.standing(workspaceId, cited).verdict();
-            if (verdict == FeedbackThreadEvidence.Verdict.GONE) ask(workspaceId, itemId, developerId, thread);
+            if (evidence.standing(workspaceId, cited).allGone()) ask(workspaceId, itemId, developerId, thread);
             else withdrawUnstarted(workspaceId, itemId, thread);
         }
     }

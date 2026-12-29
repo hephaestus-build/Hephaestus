@@ -880,6 +880,58 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
+    void shouldCountAResolveConfirmedByRestoreWithoutAWrite() {
+        var first = sealed("restore1", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed(
+                "restore2",
+                30,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                cited -> CapturedTextProbe.Presence.GONE);
+        long workspaceId = scenario.workspace().getId();
+        UUID resolutionId = resolution(thread).getId();
+        assertThat(jdbc.queryForObject(
+                        "SELECT resolve_written FROM thread_message WHERE id=?", Boolean.class, resolutionId))
+                .isFalse();
+        ActionTestSupport.raiseBarrier(context, adapter);
+        provider.threads.put(thread, true);
+
+        var checks = ActionTestSupport.restoreChecksWith(context, adapter);
+        checks.runDue();
+        checks.runDue();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT seen AND NOT resolve_written FROM thread_message WHERE id=?",
+                        Boolean.class,
+                        resolutionId))
+                .containsExactly(true);
+        assertThat(provider.changes).isEmpty();
+        sealed("restore3", 20, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        assertThat(copies.findClosedAsFixed(workspaceId, List.of(copyOf(thread))))
+                .containsExactly(copyOf(thread));
+    }
+
+    @Test
+    void shouldHandAThreadToPeopleWhenItsWritingAccountReopensIt() {
+        var first = sealed("own1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed(
+                "own2",
+                20,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+
+        changed(thread, false, Threads.BOT);
+
+        assertThat(humanControlled(thread)).isTrue();
+        assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
+                .isEmpty();
+    }
+
+    @Test
     void shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent() {
         var first = sealed("t1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
