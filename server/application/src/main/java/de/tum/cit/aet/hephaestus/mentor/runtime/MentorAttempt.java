@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

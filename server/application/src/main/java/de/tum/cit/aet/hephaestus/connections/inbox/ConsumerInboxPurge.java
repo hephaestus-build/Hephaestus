@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;

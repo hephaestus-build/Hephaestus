@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;

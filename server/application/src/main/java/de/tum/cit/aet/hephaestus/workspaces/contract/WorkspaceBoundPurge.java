@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /**
  * Deletes rows that row security shows only to their workspace, in the transaction of a workspace purge.

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Set;
 
 /**
