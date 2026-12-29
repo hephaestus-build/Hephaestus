@@ -411,7 +411,7 @@ public class PersonDataService implements AccountErasure {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void run(UUID id) {
-        // A waiting request costs one query while a delete may still run; the copy fence stays free for captures.
+        // Check for running deletes before taking the copy fence so captures can continue.
         if (replies.stillDeleting(id)) {
             replies.postpone(id);
             return;

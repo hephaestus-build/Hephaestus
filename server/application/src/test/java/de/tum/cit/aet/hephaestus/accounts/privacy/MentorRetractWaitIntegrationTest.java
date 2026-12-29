@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -26,6 +27,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -127,6 +131,31 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         request))
                 .as("with no live action the wait checks again in 5 min")
                 .isGreaterThan((double) Duration.ofMinutes(4).toSeconds());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldObserveASettlementOnThisCheckOrTheNext(
+            boolean beforeRead, @Autowired RunningActions actions, @Autowired PersonDataReplyDeletions replies) {
+        UUID answer = deliveredAnswer();
+        UUID request = erase();
+        UUID retract = retractOf(answer);
+        var interleaved = Mockito.mock(RunningActions.class);
+        Mockito.when(interleaved.running(Mockito.anyCollection())).thenAnswer(call -> {
+            if (beforeRead) settle(retract, "DELIVERED", null);
+            var running = actions.running(call.getArgument(0));
+            if (!beforeRead) settle(retract, "DELIVERED", null);
+            return running;
+        });
+        var removals = new PersonDataExternalRemovals(applicationJdbc, interleaved);
+
+        boolean postpone = removals.stillRemoving(request);
+        assertThat(postpone).isEqualTo(!beforeRead);
+        assertThat(record(request, answer)).containsEntry("outcome", null);
+        if (postpone) replies.postpone(request);
+        personData.run(request);
+        assertState(request, "COMPLETE", null);
+        assertThat(records(request)).isEmpty();
     }
 
     @Test
@@ -871,18 +900,27 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
      * next check, while the step keeps waiting on the live one.
      */
     @Test
-    void shouldEndEveryPostThatNeedsTheGateWhileAnotherRetractIsStillLive() {
+    void shouldEndEveryPostThatNeedsTheGateWhileAnotherRetractIsStillLive(
+            @Autowired PersonDataExternalRemovals removals) {
         UUID overdue = deliveredAnswer();
         UUID gone = deliveredAnswer();
         UUID live = deliveredAnswer();
         UUID request = erase();
         assertState(request, "ERASING", "MENTOR_RETRACT");
+        assertThat(removals.stillRemoving(request)).isTrue();
         ageRecord(request, overdue, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
+        assertThat(removals.stillRemoving(request)).isFalse();
+        ageRecord(request, overdue, Duration.ZERO);
         UUID goneRetract = retractOf(gone);
         UUID goneAction = Objects.requireNonNull(
                 owner.queryForObject("SELECT action_id FROM mentor_effect WHERE id = ?", UUID.class, goneRetract));
+        endAction(goneRetract);
+        assertThat(removals.stillRemoving(request)).isFalse();
         owner.update("DELETE FROM mentor_effect WHERE id IN (?, ?)", gone, goneRetract);
         owner.update("DELETE FROM agent_action WHERE id = ?", goneAction);
+        assertThat(removals.stillRemoving(request)).isFalse();
+        assertThat(removals.removing(request, "mentor_effect")).isTrue();
+        ageRecord(request, overdue, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
 
         personData.run(request);
 
