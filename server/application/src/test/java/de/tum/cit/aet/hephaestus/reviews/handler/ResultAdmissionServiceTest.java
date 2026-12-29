@@ -185,7 +185,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .when(jobs.lockRunningAttempt(any(), anyLong(), any(), anyInt()))
                 .thenAnswer(call -> {
                     var held = mock(ReviewJobRepository.AnswerHold.class);
-                    when(held.getReviewId()).thenReturn(job.getReviewId());
+                    lenient().when(held.getReviewId()).thenReturn(job.getReviewId());
                     lenient().when(held.getCopyId()).thenReturn(job.getEvidenceCopyId());
                     lenient().when(held.isAdmitted()).thenReturn(ResultAdmissionService.isAdmitted(job));
                     lenient().when(held.isCaptured()).thenReturn(job.getCapture() != null);
