@@ -140,15 +140,13 @@ export const NamedRetryPending = meta.story({
 /** A detail that already says to try again is shown alone, with no second instruction after it. */
 export const ServerFaultWithOwnInstruction = meta.story({
 	args: {
-		title: "Couldn’t load the sync history",
 		error: {
 			status: 500,
 			detail:
 				"We could not finish that. Try again. If it keeps failing, contact your instance operator.",
 		},
 	},
-	play: async ({ args, canvas }) => {
-		canvas.getByText(args.title);
+	play: async ({ canvas }) => {
 		canvas.getByText(
 			"We could not finish that. Try again. If it keeps failing, contact your instance operator.",
 		);
@@ -162,7 +160,6 @@ export const ServerFaultWithOwnInstruction = meta.story({
  */
 export const Forbidden = meta.story({
 	args: {
-		title: "Couldn’t load the sync history",
 		error: { status: 403, detail: "You are not an admin of this workspace." },
 	},
 	play: async ({ canvas }) => {
