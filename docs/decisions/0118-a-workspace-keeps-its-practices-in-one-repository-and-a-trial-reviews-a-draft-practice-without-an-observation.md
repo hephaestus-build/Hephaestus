@@ -483,3 +483,9 @@ Revisit when:
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 No trial runs on a team item or a board.
+
+## One source contract — 2026-12-29
+
+This update supersedes the older contract example of 2026-11-22 and the rule about accepted pins of 2026-12-24.
+A practice names its sources and the capture quality it needs.
+A new source contract alone does not change the question that a trial answers.

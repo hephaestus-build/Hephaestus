@@ -245,9 +245,11 @@ If a review denies a use that a release permits, stop it with the actions in [Re
 10. [ ] Test every supported state, including valid empty evidence and applicable truncation or redaction.
 11. [ ] Use low-cardinality health metrics without workspace, repository, person, URL, or digest labels.
 12. [ ] Document the kill switch and operator remediation.
-13. [ ] Confirm that the affected practices' review-rule fingerprints change.
-      Their earlier claims then derive as stale, rather than continuing to read as current.
-      Nothing marks a claim stale by hand.
+13. [ ] If the meaning of the evidence changes, revise the criteria of each practice that reads the source.
+      When you publish the new version, choose **No** for **Is the expectation the same?**
+      Give a reason.
+      Select **Use this version**.
+      A catalog release alone does not make earlier observations historical.
 14. [ ] List each permitted use on the source.
 
 Each deployment records its own Art. 35 status and expansion restrictions in its DPIA.
