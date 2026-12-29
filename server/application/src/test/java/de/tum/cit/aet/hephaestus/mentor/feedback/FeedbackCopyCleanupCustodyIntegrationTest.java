@@ -78,7 +78,7 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
     private UUID receipt(Result result, String subject) {
         var job = data.job(result);
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 job,
                 result.getWorkspaceId(),
                 result.getId());

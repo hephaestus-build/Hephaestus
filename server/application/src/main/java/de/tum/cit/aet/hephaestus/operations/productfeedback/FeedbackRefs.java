@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackAccountRefDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackWorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class FeedbackRefs {
     private final AccountSummaryQuery accounts;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     Resolved resolve(
             Collection<? extends @Nullable Long> accountIds, Collection<? extends @Nullable Long> workspaceIds) {
@@ -28,7 +28,7 @@ class FeedbackRefs {
                 .forEach(a -> accountRefs.put(a.id(), new FeedbackAccountRefDTO(a.id(), a.displayName(), a.email())));
         Map<Long, FeedbackWorkspaceRefDTO> workspaceRefs = new HashMap<>();
         workspaces
-                .findAllByIds(present(workspaceIds))
+                .findAll(present(workspaceIds))
                 .values()
                 .forEach(
                         w -> workspaceRefs.put(w.id(), new FeedbackWorkspaceRefDTO(w.id(), w.slug(), w.displayName())));

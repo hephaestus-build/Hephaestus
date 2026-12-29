@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -95,7 +95,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private GitLabOrganizationLinkService organizationLinkService;
 
     @Mock
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Mock
     private WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
@@ -143,7 +143,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                 userRepository,
                 erased,
                 organizationLinkService,
-                actorSelector,
+                repositorySources,
                 gitLabProperties,
                 organizationMembershipListener,
                 SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));
@@ -198,7 +198,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveTheGroupOnTheConnectedInstanceWhenTheScopeHasAConnection() {
-            when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(TEST_PROVIDER_ID));
+            when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.of(TEST_PROVIDER_ID));
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP_PATH, TEST_PROVIDER_ID))
                     .thenReturn(Optional.of(testOrg));
 
@@ -207,7 +207,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveNothingWhenTheScopeHasNoConnectedInstance() {
-            when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.empty());
+            when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.empty());
 
             assertThat(service.connectedOrganization(SCOPE_ID, GROUP_PATH)).isEmpty();
             verifyNoInteractions(organizationRepository);
@@ -215,7 +215,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveNothingWhenTheGroupWasNotSyncedFromTheConnectedInstance() {
-            when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(TEST_PROVIDER_ID));
+            when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.of(TEST_PROVIDER_ID));
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP_PATH, TEST_PROVIDER_ID))
                     .thenReturn(Optional.empty());
 
@@ -628,7 +628,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                     userRepository,
                     erased,
                     organizationLinkService,
-                    actorSelector,
+                    repositorySources,
                     gitLabProperties,
                     null,
                     SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoredCredentials {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     /**
      * The active connection of this kind and its token.

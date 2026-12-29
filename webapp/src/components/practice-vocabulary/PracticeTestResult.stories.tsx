@@ -15,6 +15,21 @@ const meta = preview.meta({
 	},
 });
 export const NoProblems = meta.story({});
+export const DetailsWithheld = meta.story({
+	args: {
+		outcome: {
+			outcome: "NOT_MET",
+			summary: "",
+			explanation: "",
+			problems: [],
+			citations: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not met")).toBeVisible();
+		await expect(canvas.getByText("Details are not available right now.")).toBeVisible();
+	},
+});
 export const OneProblem = meta.story({
 	args: {
 		outcome: {

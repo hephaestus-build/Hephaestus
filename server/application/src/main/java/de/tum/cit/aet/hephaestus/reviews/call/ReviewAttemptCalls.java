@@ -29,14 +29,12 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -163,8 +161,12 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 };
         };
         if (refused != null) return refused;
-        if (!writerRefusesAi(job)) return null;
-        return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+        if (receipts.writerRefusesAi(job.id(), job.workspaceId(), readAttempt(job)))
+            return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+        // No model reads words that a team withdrew. The next attempt finds no version to capture and ends the review.
+        return !job.admitted() && receipts.submittedVersionEnded(job.workspaceId(), job.reviewId())
+                ? Refusal.INPUTS_OUTDATED
+                : null;
     }
 
     private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {
@@ -174,11 +176,13 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         .isPresent();
     }
 
-    private boolean writerRefusesAi(ReviewJobCall job) {
-        // The results of a sealed review were read under the capture of the attempt that sealed it. A composition reads
-        // that capture and captures nothing again.
+    /**
+     * The attempt whose capture the call reads. The results of a sealed review were read under the capture of the
+     * attempt that sealed it. A composition reads that capture and captures nothing again.
+     */
+    private static int readAttempt(ReviewJobCall job) {
         Integer sealed = job.admitted() ? job.admissionAttempt() : null;
-        return receipts.writerRefusesAi(job.id(), job.workspaceId(), sealed == null ? job.attempt() : sealed);
+        return sealed == null ? job.attempt() : sealed;
     }
 
     /**
@@ -209,7 +213,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         if (job == null
                                 || !job.isHeldBy(run, attempt.number())
                                 || !serves(models, job, model)
-                                || writerRefusesAi(job)) return Sent.ENDED;
+                                || receipts.writerRefusesAiHeld(job.id(), job.workspaceId(), readAttempt(job)))
+                            return Sent.ENDED;
                     }
                 }
                 left.set(true);
@@ -266,20 +271,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 .flatMap(job -> stepCalls.bill(job, attempt.number(), session));
     }
 
-    @Override
-    public @Nullable Integer rank(CallAttempt attempt, long practiceId) {
-        return job(attempt)
-                .map(job -> rankIn(job.input().assignments(), practiceId))
-                .orElse(null);
-    }
-
     private Optional<ReviewJobCall> job(CallAttempt attempt) {
         return jobs.findCall(attempt.id(), attempt.workspaceId());
-    }
-
-    private static @Nullable Integer rankIn(List<ReviewAssignmentId> assigned, long practiceId) {
-        for (int rank = 0; rank < assigned.size(); rank++)
-            if (assigned.get(rank).practiceId() == practiceId) return rank;
-        return null;
     }
 }

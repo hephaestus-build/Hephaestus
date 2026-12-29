@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -486,6 +486,16 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         return selectCopies(person, false).rows().stream()
                 .map(key -> UUID.fromString(key.columns().get("job_id")))
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    public Set<UUID> jobsNaming(PersonScope person) {
+        if (person.accountId() == null) return Set.of();
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT DISTINCT j.id FROM review_job j
+                JOIN review_person p ON (p.workspace_id,p.review_id)=(j.workspace_id,j.review_id)
+                WHERE p.account_id=?
+                """, UUID.class, person.accountId()));
     }
 
     @Override

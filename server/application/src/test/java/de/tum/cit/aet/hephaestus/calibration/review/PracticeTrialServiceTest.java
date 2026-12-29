@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -49,13 +48,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Trial access and version checks at the time of the request and each read (ADR 0118). */
 @Tag("unit")
@@ -64,11 +61,11 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     private final Practices practices = mock(Practices.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
@@ -79,7 +76,7 @@ class PracticeTrialServiceTest {
             reviews,
             trials,
             mock(WorkspaceAdminAssurance.class),
-            descriptors,
+            mock(ItemDescriptorRegistry.class),
             removals,
             sources,
             JsonMapper.builder().build(),
@@ -88,27 +85,29 @@ class PracticeTrialServiceTest {
     @BeforeEach
     void setUp() {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
-        when(items.require(WORKSPACE, ITEM))
-                .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null));
-        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER))).thenReturn(true);
+        when(items.require(WORKSPACE, ITEM)).thenReturn(WORK);
     }
 
     @Test
     void shouldHideTheTrialFromAnotherAdminWithoutAccessToTheRepository() {
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(individualWorkTrial()));
+        givenPracticeVersion();
+        var stale = service.get(WORKSPACE, TRIAL, REQUESTER);
+        clearInvocations(trials);
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(WORKSPACE, TRIAL, REQUESTER + 1))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThat(service.mayReadDetail(WORKSPACE, TRIAL, REQUESTER + 1)).isFalse();
+        assertThatThrownBy(() -> service.forClient(WORKSPACE, stale, REQUESTER + 1))
+                .isInstanceOf(EntityNotFoundException.class);
         verify(trials, never()).practices(WORKSPACE, TRIAL);
         verify(trials, never()).items(WORKSPACE, TRIAL);
     }
 
     @Test
     void shouldShowTheTrialToAnotherAdminWhoMayReadTheRepository() {
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.of(individualWorkTrial()));
         givenPracticeVersion();
-        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER + 1))).thenReturn(true);
 
         assertThat(service.get(WORKSPACE, TRIAL, REQUESTER + 1).id()).isEqualTo(TRIAL);
     }
@@ -116,7 +115,7 @@ class PracticeTrialServiceTest {
     @Test
     void shouldShowARemovedOutcomeWhenErasureClearsTheReportAndMembership() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of());
 
@@ -137,20 +136,13 @@ class PracticeTrialServiceTest {
     @Test
     void shouldRecheckTheErasureAndAudienceWhenBuildingTheClientResponse() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         long person = REQUESTER + 1;
         long colleague = person + 1;
-        when(trials.items(WORKSPACE, TRIAL))
-                .thenReturn(Stream.of(colleague, person)
-                        .map(developer -> new TrialItem(
-                                ReviewItemState.TRIED,
-                                null,
-                                JsonNodeFactory.instance.objectNode().put("developerId", developer)))
-                        .toList());
-        when(items.findAlsoRemoved(WORKSPACE, ITEM))
-                .thenReturn(
-                        Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));
+        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
+        when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
@@ -174,6 +166,34 @@ class PracticeTrialServiceTest {
                 .isFalse();
     }
 
+    @Test
+    void shouldReturnTheClearedReportWhenErasureFinishedAfterTheFirstRead() {
+        givenPracticeVersion();
+        var trial = individualWorkTrial();
+        var before = new Trial(
+                TRIAL,
+                trial.origin(),
+                REQUESTER,
+                trial.audience(),
+                ITEM,
+                trial.itemVersion(),
+                trial.versionKind(),
+                trial.status(),
+                null,
+                trial.createdAt(),
+                trial.completedAt(),
+                JsonMapper.builder().build().valueToTree(TrialReport.empty()),
+                false);
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(before));
+        var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
+        assertThat(loaded.outcomeRemoved()).isFalse();
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
+        assertThat(fresh.mayReadDetail()).isTrue();
+        assertThat(fresh.trial().outcomeRemoved()).isTrue();
+    }
+
     private static Trial individualWorkTrial() {
         return new Trial(
                 TRIAL,
@@ -187,7 +207,8 @@ class PracticeTrialServiceTest {
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
-                null);
+                null,
+                false);
     }
 
     private void givenPracticeVersion() {
@@ -202,9 +223,6 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldPassOnTheCaptureFailureOfWorkThatCannotBeRead() {
-        var descriptor = mock(ItemDescriptor.class, RETURNS_DEEP_STUBS);
-        when(descriptor.reviewCapabilities().triable()).thenReturn(true);
-        when(descriptors.descriptorFor(new ItemKind("scm.pull_request"))).thenReturn(Optional.of(descriptor));
         var removed = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The pull request was deleted");
         when(reviews.request(any())).thenThrow(removed);
 

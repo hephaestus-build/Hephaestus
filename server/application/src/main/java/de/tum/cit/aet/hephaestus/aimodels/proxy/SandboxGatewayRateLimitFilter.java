@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.RateLimitResponse;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
@@ -34,7 +34,7 @@ public final class SandboxGatewayRateLimitFilter extends OncePerRequestFilter {
     private final RequestMatcher exempt;
 
     SandboxGatewayRateLimitFilter(
-            AuthRateLimitProperties.Limit limit,
+            BucketLimit limit,
             BucketResolver bucketResolver,
             ObjectMapper objectMapper,
             ProxyAccounting accounting,

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 

@@ -100,6 +100,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider gitProvider;
     private Repository repository;
 
+    private long workspaceId;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -137,7 +139,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     @Test
@@ -151,7 +153,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         PullRequest elsewhere = persistPullRequest(10, OTHER_SHA);
 
-        handle(checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
+        handleIn(workspaceId, checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
 
         PullRequest checked = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(checked.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
@@ -165,12 +167,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     void shouldRecordACommitStatusWithoutUndoingAFailedSuite() throws Exception {
         PullRequest pr = persistPullRequest(9, CHECKED_SHA);
 
-        handle(statusHandler, load("status", GitHubStatusEventDTO.class));
+        handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
                 .isEqualTo(CheckState.SUCCESS);
 
-        handle(checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
-        handle(statusHandler, load("status", GitHubStatusEventDTO.class));
+        handleIn(workspaceId, checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
+        handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
 
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
                 .isEqualTo(CheckState.FAILURE);
@@ -190,7 +192,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRunsRecorder,
                 transactionTemplate);
 
-        handle(handler, load("status", GitHubStatusEventDTO.class));
+        handleIn(workspaceId, handler, load("status", GitHubStatusEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckRuns()).isNotNull().satisfies(runs -> {
@@ -219,7 +221,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 new ClassPathResource("github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) skipped.path("check_suite")).put("conclusion", "skipped");
 
-        handle(handler, objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckRuns())
@@ -252,7 +254,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 new ClassPathResource("github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) own.path("check_suite")).putObject("app").put("id", 4242);
 
-        handle(handler, objectMapper.treeToValue(own, GitHubCheckSuiteEventDTO.class));
+        handleIn(workspaceId, handler, objectMapper.treeToValue(own, GitHubCheckSuiteEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
         assertThat(stored.getHeadCheckState()).isNull();

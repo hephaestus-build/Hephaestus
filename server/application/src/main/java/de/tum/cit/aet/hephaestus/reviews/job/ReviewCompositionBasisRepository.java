@@ -17,6 +17,8 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
 
     Optional<ReviewCompositionBasis> findByWorkspaceIdAndJobId(long workspaceId, UUID jobId);
 
+    boolean existsByWorkspaceIdAndJobId(long workspaceId, UUID jobId);
+
     /** What vouches for a job's retained inputs, without the files. */
     interface Custody {
         UUID getCopyId();
@@ -32,7 +34,7 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
 
         Instant getExpiresAt();
 
-        /** The {@code copies} column, as JSON text: the staged captures that the inputs also hold. */
+        /** The {@code copies} column, as JSON text: the captures that the inputs also hold. */
         String getCopies();
     }
 

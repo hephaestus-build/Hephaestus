@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
@@ -245,7 +246,7 @@ public class PullRequestContentSource {
         }
         if (prepared != null) {
             // Commit words stay personal CORE records; the authorized DIFF plan supplies their pinned range.
-            if (selectedKinds.contains(CORE)) storeCommits(files, prepared);
+            if (selectedKinds.contains(CORE)) storeCommits(files, prepared, capture);
             String version = Objects.requireNonNull(metadata.base()) + ":" + prepared.head();
             if (selectedKinds.contains(DIFF)) {
                 var changedPaths = gitRepositoryManager.changedPaths(prepared.key(), prepared.base(), prepared.head());
@@ -335,12 +336,13 @@ public class PullRequestContentSource {
         }
     }
 
-    private void storeCommits(Map<String, byte[]> files, ReviewRepositoryPreparer.PreparedReview prepared) {
+    private void storeCommits(
+            Map<String, byte[]> files, ReviewRepositoryPreparer.PreparedReview prepared, ScmCaptureContext capture) {
         var root = objectMapper.createObjectNode();
         var commits = root.putArray("commits");
         long[] bytes = {0};
         gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.base(), prepared.head(), commit -> {
-            ObjectNode record = commitRecord(commit);
+            ObjectNode record = commitRecord(commit, capture);
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)
                 throw new ItemCaptureException(
@@ -354,10 +356,14 @@ public class PullRequestContentSource {
         files.put(COMMITS_FILE, captured);
     }
 
-    private ObjectNode commitRecord(CommitDetails commit) {
+    private ObjectNode commitRecord(CommitDetails commit, ScmCaptureContext capture) {
         var record = objectMapper.createObjectNode();
         record.put("sha", commit.sha());
-        record.put("message", withoutTrailerAddresses(commit.rawMessage()));
+        var message = withoutTrailerAddresses(commit.rawMessage());
+        record.put("message", message);
+        var references = new IssueReferences(capture);
+        references.collect("message", message);
+        references.recordOccurrences(record);
         putName(record, "author", commit.authorName());
         record.put("authoredAt", commit.authoredAt().toString());
         putName(record, "committer", commit.committerName());
@@ -391,7 +397,7 @@ public class PullRequestContentSource {
         if (!NAME_THAT_IS_AN_ADDRESS.matcher(name.strip()).matches()) record.put(field, name);
     }
 
-    private static String withoutTrailerAddresses(String message) {
+    static String withoutTrailerAddresses(String message) {
         return TRAILER.matcher(message)
                 .replaceAll(trailer -> Matcher.quoteReplacement(trailer.group("key")
                         + ADDRESS.matcher(trailer.group("people")).replaceAll("")));

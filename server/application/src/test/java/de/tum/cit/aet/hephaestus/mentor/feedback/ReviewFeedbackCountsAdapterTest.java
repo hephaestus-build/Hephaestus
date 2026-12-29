@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -19,7 +18,8 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
     private static final long WS = 7L;
 
     private final ReviewFeedbackCountQuery query = mock(ReviewFeedbackCountQuery.class);
-    private final ReviewFeedbackCounts counts = new ReviewFeedbackCountsAdapter(query);
+    private final ReviewFeedbackCounts counts =
+            new ReviewFeedbackCountsAdapter(query, mock(FeedbackFiguresRepository.class));
 
     // One owner has states a developer sees and states only staff sees, one has only states that staff sees, and one
     // has no feedback.
@@ -53,8 +53,8 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
 
         assertThat(counts.byReview(WS, ids))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        mixed, new ReviewFeedbackCountsDTO(0, 2, 0, 3, 0, 0, 1),
-                        hiddenOnly, new ReviewFeedbackCountsDTO(0, 0, 0, 0, 4, 1, 0)));
+                        mixed, new ReviewFeedbackCounts.Counts(0, 2, 0, 3, 0, 0, 1),
+                        hiddenOnly, new ReviewFeedbackCounts.Counts(0, 0, 0, 0, 4, 1, 0)));
     }
 
     @Test
@@ -63,7 +63,7 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
 
         assertThat(counts.byResult(WS, ids))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        mixed, new ReviewFeedbackCountsDTO(5, 0, 1, 0, 0, 2, 0),
-                        hiddenOnly, new ReviewFeedbackCountsDTO(0, 0, 0, 3, 0, 0, 0)));
+                        mixed, new ReviewFeedbackCounts.Counts(5, 0, 1, 0, 0, 2, 0),
+                        hiddenOnly, new ReviewFeedbackCounts.Counts(0, 0, 0, 3, 0, 0, 0)));
     }
 }

@@ -18,23 +18,20 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-/**
- * The trials that Reviews stores for Calibration. Calibration checks the origin and the reader before it reads a trial's
- * practices or items.
- */
+/** The trials that Reviews stores for Calibration. */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
     Optional<UUID> replay(long workspaceId, UUID key, String digest);
 
-    Optional<Trial> find(long workspaceId, UUID reviewId);
-
-    /** The admin who started the trial, and every admin who may read the repository of the work that it read. */
-    boolean mayRead(long workspaceId, Trial trial, long accountId);
+    /** The trial, if this account may read it. */
+    Optional<Trial> find(long workspaceId, UUID reviewId, long accountId);
 
     /** In practice id order. */
     List<TrialPractice> practices(long workspaceId, UUID reviewId);
 
     /** In practice id order, then item id order. */
+    List<Long> people(long workspaceId, UUID reviewId);
+
     List<TrialItem> items(long workspaceId, UUID reviewId);
 
     /** The trials of these versions, also after a trial's report expired. */
@@ -72,7 +69,8 @@ public interface TrialReviews {
             @Nullable ReviewStopReason stopReason,
             Instant createdAt,
             @Nullable Instant completedAt,
-            @Nullable JsonNode report) {
+            @Nullable JsonNode report,
+            boolean detailWithheld) {
         public Trial {
             report = report == null ? null : report.deepCopy();
         }

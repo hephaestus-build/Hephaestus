@@ -5,8 +5,7 @@
  * <p>The aggregate roots ({@code Workspace}, {@code Membership}) and the membership service live in
  * the implicit root API. Sub-packages expose narrow {@link
  * org.springframework.modulith.NamedInterface} contracts: {@code context} (tenancy ThreadLocal +
- * scoped controllers), {@code authorization} (method-security annotations), {@code settings}
- * (per-team overrides), {@code spi} (workspace-lifecycle inversion points).
+ * scoped controllers), {@code authorization} (method-security annotations), {@code spi} (workspace-lifecycle inversion points).
  *
  * <p>Lifecycle events consumed cross-module live in {@code workspaces.event}, because Workspaces may not depend on a module that consumes them.
  */
@@ -25,6 +24,7 @@
             "accounts::authority",
             "accounts::authority-spi",
             "accounts::auditlog",
+            "accounts::contract",
             "accounts::current-account",
             "accounts::event",
             "accounts::identity",
@@ -32,12 +32,12 @@
             "accounts::mcp-spi",
             "accounts::operator-statement",
             "accounts::person-data",
-            "platform::counts",
             "platform::errors",
             "platform::evaluation",
             "platform::logging",
             "platform::metric-names",
             "platform::persistence",
+            "platform::ratelimit",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

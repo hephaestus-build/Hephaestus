@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
@@ -38,10 +39,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import jakarta.persistence.EntityManager;
@@ -143,6 +146,66 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
         choose(AiChoice.NO_AI);
         assertThat(permission.ask(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+        assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+    }
+
+    @Test
+    void shouldStopWhenTheAuthorOfARunningReviewIsGone() {
+        var pending = review(author);
+        var run = run(pending);
+        assertThat(permission.ask(run)).isInstanceOf(May.class);
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "DELETE FROM review_person WHERE workspace_id=? AND review_id=?",
+                                workspace,
+                                pending.review().getId()))
+                .isOne();
+
+        assertThat(permission.ask(run)).isEqualTo(new Never(Why.GONE, null));
+        assertThat(held(run)).isEqualTo(new Never(Why.GONE, null));
+    }
+
+    @Test
+    void shouldContinueWhenTheAssigneeOfAPracticeWithheldBeforeTheJobLeaves() {
+        long assignee = Objects.requireNonNull(data.member(workspace).getId());
+        var pending = review(author);
+        var practice = anotherPractice(AboutRole.ASSIGNEE);
+        admissions.withheld(pending, "READINESS_REFUSED", practice);
+        data.freeze(pending.review(), assignee, practice);
+        var run = run(pending);
+
+        assertThat(jobs.findReviewedPeople(run.id(), workspace))
+                .extracting(ReviewJobRepository.ReviewedPerson::getAccountId)
+                .containsExactly(author);
+
+        write(Writer.LEAVES, assignee);
+        assertThat(permission.ask(run)).isInstanceOf(May.class);
+        assertThat(held(run)).isInstanceOf(May.class);
+    }
+
+    @Test
+    void shouldHoldTheAssigneesChoiceWhenCaptureWithheldTheirOnlyPractice() {
+        long assignee = Objects.requireNonNull(data.member(workspace).getId());
+        var pending = review(author);
+        assigned(pending, assignee, AboutRole.ASSIGNEE);
+        assertThat(jdbc.update("""
+                UPDATE review_practice SET status='WITHHELD', reason='READINESS_REFUSED'
+                WHERE workspace_id=? AND review_id=? AND about='ASSIGNEE'
+                """, workspace, pending.review().getId())).isOne();
+        var run = run(pending);
+        assertThat(jobs.findReviewedPeople(run.id(), workspace))
+                .extracting(ReviewJobRepository.ReviewedPerson::getAccountId)
+                .containsExactlyInAnyOrder(author, assignee);
+
+        var choice = meetings.meet(Tx.stopping(() -> held(run), LAST_LOCK), Tx.running(() -> {
+            write(Writer.CHOOSES_NO_AI, assignee);
+            return true;
+        }));
+        assertThat(choice.first()).isInstanceOf(May.class);
+        assertThat(choice.secondWaited())
+                .as("the choice waits for the held permission")
+                .isTrue();
         assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
     }
 
@@ -550,19 +613,24 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer) {
-        var practice = versions.create(new PracticeVersionService.NewPractice(
+        assigned(pending, developer, developer == null ? null : AboutRole.AUTHOR);
+    }
+
+    private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer, @Nullable AboutRole role) {
+        admissions.assigned(
+                new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), developer),
+                anotherPractice(role));
+    }
+
+    private Practice anotherPractice(@Nullable AboutRole role) {
+        return versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "another-" + UUID.randomUUID().toString().substring(0, 8),
                 scenario.item().getKind(),
-                // A practice about nobody in particular is the one whose assignment names nobody.
-                developer == null
-                        ? DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)
-                        : DefinitionTestFixtures.definition(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), role),
                 null,
                 1,
                 author));
-        admissions.assigned(
-                new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), developer), practice);
     }
 
     /** As the review was before its first claim. */

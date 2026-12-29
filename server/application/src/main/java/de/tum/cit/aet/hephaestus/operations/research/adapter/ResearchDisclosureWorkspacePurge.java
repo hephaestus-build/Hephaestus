@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.research.adapter;
 
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import org.springframework.stereotype.Component;
 

@@ -118,7 +118,6 @@ import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -229,44 +228,16 @@ class LlmProxyServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTakeOneStepAndItsPractice() {
+    void shouldTakeOnlyTheStepForAReviewWorkflowCall() {
         var headers = new HttpHeaders();
         assertThat(ProxyCallLedger.namedSession(headers)).isNull();
-        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
         headers.set(ProxyCallLedger.STEP_HEADER, "1-1-1-1-1");
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
         var step = UUID.randomUUID();
         headers.set(ProxyCallLedger.STEP_HEADER, step.toString());
-        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, 1));
-        headers.remove(ProxyCallLedger.PRACTICE_HEADER);
-        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        for (String invalid : List.of("", "0", "-1", "1,2", "99999999999999999999")) {
-            headers.set(ProxyCallLedger.PRACTICE_HEADER, invalid);
-            assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-        }
-        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
+        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, null));
         headers.add(ProxyCallLedger.STEP_HEADER, UUID.randomUUID().toString());
         assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
-    }
-
-    @Test
-    void shouldAskForRoomInTheNameOfThePracticeThatTheCallNames() {
-        var routing = routing("openai-completions");
-        authenticate(routing);
-        var headers = new HttpHeaders();
-        headers.add("X-Agent-Practice", "31");
-        when(attemptCalls.acquire(eq(routing), any(), eq(31L)))
-                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, AttemptCallGuard.PRACTICE_WITHOUT_MODEL));
-
-        assertThatThrownBy(() -> controller.proxy(
-                        request("POST", "/internal/llm/chat/completions"),
-                        new MockHttpServletResponse(),
-                        headers,
-                        jsonBody()))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(resolver, callLedger);
     }
 
     @Test
@@ -1100,6 +1071,24 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
         }
 
+        @Test
+        void shouldRefuseABusyReviewBeforeItClaimsAProviderCall() throws Exception {
+            fenceOfEachSend(_ -> {
+                throw new ProxyRoutingService.ModelRequestRefused(true);
+            });
+            authenticate(streamingRouting());
+            var answer = Objects.requireNonNull(streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
+
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("CONTEXT_BUSY");
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
         /** What refused the call has passed by the time its reason is asked: the call asks again and never leaves here. */
         @Test
         void shouldLetACallAskAgainWhenNothingRefusesItAnyMore() throws Exception {
@@ -1140,7 +1129,11 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         private ResponseEntity<?> reviewWithFence(Consumer<Runnable> fence) throws Exception {
-            fenceOfEachSend(fence);
+            var checks = new AtomicInteger();
+            fenceOfEachSend(handoff -> {
+                if (checks.getAndIncrement() == 0) handoff.run();
+                else fence.accept(handoff);
+            });
             ProxyRouting routing = streamingRouting();
             authenticate(routing);
             stubCredential(
@@ -2188,6 +2181,26 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldReturnBadGatewayWhenTheEarlyFenceCheckFails() {
+            ProxyRouting routing = streamingRouting();
+            authenticate(routing);
+            fenceOfEachSend(_ -> {
+                throw new IllegalStateException("The check failed");
+            });
+
+            ResponseEntity<?> answer = streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(answer).isNotNull();
+            assertThat(answer.getStatusCode().value()).isEqualTo(502);
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        @Test
         @DisplayName(
                 "a call past its attempt's cap of calls in flight is refused before the provider and may ask again")
         void shouldRefuseTheCallWhenItsAttemptHasItsMostCallsInFlight() {
@@ -2206,6 +2219,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
             assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
                     .isEqualTo("CALLS_IN_FLIGHT");
+            verify(routingService, never()).sendFence(any());
             assertThat(upstream.getRequestCount()).isZero();
             assertThat(streamingMeterRegistry
                             .counter(AgentMetrics.LLM_PROXY_REFUSED, "refusal", "calls_in_flight")

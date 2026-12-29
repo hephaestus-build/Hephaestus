@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CaptureExpiryRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 @WorkspaceAgnostic("Expiry deletes the due versions of every workspace")
 class CapturedWorkExpirySweeper {
     private static final Logger log = LoggerFactory.getLogger(CapturedWorkExpirySweeper.class);
@@ -33,8 +31,14 @@ class CapturedWorkExpirySweeper {
     static final Duration BUDGET = Duration.ofMinutes(4);
 
     private final CapturedVersionRepository versions;
-    private final CaptureExpiryRuns runs;
+    private final CleanupRuns.Cleanup cleanup;
     private final Clock clock;
+
+    CapturedWorkExpirySweeper(CapturedVersionRepository versions, CleanupRuns runs, Clock clock) {
+        this.versions = versions;
+        this.cleanup = runs.cleanup("captured_work_expiry");
+        this.clock = clock;
+    }
 
     @Scheduled(cron = "0 25 * * * *")
     @SchedulerLock(name = "captured-work-expiry-sweep", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
@@ -53,10 +57,10 @@ class CapturedWorkExpirySweeper {
                 deleted += batch;
             } while (batch == BATCH && clock.instant().isBefore(deadline));
             // A full last batch means that due versions may remain for the next run.
-            runs.captureExpiryEnded(deleted, batch < BATCH);
+            cleanup.ended(deleted, batch < BATCH);
             if (deleted > 0) log.info("captured.expiry: deleted {} version(s) past their expiry date", deleted);
         } catch (RuntimeException e) {
-            runs.captureExpiryFailed(deleted);
+            cleanup.failed(deleted);
             throw e;
         }
     }

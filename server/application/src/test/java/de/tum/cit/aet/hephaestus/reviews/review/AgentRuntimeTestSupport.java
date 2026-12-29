@@ -47,10 +47,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -210,45 +211,30 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     void useProgram(long workspace, Practice practice) {
-        useProgram(workspace, practice, "export {};\n", List.of(), List.of(step("title", "CODE")));
+        useProgram(
+                workspace,
+                practice,
+                "export default async () => ({status: \"MET\"});\n",
+                Map.of("models", List.of()),
+                List.of("Check title"));
     }
 
     /** A package that reads, asks the review model and decides in code. Another {@code program} is another version. */
     PracticeVersion useModelProgram(long workspace, Practice practice, String program) {
-        return useProgram(
-                workspace,
-                practice,
-                program,
-                List.of("review-agent"),
-                List.of(step("work", "READ"), step("judge", "AGENT"), step("title", "CODE")));
-    }
-
-    private static Map<String, String> step(String name, String kind) {
-        return Map.of("name", name, "label", "Check " + name, "kind", kind);
+        return useProgram(workspace, practice, program, Map.of(), List.of("Check work", "Check judge", "Check title"));
     }
 
     private PracticeVersion useProgram(
-            long workspace,
-            Practice practice,
-            String program,
-            List<String> modelPurposes,
-            List<Map<String, String>> steps) {
+            long workspace, Practice practice, String program, Map<String, ?> models, List<String> phases) {
         var definition = currentDefinition(workspace, practice);
-        var check = mapper.createObjectNode().put("itemKind", practice.getKind().value());
-        modelPurposes.forEach(check.putArray("modelPurposes")::add);
-        var manifest = mapper.writeValueAsString(Map.of(
-                "format",
-                "hephaestus.workflow/1",
-                "name",
-                "Check title",
-                "runsTogether",
-                true,
-                "steps",
-                steps,
-                "practices",
-                Map.of("title", check)));
+        var meta = new LinkedHashMap<String, Object>(models);
+        meta.put("name", "Check title");
+        meta.put("phases", phases.stream().map(phase -> Map.of("title", phase)).toList());
         long workflow = packages.save(
-                workspace, "check-title", Map.of("workflow.json", manifest, "workflow.ts", program), null);
+                workspace,
+                "check-title",
+                Map.of("workflow.ts", "export const meta = " + mapper.writeValueAsString(meta) + ";\n" + program),
+                null);
         return practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "title"), null);
     }
 
@@ -510,7 +496,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     private String state(UUID reviewId) {
         return jdbc.queryForList("""
-                        SELECT j.status, j.processing_status, j.exit_code, j.error_message, r.state, r.stop_reason,
+                        SELECT j.status, j.processing_status, j.error_message, r.state, r.stop_reason,
                             v.status AS review_status, v.stop_reason AS review_stop_reason
                         FROM review_job j JOIN agent_run r ON r.id = j.run_id JOIN review v ON v.id = j.review_id
                         WHERE j.review_id = ?

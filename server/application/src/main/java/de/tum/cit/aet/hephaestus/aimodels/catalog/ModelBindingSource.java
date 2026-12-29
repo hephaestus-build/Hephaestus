@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import org.jspecify.annotations.Nullable;
 
 /**

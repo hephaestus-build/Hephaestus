@@ -288,7 +288,7 @@ GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagn
 DO $$
 DECLARE
     -- The one home of the allowlist. Left out on purpose: every JSON column (inputs, captures, outputs, reports,
-    -- checks, details, staged payloads, authorization stamps, call failures), every message or error text, every
+    -- checks, details, authorization stamps, call failures), every message or error text, every
     -- name, description and note, every model ID, cost and payer, every person and actor reference except who asked
     -- for a review, every URL and base URL, every credential, and every row of a person's private conversation.
     allowed CONSTANT jsonb := $allowed$ {
@@ -296,7 +296,7 @@ DECLARE
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
             "deferred_until", "created_at", "started_at", "ended_at"],
         "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
-            "processing_status", "cancellation_reason", "exit_code", "admission_attempt", "call_pool_id",
+            "processing_status", "cancellation_reason", "admission_attempt", "call_pool_id",
             "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
             "execution_started_at", "completed_at", "scan_call_until"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
@@ -306,7 +306,7 @@ DECLARE
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
             "items_listed", "listing_complete", "sealed_feedback_mode"],
         "review_item": ["review_id", "practice_id", "item_id", "workspace_id", "item_version", "state", "reason",
-            "result_id", "job_id", "attempted_at", "staged_attempt"],
+            "job_id", "attempted_at"],
         "review_batch": ["id", "workspace_id", "kind", "origin", "schedule_id", "status", "pause_reason", "from_at",
             "to_at", "estimated_items", "submitted_count", "skipped_count", "failed_count", "created_at", "started_at",
             "finished_at", "updated_at"],
@@ -342,7 +342,7 @@ DECLARE
             "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
             "window_first_token_ms", "window_samples", "created_at", "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
-            "session_rank", "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
+            "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
             "granted_at", "renewed_at", "closed_at"]
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;

@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -117,14 +117,13 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         long connectionId = Objects.requireNonNull(connection.getId());
         var workspace = workspace(connection);
         var held = held(connection);
-        var route = new GitLabWebhookRoute(
+        var route = GitLabProofFixture.route(
                 connectionId,
                 Objects.requireNonNull(workspace.getId()),
                 gitLab.defaultServerUrl(),
                 GROUP,
                 Objects.requireNonNull(held.registration()),
-                held.single().orElseThrow().id(),
-                null);
+                held.single().orElseThrow().id());
         String keyId = routingMac(key, "hephaestus-gitlab-route-key").substring(0, 16);
         String routeId = routingMac(key, "hephaestus-gitlab-route-id\n" + route.canonical())
                 .substring(0, 22);
@@ -132,7 +131,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 "/webhooks/gitlab/connections/" + connectionId + "/" + keyId + "/" + routeId,
                 Map.of(
                         signatureHeader(),
-                        token(route, keyId, key),
+                        token(routes.issue(route).token(), keyId, key),
                         "X-Gitlab-Event",
                         hook,
                         "X-Gitlab-Event-UUID",
@@ -142,10 +141,10 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 body);
     }
 
-    /** The token that the server issues for {@code route}, signed with {@code key}. */
-    private String token(GitLabWebhookRoute route, String keyId, String key) {
+    /** The token of the server, signed with the key of the test. */
+    private String token(String token, String keyId, String key) {
         try {
-            var issued = SignedJWT.parse(routes.issue(route).token());
+            var issued = SignedJWT.parse(token);
             var signed = new SignedJWT(
                     new JWSHeader.Builder(issued.getHeader()).keyID(keyId).build(), issued.getJWTClaimsSet());
             signed.sign(new MACSigner(key));

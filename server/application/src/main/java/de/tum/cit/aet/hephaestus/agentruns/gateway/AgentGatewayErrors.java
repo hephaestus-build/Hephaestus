@@ -65,7 +65,7 @@ public class AgentGatewayErrors {
 
     /**
      * A write waited past the pool's lock bound, or lost a deadlock: the sandbox calls again ({@code pi-runner-retry}
-     * and gateway-run.ts retry a {@code 503}). A {@code 409} would read as a refusal and stop the run.
+     * and the review driver retry a {@code 503}). A {@code 409} would read as a refusal and stop the run.
      */
     @ExceptionHandler(PessimisticLockingFailureException.class)
     ProblemDetail busy(PessimisticLockingFailureException busy) {

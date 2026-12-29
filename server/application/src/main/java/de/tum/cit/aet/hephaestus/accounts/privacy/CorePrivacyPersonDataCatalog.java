@@ -57,11 +57,31 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
     /** Holds the requests about a person, the one that selects it included. */
     static final String REQUEST = "person_data_request";
 
-    private static final String PUBLICATION_SUBJECT = """
-        EXISTS (
+    /**
+     * The stored events that go with the person: addressed to their account, about their exact identity, or a review
+     * command that they wrote. The command names its author by provider and native id only, so an identity with a team
+     * is never its author. Accounts cannot use the event's class, so its name stands here.
+     */
+    private static final String PUBLICATION_OF_PERSON = """
+        (t.serialized_event::jsonb ->> 'accountId' = CAST(:account AS text)
+         OR t.serialized_event::jsonb ->> 'recipientAccountId' = CAST(:account AS text)
+         OR EXISTS (
             SELECT 1 FROM jsonb_array_elements(CAST(:identities AS jsonb)) AS identity(value)
             WHERE identity.value = t.serialized_event::jsonb -> 'subjectIdentity'
-        )
+         )
+         OR (t.event_type = 'de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent' AND EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+                AS author("providerId" text, subject text, "teamId" text)
+            WHERE author."providerId" = t.serialized_event::jsonb ->> 'providerId'
+              AND author.subject = t.serialized_event::jsonb ->> 'authorNativeId'
+              AND author."teamId" IS NULL
+         )))
+        """;
+
+    /** The role-change notices that name the person. One to somebody else stays, without the person's ids. */
+    private static final String PUBLICATION_NAMING_PERSON = """
+        (t.serialized_event::jsonb #>> '{change,accountId}' = CAST(:account AS text)
+         OR t.serialized_event::jsonb #>> '{change,actorAccountId}' = CAST(:account AS text))
         """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -362,12 +382,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "event_publication",
                         "event_publication",
-                        "(t.serialized_event::jsonb)->>'accountId' = CAST(:account AS text) OR"
-                                + " (t.serialized_event::jsonb)->>'recipientAccountId' = CAST(:account"
-                                + " AS text) OR "
-                                + PUBLICATION_SUBJECT + " OR"
-                                + " (t.serialized_event::jsonb) #>> '{change,accountId}' = CAST(:account AS text) OR"
-                                + " (t.serialized_event::jsonb) #>> '{change,actorAccountId}' = CAST(:account AS text)",
+                        PUBLICATION_OF_PERSON + " OR " + PUBLICATION_NAMING_PERSON,
                         "id,event_type,publication_date,completion_date,status",
                         "id",
                         "",
@@ -375,18 +390,13 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         var bindings = parameters(frozenScope, mapper);
-                        int removed = jdbc.update("""
-                            DELETE FROM event_publication t
-                            WHERE t.serialized_event::jsonb ->> 'accountId' = CAST(:account AS text)
-                               OR t.serialized_event::jsonb ->> 'recipientAccountId' = CAST(:account AS text)
-                               OR
-                            """ + PUBLICATION_SUBJECT, bindings);
+                        int removed =
+                                jdbc.update("DELETE FROM event_publication t WHERE " + PUBLICATION_OF_PERSON, bindings);
                         int anonymized = jdbc.update("""
                             UPDATE event_publication t SET serialized_event = jsonb_set(t.serialized_event::jsonb,
                                 '{change}', redact_role_change(t.serialized_event::jsonb -> 'change', :account))::text
-                            WHERE t.serialized_event::jsonb #>> '{change,accountId}' = CAST(:account AS text)
-                               OR t.serialized_event::jsonb #>> '{change,actorAccountId}' = CAST(:account AS text)
-                            """, bindings);
+                            WHERE
+                            """ + PUBLICATION_NAMING_PERSON, bindings);
                         return (long) removed + anonymized;
                     }
                 },

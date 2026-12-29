@@ -94,9 +94,6 @@ public class CommandAnswers {
                 failed && ended.did() == FeedbackReviews.CommentedReview.Did.REVIEWED
                         ? "Hephaestus reviewed this " + work + " but could not write its comment."
                         : "Hephaestus reviewed this " + work + " and has no comment to post here.";
-            case KEPT_EVERY_RESULT ->
-                "Nothing that the practices read has changed since the last review, so Hephaestus did not review this "
-                        + work + " again. Its observations still stand.";
             case NOT_REVIEWED ->
                 "Hephaestus could not review this " + work + " this time, so it has no new feedback."
                         + " The review in Hephaestus says why.";

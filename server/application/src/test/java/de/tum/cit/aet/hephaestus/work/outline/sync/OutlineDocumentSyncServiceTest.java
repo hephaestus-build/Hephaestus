@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -1284,7 +1284,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     private void applyDeletion(OutlineEventType type, String id, @Nullable Instant at) {
         new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200))
-                .applyDeletion(REF.ref(), new OutlineDeletion(type, id, at), EventSteps.untracked());
+                .applyDeletion(new Removal(REF.ref(), type, id, at), EventSteps.untracked());
     }
 
     @Test

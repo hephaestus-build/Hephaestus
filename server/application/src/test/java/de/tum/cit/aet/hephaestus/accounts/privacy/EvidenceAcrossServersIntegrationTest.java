@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -37,11 +38,12 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailuresFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -51,10 +53,13 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -227,7 +232,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void aServerWithoutTheCapturedFolderRebuildsItAndVerifiesTheExactQuote() throws Exception {
+    void aServerWithoutTheCapturedFolderRebuildsItAndVerifiesTheExactSource() throws Exception {
         var job = runningJob("evidence-rebuild");
         var a = new Server(temporary.resolve("a"), job);
         var b = new Server(temporary.resolve("b"), job);
@@ -239,9 +244,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
             assertThat(b.reads.readText(recorded, "repos/reviewed/src/App.java", sourceSha))
                     .contains(SOURCE);
-            assertThat(b.reads.containsUtf8AtLines(
-                            recorded, "repos/reviewed/src/App.java", sourceSha, "class App {}", 1, 1))
-                    .contains(true);
             assertThat(b.reads.readText(
                             recorded,
                             "context/item.json",
@@ -263,17 +265,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             var identity = new AdmissionIdentity(
                     recorded.getId(), recorded.getWorkspaceId(), recorded.getAttempt(), recorded.getRunId());
 
-            // Staging always reads the folder, so it builds it first. Another review id then refuses the request.
-            var staging = new Replica("stage", recorded);
-            assertThatThrownBy(() -> staging.admission.stage(
-                            identity,
-                            new AdmissionRequestDTO(
-                                    SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                                    UUID.randomUUID(),
-                                    recorded.getId(),
-                                    recorded.getAttempt(),
-                                    List.of(),
-                                    List.of())))
+            // Reading an answer builds the missing folder before the transaction that verifies the request.
+            var staging = new Replica("answer", recorded);
+            assertThatThrownBy(() -> staging.answers.readAnswer(identity, _ -> () -> {
+                        throw new StaleAttemptException();
+                    }))
                     .isInstanceOf(StaleAttemptException.class);
             assertThat(staging.builds).containsExactly(BUILT_WITHOUT_LOCKS);
             assertThat(staging.server.folder(recorded)).isDirectory();
@@ -454,6 +450,88 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(b.folder(next)).doesNotExist();
     }
 
+    @Test
+    void shouldKeepTheWriterOfTheFirstCaptureOnTheReceiptThatEndsTheRestartedReview() throws Exception {
+        var job = runningJob("writers-after-restart");
+        var first = new Server(temporary.resolve("a"), job);
+        var original = person("first-author");
+        var accounts = context.getBean(AccountRepository.class);
+        var developer = accounts.saveAndFlush(new Account("Reviewed developer"));
+        ReviewPeopleFixtures.author(jdbc, job.getReviewId(), Objects.requireNonNull(developer.getId()));
+        var writer = accounts.saveAndFlush(new Account("First author"));
+        var provider = context.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, original.providerOrigin()));
+        var link = new Identity();
+        link.setAccount(writer);
+        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setProviderUserKey(original.subject());
+        context.getBean(IdentityRepository.class).saveAndFlush(link);
+
+        first.captureKept(job, () -> first.recorder.recordWriter(original)).close();
+        var saved = first.evidenceReceipts.currentCopy(job).orElseThrow();
+        var practice = job.getInput().assignments().getFirst();
+        context.getBean(ReviewItemRepository.class)
+                .saveAndFlush(ReviewItem.builder()
+                        .workspaceId(job.getWorkspaceId())
+                        .reviewId(job.getReviewId())
+                        .jobId(job.getId())
+                        .practiceId(practice.practiceId())
+                        .itemId(practice.itemId())
+                        .itemKind("chat.thread")
+                        .itemVersion("fixture:1")
+                        .state(ReviewItemState.JUDGED)
+                        .attemptedAt(Instant.now())
+                        .evidenceCopyId(saved.id())
+                        .detail(mapper.createObjectNode()
+                                .put("admissionAttempt", job.getAttempt())
+                                .put("answerDigest", "saved"))
+                        .build());
+
+        // The second attempt takes over the copy but saves nothing before it loses the lease.
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var second = new Server(temporary.resolve("b"), next);
+        var kept = second.evidenceReceipts.currentCopy(next).orElseThrow();
+        second.files
+                .reuse(next, kept, Map.of(TASK, bytes("attempt 1")), null, REPORT, null)
+                .orElseThrow()
+                .close();
+        RuntimeJobTestData.reclaim(jdbc, next);
+        var last = jobs.findById(job.getId()).orElseThrow();
+        jdbc.update("DELETE FROM review_attempt_input WHERE job_id=?", job.getId());
+        assertThat(second.files.reuse(last, kept, Map.of(TASK, bytes("attempt 2")), null, REPORT, null))
+                .isEmpty();
+
+        var later = person("second-author");
+        second.captureKept(last, () -> second.recorder.recordWriter(later)).close();
+
+        // The seal runs on a fresh claim with no folder of its own. It reads the last completed capture.
+        RuntimeJobTestData.reclaim(jdbc, last);
+        var current = jobs.findById(job.getId()).orElseThrow();
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(later)
+                .doesNotContain(original);
+        var admission = admission(second.receipts);
+        admission.seal(
+                new AdmissionIdentity(
+                        current.getId(), current.getWorkspaceId(), current.getAttempt(), current.getRunId()),
+                new SealResultsRequestDTO(
+                        SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                        current.getReviewId(),
+                        current.getId(),
+                        current.getAttempt()));
+        assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
+                .contains(original, later);
+        assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
+                .isFalse();
+
+        writer.setAiChoice(AiChoice.NO_AI);
+        writer.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(writer);
+        assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
+                .isTrue();
+    }
+
     /** The files go after the attempt built its folder from them and before it takes the copy over. */
     @Test
     void shouldCaptureAgainWhenTheRecordedFilesWentBeforeTheAttemptTookTheCopyOver() throws Exception {
@@ -629,6 +707,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         final List<String> builds = new ArrayList<>();
         final Server server;
         final ResultAdmissionService admission;
+        final AnswerAdmission answers;
 
         Replica(String name, ReviewJob job) {
             server = new Server(
@@ -638,6 +717,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         checkouts.copy(workspaceId, key, target, verified);
                     });
             admission = admission(server.receipts);
+            answers = new AnswerAdmission(
+                    jobs,
+                    context.getBean(ReviewJobAssignments.class),
+                    server.receipts,
+                    mapper,
+                    transactions,
+                    context.getBean(ReviewWriteGuard.class),
+                    context.getBean(ReviewCompletion.class),
+                    admission);
         }
     }
 
@@ -947,7 +1035,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                                 server.files.archiveDirectory(job),
                                 Map.of(),
                                 captured.filesOnDisk(),
-                                captured.directories());
+                                captured.directoryPaths());
                 archive = input.path();
                 assertThat(archive).startsWith(server.folder(job));
                 var session = sessions.register(job.getId(), input);
@@ -1131,7 +1219,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 transactions,
                 context.getBean(ReviewWriteGuard.class),
-                context.getBean(PracticeResultStaging.class),
+                context.getBean(ReviewCompletion.class),
                 context.getBean(AgentRuns.class));
     }
 
@@ -1244,7 +1332,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     evidenceReceipts,
                     captures,
                     inputs);
-            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
+            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()));
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
                     captures,
@@ -1254,7 +1342,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     mock(AgentRunAuthority.class),
                     mock(ReviewWriteGuard.class),
                     new TransactionTemplate(transactions),
-                    mock(PersonAiChoices.class));
+                    context.getBean(PersonAiChoices.class));
         }
 
         /** Captures the attempt as a review does: the checkout with its recorded refs, and an API record. */
