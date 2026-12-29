@@ -105,6 +105,12 @@ function Account({ leave }: { leave: () => void }) {
 const parents: Partial<Record<Page, Page>> = {
 	Activity: "Overview",
 	Versions: "Workflows",
+	Tests: "Workflows",
+	Attempt: "Workflows",
+	Comparison: "Workflows",
+	"Test plan": "Workflows",
+	"Save as test case": "Workflows",
+	"Saved cases": "Workflows",
 	"Used by": "Workflows",
 	Waiting: "Runs",
 	History: "Runs",
@@ -139,13 +145,6 @@ const parents: Partial<Record<Page, Page>> = {
 	GitLab: "People",
 	Records: "Overview",
 };
-export function destinations(admin: boolean, integrated: boolean) {
-	return [
-		...members,
-		...(admin ? administration.filter(([label]) => !integrated || label !== "Calibration") : []),
-	];
-}
-
 interface FrameProps {
 	page: Page;
 	scenario: Scenario;
@@ -153,7 +152,7 @@ interface FrameProps {
 	children: ReactNode;
 }
 function Navigation({ page, scenario, switchTo }: Omit<FrameProps, "children">) {
-	const { admin, go, workspace, integrated, runName } = useJourney();
+	const { admin, go, workspace, workflowName } = useJourney();
 	const { setOpenMobile, isMobile } = useSidebar();
 	useLayoutEffect(() => {
 		if (scenario.phone === true && isMobile) {
@@ -169,18 +168,12 @@ function Navigation({ page, scenario, switchTo }: Omit<FrameProps, "children">) 
 		close();
 		go(target);
 	};
-	const tests = integrated ? "Workflows" : "Calibration";
-	const current = [
-		"Calibration",
-		"Attempt",
-		"Comparison",
-		"Test plan",
-		"Save as test case",
-		"Saved cases",
-	].includes(page)
-		? tests
-		: (parents[page] ?? page);
-	const group = (label: string, entries: ReturnType<typeof destinations>, show = false) => (
+	const current = parents[page] ?? page;
+	const group = (
+		label: string,
+		entries: readonly ((typeof members)[number] | (typeof administration)[number])[],
+		show = false,
+	) => (
 		<SidebarGroup>
 			{show && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
 			<SidebarMenu aria-label={label}>
@@ -188,7 +181,7 @@ function Navigation({ page, scenario, switchTo }: Omit<FrameProps, "children">) 
 					<SidebarMenuItem key={name}>
 						<SidebarMenuButton
 							isActive={current === name}
-							tooltip={name === "Runs" ? runName : name}
+							tooltip={name === "Workflows" ? workflowName : name}
 							render={
 								<a
 									href={`#${name}`}
@@ -200,7 +193,7 @@ function Navigation({ page, scenario, switchTo }: Omit<FrameProps, "children">) 
 							}
 						>
 							<Icon aria-hidden />
-							<span>{name === "Runs" ? runName : name}</span>
+							<span>{name === "Workflows" ? workflowName : name}</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				))}
@@ -233,13 +226,8 @@ function Navigation({ page, scenario, switchTo }: Omit<FrameProps, "children">) 
 			<SidebarContent>
 				{workspace && (
 					<>
-						{group("Workspace", [...members])}
-						{admin &&
-							group(
-								"Workspace administration",
-								destinations(true, integrated).slice(members.length),
-								true,
-							)}
+						{group("Workspace", members)}
+						{admin && group("Workspace administration", administration, true)}
 					</>
 				)}
 			</SidebarContent>

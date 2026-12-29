@@ -20,7 +20,7 @@ const status = {
 } as const;
 interface Run {
 	page: Page;
-	kind: "Review" | "Mentoring" | "Calibration";
+	kind: "Review" | "Mentoring" | "Test";
 	name: string;
 	state: keyof typeof status;
 	time: string;
@@ -65,7 +65,7 @@ const live: Run[] = [
 	},
 	{
 		page: "Active test",
-		kind: "Calibration",
+		kind: "Test",
 		name: "Saved case 9",
 		state: "RUNNING",
 		time: "1 min 21 s running",
@@ -81,7 +81,7 @@ const live: Run[] = [
 ];
 const cancelledTest: Run = {
 	page: "Active test",
-	kind: "Calibration",
+	kind: "Test",
 	name: "Saved case 9",
 	state: "CANCELLED",
 	time: "1 min 21 s running",
@@ -99,7 +99,7 @@ const past: Run[] = [
 	},
 	{
 		page: "Test run",
-		kind: "Calibration",
+		kind: "Test",
 		name: "Saved case 7",
 		state: "FAILED",
 		time: "12 s waiting · 4 min running",
@@ -116,9 +116,9 @@ const past: Run[] = [
 		reason: "The author closed the pull request.",
 	},
 ];
-const icons = { Review: SearchCheck, Mentoring: MessageSquare, Calibration: FlaskConical };
+const icons = { Review: SearchCheck, Mentoring: MessageSquare, Test: FlaskConical };
 export function RunList({ page }: { page: Page }) {
-	const { finished, outcome, runName, integrated, testCancelled, production } = useJourney();
+	const { finished, outcome, testCancelled, production } = useJourney();
 	const [filter, setFilter] = useState(page === "Waiting" ? "Review" : "All");
 	const [waitingOnly, setWaitingOnly] = useState(page === "Waiting");
 	const history = page === "History";
@@ -144,7 +144,7 @@ export function RunList({ page }: { page: Page }) {
 	return (
 		<PageLayout width="focused">
 			<PageHeader
-				title={runName}
+				title="Runs"
 				back={<Back />}
 				tabs={
 					<nav aria-label="Run views" className="flex flex-wrap gap-5 border-b text-sm">
@@ -193,9 +193,9 @@ export function RunList({ page }: { page: Page }) {
 								}
 							}}
 						>
-							{["All", "Review", "Mentoring", "Calibration"].map((kind) => (
+							{["All", "Review", "Mentoring", "Test"].map((kind) => (
 								<SegmentedControlItem value={kind} key={kind}>
-									{kind === "Calibration" && integrated ? "Tests" : kind}
+									{kind === "Test" ? "Tests" : kind}
 								</SegmentedControlItem>
 							))}
 						</SegmentedControl>
@@ -230,8 +230,7 @@ export function RunList({ page }: { page: Page }) {
 													to={run.page}
 													selection={run.page === "Production review" ? production : undefined}
 												>
-													{run.kind === "Calibration" && integrated ? "Test" : run.kind} ·{" "}
-													{run.name}
+													{run.kind} · {run.name}
 												</Jump>
 												<p className="text-xs text-muted-foreground">
 													{run.time}
@@ -251,7 +250,7 @@ export function RunList({ page }: { page: Page }) {
 	);
 }
 export function RunDetail({ page }: { page: Page }) {
-	const { finished, finish, go, integrated, outcome, testCancelled } = useJourney();
+	const { finished, finish, go, outcome, testCancelled } = useJourney();
 	const current = finished ? review : waiting;
 	const run =
 		page === "Review run"
@@ -263,14 +262,14 @@ export function RunDetail({ page }: { page: Page }) {
 		return null;
 	}
 	const description =
-		run.kind === "Calibration"
+		run.kind === "Test"
 			? "Test only · No live feedback or standing changes."
 			: "GitHub · atlas/imports";
 	const privateTurn = run.kind === "Mentoring" && page !== "Mentor turn";
 	return (
 		<PageLayout width="reading">
 			<PageHeader
-				title={`${run.kind === "Calibration" && integrated ? "Test" : run.kind} · ${run.name}`}
+				title={`${run.kind} · ${run.name}`}
 				status={<StatusBadge def={status[run.state]} />}
 				back={<Back />}
 				description={
@@ -314,11 +313,7 @@ export function RunDetail({ page }: { page: Page }) {
 			{run === review && (
 				<div className="flex flex-wrap items-center gap-4">
 					<Button onClick={() => go("Saved results")}>Saved results</Button>
-					{integrated ? (
-						<Jump to="Save as test case">Save as test case</Jump>
-					) : (
-						<Jump to="Save as test case">Test this work in Calibration</Jump>
-					)}
+					<Jump to="Save as test case">Save as test case</Jump>
 				</div>
 			)}
 			{run === mentor && (
@@ -350,7 +345,7 @@ export function RunDetail({ page }: { page: Page }) {
 	);
 }
 export function Results({ page }: { page: Page }) {
-	const { outcome, go, integrated } = useJourney();
+	const { outcome, go } = useJourney();
 	const [retried, setRetried] = useState(false);
 	const [disagree, setDisagree] = useState(false);
 	const own = page === "Review result";
@@ -463,11 +458,9 @@ export function Results({ page }: { page: Page }) {
 						/>
 						<div>
 							<Button onClick={() => go("Mentor turn")}>See what the Mentor used</Button>
-							{integrated && (
-								<div className="mt-3">
-									<Jump to="Save as test case">Save as test case</Jump>
-								</div>
-							)}
+							<div className="mt-3">
+								<Jump to="Save as test case">Save as test case</Jump>
+							</div>
 						</div>
 					</>
 				)}

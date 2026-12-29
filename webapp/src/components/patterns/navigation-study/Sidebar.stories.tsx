@@ -19,17 +19,9 @@ export const Member = meta.story({
 	},
 });
 
-/** Main has the shell and practice setup. PR #8260 has version files and comparison results. The three separate administration entries are proposed. */
-export const ThreeEntries = meta.story({
+/** Main has the web shell and practice setup. PR #8255 adds Overview and PR #8260 has workflow tests. The proposed admin group puts Runs and Workflows beside Overview. Open Workflows to find Tests inside a version. */
+export const Admin = meta.story({
 	args: { start: "Overview" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-	},
-});
-
-/** Main has the shell and practice setup. PR #8260 has saved cases and comparisons. In this proposal, save work from a review or a URL. Workflows → Saved cases holds copies, notes, expiry and deletion. Open a case to plan a test. A workflow has Definition, Versions, Tests and Used by. Tests shows the plan, scope, model, expected answers, comparisons, evidence, steps and costs. Agent runs shows attempts and links to cancellation or retry. Practice setup controls activation. */
-export const TwoEntries = meta.story({
-	args: { start: "Overview", integrated: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
 	},
@@ -57,5 +49,19 @@ export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Mentoring", level: 1 })).toBeVisible();
+	},
+});
+
+/** Main has the web shell. PR #8260 has workflow versions and tests. Compare the proposed names Workflows and Automations in the sidebar. Both open the same page. */
+export const WorkflowNames = meta.story({
+	args: { start: "Workflows", compareNames: true },
+	play: async ({ canvas, userEvent }) => {
+		for (const name of ["Automations", "Workflows"]) {
+			await userEvent.click(canvas.getByRole("radio", { name }));
+			await expect(canvas.getByRole("heading", { name, level: 1 })).toBeVisible();
+			if (import.meta.env.MODE === "test") {
+				await expect(canvas.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+			}
+		}
 	},
 });

@@ -20,7 +20,7 @@ interface Entry extends Visit {
 }
 export function Navigation(scenario: Scenario) {
 	const [workspace, setWorkspace] = useState(scenario.workspaces === "none" ? "" : "Atlas");
-	const [runName, setName] = useState("Agent runs");
+	const [workflowName, setName] = useState("Workflows");
 	const [finished, setFinished] = useState(
 		["History", "Delivery actions"].includes(scenario.start),
 	);
@@ -94,8 +94,7 @@ export function Navigation(scenario: Scenario) {
 		admin: scenario.reader !== "member" && workspace === "Atlas" && scenario.native !== true,
 		native: scenario.native === true,
 		workspace,
-		integrated: scenario.integrated === true,
-		runName,
+		workflowName,
 		outcome: scenario.outcome ?? "Sent",
 		production: workflow.production,
 		finished,
@@ -157,7 +156,7 @@ export function Navigation(scenario: Scenario) {
 				"Used by",
 				"Saved cases",
 				"Save as test case",
-				"Calibration",
+				"Tests",
 				"Test plan",
 				"Attempt",
 				"Comparison",
@@ -186,15 +185,15 @@ export function Navigation(scenario: Scenario) {
 				{scenario.compareNames === true && (
 					<div className="mx-auto mb-5 w-full max-w-4xl max-md:ps-12 max-md:pt-3">
 						<SegmentedControl
-							aria-label="Page name"
-							value={runName}
+							aria-label="Sidebar label"
+							value={workflowName}
 							onValueChange={(name) => {
 								if (name !== null) {
 									setName(name);
 								}
 							}}
 						>
-							{["Agent runs", "Runs", "Execution history"].map((label) => (
+							{["Workflows", "Automations"].map((label) => (
 								<SegmentedControlItem key={label} value={label}>
 									{label}
 								</SegmentedControlItem>

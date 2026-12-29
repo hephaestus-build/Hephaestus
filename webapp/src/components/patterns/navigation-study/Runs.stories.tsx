@@ -15,7 +15,7 @@ const meta = preview.meta({
 export const Queue = meta.story({
 	args: { start: "Runs" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Agent runs", level: 1 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
 	},
 });
 
@@ -23,7 +23,7 @@ export const Queue = meta.story({
 export const History = meta.story({
 	args: { start: "History" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Agent runs", level: 1 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
 	},
 });
 
@@ -31,7 +31,7 @@ export const History = meta.story({
 export const DeliveryActions = meta.story({
 	args: { start: "Delivery actions" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Agent runs", level: 1 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
 	},
 });
 
@@ -42,16 +42,5 @@ export const PrivateTurn = meta.story({
 		await expect(
 			canvas.getByRole("heading", { name: "Mentoring · Private message", level: 1 }),
 		).toBeVisible();
-	},
-});
-
-/** Main has review details and send decisions. PR #8255 shows the queue. PR #8349 adds mentoring metadata. The combined run list and separate delivery filter are proposed. Switch the label above the page to compare the names in context. */
-export const Names = meta.story({
-	args: { start: "Runs", compareNames: true },
-	play: async ({ canvas, userEvent }) => {
-		for (const name of ["Runs", "Execution history", "Agent runs"]) {
-			await userEvent.click(canvas.getByRole("radio", { name }));
-			await expect(canvas.getByRole("heading", { name, level: 1 })).toBeVisible();
-		}
 	},
 });

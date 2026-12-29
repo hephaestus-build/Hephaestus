@@ -6,12 +6,11 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { destinations } from "./Frame";
-import { Back, Jump, useJourney, type Page, type Visit } from "./journey";
+import { administration, members, Back, Jump, useJourney, type Page, type Visit } from "./journey";
 
 export function Destinations({ visit, first }: { visit: Visit; first: boolean }) {
 	const { page, selection, records } = visit;
-	const { admin, workspace, integrated, runName, go, back } = useJourney();
+	const { admin, workspace, workflowName, go, back } = useJourney();
 	const [query, setQuery] = useState("");
 	const [sent, setSent] = useState(false);
 	if (page === "No workspace") {
@@ -27,7 +26,7 @@ export function Destinations({ visit, first }: { visit: Visit; first: boolean })
 	}
 	const search: Page[] = workspace
 		? [
-				...destinations(admin, integrated).map(([key]) => key),
+				...[...members, ...(admin ? administration : [])].map(([key]) => key),
 				"Profile",
 				"Account settings",
 				...(admin ? ["Practice setup" as const, "Saved cases" as const] : []),
@@ -49,7 +48,7 @@ export function Destinations({ visit, first }: { visit: Visit; first: boolean })
 					/>
 					<ul className="divide-y">
 						{search
-							.map((name) => ({ name, label: name === "Runs" ? runName : name }))
+							.map((name) => ({ name, label: name === "Workflows" ? workflowName : name }))
 							.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
 							.map(({ name, label }) => (
 								<li className="py-2" key={name}>

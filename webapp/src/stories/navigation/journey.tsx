@@ -1,4 +1,4 @@
-import { ArrowLeft, FlaskConical, History, LayoutDashboard, Users, Workflow } from "lucide-react";
+import { ArrowLeft, History, LayoutDashboard, Users, Workflow } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
@@ -22,7 +22,6 @@ export const administration = [
 	["Overview", LayoutDashboard],
 	["Runs", History],
 	["Workflows", Workflow],
-	["Calibration", FlaskConical],
 	["Integrations", ConnectionIcon],
 	["AI models", AiIcon],
 	["Settings", SettingsIcon],
@@ -90,6 +89,7 @@ export type Page =
 	| "Used by"
 	| "Comparison"
 	| "Attempt"
+	| "Tests"
 	| "Test plan"
 	| "Practice setup"
 	| "Workflow version"
@@ -108,7 +108,6 @@ export interface Scenario {
 	start: Page;
 	reader?: "member" | "admin";
 	workspaces?: "one" | "several" | "none";
-	integrated?: boolean;
 	compareNames?: boolean;
 	outcome?: Outcome;
 	firstDay?: boolean;
@@ -122,8 +121,7 @@ export interface Journey {
 	admin: boolean;
 	native: boolean;
 	workspace: string;
-	integrated: boolean;
-	runName: string;
+	workflowName: string;
 	outcome: Outcome;
 	production?: string;
 	finished: boolean;
@@ -165,12 +163,12 @@ export function Jump({
 	);
 }
 export function Back() {
-	const { previous, back, integrated, runName } = useJourney();
-	const name = previous === "Runs" ? runName : previous;
+	const { previous, back, workflowName } = useJourney();
+	const name = previous === "Workflows" ? workflowName : previous;
 	return previous ? (
 		<InlineLink size="sm" tone="action" onClick={back}>
 			<ArrowLeft aria-hidden className="size-4" />
-			Back to {previous === "Calibration" && integrated ? "Tests" : name}
+			Back to {name}
 		</InlineLink>
 	) : null;
 }

@@ -142,14 +142,14 @@ export function Workflows({
 	first: boolean;
 }) {
 	const { page, selection } = visit;
-	const { admin, go, integrated, runName } = useJourney();
+	const { admin, go, workflowName } = useJourney();
 	const { active, tested, draft, setDraft } = workflow;
-	const title = integrated ? "Tests" : "Calibration";
+
 	const versionTabs = (
 		<nav aria-label="Change review" className="flex flex-wrap gap-4 border-b pb-3 text-sm">
 			<Jump to="Workflow version">Definition</Jump>
 			<Jump to="Versions">Versions</Jump>
-			<Jump to="Calibration">{title}</Jump>
+			<Jump to="Tests">Tests</Jump>
 			<Jump to="Used by">Used by</Jump>
 		</nav>
 	);
@@ -227,9 +227,9 @@ export function Workflows({
 				</Section>
 				<div className="flex flex-wrap items-center gap-4">
 					<Button onClick={() => go("Workflow version")}>Open version 4</Button>
-					<Jump to="Calibration">{title}</Jump>
+					<Jump to="Tests">Tests</Jump>
 					{tested.length > 0 && <Jump to="Activate">Choose practices</Jump>}
-					{active.length > 0 && <Jump to="Production runs">{runName} · v4</Jump>}
+					{active.length > 0 && <Jump to="Production runs">Runs · v4</Jump>}
 				</div>
 			</PageLayout>
 		);
@@ -238,22 +238,20 @@ export function Workflows({
 		return (
 			<PageLayout width="focused">
 				<PageHeader
-					title="Workflows"
+					title={workflowName}
 					back={<Back />}
 					tabs={
-						integrated ? (
-							<nav className="flex gap-4 border-b pb-3 text-sm">
-								<strong>Workflows</strong>
-								<Jump to="Saved cases">Saved cases</Jump>
-							</nav>
-						) : undefined
+						<nav className="flex gap-4 border-b pb-3 text-sm">
+							<strong>{workflowName}</strong>
+							<Jump to="Saved cases">Saved cases</Jump>
+						</nav>
 					}
 				/>
 				<Section title="Change review" description="Pull requests · 3 practices">
 					<div className="flex flex-wrap gap-4 text-sm">
 						<Jump to="Workflow version">Change review v4</Jump>
 						<Jump to="Versions">Versions</Jump>
-						<Jump to="Calibration">{title}</Jump>
+						<Jump to="Tests">Tests</Jump>
 						<Jump to="Used by">Used by</Jump>
 					</div>
 				</Section>
@@ -288,11 +286,7 @@ export function Workflows({
 					back={<Back />}
 					tabs={page === "Source" ? undefined : versionTabs}
 					actions={
-						page === "Source" ? undefined : (
-							<Button onClick={() => go("Calibration")}>
-								{integrated ? "Open tests" : "Open Calibration"}
-							</Button>
-						)
+						page === "Source" ? undefined : <Button onClick={() => go("Tests")}>Open tests</Button>
 					}
 				/>
 				<WorkspacePracticeFiles
@@ -325,7 +319,7 @@ export function Workflows({
 		return (
 			<PageLayout width="reading">
 				<PageHeader
-					title={page === "Production runs" ? runName : "Review · PR 48"}
+					title={page === "Production runs" ? "Runs" : "Review · PR 48"}
 					back={<Back />}
 					description="History · Production · Change review v4"
 				/>
@@ -357,9 +351,8 @@ function Tests({
 	tabs: ReactNode;
 }) {
 	const { page, selection } = visit;
-	const { go, integrated, testCancelled: cancelled, cancelTest } = useJourney();
+	const { go, workflowName, testCancelled: cancelled, cancelTest } = useJourney();
 	const { cases, setCases, tested, setTested } = workflow;
-	const title = integrated ? "Tests" : "Calibration";
 
 	if (page === "Attempt") {
 		const failed = selection === "7";
@@ -370,7 +363,7 @@ function Tests({
 					title={`Case ${selection ?? ""} · ${failed ? "Failed" : state}`}
 					description="Change review · v4 · Spruce"
 					back={<Back />}
-					tabs={integrated ? tabs : undefined}
+					tabs={tabs}
 				/>
 				<Section title="Name the risk">
 					{failed ? (
@@ -397,7 +390,7 @@ function Tests({
 							)}
 						</>
 					)}
-					<Jump to="Calibration">All tests</Jump>
+					<Jump to="Tests">All tests</Jump>
 				</Section>
 			</PageLayout>
 		);
@@ -421,12 +414,10 @@ function Tests({
 					title={page}
 					back={<Back />}
 					tabs={
-						integrated ? (
-							<nav className="flex gap-4 border-b pb-3 text-sm">
-								<Jump to="Workflows">Workflows</Jump>
-								<strong>Saved cases</strong>
-							</nav>
-						) : undefined
+						<nav className="flex gap-4 border-b pb-3 text-sm">
+							<Jump to="Workflows">{workflowName}</Jump>
+							<strong>Saved cases</strong>
+						</nav>
 					}
 				/>
 				<Section title="Change review" actions={action}>
@@ -480,13 +471,13 @@ function Tests({
 	}
 	const plan = page === "Test plan";
 	const compared = page === "Comparison";
-	const heading = compared ? "Test results" : title;
+	const heading = compared ? "Test results" : "Tests";
 	return (
 		<PageLayout width="focused">
 			<PageHeader
 				title={plan ? "Test plan" : heading}
 				back={<Back />}
-				tabs={integrated ? tabs : undefined}
+				tabs={tabs}
 				description="Change review · Tests use saved copies. They don’t post feedback or change standing."
 			/>
 			<Section
@@ -579,7 +570,7 @@ function Tests({
 
 function Activation({ workflow }: { workflow: WorkflowState }) {
 	const { active, setActive, selected, setSelected } = workflow;
-	const { go, runName } = useJourney();
+	const { go } = useJourney();
 	const [mode, setMode] = useState<"apply" | "restore">("apply");
 	const [saved, setSaved] = useState(false);
 	const targets =
@@ -648,7 +639,7 @@ function Activation({ workflow }: { workflow: WorkflowState }) {
 					)}
 					{active.length > 0 && (
 						<>
-							<Button onClick={() => go("Production runs")}>View {runName.toLowerCase()}</Button>
+							<Button onClick={() => go("Production runs")}>View runs</Button>
 							<Button
 								variant="outline"
 								onClick={() => {
