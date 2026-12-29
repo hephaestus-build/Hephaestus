@@ -43,7 +43,7 @@ class ListRepositoriesTool implements McpTool {
                "repositories": {"type": "array", "items": {"type": "object", "required": ["repositoryItemId", "provider", "name", "removedAt"],
                  "additionalProperties": false,
                  "properties": {"repositoryItemId": {"type": "string"}, "provider": {"type": ["string", "null"]},
-                                "name": {"type": "string", "description": "owner/name"}, "removedAt": {"type": ["string", "null"]}}}}}}
+                                "name": {"type": "string", "description": "Repository path, with the tool and host when needed. Unavailable work if the path is withheld."}, "removedAt": {"type": ["string", "null"]}}}}}}
             """;
 
     private final ProductItemDirectoryQuery directory;
