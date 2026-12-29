@@ -126,7 +126,8 @@ class ActiveConnectionAccessDatabaseTest {
                 running(() -> inTransaction(() -> {
                     assertThat(app.queryForList("SELECT id FROM connection FOR UPDATE SKIP LOCKED", Long.class))
                             .containsExactly(981102L);
-                    assertThat(app.queryForList("SELECT id" + PROVIDER + " FOR UPDATE NOWAIT", Long.class, URL))
+                    // A reader's foreign key can hold KEY SHARE on the provider. SHARE or stronger would block this.
+                    assertThat(app.queryForList("SELECT id" + PROVIDER + " FOR NO KEY UPDATE NOWAIT", Long.class, URL))
                             .hasSize(1);
                     return app.update(DISCONNECT);
                 })));
