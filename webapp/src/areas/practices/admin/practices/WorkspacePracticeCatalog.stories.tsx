@@ -373,13 +373,14 @@ export const WithInstanceCatalog = meta.story({
 
 /** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
 export const At640 = meta.story({
-	args: WithInstanceCatalog.input.args,
+	args: { ...WithInstanceCatalog.input.args, itemTypes: [{ kind: "docs.document" }] },
 	globals: { viewport: { value: "zoom200" } },
 	parameters: { chromatic: { viewports: [640] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(window.innerWidth).toBe(640);
 		const group = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await expectNoPageOverflow();
+		await expect(within(group).getByRole("radio", { name: /^Documents/u })).toBeVisible();
 		// The labels wrap to fit, and the highlight still covers the chosen option exactly.
 		await userEvent.click(within(group).getByRole("radio", { name: /^Issues/u }));
 		const chosen = within(group).getByRole("radio", { checked: true }).getBoundingClientRect();

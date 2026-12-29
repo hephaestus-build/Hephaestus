@@ -86,6 +86,7 @@ export interface PracticeLibrary {
 }
 
 export interface WorkspacePracticeCatalogProps {
+	itemTypes?: readonly { kind: string }[];
 	waiting?: ReadonlySet<string>;
 	workspaceSlug: string;
 	groups: PracticeGroup[];
@@ -121,6 +122,7 @@ export function WorkspacePracticeCatalog({
 	waiting,
 	workspaceSlug,
 	groups,
+	itemTypes,
 	practices,
 	pending,
 	focusFilter,
@@ -146,6 +148,7 @@ export function WorkspacePracticeCatalog({
 		library?.state.status === "ready" ? [...practices, ...library.state.practices] : practices,
 		focusFilter,
 		options,
+		itemTypes,
 	);
 	const [namingGroup, setNamingGroup] = useState<PracticeGroup | null | undefined>(undefined);
 	const rows: PracticeRow[] = practices.map((practice) => ({

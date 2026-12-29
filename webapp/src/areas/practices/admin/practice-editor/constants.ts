@@ -1,5 +1,5 @@
 import type { WorkOption } from "@/api/types.gen";
-import { ITEM_KIND, itemKindLabel } from "@/lib/item-kinds";
+import { ITEM_KIND, itemKindLabel, itemKindRank } from "@/lib/item-kinds";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
 	[ITEM_KIND.pullRequest]: "Reviews a proposed code change",
@@ -19,14 +19,17 @@ export function practiceKindFilters(
 	practices: readonly { kind: string }[],
 	selected: string,
 	options: readonly WorkOption[],
+	itemTypes: readonly { kind: string }[] = [],
 ) {
-	const kinds = new Set(practices.map((practice) => practice.kind));
+	const kinds = new Set([...itemTypes, ...practices].map(({ kind }) => kind));
 	if (selected !== "ALL") {
 		kinds.add(selected);
 	}
 	return [
 		{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
-		...[...kinds].map((kind) => ({ value: kind, label: itemKindLabel(kind, 2, options) })),
+		...[...kinds]
+			.sort((a, b) => itemKindRank(a) - itemKindRank(b))
+			.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2, options) })),
 	];
 }
 

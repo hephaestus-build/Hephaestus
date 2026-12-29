@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { workGlyph } from "@/integrations/registry";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -520,6 +521,10 @@ function CopyOnlyCard({
 	);
 }
 
+function recurringIcon(seenIn: WorkSeenIn | undefined) {
+	return seenIn?.kind === undefined ? Repeat2Icon : workGlyph(seenIn.kind);
+}
+
 function WordedCard({
 	card: {
 		practiceSlug,
@@ -587,6 +592,7 @@ function WordedCard({
 	// nothing about the work.
 	const seenIn =
 		state === "withdrawn" ? undefined : workSeenIn(reviewedWork.map((piece) => piece.ref));
+	const SeenIcon = recurringIcon(seenIn);
 	// What the feedback is about: the practice, its group, the work it was seen on, and where the
 	// feedback stands.
 	const head = (
@@ -625,7 +631,7 @@ function WordedCard({
 							</>
 						}
 					>
-						<Repeat2Icon className="size-3.5 shrink-0" aria-hidden />
+						<SeenIcon className="size-3.5 shrink-0" aria-hidden />
 						{seenIn.label}
 					</TipPopover>
 				)}

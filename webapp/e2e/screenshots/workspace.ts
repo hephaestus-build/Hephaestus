@@ -489,8 +489,40 @@ export const thesisWorkOptions: WorkOptions = {
 	],
 };
 
+const practiceOptions = {
+	...mockPracticeDefinitionOptions,
+	itemTypes: [
+		...mockPracticeDefinitionOptions.itemTypes,
+		{
+			kind: "scm.pull_request_review",
+			label: "Pull request review",
+			aboutRoles: ["AUTHOR"],
+			events: [],
+			readSources: [],
+			reviewOnStateDimensions: [],
+			scanSupported: false,
+			feedbackOnWork: false,
+			scanItemKinds: [],
+			applicabilityClauses: [],
+			applicabilitySources: [],
+		},
+	],
+};
+
 export const orbitWorkOptions: WorkOptions = {
 	kinds: [
+		{
+			kind: "scm.pull_request_review",
+			provider: "GITHUB",
+			name: { one: "pull request review", many: "pull request reviews" },
+			part: { one: "file", many: "files" },
+			roles: ["AUTHOR"],
+			group: "Code",
+			sources: [],
+			peopleRoles: ["AUTHOR"],
+			onWork: [],
+			events: [],
+		},
 		{
 			kind: "scm.pull_request",
 			provider: "GITHUB",
@@ -735,12 +767,8 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
 	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
-	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practices/definition-options`, () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
+	http.get("*/admin/practice-catalog/definition-options", () => HttpResponse.json(practiceOptions)),
+	http.get(`${ws}/practices/definition-options`, () => HttpResponse.json(practiceOptions)),
 	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),

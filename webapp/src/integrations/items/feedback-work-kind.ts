@@ -9,6 +9,7 @@ export const workKey = ({ id, reference }: ItemRef) =>
 	isVisibleReference(reference) ? refKey(reference) : `unavailable:${id}`;
 
 export interface WorkSeenIn {
+	kind?: string;
 	label: string;
 	pieces: ItemRef[];
 	these: string;
@@ -28,6 +29,10 @@ export function workSeenIn(refs: readonly ItemRef[]): WorkSeenIn | undefined {
 			? { one: "piece of reviewed work", many: "pieces of reviewed work" }
 			: name;
 	return {
+		kind:
+			kinds.length === pieces.length && kinds.every(({ key }) => key === kinds[0]?.key)
+				? kinds[0]?.key
+				: undefined,
 		label: `Recurring in ${count(pieces.length, noun.one, noun.many)}`,
 		pieces,
 		these: pieces.length === 1 ? `this ${noun.one}` : `these ${noun.many}`,

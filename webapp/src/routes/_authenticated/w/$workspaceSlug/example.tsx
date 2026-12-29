@@ -6,6 +6,7 @@ import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
 import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
 import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
 import { pageHead } from "@/lib/page-title";
+import { useWorkOptions } from "@/lib/work-options";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/example")({
 	head: pageHead("Example feedback"),
@@ -27,7 +28,7 @@ function ExampleRoute() {
 	// Only the time is fixed at mount. The provider follows the workspace, because a move to another
 	// workspace keeps this route mounted.
 	const [openedAt] = useState(() => new Date());
-	const example = feedbackExample(openedAt);
+	const example = feedbackExample(openedAt, useWorkOptions());
 	const shown = view ?? "card";
 
 	return (

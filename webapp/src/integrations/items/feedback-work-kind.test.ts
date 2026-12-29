@@ -37,12 +37,16 @@ describe("workSeenIn", () => {
 	});
 
 	it("says code change when the providers differ", () => {
+		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.kind).toBe(
+			ITEM_KIND.pullRequest,
+		);
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.label).toBe(
 			"Recurring in two code changes",
 		);
 	});
 
 	it("falls back to a neutral noun for mixed or unknown kinds", () => {
+		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.issue)])?.kind).toBeUndefined();
 		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.issue)])?.label).toBe(
 			"Recurring in two pieces of reviewed work",
 		);

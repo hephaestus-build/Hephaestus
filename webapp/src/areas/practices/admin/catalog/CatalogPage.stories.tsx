@@ -255,12 +255,14 @@ function FilterTransition(props: ComponentProps<typeof CatalogPage>) {
 }
 
 export const FilteringOpensMatchingGroups = meta.story({
+	args: { itemTypes: [{ kind: "docs.document" }] },
 	render: (args) => <FilterTransition {...args} />,
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		const group = canvas.getByRole("button", { name: /^Packaging work for review 3$/u });
 		await userEvent.click(group);
 		await userEvent.click(canvas.getByRole("combobox", { name: "Filter by kind of work" }));
+		await expect(await screen.findByRole("option", { name: "Documents" })).toBeVisible();
 		await userEvent.click(await screen.findByRole("option", { name: "Code changes" }));
 		await canvas.findByText("Keep a change to one concern");
 		await expect(group).toHaveAttribute("aria-expanded", "true");

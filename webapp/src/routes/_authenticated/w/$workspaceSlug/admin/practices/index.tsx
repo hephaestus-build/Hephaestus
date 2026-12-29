@@ -476,6 +476,7 @@ function PracticeCatalogRoute() {
 					/>
 				)}
 				<WorkspacePracticeCatalog
+					itemTypes={definitionOptions?.itemTypes}
 					waiting={proposals.isSuccess ? new Set(proposals.data.map((row) => row.slug)) : undefined}
 					workspaceSlug={workspaceSlug}
 					groups={groups}

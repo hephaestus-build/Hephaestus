@@ -27,6 +27,7 @@ import { CatalogSummary } from "./CatalogSummary";
 import { CatalogTree } from "./CatalogTree";
 
 export interface CatalogPageProps {
+	itemTypes?: readonly { kind: string }[];
 	groups: readonly CatalogGroup[];
 	practices: readonly CatalogPractice[];
 	search: CatalogSearch;
@@ -57,6 +58,7 @@ const NO_SLUGS: ReadonlySet<string> = new Set();
 
 export function CatalogPage({
 	groups,
+	itemTypes,
 	practices,
 	search,
 	writePending = false,
@@ -184,7 +186,7 @@ export function CatalogPage({
 				/>
 				<CatalogFilters
 					search={search}
-					kinds={practiceKindFilters(practices, kind, options)}
+					kinds={practiceKindFilters(practices, kind, options, itemTypes)}
 					onSearchChange={onSearchChange}
 				/>
 				{!catalogIsEmpty && (

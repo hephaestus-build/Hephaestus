@@ -56,7 +56,7 @@ export function presentation(to: Visible) {
 			(to.kind === "chat.message" || to.kind === "docs.document") && specific
 				? specific
 				: (definition?.icon ?? fallback),
-		ink: definition?.ink ?? neutral,
+		ink: definition?.ink ?? (to.kind === "tool" && mark ? "text-foreground" : neutral),
 		label: to.state?.name,
 	};
 }

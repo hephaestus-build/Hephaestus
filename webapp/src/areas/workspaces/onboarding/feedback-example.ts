@@ -1,4 +1,4 @@
-import type { EvidenceCitation, ItemRef, Problem, ResultDetail } from "@/api/types.gen";
+import type { EvidenceCitation, ItemRef, Problem, ResultDetail, WorkOption } from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
@@ -22,43 +22,49 @@ export interface FeedbackExample {
 
 const DAY_MS = 86_400_000;
 
-// These are the two fictional pull requests in the lesson. Neither points to a live workspace.
-const origin = { sourceKey: "example-shop", provider: "GITHUB", name: "GitHub" };
-const place = {
-	availability: "AVAILABLE",
-	id: "example-repository",
-	kind: "scm.repository",
-	origin,
-	noun: { one: "repository", many: "repositories" },
-	path: "example/web-shop",
-} as const;
-const pullRequest = {
-	availability: "AVAILABLE",
-	kind: ITEM_KIND.pullRequest,
-	origin,
-	place,
-	noun: { one: "pull request", many: "pull requests" },
-} as const;
-const coupon = {
-	id: "example-28",
-	kind: ITEM_KIND.pullRequest,
-	reference: {
-		...pullRequest,
-		id: "example-28",
-		nativeLabel: "#28",
-		title: "Fix the coupon check",
-	},
-} satisfies ItemRef;
-const work = {
-	id: "example-34",
-	kind: ITEM_KIND.pullRequest,
-	reference: {
-		...pullRequest,
-		id: "example-34",
-		nativeLabel: "#34",
-		title: "Fix rounding of discounts in the cart total",
-	},
-} satisfies ItemRef;
+type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
+
+function exampleChanges(options: readonly ExampleOption[]) {
+	const change = options.find(({ kind }) => kind === ITEM_KIND.pullRequest);
+	const gitlab = change?.provider === "GITLAB";
+	const provider = gitlab ? "GITLAB" : "GITHUB";
+	const origin = { sourceKey: "example-shop", provider, name: gitlab ? "GitLab" : "GitHub" };
+	const place = {
+		availability: "AVAILABLE",
+		id: "example-repository",
+		kind: ITEM_KIND.repository,
+		origin,
+		noun:
+			options.find((option) => option.provider === provider && option.kind === ITEM_KIND.repository)
+				?.name ??
+			(gitlab ? { one: "project", many: "projects" } : { one: "repository", many: "repositories" }),
+		path: "example/web-shop",
+	} as const;
+	const noun = change?.name ?? { one: "pull request", many: "pull requests" };
+	function item(number: number, title: string) {
+		const id = `example-${number}`;
+		return {
+			id,
+			kind: ITEM_KIND.pullRequest,
+			reference: {
+				availability: "AVAILABLE",
+				id,
+				kind: ITEM_KIND.pullRequest,
+				origin,
+				place,
+				noun,
+				nativeLabel: `${gitlab ? "!" : "#"}${number}`,
+				title,
+			},
+		} satisfies ItemRef;
+	}
+	return {
+		coupon: item(28, "Fix the coupon check"),
+		work: item(34, "Fix rounding of discounts in the cart total"),
+		noun,
+		place,
+	};
+}
 const PRACTICE = { slug: "example-tests", name: "Include tests with the change" };
 const TESTING = { slug: "example-testing", name: "Testing your changes", color: "amber" };
 
@@ -110,7 +116,11 @@ function result(
 }
 
 /** The example is dated a few days before the reader opened it. */
-export function feedbackExample(now: Date): FeedbackExample {
+export function feedbackExample(
+	now: Date,
+	options: readonly ExampleOption[] = [],
+): FeedbackExample {
+	const { coupon, work, noun, place } = exampleChanges(options);
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 
@@ -166,8 +176,7 @@ export function feedbackExample(now: Date): FeedbackExample {
 			severity: "MAJOR",
 			recordedAt: daysAgo(5),
 			summary: "The fix has no test for the case that failed",
-			explanation:
-				"The change moves the rounding after the discount in `cartTotal`. No test in the pull request checks a discounted total.",
+			explanation: `The change moves the rounding after the discount in \`cartTotal\`. No test in the ${noun.one} checks a discounted total.`,
 			problems: [missingTest],
 			evidence: {
 				citations: [],
@@ -176,7 +185,7 @@ export function feedbackExample(now: Date): FeedbackExample {
 				search: {
 					lookedFor: "a test that checks a discounted cart total",
 					consulted: ["scm.pull-request.diff", "scm.repository.tree"],
-					boundary: "the test files in the pull request and the repository's test folder",
+					boundary: `the test files in the ${noun.one} and the ${place.noun.one}'s test folder`,
 				},
 			},
 		}),

@@ -64,6 +64,7 @@ it("uses the connected tool's mark and keeps an unknown state neutral", () => {
 	const known = presentation(source);
 	expect(known.mark).toBeDefined();
 	expect(known.icon).toBe(known.mark);
+	expect(known.ink).toBe("text-foreground");
 	const unknown = presentation({
 		...source,
 		state: { code: "FUTURE", name: "Waiting for a permit" },

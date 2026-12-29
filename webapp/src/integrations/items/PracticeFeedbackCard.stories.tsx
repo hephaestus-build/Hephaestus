@@ -282,8 +282,8 @@ export const MarkdownBody = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		// The body's own list, not the timeline's, which is named.
-		const bullets = canvas.getAllByRole("list").find((list) => !list.hasAttribute("aria-label"));
+		const lead = await canvas.findByText("Page size (#17)");
+		const bullets = lead.closest("ul");
 		if (!bullets) {
 			throw new Error("Expected the body's bullet list");
 		}
@@ -293,7 +293,8 @@ export const MarkdownBody = meta.story({
 		}
 		await expect(rest).toHaveLength(1);
 		// The lead-in is a bold run inside the item, and the raw Markdown is nowhere on screen.
-		await expect(pageSize.querySelector("strong")).toHaveTextContent(/^Page size \(#17/u);
+		await expect(pageSize).toContainElement(lead);
+		await expect(lead).toHaveStyle({ fontWeight: "600" });
 		await expect(canvas.queryByText(/\*\*/u)).toBeNull();
 		// Formatting survives without turning the number into a link.
 		await expect(within(pageSize).getByText("20", { selector: "code" })).toBeVisible();
@@ -303,7 +304,7 @@ export const MarkdownBody = meta.story({
 			"href",
 			pullRequest(17).reference.url,
 		);
-		await expect(retries.querySelector("em")).toHaveTextContent("three");
+		await expect(within(retries).getByText("three")).toHaveStyle({ fontStyle: "italic" });
 	},
 });
 

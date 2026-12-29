@@ -94,7 +94,15 @@ function SymbolFor({ to }: { to: VisibleRef }) {
 	}
 	const { icon: Icon, ink } = presentation(to);
 	return (
-		<Icon size={16} aria-hidden className={cn("inline size-4 shrink-0 align-text-bottom", ink)} />
+		<Icon
+			size={16}
+			aria-hidden
+			className={cn(
+				"inline shrink-0 align-text-bottom",
+				to.kind === "tool" ? "size-5" : "size-4",
+				ink,
+			)}
+		/>
 	);
 }
 
@@ -239,8 +247,14 @@ function Spelling({
 	if (!expanded) {
 		return (
 			<>
-				<span className="me-1">{symbol}</span>
-				{title}
+				<span
+					className={cn(
+						isNumbered(to) && suffix === undefined && "inline-block max-w-full align-bottom",
+					)}
+				>
+					<span className="me-1">{symbol}</span>
+					{title}
+				</span>
 				{location}
 			</>
 		);

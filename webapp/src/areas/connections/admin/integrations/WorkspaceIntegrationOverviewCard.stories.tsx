@@ -489,7 +489,7 @@ export const ScmNotConnected = meta.story({
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/choose this tool when you create a workspace/iu);
+		canvas.getByText(/a workspace keeps the source control that it was created with/iu);
 		await expect(canvas.getByRole("link", { name: "Create another workspace" })).toHaveAttribute(
 			"href",
 			"/workspaces/new",

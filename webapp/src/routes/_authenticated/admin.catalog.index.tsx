@@ -10,6 +10,7 @@ import {
 	getCatalogGroupQueryKey,
 	getCatalogPracticeQueryKey,
 	getInstanceCatalogOptions,
+	getInstanceDefinitionOptionsOptions,
 	getInstanceCatalogQueryKey,
 	moveCatalogPracticeMutation,
 	reorderCatalogGroupsMutation,
@@ -101,6 +102,7 @@ function AdminCatalogPage() {
 		pageLabel: "Practice catalog",
 		labelOf: (entry) => CATALOG_LEVEL_LABELS[entry.kind],
 	});
+	const definitions = useQuery(getInstanceDefinitionOptionsOptions());
 	const catalogQuery = useQuery({ ...getInstanceCatalogOptions() });
 
 	const invalidateCatalog = () => {
@@ -278,6 +280,7 @@ function AdminCatalogPage() {
 	} else {
 		body = (
 			<CatalogPage
+				itemTypes={definitions.data?.itemTypes}
 				groups={catalogQuery.data.groups}
 				practices={catalogQuery.data.practices}
 				search={search}

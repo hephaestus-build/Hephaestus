@@ -205,7 +205,7 @@ interface OverviewBodyProps {
 const NO_ACTION_COPY = {
 	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
-	CHOSEN_WITH_WORKSPACE: "Choose this tool when you create a workspace.",
+	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
