@@ -707,16 +707,23 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         BigDecimal getOwnProviderUpperBoundUsd();
     }
 
+    /** A review includes the call that writes its feedback, even if a mentor attempt made that call. */
+    String OPERATION = """
+          CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
+             WHEN e.job_type='MODEL_CAPABILITY_PROBE' THEN 'TEST'
+             WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'
+             WHEN a.kind IN ('TURN','ANSWER','FEEDBACK')
+                OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'
+             WHEN q.kind IS NOT NULL OR e.job_type='PRACTICE_REVIEW' THEN 'REVIEW' ELSE 'OTHER' END
+          """;
+
     /** A provider alias may refer to several models. Use the catalog identity frozen at the call. */
     @Query(value = """
         SELECT CASE WHEN e.applied_workspace_model_id IS NULL THEN 'SHARED' ELSE 'WORKSPACE' END AS scope,
           coalesce(e.applied_workspace_model_id,e.applied_instance_model_id) AS modelId,
           max(e.model) AS model, date_trunc('day',e.occurred_at,'UTC') AS day,
-          CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
-             WHEN e.job_type='MODEL_CAPABILITY_PROBE' THEN 'TEST'
-             WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')
-                OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'
-             WHEN q.kind IS NOT NULL OR e.job_type='PRACTICE_REVIEW' THEN 'REVIEW' ELSE 'OTHER' END AS operation,
+        """ + OPERATION + """
+          AS operation,
           sum(e.input_tokens) AS inputTokens, sum(e.output_tokens) AS outputTokens,
           sum(e.cache_read_tokens) AS cacheReadTokens, sum(e.cache_write_tokens) AS cacheWriteTokens,
           count(*) FILTER (WHERE e.ended_at>=e.started_at) AS timedCalls,
@@ -807,9 +814,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Query(
             value =
                     "SELECT e.funding_source AS funding, e.model AS model, date_trunc('day', e.occurred_at, 'UTC') AS day,"
-                            + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')"
-                            + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
-                            + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,"
+                            + OPERATION + " AS operation,"
                             + " CASE WHEN :details AND (q.audience='OPERATIONAL' OR q.kind='TRIAL' OR q.id IS NULL) THEN coalesce(v.name, p.slug) END AS practice,"
                             + " CASE WHEN :details AND q.audience='OPERATIONAL' THEN q.item_kind END AS itemKind,"
                             + " CASE WHEN :details AND q.audience='OPERATIONAL' AND q.kind IN ('ITEM','SCAN') THEN q.id END AS reviewId,"

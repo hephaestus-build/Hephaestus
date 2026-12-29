@@ -10,17 +10,14 @@ import java.util.stream.Collectors;
 
 /**
  * The scopes of the workspace MCP endpoint (ADR 0110 decision 14). Each tool names one of them in its
- * {@link McpToolFor}. No scope publishes a Mentoring Plan.
+ * {@link McpToolFor}.
  */
 public enum McpScope {
     PRACTICES_READ("practices:read"),
     /** Includes {@link #PRACTICES_READ}. */
     PRACTICES_WRITE("practices:write"),
     /** Publish or use a practice version. A separate grant, even for a client that can change drafts. */
-    PRACTICES_PUBLISH("practices:publish"),
-    PLANS_READ("plans:read"),
-    /** Includes nothing else: a client that also reads plans asks for {@link #PLANS_READ}. */
-    PLANS_DRAFT("plans:draft");
+    PRACTICES_PUBLISH("practices:publish");
 
     private final String value;
 
@@ -30,15 +27,6 @@ public enum McpScope {
 
     public String value() {
         return value;
-    }
-
-    /** Whether both scopes are for the same things, as reading practices and changing them are. */
-    boolean hasSubjectOf(McpScope other) {
-        return subject().equals(other.subject());
-    }
-
-    private String subject() {
-        return value.substring(0, value.indexOf(':'));
     }
 
     private static Optional<McpScope> of(String value) {

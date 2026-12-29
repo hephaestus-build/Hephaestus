@@ -43,15 +43,10 @@ class McpToolScopesTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String DRAFT_TOOLS = "read_practices change_practices";
     private static final String PRACTICE_TOOLS = DRAFT_TOOLS + " publish_practices";
-    private static final String PLAN_TOOLS = "read_plans draft_plans";
 
     private final List<String> calls = new ArrayList<>();
-    private final List<McpTool> tools = List.of(
-            new ReadPractices(calls),
-            new ChangePractices(calls),
-            new PublishPractices(calls),
-            new ReadPlans(calls),
-            new DraftPlans(calls));
+    private final List<McpTool> tools =
+            List.of(new ReadPractices(calls), new ChangePractices(calls), new PublishPractices(calls));
     private @Nullable McpStatelessSyncServer server;
 
     @AfterEach
@@ -66,10 +61,6 @@ class McpToolScopesTest {
         "practices:read practices:write, " + DRAFT_TOOLS + ", " + PRACTICE_TOOLS,
         "practices:publish, publish_practices, " + PRACTICE_TOOLS,
         "practices:write practices:publish, " + PRACTICE_TOOLS + ", " + PRACTICE_TOOLS,
-        "plans:read, read_plans, " + PLAN_TOOLS,
-        "plans:draft, draft_plans, " + PLAN_TOOLS,
-        "plans:read plans:draft, " + PLAN_TOOLS + ", " + PLAN_TOOLS,
-        "practices:read plans:draft, read_practices draft_plans, " + PRACTICE_TOOLS + " " + PLAN_TOOLS,
     })
     void shouldRunOnlyTheToolsOfTheGrantedScopes(String granted, String callable, String listed) throws Exception {
         MockMvc endpoint = endpointFor(granted);
@@ -212,22 +203,6 @@ class McpToolScopesTest {
         @Override
         public String name() {
             return "publish_practices";
-        }
-    }
-
-    @McpToolFor(controller = Object.class, method = "none", scope = McpScope.PLANS_READ)
-    private record ReadPlans(List<String> calls) implements RecordingTool {
-        @Override
-        public String name() {
-            return "read_plans";
-        }
-    }
-
-    @McpToolFor(controller = Object.class, method = "none", scope = McpScope.PLANS_DRAFT)
-    private record DraftPlans(List<String> calls) implements RecordingTool {
-        @Override
-        public String name() {
-            return "draft_plans";
         }
     }
 }

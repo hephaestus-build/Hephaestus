@@ -143,7 +143,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath("$.models[0].day")
                 .isEqualTo(PREVIOUS.atDay(3) + "T00:00:00Z")
                 .jsonPath("$.models[0].operation")
-                .exists()
+                .isEqualTo("REVIEW")
                 .jsonPath("$.models[0].funding")
                 .isEqualTo("INSTANCE");
         webTestClient
@@ -204,6 +204,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                .jsonPath("$[0].operation")
+                .isEqualTo("REVIEW")
                 .jsonPath("$[0].scope")
                 .isEqualTo("SHARED")
                 .jsonPath("$[0].modelId")

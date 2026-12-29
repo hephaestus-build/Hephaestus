@@ -1202,14 +1202,6 @@ export const zExportStatus = z.object({
 });
 
 /**
- * Feature flags evaluated for the current user
- */
-export const zFeatureFlags = z.object({
-	PAGE_EXPERIENCE_METRICS: z.boolean(),
-	PAGE_TOOLS: z.boolean(),
-});
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export const zFeedbackAccountRef = z.object({
@@ -3620,14 +3612,6 @@ export const zPracticeGuide = z.object({
 	markdown: z.string().max(12000),
 });
 
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export const zPracticeIdentity = z.object({
-	comparabilityClass: z.string(),
-	key: z.string(),
-});
-
 export const zPracticeLevel = z.enum(["ITEM", "MEMBER"]);
 
 /**
@@ -5458,11 +5442,14 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export const zReviewFlowHold = z.object({
 	amount: z.int(),
+	hourly: z.array(z.int()),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: z.string(),
-	recent: z.int(),
 });
 
 /**
@@ -5471,17 +5458,21 @@ export const zReviewFlowHold = z.object({
 export const zReviewFlowHour = z.object({
 	arrived: z.int(),
 	failed: z.int(),
+	failedTimeouts: z.int(),
 	finished: z.int(),
 	open: z.int(),
 	other: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	timeouts: z.int(),
 });
 
 /**
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export const zReviewFlowStage = z.object({
+	aboveUsual: z.int().optional(),
 	amount: z.int(),
+	delayed: z.boolean(),
 	median: z.number().optional(),
 	name: z.string(),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9019,9 +9010,7 @@ export const zPractice = z.object({
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
-	identity: zPracticeIdentity.nullable(),
 	kind: z.string(),
-	portable: z.boolean(),
 	position: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -9444,7 +9433,6 @@ export const zReviewFlow = z.object({
 	holds: z.array(zReviewFlowHold),
 	pace: z.array(zReviewFlowHour),
 	stages: z.array(zReviewFlowStage),
-	timeouts: z.int(),
 	verdict: zReviewPaceVerdict,
 });
 

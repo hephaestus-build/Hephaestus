@@ -8,7 +8,7 @@ import { WorkspaceResources } from "./WorkspaceResources";
 const model = {
 	day: practiceReviewTiming.from,
 	operation: "REVIEW",
-	model: "GPT-4o mini",
+	model: "GPT-5.4 mini",
 	funding: "INSTANCE",
 	confirmedUsd: 17.43,
 	unmeasured: 0,
@@ -61,7 +61,7 @@ export const Measured = meta.story({
 		await expect(
 			canvas.getByRole("meter", { name: "Reviews share of measured spend" }),
 		).toBeVisible();
-		await expect(canvas.getByText("GPT-4o mini")).toBeVisible();
+		await expect(canvas.getByText("GPT-5.4 mini")).toBeVisible();
 		await expect(canvas.getByText("Time to first comment")).toBeVisible();
 		await expect(canvas.getByText((190_000).toLocaleString())).toBeVisible();
 		await expect(canvas.getByText("Reasoning within output")).toBeVisible();

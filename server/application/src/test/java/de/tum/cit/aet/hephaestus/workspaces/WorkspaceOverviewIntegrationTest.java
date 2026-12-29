@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -116,6 +118,49 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty()
                 .jsonPath("$.active[*].subject")
                 .isEmpty();
+    }
+
+    @Test
+    void preparingFeedbackCountsAsOneRunningReviewAndNoMentoringRun() {
+        var scenario = reviews.scenario();
+        var result =
+                reviews.result(scenario, ResultOutcome.MET, clock.instant().minusSeconds(60), ReviewStatus.RUNNING);
+        RuntimeJobTestData.composition(jdbc, result.getWorkspaceId(), result.getReviewId());
+        var workspace = "/workspaces/" + scenario.workspace().getWorkspaceSlug();
+        var token = ReviewIntegrationData.memberToken(scenario);
+        client.get()
+                .uri(workspace + "/practices/reviews/queue?profile=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.running")
+                .isEqualTo(1);
+        client.get()
+                .uri(workspace + "/practices/reviews/overview?allTime=true&liveOnly=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews.running")
+                .isEqualTo(1);
+        client.get()
+                .uri(workspace + "/overview/mentoring?allTime=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.active")
+                .isEmpty()
+                .jsonPath("$.days.length()")
+                .isEqualTo(1)
+                .jsonPath("$.days[0].state")
+                .isEqualTo("LEASED")
+                .jsonPath("$.days[0].operation")
+                .isEqualTo("REVIEW");
     }
 
     @Test

@@ -197,7 +197,7 @@ public class FeedbackOutcomes {
     }
 
     private static String reasonLabel(@Nullable FeedbackStopReason reason) {
-        return reason == null ? "none" : label(reason.name());
+        return reason == null ? "none" : label(reason.withoutPrivateCause().name());
     }
 
     private Timer firstDelivery(ReviewOrigin trigger) {

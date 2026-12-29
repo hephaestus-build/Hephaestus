@@ -514,10 +514,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     /**
      * Each request's capture, in one read-only snapshot that checks the pin, its occasion and the work once for all of
-     * them, reading the clone only through {@code preparation}. {@link ScmCapturePreparation#fromMirror} reads the
-     * synced mirror as it is, with no fetch. Each request composes its own contribution, as its own capture would. A
-     * request that fails fails the whole read, as the first failing capture of a loop over the requests would; the
-     * contributions already composed are released.
+     * them. {@link ScmWorkCapture#captureEach} says what it prepares before that snapshot.
+     * {@link ScmCapturePreparation#fromMirror} uses the local mirror without a provider fetch.
      *
      * @param requests requests that read the same occasion, or none
      */
@@ -527,37 +525,30 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         var eventId = requests.getFirst().eventId();
         if (requests.stream().anyMatch(request -> !Objects.equals(request.eventId(), eventId)))
             throw new IllegalArgumentException("One capture reads one occasion");
-        return transactions.snapshot(() -> {
-            // An event review captures its retained occasion: the same record, checked against current access again.
-            var occasion =
-                    eventId == null || !ScmWorkCapture.retains(pinned.item().kind())
-                            ? null
-                            : occasion(pinned.item(), pinned.version(), eventId);
-            ItemSnapshot verified = occasion != null ? occasion.snapshot() : pinItem(pinned.item(), pinned.version());
-            if (!Objects.equals(verified.integration(), pinned.integration())
-                    || !verified.roles().equals(pinned.roles())) throw versionUnavailable();
-            if (requests.stream()
-                    .anyMatch(request -> !request.sourceContractVersion()
-                                    .equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
-                            || request.scriptContractVersion() != 3))
-                // Each request is built in this process from this build's contract, and none is stored or sent, so a
-                // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
-                throw new IllegalArgumentException("Unsupported capture contract");
-            if (pinned.item().kind().equals(ScmItemEvents.REPOSITORY)
-                    || pinned.item().kind().equals(ScmItemEvents.FILE))
+        if (requests.stream()
+                .anyMatch(request ->
+                        !request.sourceContractVersion().equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
+                                || request.scriptContractVersion() != 3))
+            // Each request is built in this process from this build's contract, and none is stored or sent, so a
+            // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
+            throw new IllegalArgumentException("Unsupported capture contract");
+        var item = pinned.item();
+        if (ScmRepositoryAccess.readsMirror(item.kind()))
+            return transactions.snapshot(() -> {
+                ScmWorkCapture.requireUnchanged(pinned, pinItem(item, pinned.version()));
                 return CaptureContribution.composeEach(requests, request -> captureTree(pinned, request));
-            var work = occasion != null
-                    ? new ScmWorkLookup.Work(occasion.work(), occasion.review())
-                    : workLookup.current(pinned.item());
-            return CaptureContribution.composeEach(
-                    requests,
-                    request -> workCapture.capture(
-                            pinned,
-                            request,
-                            work.work(),
-                            work.review(),
-                            occasion != null ? occasion.evidence() : null,
-                            preparation));
+            });
+        return workCapture.captureEach(pinned, requests, preparation, transactions, () -> {
+            // An event review captures its retained occasion, checked against current access again.
+            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
+                    ? null
+                    : occasion(item, pinned.version(), eventId);
+            ScmWorkCapture.requireUnchanged(
+                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
+            return occasion == null
+                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
+                    : new ScmWorkCapture.VerifiedWork(
+                            new ScmWorkLookup.Work(occasion.work(), occasion.review()), occasion.evidence());
         });
     }
 

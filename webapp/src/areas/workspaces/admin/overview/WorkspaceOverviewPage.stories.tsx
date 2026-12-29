@@ -53,10 +53,10 @@ function sections(phase: Phase) {
 export const FullOverview = meta.story({
 	args: { ...sections("busy") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "2 running" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "2 reviews" })).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.getByText("63 runs")).toBeVisible();
+		await expect(canvas.getByText("63")).toBeVisible();
 		await expect(canvas.getByText("20 after reviews")).toBeVisible();
 		await expect(canvas.getByText("43 from messages")).toBeVisible();
 		await expect(canvas.getByText("11 people")).toBeVisible();
@@ -74,11 +74,12 @@ export const FullOverview = meta.story({
 		await expect(heldSearch.get("from")).toBe(new URL(github.href).searchParams.get("from"));
 		await expect(canvas.queryByText("Recent comments")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
-		await expect(canvas.getByText("10 tests")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Calibration tests" })).toBeVisible();
 		await expect(canvas.getByText("5 version comparisons")).toBeVisible();
 		await expect(canvas.getByText("3 saved cases")).toBeVisible();
 		await expect(canvas.getByText("4 versions tested")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
+		await expect(canvas.getByText("Reviews are keeping up")).toBeVisible();
 		await expect(canvas.getByRole("group", { name: "Reviews by hour" })).toBeVisible();
 	},
 });
@@ -163,7 +164,7 @@ export const BudgetHold = meta.story({
 export const NeedsAttention = meta.story({
 	args: { ...sections("fault"), state: ThreeFaults.composed.args.state },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Provider paused")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Provider paused" })).toBeVisible();
 		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
 	},
 });

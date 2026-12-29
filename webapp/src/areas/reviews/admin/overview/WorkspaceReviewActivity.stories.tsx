@@ -180,7 +180,7 @@ export const BeforeFirstReview = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		const turn = canvas.getByRole("slider", { name: "Date for mentoring" });
+		const turn = canvas.getByRole("slider", { name: "Date for mentoring runs" });
 		turn.focus();
 		await userEvent.keyboard("{Home}");
 		await expect(turn).toHaveValue("0");
