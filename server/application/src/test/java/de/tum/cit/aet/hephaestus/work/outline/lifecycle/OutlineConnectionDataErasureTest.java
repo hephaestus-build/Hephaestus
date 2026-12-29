@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
@@ -37,9 +37,9 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
     private OutlineConnectionDataErasure erasure;
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldCoverOnlyOutline(IntegrationKind kind) {
-        assertThat(erasure.covers(kind)).isEqualTo(kind == IntegrationKind.OUTLINE);
+        assertThat(erasure.covers(kind)).isEqualTo(IntegrationKind.OUTLINE.equals(kind));
     }
 
     /** A mirror write shares a registration before it writes a document. */

@@ -47,7 +47,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -115,17 +114,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private Clock clock;
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldDropLateWritesWhenLeasedPayloadsAreErasedAcrossWorkspaces(IntegrationKind kind) throws Exception {
         lateWriteAfterErasure(kind, true);
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldFenceNaturalKeyWritesWithoutAnExplicitStepAfterErasure(IntegrationKind kind) throws Exception {
         lateWriteAfterErasure(kind, false);
     }
@@ -137,8 +132,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("erase-b-" + unique));
         String origin = "https://" + unique + ".invalid";
         var provider = providers.save(new IdentityProvider(IdentityProviderType.valueOf(kind.name()), origin));
-        String person = kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB ? "42" : "U42";
-        String body = kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB
+        String person = IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind) ? "42" : "U42";
+        String body = IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind)
                 ? "{\"sender\":{\"id\":42,\"login\":\"erased-person\"},\"text\":\"private-" + unique + "\"}"
                 : "{\"user\":\"U42\",\"text\":\"private-" + unique + "\"}";
         String prefix = kind.name().toLowerCase(Locale.ROOT);
@@ -155,7 +150,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(
                 null,
                 List.of(new PersonIdentity(
-                        Objects.requireNonNull(provider.getId()), person, kind == IntegrationKind.SLACK ? "T1" : null)),
+                        Objects.requireNonNull(provider.getId()),
+                        person,
+                        IntegrationKind.SLACK.equals(kind) ? "T1" : null)),
                 List.of());
         var preparationStarted = new CountDownLatch(1);
         var finishPreparation = new CountDownLatch(1);
@@ -634,9 +631,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 dispatcher,
                 List.of(),
                 inbox,
-                new ProviderEventErrorHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock, EventTraceContexts.subjects()),
                 traceContext,
-                new ProviderEventMetrics(registry, clock),
+                new ProviderEventMetrics(registry, clock, EventTraceContexts.subjects()),
                 new ProviderEventNotifications(null),
                 properties,
                 activity,
@@ -649,7 +646,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
         store.store(List.of(new InboxArrivals.Arrival(
                 workspace.getId(),
-                IntegrationKind.valueOf(
+                IntegrationKind.fromName(
                         subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
                 subject,
                 delivery,

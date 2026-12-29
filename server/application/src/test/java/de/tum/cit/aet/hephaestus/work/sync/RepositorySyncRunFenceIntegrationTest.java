@@ -35,7 +35,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -143,9 +143,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void lostRunCannotStoreAPageOrItsProgressOnAStillActiveConnection(IntegrationKind kind) {
         long workspaceId = createWorkspace(
                         "sync-fence", "Sync fence", "sync-org", AccountType.ORG, persistUser("sync-owner"))
@@ -153,7 +151,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var connection = new Connection(
                 workspaceId,
                 kind,
-                kind == IntegrationKind.GITHUB
+                IntegrationKind.GITHUB.equals(kind)
                         ? new GitHubPatConfig(null)
                         : new GitLabConfig("https://gitlab.com", 42L, null));
         var running = start(connection);

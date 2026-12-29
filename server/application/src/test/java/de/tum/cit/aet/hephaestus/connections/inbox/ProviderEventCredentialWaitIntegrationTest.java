@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -44,7 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -110,9 +111,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
     void shouldKeepTheEventUnspentUntilTheProviderAcceptsACredential(IntegrationKind kind) {
         var connection = connected(kind);
         long event = stored(connection, "first");
@@ -523,11 +522,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection(long workspaceId, IntegrationKind kind) {
-        ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubPatConfig(null);
-            case GITLAB -> new GitLabConfig("https://gitlab.example.org", 42L, null);
-            case SLACK -> new SlackConfig("T" + workspaceId, "Slack", null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
+        ConnectionConfig config = switch (kind.name()) {
+            case "GITHUB" -> new GitHubPatConfig(null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.example.org", 42L, null);
+            case "SLACK" -> new SlackConfig("T" + workspaceId, "Slack", null);
+            case "OUTLINE" -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
             default -> throw new IllegalArgumentException(kind.name());
         };
         var connection = new Connection(workspaceId, kind, config);
@@ -583,11 +582,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Arrival arrival(Connection connection, String delivery, String item) {
-        String subject = switch (connection.getKind()) {
-            case GITHUB -> "github.acme.repo.issues";
-            case GITLAB -> "gitlab.?connection.7.note";
-            case SLACK -> "slack.T1.D9.message_im";
-            case OUTLINE -> "outline.subscription.documents~update";
+        String subject = switch (connection.getKind().name()) {
+            case "GITHUB" -> "github.acme.repo.issues";
+            case "GITLAB" -> "gitlab.?connection.7.note";
+            case "SLACK" -> "slack.T1.D9.message_im";
+            case "OUTLINE" -> "outline.subscription.documents~update";
             default -> throw new IllegalArgumentException(connection.getKind().name());
         };
         return new Arrival(
@@ -596,7 +595,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 subject,
                 delivery,
                 false,
-                connection.getKind() == IntegrationKind.SLACK
+                IntegrationKind.SLACK.equals(connection.getKind())
                         ? ProviderEvents.details("message:" + item)
                         : ProviderEvents.details(),
                 "{}".getBytes(StandardCharsets.UTF_8));
@@ -628,7 +627,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
                 .tag("provider", kind.path())

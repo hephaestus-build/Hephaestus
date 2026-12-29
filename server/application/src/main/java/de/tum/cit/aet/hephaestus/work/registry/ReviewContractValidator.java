@@ -33,8 +33,15 @@ public class ReviewContractValidator {
         this.descriptors = descriptors;
         this.handledEvents = handlers.stream()
                 .map(handler -> new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    List<String> undeclaredHandlers(Set<IntegrationKind> registered) {
+        return handledEvents.stream()
+                .filter(key -> !registered.contains(key.kind()))
+                .map(key -> "Event handler without a manifest: " + key.handlerKey())
+                .toList();
     }
 
     public List<String> validateDescriptors() {

@@ -32,7 +32,7 @@ public final class ConnectionProblemGauge {
         this.workspaces = workspaces;
         this.tools = tools;
         var read = gauges.read(ConnectionMetricNames.CONNECTION_PROBLEMS, this::waiting);
-        for (IntegrationKind kind : IntegrationKind.values()) {
+        for (IntegrationKind kind : tools.readableKinds()) {
             for (ConnectionProblemType problem : ConnectionProblemType.values()) {
                 read.gauge(
                         ConnectionMetricNames.CONNECTION_PROBLEMS,
@@ -41,7 +41,7 @@ public final class ConnectionProblemGauge {
                                 "kind", kind.name().toLowerCase(Locale.ROOT),
                                 "problem", problem.name().toLowerCase(Locale.ROOT)),
                         waiting -> waiting.stream()
-                                .filter(connection -> connection.kind() == kind && connection.problem() == problem)
+                                .filter(connection -> connection.kind().equals(kind) && connection.problem() == problem)
                                 .count());
             }
         }

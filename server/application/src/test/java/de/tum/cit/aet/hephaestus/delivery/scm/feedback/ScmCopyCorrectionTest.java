@@ -25,7 +25,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -152,9 +152,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB"})
+    @ValueSource(strings = {"GITHUB"})
     void shouldKeepTheCopyUnsettledWhenExistingContentCannotBeRead(IntegrationKind kind) {
         var client = mock(HttpGraphQlClient.class);
         var writer = writer(kind, client);

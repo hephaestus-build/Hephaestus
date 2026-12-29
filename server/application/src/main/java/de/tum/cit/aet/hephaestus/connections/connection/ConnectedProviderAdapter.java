@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,10 +45,10 @@ class ConnectedProviderAdapter implements ConnectedProvider {
 
     private static Listing listing(List<WorkspaceConfigRow> active) {
         var hosts = new HashSet<String>();
-        var kinds = EnumSet.noneOf(IntegrationKind.class);
+        var kinds = new HashSet<IntegrationKind>();
         var sites = new ArrayList<ProviderReference>();
         for (var row : active) {
-            if (row.config().kind() != row.kind()) continue;
+            if (!row.config().kind().equals(row.kind())) continue;
             hosts.addAll(row.config().linkHosts());
             if (row.kind().family() != IntegrationFamily.SCM) continue;
             row.config().sourceAccess().ifPresent(access -> {

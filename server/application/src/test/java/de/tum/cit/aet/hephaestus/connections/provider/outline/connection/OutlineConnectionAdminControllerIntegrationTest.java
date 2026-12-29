@@ -96,7 +96,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -821,16 +821,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** A suspended workspace hides its connections and keeps their data, so an admin resumes it before a disconnect. */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "OUTLINE"})
     @WithAdminUser
     void shouldRefuseADisconnectUntilTheSuspendedWorkspaceIsResumed(IntegrationKind disconnected) {
         ensureAdminMembership(workspace);
         mirrorOldDocument();
         monitorRepository(workspace);
         IntegrationKind sourceKind =
-                disconnected == IntegrationKind.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
+                IntegrationKind.GITLAB.equals(disconnected) ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
         Connection source = seedSourceConnection(workspace, sourceKind);
         Workspace neighbour = createWorkspace(
                 "outline-neighbour-" + System.nanoTime(),
@@ -841,7 +839,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         mirrorDocument(seedActiveOutlineConnection(neighbour, NEW_SERVER_URL, "team-2"));
         seedSourceConnection(neighbour, sourceKind);
         monitorRepository(neighbour);
-        Connection target = disconnected == IntegrationKind.OUTLINE ? connection : source;
+        Connection target = IntegrationKind.OUTLINE.equals(disconnected) ? connection : source;
         String etag = etag(target);
         changeStatus("SUSPENDED");
 
@@ -862,7 +860,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .get()
                 .extracting(Connection::getState)
                 .isEqualTo(ConnectionState.DISCONNECTED);
-        boolean outline = disconnected == IntegrationKind.OUTLINE;
+        boolean outline = IntegrationKind.OUTLINE.equals(disconnected);
         assertThat(documentsOf(workspace)).isEqualTo(outline ? 0 : 1);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(outline ? 1 : 0);
         assertThat(documentsOf(neighbour)).isOne();
@@ -940,7 +938,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private Connection seedSourceConnection(Workspace owner, IntegrationKind kind) {
-        ConnectionConfig config = kind == IntegrationKind.GITLAB
+        ConnectionConfig config = IntegrationKind.GITLAB.equals(kind)
                 ? new GitLabConfig("https://gitlab.example.test", 42L, null)
                 : new GitHubAppConfig(System.nanoTime(), "https://github.com");
         var source = new Connection(owner.getId(), kind, config);

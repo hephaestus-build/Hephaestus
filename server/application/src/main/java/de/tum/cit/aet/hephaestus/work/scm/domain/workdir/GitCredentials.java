@@ -45,6 +45,6 @@ public class GitCredentials {
     }
 
     private Optional<GitCredentialSource> source(IntegrationKind kind) {
-        return sources.stream().filter(source -> source.kind() == kind).findFirst();
+        return sources.stream().filter(source -> source.kind().equals(kind)).findFirst();
     }
 }

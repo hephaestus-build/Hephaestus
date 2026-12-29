@@ -67,7 +67,6 @@ public class SyncJob {
     private long connectionId;
 
     /** Recorded at admission so that history needs no connection lookup. */
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
 
@@ -162,6 +161,7 @@ public class SyncJob {
             @Nullable Long triggeredByAccountId) {
         this.workspaceId = workspaceId;
         this.connectionId = connectionId;
+        kind.requireDeclared();
         this.kind = kind;
         this.type = type;
         this.trigger = trigger;

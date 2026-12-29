@@ -110,7 +110,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private IntegrationFrameworkBootstrap bootstrap() {
         return new IntegrationFrameworkBootstrap(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())),
-                () -> Set.of(FixtureIntegration.KIND.path()),
+                () -> Map.of(FixtureIntegration.KIND, true),
                 List.of(FixtureIntegration.summaryWriter()),
                 validator());
     }

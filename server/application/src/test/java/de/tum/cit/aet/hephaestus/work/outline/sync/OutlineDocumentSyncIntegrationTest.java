@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEventHandler;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -1809,7 +1810,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         new TaskExecutorAdapter(Runnable::run),
                         List.of(runner),
-                        new SimpleMeterRegistry())
+                        new SimpleMeterRegistry(),
+                        new IntegrationManifestRegistry(List.of()))
                 .request(fullSync(), null);
         assertThat(jobs())
                 .singleElement()

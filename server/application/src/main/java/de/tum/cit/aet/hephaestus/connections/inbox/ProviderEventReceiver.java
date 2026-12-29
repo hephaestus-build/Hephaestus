@@ -77,7 +77,7 @@ public class ProviderEventReceiver {
         this.traceContext = traceContext;
         this.transactions = transactions;
         for (var admission : admissions) {
-            var kind = IntegrationKind.valueOf(admission.tool().toUpperCase(Locale.ROOT));
+            var kind = IntegrationKind.fromName(admission.tool().toUpperCase(Locale.ROOT));
             String only = admission.onlyEvent();
             Object decidesAbout = only == null ? kind : new EventTypeKey(kind, only);
             if (this.admissions.putIfAbsent(decidesAbout, admission) != null) {

@@ -45,7 +45,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -174,16 +173,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithADisconnectedInstallation(
             IntegrationKind current) {
         var earlier = installation();
         var ended = connectedByAPerson(earlier);
         disconnect(ended);
         releaseRemoval(ended);
-        var connected = current == IntegrationKind.GITHUB
+        var connected = IntegrationKind.GITHUB.equals(current)
                 ? connect(workspace(ended), installation())
                 : connectGitLab(workspace(ended));
         var before = workspace(ended);

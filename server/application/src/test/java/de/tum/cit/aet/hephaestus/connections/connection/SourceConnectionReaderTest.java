@@ -6,7 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
@@ -47,8 +49,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final Workspaces workspaces = WorkspaceSummaryFixtures.active(42L);
-    private final SourceConnectionReader sources =
-            new SourceConnectionReader(connections, credentials, workspaces, mock(ConnectionWebhooks.class));
+    private final SourceConnectionReader sources = new SourceConnectionReader(
+            connections, TestTool.catalog(), credentials, workspaces, mock(ConnectionWebhooks.class));
 
     @Test
     void shouldChooseNoConnectionWhenTwoCodeHostsAreActive() {
@@ -138,6 +140,19 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(sources.findActive(42L, IntegrationKind.GITHUB)).isEqualTo(sources.findActive(42L));
         assertThat(sources.findActive(42L, IntegrationKind.GITHUB)).isPresent();
         assertThat(sources.findActive(42L, IntegrationKind.GITLAB)).isEmpty();
+    }
+
+    @Test
+    void shouldMatchTheStoredSourceKeyToItsSettings() {
+        var settings = mock(ConnectionConfig.class);
+        var declared = new IntegrationKind("FORGE", IntegrationFamily.SCM, "Forge");
+        when(settings.kind()).thenReturn(declared);
+        when(settings.sourceAccess()).thenReturn(PAT.sourceAccess());
+
+        assertThat(SourceConnectionReader.access(IntegrationKind.fromName("FORGE"), settings))
+                .isPresent();
+        assertThat(SourceConnectionReader.access(IntegrationKind.fromName("OTHER"), settings))
+                .isEmpty();
     }
 
     @Test

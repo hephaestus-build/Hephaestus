@@ -130,7 +130,7 @@ public class ScmItemAccess {
                     row.getId(),
                     label(
                             row.getId(),
-                            IntegrationKind.valueOf(row.getProviderType()),
+                            IntegrationKind.fromName(row.getProviderType()),
                             new ItemKind(row.getKind()),
                             row.getNumber(),
                             row.getTitle(),

@@ -41,7 +41,7 @@ public class ConnectionCatalog {
                         row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED);
         var entries = new ArrayList<IntegrationCatalogEntryDTO>();
         for (var kind : tools.connectableKinds().stream().sorted().toList()) {
-            var same = rows.stream().filter(row -> row.kind() == kind).toList();
+            var same = rows.stream().filter(row -> row.kind().equals(kind)).toList();
             var active = same.stream()
                     .filter(row -> row.state() != ConnectionState.DISCONNECTED)
                     .toList();

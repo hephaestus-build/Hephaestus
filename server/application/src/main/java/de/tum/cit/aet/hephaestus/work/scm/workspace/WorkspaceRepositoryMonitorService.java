@@ -343,7 +343,7 @@ public class WorkspaceRepositoryMonitorService {
     private boolean isExcludedAtSource(long workspaceId, long nativeId) {
         return workspaceScopeFilter.exclusionsOf(nativeId).stream()
                 .anyMatch(excluded -> recorded.findLastActive(workspaceId)
-                        .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
+                        .filter(source -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl()))
                         .isPresent());
     }
 

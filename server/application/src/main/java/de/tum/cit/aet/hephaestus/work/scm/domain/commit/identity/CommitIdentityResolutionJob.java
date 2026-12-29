@@ -209,7 +209,7 @@ public class CommitIdentityResolutionJob {
 
     private Optional<CommitIdentityProvider> provider(IdentityProviderLookup.Provider origin) {
         return providers.stream()
-                .filter(candidate -> candidate.kind() == IntegrationKind.of(origin.type()))
+                .filter(candidate -> candidate.kind().equals(IntegrationKind.of(origin.type())))
                 .findFirst();
     }
 
@@ -348,7 +348,7 @@ public class CommitIdentityResolutionJob {
     }
 
     private static boolean reads(ActiveConnection connection, IdentityProviderLookup.Provider origin) {
-        return connection.kind() == IntegrationKind.of(origin.type())
+        return connection.kind().equals(IntegrationKind.of(origin.type()))
                 && origin.serverUrl().equals(connection.serverUrl());
     }
 

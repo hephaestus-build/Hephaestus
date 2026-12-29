@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -247,7 +248,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 targets,
                 List.of(notes),
                 corrector,
-                new FeedbackReadbackMeters(readbackRegistry),
+                new FeedbackReadbackMeters(readbackRegistry, TestTool.catalog()),
                 editor,
                 gate,
                 silentMode,

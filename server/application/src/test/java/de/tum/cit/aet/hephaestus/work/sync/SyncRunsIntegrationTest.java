@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -58,6 +59,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String FULL = "whole connection";
     private static final String WAITING = "waiting sources";
     private static final int PATIENCE_SECONDS = 20;
+
+    @Autowired
+    private IntegrationManifestRegistry manifests;
 
     @Autowired
     private SyncJobRepository jobRows;
@@ -139,7 +143,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            runs = new SyncRuns(jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters);
+            runs = new SyncRuns(
+                    jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters, manifests);
         }
 
         double oldestWaitingSeconds() {

@@ -48,7 +48,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -232,9 +232,10 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldEraseTheMirrorOfEveryCodeHostAndOfNoOtherTool(IntegrationKind kind) {
-        assertThat(eraser.covers(kind)).isEqualTo(kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB);
+        assertThat(eraser.covers(kind))
+                .isEqualTo(IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind));
     }
 
     @Test

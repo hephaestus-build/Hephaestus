@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
@@ -14,7 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -32,7 +33,7 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
 
     @BeforeEach
     void createMetrics() {
-        metrics = new ProviderResourceCleanupMetrics(operations, gauges, meters);
+        metrics = new ProviderResourceCleanupMetrics(operations, gauges, meters, TestTool.tools());
     }
 
     @Test
@@ -53,7 +54,7 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
 
     /** An alert reads the increase of these counters, so each one must exist before its first count. */
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldExportEveryOutcomeAsZeroBeforeTheFirstAttempt(IntegrationKind kind) {
         assertThat(attempts(kind, "internal_error")).isZero();
         assertThat(attempts(kind, "discovery_unconfirmed")).isZero();

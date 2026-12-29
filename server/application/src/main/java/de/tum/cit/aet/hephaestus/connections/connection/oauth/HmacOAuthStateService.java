@@ -137,6 +137,7 @@ public class HmacOAuthStateService implements OAuthStateService {
      */
     @Override
     public SignedState issue(long workspaceId, IntegrationKind kind, long actorAccountId) {
+        kind.requireDeclared();
         long issuedAt = clock.instant().getEpochSecond();
         byte[] nonceBytes = new byte[12];
         RANDOM.nextBytes(nonceBytes);
@@ -195,7 +196,7 @@ public class HmacOAuthStateService implements OAuthStateService {
         }
         IntegrationKind kind;
         try {
-            kind = IntegrationKind.valueOf(kindStr);
+            kind = IntegrationKind.fromName(kindStr);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("The OAuth state names an unknown kind: " + kindStr, e);
         }

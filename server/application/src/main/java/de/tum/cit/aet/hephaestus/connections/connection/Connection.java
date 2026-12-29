@@ -70,7 +70,6 @@ public class Connection {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
 
@@ -677,7 +676,7 @@ public class Connection {
             return;
         }
         IntegrationKind expected = config.kind();
-        if (kind != expected) {
+        if (!kind.equals(expected)) {
             throw new IllegalStateException("Connection kind=" + kind
                     + " incompatible with config="
                     + config.getClass().getSimpleName()
@@ -685,5 +684,6 @@ public class Connection {
                     + expected
                     + ")");
         }
+        kind.requireSameDeclaration(expected);
     }
 }

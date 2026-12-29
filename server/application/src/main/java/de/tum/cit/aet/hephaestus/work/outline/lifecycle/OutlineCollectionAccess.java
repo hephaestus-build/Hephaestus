@@ -43,7 +43,7 @@ class OutlineCollectionAccess {
     }
 
     private void withdraw(long workspaceId, long connectionId, IntegrationKind kind) {
-        if (kind != IntegrationKind.OUTLINE) return;
+        if (!IntegrationKind.OUTLINE.equals(kind)) return;
         collections
                 .findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(workspaceId, connectionId)
                 .forEach(OutlineCollection::withdrawTeamAccess);

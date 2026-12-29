@@ -35,7 +35,7 @@ public class WorkReferences implements ItemOrigins.References {
 
     @Override
     public ItemOrigins.Name name(String tool, String kind) {
-        return name(IntegrationKind.valueOf(tool), new ItemKind(kind));
+        return name(IntegrationKind.fromName(tool), new ItemKind(kind));
     }
 
     @Override

@@ -1,0 +1,32 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/** Use the declarations in this build, including adapters that an instance can turn off. */
+final class ProviderAdapters {
+    private ProviderAdapters() {}
+
+    static final Set<IntegrationKind> KINDS = DeclaredCapabilitiesTest.shipped(IntegrationManifest.class).stream()
+            .map(IntegrationManifest::kind)
+            .collect(Collectors.toUnmodifiableSet());
+    static final Set<String> TOOLS = KINDS.stream().map(IntegrationKind::path).collect(Collectors.toUnmodifiableSet());
+    static final Pattern NAME = Pattern.compile(String.join("|", TOOLS), Pattern.CASE_INSENSITIVE);
+
+    private static final Path ROOT = Path.of(BASE_PACKAGE.replace('.', '/'));
+
+    /** Only the first folder below an owner's provider package can hold its adapter. */
+    static String tool(Path source) {
+        if (!source.startsWith(ROOT)) return "";
+        Path part = ROOT.relativize(source);
+        if (part.getNameCount() < 4 || !part.getName(1).toString().equals("provider")) return "";
+        var tool = part.getName(2).toString();
+        return TOOLS.contains(tool) ? tool : "";
+    }
+}

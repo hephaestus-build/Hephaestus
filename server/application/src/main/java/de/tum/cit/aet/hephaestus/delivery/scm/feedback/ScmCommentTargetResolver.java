@@ -35,7 +35,7 @@ public class ScmCommentTargetResolver {
         var place = target.reachable();
         var integration = target.integration();
         long workspaceId = target.item().workspaceId();
-        if (integration.kind() != provider || integration.workspaceId() != workspaceId)
+        if (!integration.kind().equals(provider) || integration.workspaceId() != workspaceId)
             throw new FeedbackNotSentException("Feedback integration does not match the workspace");
         var connection = connections
                 .findActive(workspaceId, provider)

@@ -360,7 +360,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     private Connection scmConnection(Workspace workspace) {
         return connectionRepository.findByWorkspaceId(workspace.getId()).stream()
-                .filter(connection -> connection.getKind() == IntegrationKind.GITHUB)
+                .filter(connection -> IntegrationKind.GITHUB.equals(connection.getKind()))
                 .findFirst()
                 .orElseThrow();
     }

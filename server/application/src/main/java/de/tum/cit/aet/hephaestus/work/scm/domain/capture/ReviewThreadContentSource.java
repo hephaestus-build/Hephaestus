@@ -112,7 +112,7 @@ public class ReviewThreadContentSource {
             List<PullRequestReview> reviews =
                     new ArrayList<>(erasedReviews.without(reviewRepository.findRecentByPullRequestIdWithAuthor(
                             pullRequestId,
-                            kind == IntegrationKind.GITLAB,
+                            IntegrationKind.GITLAB.equals(kind),
                             Set.of(PullRequestReview.State.PENDING, PullRequestReview.State.UNKNOWN),
                             Pageable.unpaged())));
             reviews.sort(Comparator.comparing(
@@ -188,7 +188,7 @@ public class ReviewThreadContentSource {
                             .contains(occasionDecision.path("nativeId").asLong())) decisionArray.add(occasionDecision);
             // GitLab withdraws an approval in place. Its submission time dates the approval, and
             // the sync time cannot date the withdrawal. A GitHub dismissal can also hide a request.
-            if (kind == IntegrationKind.GITLAB) {
+            if (IntegrationKind.GITLAB.equals(kind)) {
                 for (var row : decisionArray) {
                     if (row instanceof ObjectNode decision
                             && "DISMISSED".equals(decision.path("state").asString())) {

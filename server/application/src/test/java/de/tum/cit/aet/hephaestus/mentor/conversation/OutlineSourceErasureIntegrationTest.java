@@ -545,7 +545,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 reloaded(),
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()
-                        .filter(strategy -> strategy.kind() == IntegrationKind.OUTLINE)
+                        .filter(strategy -> IntegrationKind.OUTLINE.equals(strategy.kind()))
                         .findFirst()
                         .orElseThrow());
     }

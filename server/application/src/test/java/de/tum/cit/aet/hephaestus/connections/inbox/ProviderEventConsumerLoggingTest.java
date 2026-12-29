@@ -199,7 +199,11 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(ProviderEventErrorHandler.class)) {
             var handler = new ProviderEventErrorHandler(
-                    ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.systemUTC());
+                    ProviderEventConsumerPropertiesFixture.defaults(),
+                    registry,
+                    store,
+                    Clock.systemUTC(),
+                    EventTraceContexts.subjects());
             handler.handleFailure(claimed, new SQLException(CANARY, "23505"));
             var records = logs.events("integration.event.captured");
             assertThat(records).hasSize(1);
@@ -228,7 +232,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 mock(ProviderEventHandlerResolver.class),
                 List.of(),
                 mock(ProviderEventDispatch.class),
-                new ProviderEventErrorHandler(properties, registry, store, Clock.systemUTC()),
+                new ProviderEventErrorHandler(
+                        properties, registry, store, Clock.systemUTC(), EventTraceContexts.subjects()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 new ProviderEventNotifications(null),

@@ -21,6 +21,6 @@ public class ProviderEventKindConverter implements AttributeConverter<Integratio
 
     /** Native query projections bypass JPA attribute conversion. */
     static IntegrationKind read(String value) {
-        return IntegrationKind.valueOf(value.toUpperCase(Locale.ROOT));
+        return IntegrationKind.fromName(value.toUpperCase(Locale.ROOT));
     }
 }

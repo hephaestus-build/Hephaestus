@@ -48,7 +48,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -81,9 +80,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     @DisplayName(
             "a large delivery with a valid signature gets 503 when its parse does not fit, and nothing is published")
     void refusesALargeDeliveryThatDoesNotFitAfterItsSignature(IntegrationKind kind) {
@@ -467,7 +464,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void shouldNotStartWhenTheInboxCannotReadTheEventsOfAProviderThatDelivers() {
-        when(publisher.supports(any())).thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK);
+        when(publisher.supports(any())).thenAnswer(call -> IntegrationKind.SLACK.equals(call.getArgument(0)));
         List<WebhookSignatureVerifier> verifiers = Stream.of(
                         IntegrationKind.OUTLINE, IntegrationKind.SLACK, IntegrationKind.GITHUB)
                 .map(kind -> stubVerifier(kind, verified("s", "d")))

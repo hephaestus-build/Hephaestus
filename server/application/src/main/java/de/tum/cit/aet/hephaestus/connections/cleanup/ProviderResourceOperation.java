@@ -35,7 +35,6 @@ public class ProviderResourceOperation {
     @Column(name = "identity_hash", nullable = false, length = 64, updatable = false)
     private String identityHash;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48, updatable = false)
     private IntegrationKind kind;
 

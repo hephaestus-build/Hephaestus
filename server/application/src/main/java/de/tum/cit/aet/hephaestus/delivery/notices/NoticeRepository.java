@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -17,7 +16,7 @@ import org.springframework.data.repository.Repository;
 interface NoticeRepository extends Repository<Notice, Notice.Key> {
     record Row(
             long connectionId,
-            IntegrationKind tool,
+            String tool,
             ConnectionProblemType cause,
             ConnectionProblemAction action,
             long revision,

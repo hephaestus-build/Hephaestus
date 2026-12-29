@@ -144,7 +144,7 @@ public class WorkspaceWorkSources {
 
     private WorkSourceDTO channels(MessageTeam team, RecordedSource source) {
         var provider = states.stream()
-                .filter(state -> state.kind() == team.connection().kind())
+                .filter(state -> state.kind().equals(team.connection().kind()))
                 .findFirst();
         var rows = provider.stream()
                 .flatMap(state -> state.resources(team.ref(), team.connection().connectionId()).stream())

@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
         })
 public class StoredCredentials {
     private final ConnectionRepository connections;
+    private final IntegrationCatalog tools;
     private final CredentialReader credentials;
     private final Workspaces workspaces;
 
@@ -63,7 +64,7 @@ public class StoredCredentials {
                 workspaceId,
                 connectionId,
                 connection ->
-                        connection.getKind() == kind && connection.getLifecycleGeneration() == lifecycleGeneration,
+                        connection.getKind().equals(kind) && connection.getLifecycleGeneration() == lifecycleGeneration,
                 purpose);
     }
 
@@ -134,13 +135,13 @@ public class StoredCredentials {
     private Optional<Connection> active(long workspaceId, IntegrationKind kind) {
         if (kind.family() != IntegrationFamily.SCM) return connections.findActive(workspaceId, kind);
         return SourceConnectionReader.onlyActive(connections.findByWorkspaceIdAndStateAndKindIn(
-                        workspaceId, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
-                .filter(connection -> connection.getKind() == kind);
+                        workspaceId, ConnectionState.ACTIVE, tools.sourceKinds()))
+                .filter(connection -> connection.getKind().equals(kind));
     }
 
     private Optional<StoredCredential> read(Connection connection, ConnectionPurpose purpose) {
         var config = connection.getConfig();
-        if (config.kind() != connection.getKind()) return Optional.empty();
+        if (!config.kind().equals(connection.getKind())) return Optional.empty();
         if (!admits(config, connection.getWorkspaceId(), purpose)) return Optional.empty();
         return Optional.of(new StoredCredential(StoredConnection.of(connection), token(connection, purpose)));
     }

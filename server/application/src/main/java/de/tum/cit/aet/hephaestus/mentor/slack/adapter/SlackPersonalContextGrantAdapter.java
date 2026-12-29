@@ -61,7 +61,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void onRemoval(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.kind() == IntegrationKind.SLACK
+        if (IntegrationKind.SLACK.equals(event.kind())
                 && endedConnections
                         .find(event)
                         .filter(ended -> ended.eraseAfter() != null)

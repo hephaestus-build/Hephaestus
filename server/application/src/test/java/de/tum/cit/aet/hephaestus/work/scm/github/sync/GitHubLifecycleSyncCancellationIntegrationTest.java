@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefused
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -1078,7 +1079,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 transactions,
                 new ConcurrentTaskExecutor(Runnable::run),
                 List.of(runner),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                new IntegrationManifestRegistry(List.of()));
     }
 
     private record Run(

@@ -67,7 +67,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
     // The merge request can be indexed in this transaction. Register the command before the note commits.
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onSyncedCommand(SyncedReviewCommand command) {
-        if (command.kind() != IntegrationKind.GITLAB || !commands.canRecover(command)) return;
+        if (!IntegrationKind.GITLAB.equals(command.kind()) || !commands.canRecover(command)) return;
         String gid = command.discussionId();
         String prefix = "gid://gitlab/Discussion/";
         String discussion = gid != null && gid.startsWith(prefix) ? gid.substring(prefix.length()) : null;

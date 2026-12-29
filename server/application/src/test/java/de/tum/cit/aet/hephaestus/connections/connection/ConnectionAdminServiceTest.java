@@ -26,10 +26,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -103,7 +103,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 endingTokens);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient().when(memberLocks.holdAdmin(17L, 42L)).thenReturn(true);
-        lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
+        lenient()
+                .when(tools.connectableKinds())
+                .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
     }
 
     /** The lifecycle asks for admission under the lock of the workspace, which each role change takes first. */

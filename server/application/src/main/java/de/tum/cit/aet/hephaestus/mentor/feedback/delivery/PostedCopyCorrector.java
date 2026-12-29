@@ -96,7 +96,7 @@ public class PostedCopyCorrector {
      */
     private boolean delete(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         var matching = notes.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
+                .filter(writer -> writer.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) return false;
         var update = matching.getFirst().delete(target, List.of(receipt(copy))).stream()
@@ -135,7 +135,7 @@ public class PostedCopyCorrector {
             return;
         }
         var matching = summaries.stream()
-                .filter(w -> w.kind() == target.integration().kind())
+                .filter(w -> w.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) {
             unsupported(copy, owner);
@@ -169,7 +169,7 @@ public class PostedCopyCorrector {
             return;
         }
         var matching = notes.stream()
-                .filter(w -> w.kind() == target.integration().kind())
+                .filter(w -> w.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) {
             unsupported(copy, owner);

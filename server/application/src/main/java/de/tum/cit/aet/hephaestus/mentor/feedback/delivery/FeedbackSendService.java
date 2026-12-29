@@ -251,7 +251,7 @@ public class FeedbackSendService {
         }
         if (unresolved.isEmpty() && planned.isEmpty()) return null;
         var matching = notes.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
+                .filter(writer -> writer.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) {
             transactions.withholdCopies(

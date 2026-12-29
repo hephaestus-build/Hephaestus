@@ -28,7 +28,7 @@ class ListMembersToolSizeTest {
         String avatar = "https://avatars.githubusercontent.com/u/9000000000?v=4";
         var identities = Stream.of("GITHUB", "GITLAB", "SLACK")
                 .map(provider -> new ProviderIdentityRefDTO(ProviderReference.Origin.connection(
-                                123L, IntegrationKind.valueOf(provider), "https://example.test")
+                                123L, IntegrationKind.fromName(provider), "https://example.test")
                         .person("1234", "a-login-of-thirty-nine-characters-long", name, avatar)))
                 .toList();
         var member = new WorkspaceMembershipDTO(

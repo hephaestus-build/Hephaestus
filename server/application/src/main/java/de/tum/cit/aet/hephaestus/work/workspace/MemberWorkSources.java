@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +32,7 @@ class MemberWorkSources {
     private final IdentityProviderLookup providers;
 
     public Map<IntegrationKind, List<ProviderReference>> visible(long workspaceId, long accountId) {
-        var sources = new EnumMap<IntegrationKind, List<ProviderReference>>(IntegrationKind.class);
+        var sources = new HashMap<IntegrationKind, List<ProviderReference>>();
         var readable = access.confirmedProviders(workspaceId, accountId);
         var links = identities.activeLinksForAccount(accountId);
         var ids = new HashSet<>(readable);

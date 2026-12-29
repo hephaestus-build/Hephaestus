@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -338,7 +339,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     @Transactional(readOnly = true)
     public Map<Long, Map<Report, String>> repairs(long workspaceId) {
         var rows = connections.findSummaryRows(workspaceId, tools.readableKinds());
-        var active = EnumSet.noneOf(IntegrationKind.class);
+        var active = new HashSet<IntegrationKind>();
         for (var row : rows) {
             if (row.state() == ConnectionState.ACTIVE) active.add(row.kind());
         }

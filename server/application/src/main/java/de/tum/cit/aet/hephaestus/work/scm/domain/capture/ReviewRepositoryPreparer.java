@@ -82,7 +82,7 @@ public class ReviewRepositoryPreparer {
         var permitted = monitored.stream()
                 .filter(row -> {
                     var provider = Objects.requireNonNull(instances.get(row.getProviderId()));
-                    return IntegrationKind.of(provider.type()) == kind && connection.isAt(provider.serverUrl());
+                    return kind.equals(IntegrationKind.of(provider.type())) && connection.isAt(provider.serverUrl());
                 })
                 .map(row -> new CheckoutRepository(row.getId(), row.getNameWithOwner(), row.getDefaultBranch()))
                 .toList();
@@ -132,7 +132,7 @@ public class ReviewRepositoryPreparer {
                 .findById(Objects.requireNonNull(repository.providerId()))
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Repository provider is missing"));
-        if (IntegrationKind.of(provider.type()) != integration.kind() || !connection.isAt(provider.serverUrl()))
+        if (!integration.kind().equals(IntegrationKind.of(provider.type())) || !connection.isAt(provider.serverUrl()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Repository belongs to another provider instance");
         String cloneUrl = GitCloneUrl.of(connection.serverUrl(), work.repositoryPath())

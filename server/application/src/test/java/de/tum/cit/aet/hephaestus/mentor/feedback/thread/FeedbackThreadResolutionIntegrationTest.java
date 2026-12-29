@@ -1428,7 +1428,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         rs.getInt(3),
                         rs.getString(4),
                         Optional.ofNullable(rs.getString(5))
-                                .map(IntegrationKind::valueOf)
+                                .map(IntegrationKind::fromName)
                                 .orElse(null),
                         Optional.ofNullable(rs.getString(6))
                                 .map(FeedbackThreadStopReason::valueOf)

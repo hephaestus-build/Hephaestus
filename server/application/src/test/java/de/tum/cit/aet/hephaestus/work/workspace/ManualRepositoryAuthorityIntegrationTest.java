@@ -308,7 +308,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     void shouldAddOnlyOnAProviderAnswerForTheConnectionStillActive(IntegrationKind kind, String change)
             throws Exception {
         boolean changed = !change.equals("NONE");
-        boolean gitLab = kind == IntegrationKind.GITLAB;
+        boolean gitLab = IntegrationKind.GITLAB.equals(kind);
         String path = "shared-org/held-repository";
         long nativeId = gitLab ? 7301L : 9301L;
         IdentityProvider source = gitLab

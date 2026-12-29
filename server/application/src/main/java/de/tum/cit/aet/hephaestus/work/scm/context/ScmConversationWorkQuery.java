@@ -64,7 +64,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                     connected,
                     linked.isEmpty()
                             ? null
-                            : IntegrationKind.valueOf(linked.getFirst().providerType()),
+                            : IntegrationKind.fromName(linked.getFirst().providerType()),
                     linked.stream()
                             .map(GitProviderRegistry.ActorProfile::actorId)
                             .distinct()
@@ -92,7 +92,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                 .map(actors -> queries.fetchUserCounts(
                         workspaceId,
                         actors.providerId(),
-                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
+                        IntegrationKind.GITLAB.equals(Objects.requireNonNull(actors.kind())),
                         actors.userIds(),
                         actors.confirmed(),
                         new ConversationContextQueryRepository.Weeks(twoWeeksAgo, weekAgo, now)));
@@ -119,7 +119,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                 .map(actors -> queries.findPendingReviewRequestPrs(
                         workspaceId,
                         actors.providerId(),
-                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
+                        IntegrationKind.GITLAB.equals(Objects.requireNonNull(actors.kind())),
                         actors.userIds(),
                         actors.confirmed()))
                 .orElse(List.of());

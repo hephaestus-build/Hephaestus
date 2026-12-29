@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
@@ -668,13 +669,18 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldOnlyAskForAReadThatASyncJobContinues() {
+    void shouldUseTheInstalledRunnerForAReplayedConnectionEvent() {
         var event = new ConnectionAccessRestoredEvent(
-                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.OUTLINE, 1, true, Instant.now());
-        var outline = mock(IntegrationSyncRunner.class);
-        when(outline.kind()).thenReturn(IntegrationKind.OUTLINE);
+                CONNECTION_ID,
+                WORKSPACE_ID,
+                IntegrationKind.fromName(QuillroomWork.KIND.name()),
+                1,
+                true,
+                Instant.now());
+        var runner = mock(IntegrationSyncRunner.class);
+        when(runner.kind()).thenReturn(QuillroomWork.KIND);
         var source = new SyncConnections.Source(
-                WORKSPACE_ID, CONNECTION_ID, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", 1, null);
+                WORKSPACE_ID, CONNECTION_ID, QuillroomWork.KIND, ConnectionState.ACTIVE, "team", 1, null);
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source));
         var syncs = new SyncStatusService(
                 syncConnections,
@@ -684,10 +690,10 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(),
-                List.of(outline),
+                List.of(runner),
                 syncTargetProvider,
                 mock(WorkReferences.class));
-        when(syncRuns.continues(IntegrationKind.OUTLINE)).thenReturn(true);
+        when(syncRuns.continues(QuillroomWork.KIND)).thenReturn(true);
 
         new ConnectionSync(syncs).on(event);
 
@@ -696,7 +702,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                         new SyncJobRequest(
                                 WORKSPACE_ID,
                                 CONNECTION_ID,
-                                IntegrationKind.OUTLINE,
+                                QuillroomWork.KIND,
                                 SyncJobType.INITIAL,
                                 SyncJobTrigger.LIFECYCLE,
                                 null),

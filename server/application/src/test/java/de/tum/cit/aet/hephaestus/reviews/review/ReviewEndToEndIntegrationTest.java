@@ -926,7 +926,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = commandWork(provider);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
-        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.valueOf(provider.name()), command, null);
+        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.fromName(provider.name()), command, null);
         sandbox.prepare(() -> {});
         UUID reviewId = requestedBy(work.developer(), work, answer, practice);
         runtime.settle(reviewId);

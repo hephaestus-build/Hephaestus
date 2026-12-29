@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -86,6 +87,9 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Mock
     private RedirectConnectionStrategy figma;
 
+    @Mock
+    private RedirectConnectionStrategy quillroom;
+
     private ConnectionCompletion service;
 
     @BeforeEach
@@ -103,6 +107,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
         when(figma.kind()).thenReturn(IntegrationKind.FIGMA);
         lenient().when(figma.complete(anyLong(), any(), any())).thenCallRealMethod();
         lenient().when(figma.instanceNoun()).thenReturn("Figma team");
+        when(quillroom.kind()).thenReturn(QuillroomConnection.KIND);
         service = new ConnectionCompletion(
                 connectionRepository,
                 connectionLifecycle,
@@ -115,7 +120,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 transactionManager,
                 registrations,
                 namespaces,
-                List.of(slack, figma));
+                List.of(slack, figma, quillroom));
     }
 
     @Test
@@ -206,6 +211,25 @@ class ConnectionCompletionTest extends BaseUnitTest {
         service.completeConnection(unconnected, slackCompletion(), 42L);
 
         assertThat(unconnected.getConfig()).isEqualTo(new SlackConfig("T1", "Acme", null));
+    }
+
+    @Test
+    void shouldStoreTheDeclarationForAFirstCallbackThatCarriesOnlyTheKey() {
+        when(quillroom.complete(anyLong(), any(), any())).thenCallRealMethod();
+        when(connectionRepository.save(any(Connection.class))).thenAnswer(invocation -> {
+            Connection connection = invocation.getArgument(0);
+            connection.assertKindMatchesConfigSubtype();
+            ReflectionTestUtils.setField(connection, "id", 7L);
+            return connection;
+        });
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        var key = IntegrationKind.fromName(QuillroomConnection.KIND.name());
+        var completed = new ConnectFinalization.Completed("team", null, null, new QuillroomConnection.Settings());
+
+        var stored = service.completeFirstConnection(attempt(key), completed);
+
+        assertThat(stored.getKind()).isSameAs(QuillroomConnection.KIND);
     }
 
     private static ConnectFinalization.Completed slackCompletion() {
@@ -433,13 +457,14 @@ class ConnectionCompletionTest extends BaseUnitTest {
             IntegrationKind kind,
             @Nullable String providerAccountId,
             ConnectionState state) {
-        ConnectionConfig cfg = switch (kind) {
-            case GITHUB ->
+        ConnectionConfig cfg = switch (kind.name()) {
+            case "GITHUB" ->
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig(providerAccountId, null, null);
-            case FIGMA -> new TestTool.Settings(providerAccountId);
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case "SLACK" -> new SlackConfig(providerAccountId, null, null);
+            case "FIGMA" -> new TestTool.Settings(providerAccountId);
+            case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);

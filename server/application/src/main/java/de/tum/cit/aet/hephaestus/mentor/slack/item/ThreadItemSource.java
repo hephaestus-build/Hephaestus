@@ -327,7 +327,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var integration = pinned.integration();
         if (!supports(pinned.item())
                 || integration == null
-                || integration.kind() != IntegrationKind.SLACK
+                || !IntegrationKind.SLACK.equals(integration.kind())
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured thread source does not match the pinned item");

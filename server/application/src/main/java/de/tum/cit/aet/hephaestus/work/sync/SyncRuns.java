@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
@@ -16,8 +17,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,14 +67,15 @@ public class SyncRuns {
     private static final Logger log = LoggerFactory.getLogger(SyncRuns.class);
 
     private final SyncJobService jobs;
+    private final IntegrationManifestRegistry manifests;
     private final SyncRunRepository rows;
     private final SyncJobRepository jobRows;
     private final SyncConnections connections;
     private final SyncRequests requests;
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
-    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
-    private final Map<IntegrationKind, Semaphore> slots = new EnumMap<>(IntegrationKind.class);
+    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new HashMap<>();
+    private final Map<IntegrationKind, Semaphore> slots = new HashMap<>();
     private final AtomicLong oldestWaitingSeconds = new AtomicLong();
 
     public SyncRuns(
@@ -86,7 +87,9 @@ public class SyncRuns {
             TransactionTemplate transactions,
             @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
             List<IntegrationSyncRunner> runners,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            IntegrationManifestRegistry manifests) {
+        this.manifests = manifests;
         this.jobs = jobs;
         this.rows = rows;
         this.jobRows = jobRows;
@@ -96,7 +99,8 @@ public class SyncRuns {
         this.executor = executor;
         for (var runner : runners) {
             runner.schedule().ifPresent(cron -> {
-                this.runners.put(runner.kind(), runner);
+                if (this.runners.putIfAbsent(runner.kind(), runner) != null)
+                    throw new IllegalStateException("Duplicate scheduled runner for " + runner.kind());
                 slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
                 // An invalid schedule stops the start, as Spring does for a scheduled method.
                 if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
@@ -120,7 +124,7 @@ public class SyncRuns {
     }
 
     Set<IntegrationKind> kindsThatDoNotContinue() {
-        return Arrays.stream(IntegrationKind.values())
+        return manifests.registeredKinds().stream()
                 .filter(kind -> !continues(kind))
                 .collect(Collectors.toUnmodifiableSet());
     }
@@ -321,6 +325,6 @@ public class SyncRuns {
     }
 
     private List<String> kinds() {
-        return runners.keySet().stream().map(Enum::name).toList();
+        return runners.keySet().stream().map(IntegrationKind::name).toList();
     }
 }

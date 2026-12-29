@@ -532,7 +532,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .orElseThrow();
         var repository = Objects.requireNonNull(work.getRepository());
         var provider = providers.findById(repository.getProviderId()).orElseThrow();
-        var kind = IntegrationKind.valueOf(provider.getType().name());
+        var kind = IntegrationKind.fromName(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
                 ? new GitHubPatConfig(provider.getServerUrl())
                 : new GitLabConfig(provider.getServerUrl(), 1L, null);
@@ -588,7 +588,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var fixture = ScmCaptureFixtures.context(metadata, assignment.item().workspaceId(), false);
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
                 .integration(new WorkspaceConnectionRef(
-                        IntegrationKind.valueOf(providers
+                        IntegrationKind.fromName(providers
                                 .findById(repository.getProviderId())
                                 .orElseThrow()
                                 .getType()

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -1347,7 +1348,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         targets,
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
-                        new FeedbackReadbackMeters(new SimpleMeterRegistry()),
+                        new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
                         mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),

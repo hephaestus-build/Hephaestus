@@ -96,7 +96,7 @@ public class ReviewLookupData {
 
     private void connect(Workspace workspace, IdentityProviderType type) {
         String server = server(type);
-        var kind = IntegrationKind.valueOf(type.name());
+        var kind = IntegrationKind.fromName(type.name());
         ConnectionConfig config =
                 type == IdentityProviderType.GITHUB ? new GitHubPatConfig(server) : new GitLabConfig(server, 42L, null);
         var connection = new Connection(workspace.getId(), kind, config);

@@ -268,12 +268,13 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     private Connection newConnection(long id, long workspaceId, IntegrationKind kind, ConnectionState state) {
-        ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(100L, null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);
-            case SLACK -> new SlackConfig(null, null, null);
-            case FIGMA -> new TestTool.Settings(null);
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", null);
+        ConnectionConfig cfg = switch (kind.name()) {
+            case "GITHUB" -> new GitHubAppConfig(100L, null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 200L, null);
+            case "SLACK" -> new SlackConfig(null, null, null);
+            case "FIGMA" -> new TestTool.Settings(null);
+            case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", null);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);

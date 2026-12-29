@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,19 +24,23 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
     @Override
     public List<IdentityProviderLookup.WorkspaceSources.Source> activeSources(long workspaceId) {
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId), catalog.readableKinds()).stream()
-                .filter(row -> row.config().kind() == row.kind())
-                .flatMap(row -> row
-                        .config()
-                        .sourceOrigin(row.kind())
-                        .map(origin -> new IdentityProviderLookup.WorkspaceSources.Source(
-                                row.connectionId(),
-                                row.kind().providerType(),
-                                origin,
-                                row.config()
-                                        .accountLink()
-                                        .map(ConnectionConfig.AccountLink::teamId)
-                                        .orElse("")))
-                        .stream())
+                .filter(row -> row.config().kind().equals(row.kind()))
+                .flatMap(row -> {
+                    var type = row.kind().providerType();
+                    if (type == null) return Stream.empty();
+                    return row
+                            .config()
+                            .sourceOrigin(row.kind())
+                            .map(origin -> new IdentityProviderLookup.WorkspaceSources.Source(
+                                    row.connectionId(),
+                                    type,
+                                    origin,
+                                    row.config()
+                                            .accountLink()
+                                            .map(ConnectionConfig.AccountLink::teamId)
+                                            .orElse("")))
+                            .stream();
+                })
                 .toList();
     }
 
@@ -50,7 +55,8 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
         // A managed entity can predate the wait for the lock. Read the columns again once we hold it.
         return connections
                 .findAndLockLifecycleConnection(connectionId, workspaceId)
-                .flatMap(id -> connections.findSyncSource(workspaceId, id));
+                .flatMap(id -> connections.findSyncSource(workspaceId, id))
+                .filter(source -> catalog.connectableKinds().contains(source.kind()));
     }
 
     @Override

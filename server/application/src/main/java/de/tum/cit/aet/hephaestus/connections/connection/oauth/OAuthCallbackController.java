@@ -196,7 +196,7 @@ public class OAuthCallbackController {
             if (!wantsJson && state != null && !state.isBlank() && OAuthBrowserBinding.startedHere(request, state)) {
                 try {
                     var binding = oauthStateService.consume(state);
-                    if (binding.kind() == kind) {
+                    if (binding.kind().equals(kind)) {
                         return workspaceRedirect(cancelled, binding);
                     }
                 } catch (IllegalArgumentException | ConcurrencyFailureException ignored) {
@@ -259,7 +259,7 @@ public class OAuthCallbackController {
                     wantsJson);
         }
 
-        if (binding.kind() != kind) {
+        if (!binding.kind().equals(kind)) {
             log.warn(
                     "OAuth state-kind mismatch: path={} stateKind={} workspace={}",
                     kind,

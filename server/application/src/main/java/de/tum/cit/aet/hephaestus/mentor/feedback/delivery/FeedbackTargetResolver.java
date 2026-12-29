@@ -74,7 +74,8 @@ public class FeedbackTargetResolver {
             if (integration == null)
                 throw new IllegalStateException("Work without a connection has no copy on the work");
             var command = review.command().orElse(null);
-            if (command != null && (review.itemId() != itemId || integration.kind() != command.kind()))
+            if (command != null
+                    && (review.itemId() != itemId || !integration.kind().equals(command.kind())))
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
             return current(new CommentTarget(
                     new CommentTarget.Item(
