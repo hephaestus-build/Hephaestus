@@ -148,8 +148,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      *
      * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
      *
-     * @param strategy absent if this instance does not run the integration. Only a kind that stores no data of its own
-     *                 can end without it
+     * @param strategy absent if this instance does not run the integration. A withdrawn tool can still end
+     *                 and must still erase its local data.
      * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock
      * @return whether this call ended it
      */

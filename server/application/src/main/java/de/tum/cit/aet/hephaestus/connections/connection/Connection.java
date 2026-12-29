@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
@@ -51,11 +52,20 @@ import org.jspecify.annotations.Nullable;
  * that it disconnected, and at most one GitHub or GitLab row is active
  * ({@code uq_connection_one_active_github_or_gitlab_per_workspace}).
  *
- * <p>Config is a sealed type. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
+ * <p>Each tool declares the type of its settings. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
  */
 @Entity
 @Table(
         name = "connection",
+        check = {
+            @CheckConstraint(name = "ck_connection_kind", constraint = "kind COLLATE \"C\" ~ '^[A-Z][A-Z0-9_]{0,15}$'"),
+            @CheckConstraint(name = "ck_connection_server_url", constraint = """
+                    CASE
+                      WHEN kind IN ('GITHUB', 'GITLAB') THEN server_url IS NOT NULL AND btrim(server_url) <> ''
+                      WHEN kind IN ('SLACK', 'FIGMA') THEN server_url IS NULL
+                      ELSE server_url IS NULL OR btrim(server_url) <> '' END
+                    """)
+        },
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_connection_workspace_provider_team",

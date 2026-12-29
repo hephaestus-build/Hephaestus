@@ -30,6 +30,12 @@ public class SourceProviderNamespaces {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void ensure(IntegrationKind kind, ConnectionConfig config) {
+        if (kind.providerType() == null) {
+            kind.requireDeclared();
+            if (config.sourceOrigin(kind).isEmpty())
+                throw new IllegalStateException("An active source requires its exact server");
+            return;
+        }
         var namespace = config.sourceNamespace(kind)
                 .orElseThrow(() -> new IllegalStateException("An active source requires its exact provider instance"));
         registration.ensureSource(namespace);

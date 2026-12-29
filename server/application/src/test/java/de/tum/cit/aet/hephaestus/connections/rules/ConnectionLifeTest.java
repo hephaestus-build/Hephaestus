@@ -78,7 +78,7 @@ class ConnectionLifeTest {
                 arguments(new Ending.CredentialRefused(DATE), new End.Finish(false, false, DATE, false)),
                 arguments(new Ending.RemovedAtProvider(), new End.Finish(true, false, null, true)),
                 arguments(new Ending.Erased(), new End.Finish(true, false, null, false)),
-                arguments(new Ending.ReaderDisconnected(), new End.Finish(false, false, null, false)),
+                arguments(new Ending.ReaderDisconnected(NOW), new End.Finish(false, false, NOW, false)),
                 arguments(new Ending.Replaced(), new End.Finish(false, false, null, false)));
     }
 
@@ -119,7 +119,7 @@ class ConnectionLifeTest {
     void shouldDisconnectAToolThatIsTurnedOffOnlyIfItLeavesNothingAtTheProvider() {
         assertThat(ConnectionLife.disconnect(true, true, NOW)).contains(new Ending.Disconnected(NOW));
         assertThat(ConnectionLife.disconnect(true, false, NOW)).contains(new Ending.Disconnected(NOW));
-        assertThat(ConnectionLife.disconnect(false, false, NOW)).contains(new Ending.ReaderDisconnected());
+        assertThat(ConnectionLife.disconnect(false, false, NOW)).contains(new Ending.ReaderDisconnected(NOW));
         assertThat(ConnectionLife.disconnect(false, true, NOW)).isEqualTo(Optional.empty());
     }
 

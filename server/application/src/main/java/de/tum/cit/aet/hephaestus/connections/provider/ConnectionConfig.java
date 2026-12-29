@@ -152,12 +152,20 @@ public interface ConnectionConfig {
 
     /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+        if (kind.providerType() == null) return Optional.empty();
         return Optional.ofNullable(configuredUrl()).map(url -> new PersonSourceNamespace(kind.name(), url));
+    }
+
+    /** A tool can have a server without issuing identities for people. */
+    default Optional<String> sourceServer(IntegrationKind kind) {
+        return kind.providerType() == null
+                ? Optional.ofNullable(configuredUrl())
+                : sourceNamespace(kind).map(PersonSourceNamespace::serverUrl);
     }
 
     /** The canonical origin of the provider namespace recorded for this connection. */
     default Optional<String> sourceOrigin(IntegrationKind kind) {
-        return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        return sourceServer(kind).flatMap(ScmOrigin::of);
     }
 
     /**

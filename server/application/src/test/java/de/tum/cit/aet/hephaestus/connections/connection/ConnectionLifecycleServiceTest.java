@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -46,7 +47,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,8 +54,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -318,19 +316,18 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored.getProviderResourceCleanupRequestedAt()).isNull();
+        assertThat(stored.getEraseAfter()).isEqualTo(NOW);
         verify(erasures, never()).erase(any());
     }
 
     @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
+    void shouldEraseRestoredDataEvenWhenTheConnectionStrategyIsGone() {
         var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
         var recovery = new RestoredConnectionErasure(
-                connectionRepository, connectionLifecycle, erasures, tools, Clock.fixed(NOW, ZoneOffset.UTC));
+                connectionRepository, connectionLifecycle, erasures, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
-        assertThat(output).contains("ends without an erasure", "kind=FIGMA", "connectionId=55");
+        verify(erasures).erase(new WorkspaceConnectionRef(stored.getKind(), 7L, stored.getProviderAccountId(), 55L));
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        verify(erasures, never()).erase(any());
     }
 
     @Test

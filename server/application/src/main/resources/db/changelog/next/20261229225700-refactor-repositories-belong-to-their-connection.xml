@@ -17,6 +17,15 @@ LOCK TABLE public.github_installation, public.workspace, public.connection, publ
     public.stopped_repository, public.repository_to_monitor, public.resource_reader, public.review_scope_repository,
     public.item, public.item_event, public.activity_event, public.gitlab_item_retry, public.outline_document IN SHARE ROW EXCLUSIVE MODE;
 
+ALTER TABLE public.connection
+    DROP CONSTRAINT ck_connection_kind,
+    DROP CONSTRAINT ck_connection_server_url,
+    ADD CONSTRAINT ck_connection_kind CHECK (kind COLLATE "C" ~ '^[A-Z][A-Z0-9_]{0,15}$'),
+    ADD CONSTRAINT ck_connection_server_url CHECK (CASE
+        WHEN kind IN ('GITHUB', 'GITLAB') THEN server_url IS NOT NULL AND btrim(server_url) <> ''
+        WHEN kind IN ('SLACK', 'FIGMA') THEN server_url IS NULL
+        ELSE server_url IS NULL OR btrim(server_url) <> '' END);
+
 -- Include ended connections. A missing provider registration prevents proof, not ownership.
 CREATE TABLE public.source_candidates AS
 SELECT c.workspace_id, c.id, c.kind, c.server_url, c.state, c.gitlab_group_id, p.id AS provider_id,
