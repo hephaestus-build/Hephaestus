@@ -252,15 +252,25 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     private static UUID feedbackCall(
             ReviewAdmissionData.Pending review, long reader, AfterReview.Place place, UUID root) {
+        return feedbackCall(review, reader, place, root, ReviewStepView.State.SUCCEEDED);
+    }
+
+    private static UUID feedbackCall(
+            ReviewAdmissionData.Pending review,
+            long reader,
+            AfterReview.Place place,
+            UUID root,
+            ReviewStepView.State state) {
         var id = AfterReview.readerId(review.review().getId(), reader, place);
         var privateAccount = place == AfterReview.Place.PAGE ? reader : null;
         var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
+        var outcome = state == ReviewStepView.State.SUCCEEDED ? "\"answer\":" + answer + "," : "";
         var content = """
-                {"label":"%s","feedbackReader":{"person":%s,"place":"%s"},"answer":%s,
+                {"label":"%s","feedbackReader":{"person":%s,"place":"%s"},%s
                  "asked":{"data":{"results":[{"reason":"Quote for reader %s"}],"said":[]}},
                  "refused":[{"answer":"Refused words"}],"refusedAnswers":1}
-                """.formatted(WORDS, reader, place, answer, reader);
-        var call = store(review, id.toString(), ReviewStepView.State.SUCCEEDED, content);
+                """.formatted(WORDS, reader, place, outcome, reader);
+        var call = store(review, id.toString(), state, content);
         PostgreSQLTestContainer.ownerJdbc()
                 .update("""
                 UPDATE review_step s SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?,
@@ -305,7 +315,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseOnePersonsFeedbackAndCallsFromASharedReview() {
+    void shouldEraseOnePersonsFeedbackDuringTheirOpenCallInASharedReview() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long workspace = workspace(scenario);
         long owner = Objects.requireNonNull(scenario.account().getId());
@@ -315,7 +325,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var participants = List.of(owner, removed, other);
         var database = PostgreSQLTestContainer.ownerJdbc();
         var calls = participants.stream()
-                .map(person -> feedbackCall(review, person, AfterReview.Place.PAGE, root))
+                .map(person -> feedbackCall(
+                        review,
+                        person,
+                        AfterReview.Place.PAGE,
+                        root,
+                        person == removed ? ReviewStepView.State.RUNNING : ReviewStepView.State.SUCCEEDED))
                 .toList();
         participants.forEach(
                 person -> database.update("""

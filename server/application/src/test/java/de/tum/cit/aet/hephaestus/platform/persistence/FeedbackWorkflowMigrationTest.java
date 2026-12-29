@@ -62,6 +62,10 @@ class FeedbackWorkflowMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT tgenabled FROM pg_trigger WHERE tgname='trg_person_data_request_reselected_exports'
                 """)).containsExactly("O");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT column_default IS NULL FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='review' AND column_name='feedback_producer'
+                """)).containsExactly("t");
 
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT concat_ws('|', r.feedback_writing, j.status, j.processing_status, a.kind, a.state, a.stop_reason)

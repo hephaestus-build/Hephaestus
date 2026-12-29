@@ -84,8 +84,9 @@ VALUES ('00000000-0000-0000-0000-000000978089',978001,'00000000-0000-0000-0000-0
 
 INSERT INTO person_data_request(id,state,created_at,expires_at,version,scope_json,selections_json,counts_json,completed_json)
 SELECT id::uuid,state,now(),now()+interval '1 day',0,'{"accountId":978003,"identities":[]}',
-    '{"review_step":{"rows":[]},"review_composition_basis":{"rows":[]},"composer_transcript_part":{"rows":[]}}',
-    '{"review_step":0,"review_composition_basis":0,"composer_transcript_part":0}',
+    '{"review_step":{"rows":[]},"review_composition_basis":{"rows":[]},"composer_transcript_part":{"rows":[]},
+      "feedback":{"rows":[{"columns":{"id":"00000000-0000-0000-0000-000000978041","workspace_id":"978001"}}]}}',
+    '{"review_step":0,"review_composition_basis":0,"composer_transcript_part":0,"feedback":1}',
     '{"review_step":{"count":0},"review_composition_basis":{"count":0},"composer_transcript_part":{"count":0}}'
 FROM (VALUES ('00000000-0000-0000-0000-000000978094','PREVIEW'),
              ('00000000-0000-0000-0000-000000978095','ERASING'),

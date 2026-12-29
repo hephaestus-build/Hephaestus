@@ -125,7 +125,7 @@ CREATE TRIGGER review_step_changed_exports AFTER UPDATE OF content ON public.rev
         <rollback><stop>Restore the verified backup from before the feedback writer switch.</stop></rollback>
     </changeSet>
     <changeSet id="1798503000000-2" author="hephaestus">
-        <comment>End the separate feedback runs and remove their inputs. Keep feedback that a person received, unread cards and work copies that can still be sent.</comment>
+        <comment>End the separate feedback runs and remove their inputs. Keep feedback that a person received, unread cards on the practice page, and work copies that can still be sent. Delete conversation feedback that was never delivered or started, unless a kept conversation replaced it.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 

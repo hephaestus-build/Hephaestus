@@ -40,6 +40,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -232,15 +234,16 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         return answer;
     }
 
-    @Test
-    void shouldCountACommittedFailureOnceAndKeepSavedResults() {
+    @ParameterizedTest
+    @ValueSource(strings = {"MODEL_FAILED", "LIMIT"})
+    void shouldCountACommittedFailureOnceAndKeepSavedResults(String reason) {
         job.setCapture(JSON.createObjectNode().put("answerAttempt", 0));
         var counter = meters.get("practice.review.feedback.failed").counter();
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.store(
                     attempt,
-                    () -> new AfterReview.Failure("MODEL_FAILED", "The model stopped.", null),
+                    () -> new AfterReview.Failure(reason, "The feedback step stopped.", null),
                     (id, value) -> false,
                     () -> {});
             service.store(
