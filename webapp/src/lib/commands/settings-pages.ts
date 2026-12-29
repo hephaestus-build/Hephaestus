@@ -34,6 +34,11 @@ export const SETTINGS = {
 		keywords: ["GitHub", "GitLab", "Slack", "sign-in", "login", "password"],
 	},
 	workspaces: { section: "account", label: "Workspaces", keywords: ["leave a workspace"] },
+	export: {
+		section: "account",
+		label: "Export data",
+		keywords: ["your data", "download", "privacy", "GDPR"],
+	},
 	"delete-account": { section: "account", label: "Delete account", keywords: ["erase"] },
 	passkeys: {
 		section: "security",
@@ -67,7 +72,6 @@ export const SETTINGS = {
 		keywords: ["product feedback", "reports", "mention"],
 	},
 	research: { section: "privacy", label: "Research", keywords: ["study", "consent"] },
-	export: { section: "privacy", label: "Export data", keywords: ["download", "GDPR"] },
 	operator: { section: "privacy", label: "This server", keywords: ["employer", "who runs it"] },
 } as const satisfies Record<
 	string,

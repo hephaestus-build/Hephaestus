@@ -11,8 +11,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A trial as the trial tools return it: trial output, the data class of ADR 0110. The admin who started the trial gets
- * its full result, on another person's work too (update of 2026-12-23).
+ * A trial as the trial tools return it: trial output, the data class of ADR 0110. The admin who started the trial, and
+ * every admin who may read the repository of the work, gets its full result.
  *
  * <p>Work text can reach the fields {@code summary}, {@code explanation}, {@code claim}, {@code workNextStep},
  * {@code path} and {@code untrustedWorkText}. {@code nextStep} is no such text: it is a code derived from the reasons
@@ -169,8 +169,8 @@ record McpTrial(
 
     /** What every trial tool's description says about the result. */
     static final String DESCRIPTION =
-            " You get the full result of your own trial, also on another person's work: the outcome, its reasons, the"
-                    + " problems and the cited lines. Use it to improve the practice. It is no feedback for that person and"
+            " You get the full result of your own trial, and of another admin's trial on work in a repository that you"
+                    + " may read: the outcome, its reasons, the problems and the cited lines. Use it to improve the practice. It is no feedback for that person and"
                     + " no judgement of them. A reason code goes out when the trial stopped or withheld its result."
                     + " When detail stays out, detailWithheld is true. The"
                     + " description of status says which statuses are final. outcomeText says what the outcome means, and"

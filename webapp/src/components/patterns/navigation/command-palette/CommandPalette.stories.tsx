@@ -525,7 +525,7 @@ export const NamesDidNotLoad = meta.story({
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
 		await expect(
-			await screen.findByText("We could not load practices and repositories. Try again."),
+			await screen.findByText("Hephaestus could not load practices and repositories. Try again."),
 		).toBeVisible();
 	},
 });

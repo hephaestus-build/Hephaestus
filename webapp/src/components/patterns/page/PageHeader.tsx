@@ -15,6 +15,13 @@ export interface PageHeaderProps {
 	description?: ReactNode;
 	/** Actions on this page. The group moves below the title when it needs more room. */
 	actions?: ReactElement | undefined;
+	/**
+	 * `document` for a text that a reader opens from outside the task, such as About or Privacy: a larger
+	 * title and lead, on the edge of the column of text.
+	 */
+	variant?: "default" | "document";
+	/** The figure above the title of a `document`. */
+	picture?: ReactNode;
 	/** Tabs that say more than the sidebar entry's own, such as a count beside each name. */
 	tabs?: ReactNode;
 	className?: string;
@@ -38,18 +45,24 @@ export function PageHeader({
 	status,
 	description,
 	actions,
+	variant = "default",
+	picture,
 	tabs,
 	className,
 	headingId,
 	headingRef,
 }: PageHeaderProps) {
 	const section = use(PageSectionContext);
+	const document = variant === "document";
 	const heading = (
 		<h1
 			ref={headingRef}
 			id={headingId}
 			tabIndex={headingId === undefined ? undefined : -1}
-			className="min-w-0 text-xl type-display wrap-anywhere @xl/page-header:text-2xl"
+			className={cn(
+				"min-w-0 type-display wrap-anywhere",
+				document ? "text-3xl" : "text-xl @xl/page-header:text-2xl",
+			)}
 		>
 			{section?.title ?? title}
 		</h1>
@@ -57,10 +70,28 @@ export function PageHeader({
 	// A rich description can include a popover with a heading and paragraphs of its own.
 	const Description = typeof description === "string" ? "p" : "div";
 	const guidance = rendersContent(description) && (
-		<Description className="max-w-2xl text-sm text-pretty wrap-anywhere text-muted-foreground">
+		<Description
+			className={cn(
+				"max-w-2xl text-pretty wrap-anywhere text-muted-foreground",
+				document ? "text-lg" : "text-sm",
+			)}
+		>
 			{description}
 		</Description>
 	);
+	if (document) {
+		return (
+			<div className={cn("@container/page-header flex min-w-0 flex-col gap-3", className)}>
+				{rendersContent(picture) && (
+					<div data-title-line className={TITLE_LINE}>
+						{picture}
+					</div>
+				)}
+				<TitleLine first={!rendersContent(picture)}>{heading}</TitleLine>
+				{guidance}
+			</div>
+		);
+	}
 	const backLine = rendersContent(back) && (
 		<div data-title-line className={TITLE_LINE}>
 			{back}

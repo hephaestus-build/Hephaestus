@@ -93,7 +93,7 @@ export function LoginPage({
 				<CardHeader>
 					<h1 className="text-2xl type-display">{title}</h1>
 					<CardDescription>
-						Your personal AI mentor. Hephaestus gets to know you and helps you grow.
+						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
 					</CardDescription>
 					{/* A first-contact page says that Hephaestus is software and can be wrong (ADR 0124). */}
 					<FeedbackTrustNote className="text-sm text-muted-foreground" />

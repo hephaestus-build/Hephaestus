@@ -24,6 +24,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DotSeparator } from "@/components/ui/separator";
 import {
 	SidebarMenu,
 	SidebarMenuButton,
@@ -39,7 +40,6 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { HelpEntries, type HelpEntriesProps, Keys } from "./HelpEntries";
-import { LEGAL_PAGES } from "./legal-pages";
 import { RunningVersion, type RunningVersionProps } from "./RunningVersion";
 
 export interface AccountMenuProps {
@@ -190,7 +190,6 @@ export function AccountMenu({
 										<Keys shortcut={FEEDBACK_SHORTCUT} />
 									</DropdownMenuItem>
 									{isMobile ? (
-										// A phone has no room beside the menu, so Help takes the menu's own place.
 										<DropdownMenuItem
 											closeOnSelect={false}
 											ref={(entry) => {
@@ -213,7 +212,7 @@ export function AccountMenu({
 												<CircleQuestionMarkIcon aria-hidden />
 												<span>Help</span>
 											</DropdownMenuSubTrigger>
-											<DropdownMenuSubContent align="end" sideOffset={10} className="w-60">
+											<DropdownMenuSubContent align="end" sideOffset={10} className="w-56">
 												{helpEntries}
 											</DropdownMenuSubContent>
 										</DropdownMenuSub>
@@ -225,17 +224,20 @@ export function AccountMenu({
 									<span>Sign out</span>
 								</DropdownMenuItem>
 								<DropdownMenuSeparator />
-								{/* On a phone, opening the sidebar is the first step, so the line is in the sidebar itself. */}
-								{!isMobile && (
-									<DropdownMenuGroup aria-label="Legal" className="ms-0.5 flex">
-										{LEGAL_PAGES.map(({ label, link }) => (
-											<DropdownMenuItem key={label} variant="quiet" render={<Link {...link} />}>
-												{label}
+								<DropdownMenuGroup aria-label="This server">
+									<div className="flex items-center justify-between gap-2">
+										<div className="flex shrink-0 items-center">
+											<DropdownMenuItem variant="quiet" render={<Link to="/privacy" />}>
+												{PAGE_LABELS.privacy}
 											</DropdownMenuItem>
-										))}
-									</DropdownMenuGroup>
-								)}
-								<RunningVersion {...running} />
+											<DotSeparator muted />
+											<DropdownMenuItem variant="quiet" render={<Link to="/imprint" />}>
+												{PAGE_LABELS.imprint}
+											</DropdownMenuItem>
+										</div>
+										<RunningVersion {...running} />
+									</div>
+								</DropdownMenuGroup>
 							</>
 						)}
 					</DropdownMenuContent>

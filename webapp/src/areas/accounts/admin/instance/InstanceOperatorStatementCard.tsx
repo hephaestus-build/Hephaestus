@@ -165,8 +165,8 @@ function StatementForm({
 					<FieldContent>
 						<FieldLabel>Not the employer of the people who use this server</FieldLabel>
 						<FieldDescription>
-							Turn this on only when it is true. People then read “Your employer sees nothing about
-							you.”
+							Turn this on only when it is true. People then read that you say you are not their
+							employer.
 						</FieldDescription>
 					</FieldContent>
 					<Switch checked={notEmployer} onCheckedChange={(next) => setNotEmployer(next)} />

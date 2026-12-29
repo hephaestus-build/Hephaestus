@@ -543,7 +543,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(nextId).isNotEqualTo(firstId);
         var same = proposal(nextId);
         assertThat(same.path("trialState").asString()).isEqualTo("ANSWERED");
-        assertThat(same.path("ownTrialId").asString()).isEqualTo(trial.toString());
+        assertThat(same.path("trialId").asString()).isEqualTo(trial.toString());
 
         String changedId = saveDraft(
                 "mcp-edited",
@@ -1164,7 +1164,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "versionId",
                         "expectedVersionId",
                         "trialState",
-                        "ownTrialId");
+                        "trialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
         assertThat(row.path("kind").asString()).isEqualTo("scm.pull_request");
         assertThat(row.path("groupSlug").isNull()).isTrue();
@@ -1172,7 +1172,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(row.path("expectedVersionId").asString())
                 .isEqualTo(live.path("expectedVersionId").asString());
         assertThat(row.path("trialState").asString()).isEqualTo("ANSWERED");
-        assertThat(row.path("ownTrialId").asString()).isEqualTo(trial.toString());
+        assertThat(row.path("trialId").asString()).isEqualTo(trial.toString());
 
         JsonNode edited = structured(call(
                 writeToken,
@@ -1296,12 +1296,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .asString();
         long otherAdmin = McpAuthorizationFlow.accountId(
                 flow.signIn("mcp-other-admin-" + UUID.randomUUID().toString().substring(0, 8)));
-        insertTrial(proposed, false, otherAdmin);
+        var trial = insertTrial(proposed, false, otherAdmin);
 
         JsonNode row = proposal(proposed);
 
         assertThat(row.path("trialState").asString()).isEqualTo("ANSWERED");
-        assertThat(row.path("ownTrialId").isNull()).isTrue();
+        assertThat(row.path("trialId").asString()).isEqualTo(trial.toString());
     }
 
     @Test

@@ -12,10 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { SETTINGS } from "@/lib/commands/settings-pages";
-import { asDate, formatDayTime } from "@/lib/dates";
+import { asDate, formatDate, formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { SettingsGroup, SettingsRow } from "./SettingsGroup";
+import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";
 
 const OS_TOKENS: readonly (readonly [RegExp, string])[] = [
 	[/Windows/u, "Windows"],
@@ -229,7 +229,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 					</SettingsRow>
 				))}
 			{state.status === "ready" && sessions.length === 0 && (
-				<p className="text-sm text-muted-foreground">No active sessions found.</p>
+				<SettingsEmpty>No active sessions found.</SettingsEmpty>
 			)}
 			{state.status === "ready" &&
 				sessions.map((session, index) => {
@@ -262,11 +262,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									)}
 									{scopes !== undefined && <p>{scopes}</p>}
 									<p>
-										{[
-											session.ip,
-											signedIn,
-											expiresAt && `expires ${formatDayTime(expiresAt, today)}`,
-										]
+										{[session.ip, signedIn, expiresAt && `expires ${formatDate(expiresAt)}`]
 											.filter(Boolean)
 											.join(" · ") || "No session details available"}
 									</p>
@@ -279,16 +275,18 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									pending={isRevokingThis}
 									variant="outline"
 									size="sm"
+									// Room for the spinner, so that the text beside it keeps its line breaks.
+									className="min-w-24"
 									disabled={!hasText(session.sessionId)}
 									onClick={() => {
 										if (hasText(session.sessionId)) {
 											state.onRevoke(session.sessionId);
 										}
 									}}
-									aria-label={isRevokingThis ? `Signing out ${name}` : `Sign out ${name}`}
+									aria-label={`Sign out ${name}`}
 									data-agent-hidden
 								>
-									{isRevokingThis ? "Signing out…" : "Sign out"}
+									Sign out
 								</Button>
 							)}
 						</SettingsRow>

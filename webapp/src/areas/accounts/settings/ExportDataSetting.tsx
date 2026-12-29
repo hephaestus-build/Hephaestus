@@ -43,7 +43,7 @@ const STATUS_TEXT = {
 } satisfies Record<DataExportState, string | undefined>;
 
 const REQUEST_LABEL = {
-	idle: "Export data",
+	idle: "Export",
 	requesting: "Requesting…",
 	preparing: "Preparing…",
 	stalled: "Export again",
@@ -81,6 +81,7 @@ export function ExportDataSetting({
 						pending={state === "requesting" || state === "preparing"}
 						variant="outline"
 						size="sm"
+						aria-label={state === "idle" ? "Export data" : undefined}
 						data-agent-confirm="Starts an export of your personal data, which you can then download."
 						onClick={onRequest}
 					>

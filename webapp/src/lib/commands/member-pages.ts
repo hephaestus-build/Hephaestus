@@ -136,39 +136,48 @@ export function memberEntries({
 		// A workspace adopts its practices before it turns reviews on.
 		entries.push(practiceSetupEntry(workspaceSlug));
 	}
-	entries.push(
-		{
-			id: "personal-goal",
-			link: goalPage(workspaceSlug).link,
-			pages: [
-				{ ...goalPage(workspaceSlug), tab: "Goal" },
-				{
-					id: "your-mentoring-plans",
-					tab: "Plans",
-					link: linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
-					keywords: ["mentoring plans", "milestones"],
-				},
-			],
-		},
-		{
-			id: "teams",
-			link: people,
-			pages: [
-				{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
-				...(isAdmin ? admin.people : []),
-			],
-		},
-	);
+	entries.push({
+		id: "teams",
+		link: people,
+		pages: [
+			{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
+			...(isAdmin ? admin.people : []),
+		],
+	});
 	return entries;
 }
 
-/** The goal belongs to the person, so it opens also without a workspace. */
-function goalPage(workspaceSlug?: string) {
+/**
+ * The person's own goal and plans. They have no place in the sidebar: Practices leads to them, and
+ * Search. The goal opens also without a workspace.
+ */
+export function goalEntry(workspaceSlug?: string) {
+	const goal = linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } });
 	return {
 		id: "personal-goal",
-		link: linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } }),
-		keywords: ["our work", "learning goal", "personal goal"],
-	} satisfies NavigationPage;
+		link: goal,
+		pages: [
+			{
+				id: "personal-goal",
+				tab: "Goal",
+				link: goal,
+				keywords: ["our work", "learning goal", "personal goal"],
+			},
+			...(workspaceSlug === undefined
+				? []
+				: [
+						{
+							id: "your-mentoring-plans" as const,
+							tab: "Plans",
+							link: linkOptions({
+								to: "/w/$workspaceSlug/mentoring-plans",
+								params: { workspaceSlug },
+							}),
+							keywords: ["mentoring plans", "milestones"],
+						},
+					]),
+		],
+	} satisfies NavigationEntry;
 }
 
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
@@ -191,7 +200,7 @@ export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
 	];
 }
 
-/** Pages of the person, not of a workspace. The sidebar leads to the goal where there is a workspace. */
+/** Pages of the person, not of a workspace. */
 export function accountPages(workspaceSlug?: string) {
 	const search = { chromeWorkspace: workspaceSlug };
 	return [
@@ -212,7 +221,7 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		...(workspaceSlug === undefined ? [goalPage()] : []),
+		...goalEntry(workspaceSlug).pages,
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

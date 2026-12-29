@@ -42,7 +42,7 @@ export async function drawStill(
 }
 
 export interface LivingFlame {
-	/** Holds the movement, or lets it go on. The picture stays. */
+	/** Lets the movement rest as soon as the eyes are open, or go on. The picture stays. */
 	hold: (held: boolean) => void;
 	/** Eases the flame to new controls. While the flame is held, it takes them at once. */
 	setControls: (controls: FlameControls) => void;
@@ -161,6 +161,9 @@ export async function startFlame(
 		embers.step(seconds, drawing.profile, shown.embers);
 		paint();
 		judge(gap);
+		if (isHeld && blinkAt(time - blink) === 1) {
+			update();
+		}
 	};
 	/** A point of the page, in widths of the square from its top left corner. */
 	const placeOf = (x: number, y: number) => {
@@ -284,7 +287,9 @@ export async function startFlame(
 	const flame = {
 		hold(next: boolean) {
 			isHeld = next;
-			update();
+			if (!next) {
+				update();
+			}
 		},
 		setControls(controls: FlameControls) {
 			goal = controls;

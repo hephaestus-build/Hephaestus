@@ -12,9 +12,7 @@ import {
 	updateResearchConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
-import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
-import { ExportDataSetting } from "@/areas/accounts/settings/ExportDataSetting";
 import { OperatorStatementSection } from "@/areas/accounts/settings/OperatorStatementSection";
 import {
 	hasProductFeedbackSharing,
@@ -26,7 +24,7 @@ import {
 	type PublicActivitySettingProps,
 } from "@/areas/accounts/settings/PublicActivitySetting";
 import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
-import { SettingsRows } from "@/areas/accounts/settings/SettingsGroup";
+import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/settings/SlackPreferencesSection";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
@@ -51,7 +49,6 @@ export function PrivacySettings({
 	const queryClient = useQueryClient();
 	const consentQuery = useQuery(getConsentStatusOptions({}));
 	const accountConsent = consentQuery.data;
-	const dataExport = useDataExport();
 	const operatorStatement = useOperatorStatement();
 	const researchConsentMutation = useMutation({
 		...updateResearchConsentMutation(),
@@ -146,12 +143,12 @@ export function PrivacySettings({
 
 	return (
 		<>
-			<SettingsRows>
+			<SettingsGroup title="What everyone can see">
 				<PublicActivitySetting state={publicActivityState} />
 				{hasProductFeedbackSharing(productFeedbackSharingState) && (
 					<ProductFeedbackSharingSetting state={productFeedbackSharingState} />
 				)}
-			</SettingsRows>
+			</SettingsGroup>
 			{hasSlack && <SlackSettings returnTo={returnTo} />}
 			{hasResearch && (
 				<ResearchSetting
@@ -163,9 +160,6 @@ export function PrivacySettings({
 				/>
 			)}
 			<OperatorStatementSection {...operatorStatement} />
-			<SettingsRows>
-				<ExportDataSetting {...dataExport} />
-			</SettingsRows>
 		</>
 	);
 }

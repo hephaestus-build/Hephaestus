@@ -39,7 +39,7 @@ const REASON_SENTENCES: Record<string, string> = {
 
 /**
  * @param allowPublic the reporter allows a public issue now. The reason "opted out" was recorded when
- *     the report was routed, so a later Allow public makes its sentence untrue.
+ *     the report was routed, so a later Allow a public issue makes its sentence untrue.
  */
 export function reasonSentence(reason: string, allowPublic = false): string {
 	if (reason === "opted out" && allowPublic) {

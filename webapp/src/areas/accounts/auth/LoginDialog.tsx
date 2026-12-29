@@ -31,7 +31,10 @@ export function LoginDialog({ open, onClose, ...signIn }: LoginDialogProps) {
 					<DialogTitle>Sign in to Hephaestus</DialogTitle>
 					{/* A first-contact surface says that Hephaestus is software and can be wrong (ADR 0124). The
 					    privacy link is in the sign-in notice below. */}
-					<DialogDescription>{FEEDBACK_TRUST}</DialogDescription>
+					<DialogDescription>
+						Hephaestus is an open-source AI mentor built to make mentoring available to more people.{" "}
+						{FEEDBACK_TRUST}
+					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4">
 					<SignInButtons {...signIn} />

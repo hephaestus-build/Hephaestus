@@ -77,7 +77,7 @@ export function SettingGroup({
 				</div>
 				{rendersContent(actions) && <div className="shrink-0">{actions}</div>}
 			</div>
-			{rendersContent(notice) && <div className="space-y-3 pb-3">{notice}</div>}
+			{rendersContent(notice) && <div className="space-y-3 pb-3 empty:hidden">{notice}</div>}
 			{rendersContent(children) && (
 				<div
 					role={list === false ? undefined : "list"}
@@ -205,7 +205,7 @@ export function SettingField({
 						{badge}
 					</div>
 					{rendersContent(description) && (
-						<FieldDescription className="mt-0! max-w-prose leading-5 text-pretty">
+						<FieldDescription render={<div />} className="mt-0! max-w-prose leading-5 text-pretty">
 							{description}
 						</FieldDescription>
 					)}
@@ -247,6 +247,7 @@ export function SettingSwitch({
 	loading = false,
 	disabled = false,
 	readOnly,
+	"aria-label": label,
 	"aria-describedby": describedBy,
 	"data-agent-confirm": agentConfirm,
 	"data-agent-hidden": agentHidden,
@@ -255,6 +256,7 @@ export function SettingSwitch({
 	return (
 		<SettingField disabled={disabled} {...props}>
 			<Switch
+				aria-label={label}
 				aria-describedby={describedBy}
 				data-agent-confirm={agentConfirm}
 				data-agent-hidden={agentHidden}

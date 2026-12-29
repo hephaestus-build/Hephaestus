@@ -129,6 +129,10 @@ export function SlackPreferencesSection({
 		<SettingsGroup
 			id="slack"
 			title={SETTINGS.slack.label}
+			description={
+				rows.length > 0 &&
+				"Hephaestus reviews what you write in monitored channels, and uses it in answers to you and to others in the same thread."
+			}
 			aria-busy={state.status === "loading"}
 			notice={
 				<>
@@ -190,14 +194,14 @@ function WorkspacePreferenceRow({
 		!workspace.removed && workspace.slackAccountConnected && !hasText(workspace.bindingRevision);
 	// The workspace's own write ends with a read, which can still verify the connection.
 	const settling = update.pending || personalContextPending;
-	const showRefusal = allowRefused && !(unverified && settling);
+	const refusal = allowRefused && !(unverified && settling) ? refusalText(workspace) : undefined;
 
 	// Turning the toggle OFF *deletes* already-collected channel messages — irreversible, so it is
 	// confirmed. Turning it ON only starts collecting from now on, so it stays instant.
 	const [confirmingOff, setConfirmingOff] = useState(false);
 
-	const handleChange = (checked: boolean) => {
-		if (checked) {
+	const handleChange = (allowed: boolean) => {
+		if (allowed) {
 			if (canAllow && hasText(workspace.bindingRevision)) {
 				update.onToggle(workspace.workspaceSlug, true, workspace.bindingRevision);
 			}
@@ -210,19 +214,36 @@ function WorkspacePreferenceRow({
 		<div
 			role="group"
 			aria-label={`${workspace.workspaceName} Slack preferences`}
-			className="space-y-3"
+			className="divide-y [&>:not(:first-child)]:pt-3 [&>:not(:last-child)]:pb-3"
 		>
-			<div className="space-y-1">
-				<div className="flex flex-wrap items-center gap-2">
-					<h5 className="text-sm font-medium">{workspace.workspaceName}</h5>
-					{workspace.removed && <Badge variant="outline">Slack removed</Badge>}
-					{!workspace.slackAccountConnected && <Badge variant="outline">Slack not connected</Badge>}
-				</div>
-				<p className="text-sm text-muted-foreground">
-					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId} ·{" "}
-					<span>{channelCountText(workspace.activeMonitoredChannelCount)}</span>
-				</p>
-			</div>
+			<SettingSwitch
+				label={workspace.workspaceName}
+				aria-label={`Use your channel messages in ${workspace.workspaceName}`}
+				badge={
+					<>
+						{workspace.removed && <Badge variant="outline">Slack removed</Badge>}
+						{!workspace.slackAccountConnected && (
+							<Badge variant="outline">Slack not connected</Badge>
+						)}
+					</>
+				}
+				description={
+					<>
+						<p>
+							{workspace.slackTeamName ?? workspace.slackTeamId} in Slack ·{" "}
+							{channelCountText(workspace.activeMonitoredChannelCount)}
+						</p>
+						{refusal !== undefined && <p>{refusal}</p>}
+					</>
+				}
+				checked={channelMessagesAllowed}
+				onChange={handleChange}
+				// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
+				readOnly={allowRefused}
+				pending={update.pending}
+				data-agent-hidden
+				data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
+			/>
 
 			{(changed || (unverified && !settling)) && (
 				<Alert urgent={changed}>
@@ -248,24 +269,6 @@ function WorkspacePreferenceRow({
 					)}
 				</Alert>
 			)}
-
-			<SettingSwitch
-				label="Use your channel messages"
-				description={
-					<>
-						Hephaestus reviews what you write in monitored channels, and uses it in answers to you
-						and to others in the same thread.
-						{showRefusal && ` ${refusalText(workspace)}`}
-					</>
-				}
-				checked={channelMessagesAllowed}
-				onChange={handleChange}
-				// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
-				readOnly={allowRefused}
-				pending={update.pending}
-				data-agent-hidden
-				data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
-			/>
 
 			{personalContext}
 

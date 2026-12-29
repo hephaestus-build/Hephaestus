@@ -1,8 +1,7 @@
-import { useId } from "react";
-
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { formatDate } from "@/lib/dates";
 
+import { LongText } from "./LongText";
 import { SettingSwitch } from "./SettingsGroup";
 
 export interface SlackPersonalContextFieldProps {
@@ -28,7 +27,6 @@ export function SlackPersonalContextField({
 	error,
 	onRevoke,
 }: SlackPersonalContextFieldProps) {
-	const termsId = useId();
 	return (
 		<div className="space-y-3">
 			<SettingSwitch
@@ -36,34 +34,32 @@ export function SlackPersonalContextField({
 				description={
 					<>
 						{grantedAt === undefined ? "On." : `On since ${formatDate(grantedAt)}.`} Hephaestus does
-						not use this yet. You can turn it off now, but you cannot turn it on again until
-						Hephaestus uses it.
+						not use this yet. If you turn it off, you cannot turn it on again until it does.{" "}
+						<LongText label="Read what you allowed" title="Your personal context in Slack DMs">
+							<p>
+								You allowed Hephaestus to use your personal context in its answers to your Slack
+								DMs. That is your confirmed goals and agreements, your earlier decisions, the status
+								and results of your recent requests, and how you like answers. It never uses your
+								conversations in the app or the text of your private work.
+							</p>
+							<p>
+								Slack keeps your DMs under its own retention rules, and the owners of the Slack
+								workspace or organization can export them. Turning this off stops future use. It
+								does not remove copies that Slack already has.
+							</p>
+							<p>
+								This also turns off when you leave this workspace, unlink Slack, or when the
+								Hephaestus app is disconnected from Slack.
+							</p>
+						</LongText>
 					</>
 				}
 				checked
+				onChange={onRevoke}
 				pending={pending}
-				aria-describedby={termsId}
 				data-agent-hidden
 				data-agent-confirm={`Withdraws your consent to use your personal context in your Slack DMs with ${slackWorkspaceName}.`}
-				onChange={onRevoke}
 			/>
-			<div id={termsId} className="space-y-2 text-sm text-muted-foreground">
-				<p>
-					You allowed Hephaestus to use your personal context in its answers to your Slack DMs. That
-					is your confirmed goals and agreements, your earlier decisions, the status and results of
-					your recent requests, and how you like answers. It never uses your conversations in the
-					app or the text of your private work.
-				</p>
-				<p>
-					Slack keeps your DMs under its own retention rules, and the owners of the Slack workspace
-					or organization can export them. Turning this off stops future use. It does not remove
-					copies that Slack already has.
-				</p>
-				<p>
-					This also turns off when you leave this workspace, unlink Slack, or when the Hephaestus
-					app is disconnected from Slack.
-				</p>
-			</div>
 			{error !== undefined && <QueryErrorAlert title="Your change was not saved" error={error} />}
 		</div>
 	);

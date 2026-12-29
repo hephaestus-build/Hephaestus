@@ -6,4 +6,4 @@
  * window in the app shell can say them without moving the docs link into every page's first load.
  */
 export const FEEDBACK_TRUST =
-	"Feedback is about your work, without scores, grades or ranks. AI writes it and can make mistakes, so check it against your work.";
+	"Hephaestus gives you feedback on your work without scoring, grading, or ranking you. AI can make mistakes. Check the feedback against your work.";

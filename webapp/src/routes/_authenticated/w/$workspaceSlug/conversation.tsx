@@ -6,16 +6,14 @@ import { useCallback, useState } from "react";
 import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { cn } from "cn";
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
+import { ConversationTopLine } from "@/areas/mentor/conversation/ConversationTopLine";
 import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
 import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
-import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
@@ -97,17 +95,16 @@ function ConversationPage() {
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<div className={cn("pt-2", PAGE_GUTTERS)}>
-					<div data-title-line className={cn(TITLE_LINE, "justify-between gap-2")}>
+				<ConversationTopLine
+					back={
 						<PageBack
 							parent={preferProfile ? profile : home}
 							alternateParent={preferProfile ? home : profile}
 						/>
-						<div className="max-w-sm min-w-0">
-							<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
-						</div>
-					</div>
-				</div>
+					}
+					workspaceName={workspace?.displayName}
+					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
+				/>
 				{notice ? (
 					<WorkspaceConversationNotice
 						workspaceSlug={workspaceSlug}

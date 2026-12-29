@@ -304,7 +304,7 @@ function SidebarTrigger({ className, children, ...props }: React.ComponentProps<
 			className={cn(
 				buttonVariants({ variant: "quiet", size: "icon-sm" }),
 				// An open sidebar is the usual state, so the button that closes it wears no pressed fill.
-				"hover:bg-sidebar-accent aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground",
+				"hover:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-foreground",
 				className,
 			)}
 			{...props}
@@ -315,9 +315,16 @@ function SidebarTrigger({ className, children, ...props }: React.ComponentProps<
 	);
 }
 
-/** A pointer target on the panel edge. Include a SidebarTrigger for keyboard users. */
+/**
+ * A pointer target on the panel edge. Include a SidebarTrigger for keyboard users, who do not reach
+ * this one. A phone has no edge to press.
+ */
 function SidebarRail({ className, onClick, ...props }: React.ComponentProps<"button">) {
-	const { toggleSidebar } = useSidebar();
+	const { isMobile, state, toggleSidebar } = useSidebar();
+	if (isMobile) {
+		return null;
+	}
+	const label = state === "collapsed" ? "Open the sidebar" : "Fold the sidebar";
 
 	return (
 		<button
@@ -325,7 +332,7 @@ function SidebarRail({ className, onClick, ...props }: React.ComponentProps<"but
 			type="button"
 			data-sidebar="rail"
 			data-slot="sidebar-rail"
-			aria-label="Toggle sidebar"
+			aria-label={label}
 			tabIndex={-1}
 			onClick={(event) => {
 				onClick?.(event);
@@ -333,9 +340,9 @@ function SidebarRail({ className, onClick, ...props }: React.ComponentProps<"but
 					toggleSidebar();
 				}
 			}}
-			title="Toggle sidebar"
+			title={label}
 			className={cn(
-				"visible absolute inset-y-0 z-20 hidden w-4 transition-colors group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+				"visible absolute inset-y-0 z-20 hidden w-4 transition-colors group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-foreground/25 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
 				"in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
 				"[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
 				"group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -376,13 +383,16 @@ function SidebarInput({ className, ...props }: React.ComponentProps<typeof Input
 	);
 }
 
-/** Place persistent controls above the scrolling SidebarContent. */
+/**
+ * Place persistent controls above the scrolling SidebarContent. Its last control, such as the workspace
+ * switcher, heads the first group, so only that group's own space lies between them.
+ */
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sidebar-header"
 			data-sidebar="header"
-			className={cn("flex flex-col gap-2 p-2 empty:hidden", className)}
+			className={cn("flex flex-col gap-2 px-2 pt-2 empty:hidden", className)}
 			{...props}
 		/>
 	);
@@ -518,8 +528,9 @@ const sidebarMenuButtonVariants = cva(
 					"bg-background ring-1 ring-sidebar-border hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:ring-sidebar-accent focus-visible:ring-sidebar-ring",
 			},
 			size: {
+				// The gap puts the name on the column of the `lg` rows, whose picture is wider than an icon.
 				default:
-					"min-h-8 py-1.5 text-sm group-data-[collapsible=icon]:min-h-8! pointer-coarse:min-h-10",
+					"min-h-8 gap-3 py-1.5 text-sm group-data-[collapsible=icon]:min-h-8! pointer-coarse:min-h-10",
 				sm: "h-7 text-xs",
 				// A row that a 24 px picture leads. Its centre keeps the column of the icons, open and folded.
 				// Folded, it keeps its height, so that what follows it does not move.
@@ -621,7 +632,7 @@ function SidebarMenuSkeleton({
 			aria-hidden="true"
 			data-slot="sidebar-menu-skeleton"
 			data-sidebar="menu-skeleton"
-			className={cn("flex h-8 items-center gap-2 rounded-md px-2 *:bg-sidebar-border", className)}
+			className={cn("flex h-8 items-center gap-3 rounded-md px-2 *:bg-sidebar-border", className)}
 			{...props}
 		>
 			{showIcon && <Skeleton className="size-4 rounded-md" data-sidebar="menu-skeleton-icon" />}

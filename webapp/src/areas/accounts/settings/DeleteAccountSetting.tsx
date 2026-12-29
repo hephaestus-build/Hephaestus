@@ -136,7 +136,12 @@ export function DeleteAccountSetting({
 		<SettingsRow
 			id="delete-account"
 			label={SETTINGS["delete-account"].label}
-			description="Erases your personal data for good and signs you out on all devices. Comments that Hephaestus posted for you on GitHub or GitLab go only after an administrator removes them."
+			description={
+				<>
+					Erases your personal data for good and signs you out everywhere. Comments that Hephaestus
+					posted on GitHub or GitLab stay until an administrator removes them.
+				</>
+			}
 		>
 			<AlertDialog
 				// The sign-in request replaces the confirmation while it is open.
@@ -150,8 +155,14 @@ export function DeleteAccountSetting({
 			>
 				<AlertDialogTrigger
 					render={
-						<Button variant="outline" size="sm" pending={deleting} data-agent-hidden>
-							{deleting ? "Deleting…" : "Delete account"}
+						<Button
+							variant="destructive-outline"
+							size="sm"
+							pending={deleting}
+							aria-label={deleting ? undefined : "Delete account"}
+							data-agent-hidden
+						>
+							{deleting ? "Deleting…" : "Delete"}
 						</Button>
 					}
 				/>

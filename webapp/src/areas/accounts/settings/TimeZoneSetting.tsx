@@ -42,7 +42,22 @@ export function TimeZoneSetting({ state, suggestedTimeZone, zones }: TimeZoneSet
 			description={
 				<>
 					For the dates in new answers and in emails.
-					{offerSuggestion && ` Your browser uses ${suggestion}.`}
+					{offerSuggestion && (
+						<>
+							{" "}
+							Your browser uses {suggestion}.{" "}
+							<Button
+								variant="link"
+								size="inline"
+								className="text-current underline"
+								disabled={pending}
+								data-agent-confirm={`Saves ${suggestion} as your time zone.`}
+								onClick={() => onChange(suggestedTimeZone)}
+							>
+								Use {suggestion}
+							</Button>
+						</>
+					)}
 				</>
 			}
 			error={saveFailed && "We could not save your time zone. Try again."}
@@ -55,16 +70,6 @@ export function TimeZoneSetting({ state, suggestedTimeZone, zones }: TimeZoneSet
 				pending={pending}
 				onChange={onChange}
 			/>
-			{offerSuggestion && (
-				<Button
-					variant="outline"
-					disabled={pending}
-					data-agent-confirm={`Saves ${suggestion} as your time zone.`}
-					onClick={() => onChange(suggestedTimeZone)}
-				>
-					Use {suggestion}
-				</Button>
-			)}
 		</SettingField>
 	);
 }

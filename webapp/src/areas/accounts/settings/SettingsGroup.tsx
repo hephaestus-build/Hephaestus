@@ -1,5 +1,6 @@
-import { createContext, type ReactNode, use, useEffect, useRef } from "react";
+import { createContext, type ReactElement, type ReactNode, use, useEffect, useRef } from "react";
 
+import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
 import {
 	SettingField as SettingFieldPattern,
 	type SettingFieldProps as SettingFieldPatternProps,
@@ -19,7 +20,7 @@ export const SettingsTargetContext = createContext<{ id: SettingId; visit: strin
 );
 
 /** Brings the setting into view when the address names it, in the pane that scrolls. */
-export function useSettingInView(id: SettingId | undefined) {
+function SettingTarget({ id, children }: { id?: SettingId; children: ReactElement }) {
 	const target = use(SettingsTargetContext);
 	const element = useRef<HTMLDivElement>(null);
 	const visit = id !== undefined && target?.id === id ? target.visit : undefined;
@@ -28,7 +29,19 @@ export function useSettingInView(id: SettingId | undefined) {
 			element.current?.scrollIntoView({ block: "start" });
 		}
 	}, [visit]);
-	return element;
+	if (id === undefined) {
+		return children;
+	}
+	return (
+		<div ref={element} id={id} className="relative min-w-0 scroll-mt-4">
+			{visit !== undefined && (
+				<span aria-hidden className="pointer-events-none absolute -inset-x-3 -inset-y-1 rounded-lg">
+					<ArrivalHighlight key={visit} />
+				</span>
+			)}
+			{children}
+		</div>
+	);
 }
 
 /** The end of the setting's address, such as `sessions` in `/settings/security#sessions`. */
@@ -40,8 +53,12 @@ export type SettingFieldProps = Addressed<SettingFieldPatternProps>;
 export type SettingSwitchProps = Addressed<SettingSwitchPatternProps>;
 
 /** The shared `SettingGroup` at a place that the address can name. */
-export function SettingsGroup({ level = 4, ...props }: SettingsGroupProps) {
-	return <SettingGroup ref={useSettingInView(props.id)} level={level} {...props} />;
+export function SettingsGroup({ id, level = 4, ...props }: SettingsGroupProps) {
+	return (
+		<SettingTarget id={id}>
+			<SettingGroup level={level} {...props} />
+		</SettingTarget>
+	);
 }
 
 /** Rows that need no heading, because the name of the section already says what they are. */
@@ -49,19 +66,40 @@ export function SettingsRows({ children }: { children: ReactNode }) {
 	return <div className="divide-y *:py-3 *:first:pt-0">{children}</div>;
 }
 
-export function SettingsRow(props: SettingsRowProps) {
-	return <SettingRow ref={useSettingInView(props.id)} {...props} />;
+export function SettingsRow({ id, ...props }: SettingsRowProps) {
+	return (
+		<SettingTarget id={id}>
+			<SettingRow {...props} />
+		</SettingTarget>
+	);
 }
 
-export function SettingField(props: SettingFieldProps) {
-	return <SettingFieldPattern ref={useSettingInView(props.id)} {...props} />;
+export function SettingField({ id, ...props }: SettingFieldProps) {
+	return (
+		<SettingTarget id={id}>
+			<SettingFieldPattern {...props} />
+		</SettingTarget>
+	);
 }
 
-export function SettingSwitch(props: SettingSwitchProps) {
-	return <SettingSwitchPattern ref={useSettingInView(props.id)} {...props} />;
+export function SettingSwitch({ id, ...props }: SettingSwitchProps) {
+	return (
+		<SettingTarget id={id}>
+			<SettingSwitchPattern {...props} />
+		</SettingTarget>
+	);
+}
+
+/** Stands in for the rows of a group that has none. */
+export function SettingsEmpty({ children }: { children: ReactNode }) {
+	return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 /** Holds the place of a setting while its value loads. */
 export function SettingSkeleton({ id }: { id?: SettingId }) {
-	return <SettingSkeletonPattern ref={useSettingInView(id)} id={id} />;
+	return (
+		<SettingTarget id={id}>
+			<SettingSkeletonPattern />
+		</SettingTarget>
+	);
 }
