@@ -6,6 +6,8 @@ public enum ProofReason {
     AWAITING_READERS(ProofState.PENDING),
     /** The provider confirmed the resource public. */
     PUBLIC_ON_PROVIDER(ProofState.PROVEN),
+    /** The provider confirmed that its team can read the resource. */
+    OPEN_TO_TEAM(ProofState.PROVEN),
     /**
      * The provider listed every reader of the resource that the workspace's credential can see. A listing can leave out
      * a reader whom the credential cannot see, never add one, so a read refuses a reader the listing does not name.

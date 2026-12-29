@@ -262,7 +262,7 @@ public class OutlineMirrorTransactions {
         long connectionId = grant.connectionId();
         if (!attempt.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
         collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
                 .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresentOrElse(
                         row -> {

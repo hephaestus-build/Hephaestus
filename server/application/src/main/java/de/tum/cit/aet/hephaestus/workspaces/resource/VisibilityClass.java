@@ -7,6 +7,8 @@ package de.tum.cit.aet.hephaestus.workspaces.resource;
 public enum VisibilityClass {
     /** Everyone in the workspace can see it on the provider, such as a public repository. */
     WORKSPACE,
+    /** The provider opens this resource to its team. Each reader still needs a current team membership check. */
+    PROVIDER_TEAM,
     /** Only some people can see it; its readers are listed and rechecked. */
     RESTRICTED,
     /** Its readers are not proven yet. */

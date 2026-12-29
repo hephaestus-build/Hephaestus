@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -167,6 +168,11 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
+        var collection = collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
+                .orElseThrow();
+        collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(collection);
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -179,7 +185,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline_document")).isOne();
-        assertThat(rows("outline_collection")).isOne();
+        assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+                    assertThat(kept.getReaders().getReadersSyncedAt()).isNull();
+                });
         assertThat(facts()).containsExactly("CONNECTION_REMOVED");
         assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
                 .isInstanceOf(ConnectionDataKeptException.class);

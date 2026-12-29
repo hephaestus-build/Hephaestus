@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -29,6 +31,11 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     List<OutlineCollection> findByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
     Optional<OutlineCollection> findByWorkspaceIdAndConnectionIdAndCollectionId(
+            Long workspaceId, Long connectionId, String collectionId);
+
+    /** After the connection lock. A bookkeeping write must not cause a catalog withdrawal to lose its retry. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<OutlineCollection> findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
             Long workspaceId, Long connectionId, String collectionId);
 
     /**
@@ -97,6 +104,6 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
 
     /** The time of a pass. A job compares it with its own start, which the database wrote. */
     @WorkspaceAgnostic("Reads the clock of the database and no table")
-    @Query(value = "SELECT now()", nativeQuery = true)
+    @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
     Instant databaseNow();
 }

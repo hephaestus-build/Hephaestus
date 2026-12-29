@@ -154,7 +154,7 @@ public class OutlineDocumentSyncService {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
-        Map<String, Entry> live = refreshCatalog(ctx, attempt);
+        Map<String, Entry> live = refreshCatalog(ctx, now, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.mode(), live.keySet(), attempt);
         List<OutlineCollection> collections =
                 collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
@@ -510,31 +510,30 @@ public class OutlineDocumentSyncService {
         if (ctx == null) {
             return;
         }
-        try {
-            refreshCatalog(ctx, attempt);
-        } catch (MirrorRead.Failure e) {
-            // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
-            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", grant.workspaceId(), e.toString());
-        }
+        // A collection event can close access. A failed read must reach the inbox for another attempt.
+        refreshCatalog(ctx, collectionRepository.databaseNow(), attempt);
     }
 
-    private Map<String, Entry> refreshCatalog(SyncContext ctx, EventSteps attempt) {
+    private Map<String, Entry> refreshCatalog(SyncContext ctx, Instant requestedAt, EventSteps attempt) {
+        var selections = mirroredCollections(ctx).stream()
+                .map(OutlineCollection::selection)
+                .toList();
         Map<String, Entry> live = new LinkedHashMap<>();
         for (Entry collection : ctx.catalog()) {
             if (collection.id() != null) {
                 live.put(collection.id(), collection);
             }
         }
-        for (OutlineCollection row : mirroredCollections(ctx)) {
-            Entry upstream = live.get(row.getCollectionId());
-            if (upstream == null) {
-                continue;
-            }
+        for (var selection : selections) {
+            Entry upstream = live.get(selection.collectionId());
             mirrorWriter.updateCollection(
                     ctx.grant(),
-                    row.getCollectionId(),
-                    "catalog",
+                    selection.collectionId(),
+                    OutlineMirrorWriter.CATALOG,
                     target -> {
+                        if (target.getId() != selection.registrationId()) return;
+                        target.recordTeamAccess(selection, requestedAt, teamPermission(upstream));
+                        if (upstream == null) return;
                         target.setName(upstream.name());
                         target.setUrlId(upstream.urlId());
                         target.setColor(upstream.color());
@@ -545,6 +544,11 @@ public class OutlineDocumentSyncService {
                     attempt);
         }
         return live;
+    }
+
+    private static @Nullable String teamPermission(@Nullable Entry collection) {
+        if (collection == null || collection.deletedAt() != null || collection.archivedAt() != null) return null;
+        return collection.permission();
     }
 
     /**

@@ -38,14 +38,16 @@ import org.springframework.stereotype.Component;
  *
  * <p>A conflict on the bookkeeping of a collection fails a delivery, and the inbox gives it again. In a pass that a
  * delivery started, a conflict on the result of a collection makes that collection PENDING instead. If PENDING loses
- * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no job of the waiting collections would take it. A job goes
- * on without the write, because the next full pass writes it again.
+ * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no job of the waiting collections would take it.
+ * A job can skip a status write. A catalog write can withdraw access, so its failure stops the job too.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 public class OutlineMirrorWriter {
+
+    static final String CATALOG = "catalog";
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorWriter.class);
 
@@ -100,7 +102,7 @@ public class OutlineMirrorWriter {
                     },
                     collectionId);
         } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (attempt.eventReceipt() != null) throw stillContended;
+            if (CATALOG.equals(purpose) || attempt.eventReceipt() != null) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
     }
