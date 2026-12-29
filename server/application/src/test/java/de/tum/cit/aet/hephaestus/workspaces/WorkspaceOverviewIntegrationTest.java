@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunScope;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -246,6 +248,42 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEqualTo("LEASED")
                 .jsonPath("$.days[0].operation")
                 .isEqualTo("REVIEW");
+    }
+
+    @Test
+    void feedbackRunNamesOnlyPeopleInTheReviewedRole() {
+        var scenario = reviews.scenario();
+        var result = reviews.operationalResult(
+                scenario, ResultOutcome.MET, clock.instant().minusSeconds(60));
+        var workspace = result.getWorkspaceId();
+        var review = result.getReviewId();
+        reviews.freeze(workspace, review, accountId(persistUser("other-reviewer")), AboutRole.REVIEWER);
+        var run = Objects.requireNonNull(transactions.execute(status -> runs.enqueueServer(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.FEEDBACK,
+                AgentRunBand.BATCH,
+                "feedback:" + review,
+                clock.instant().plusSeconds(180))));
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id,workspace_id,run_id,lease_epoch,job_type,source_type,source_id,
+                    review_id,model_kind,started_at,occurred_at)
+                VALUES (gen_random_uuid(),?,?,1,'PRACTICE_REVIEW','REVIEW_JOB',gen_random_uuid(),?,'CHAT',now(),now())
+                """, workspace, run.id(), review);
+
+        client.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug()
+                        + "/overview/mentoring/runs?allTime=true&source=REVIEW")
+                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(review.toString())
+                .jsonPath("$.content[0].participant")
+                .isEqualTo(scenario.account().getDisplayName());
     }
 
     @Test
