@@ -42,7 +42,7 @@ public record PublicFeedbackSnapshot(
             boolean bodyUnavailable,
             Currentness currentness,
             boolean withdrawn,
-            // The practices whose every note of this piece Hephaestus closed as fixed where it never reopens.
+            // The practices whose every note of this piece Hephaestus closed as fixed.
             List<String> closedPractices,
             List<Basis> basedOn,
             List<Copy> copies) {
@@ -72,7 +72,7 @@ public record PublicFeedbackSnapshot(
             @Nullable String externalUrl,
             Instant postedAt,
             FeedbackCopyState state,
-            // Hephaestus closed this note's thread as fixed, and the provider never reopens it.
+            // Hephaestus closed this note's thread as fixed.
             boolean closedAsFixed,
             // The note's thread as the mirror of the provider last recorded it; null for a summary.
             @Nullable NoteThreadState threadState,

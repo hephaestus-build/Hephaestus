@@ -50,23 +50,15 @@ public class ThreadMessages implements Messages.Threads {
     }
 
     @Override
-    public Change want(long workspaceId, UUID id, long accountId, boolean resolve, boolean stopped) {
+    public Change want(long workspaceId, UUID id, long accountId, boolean stopped) {
         var row = rows.lock(workspaceId, id).orElse(null);
         boolean created = row == null;
         if (row == null) {
-            if (!resolve) return Change.UNCHANGED;
             row = new ThreadMessage(workspaceId, id);
-        } else if (!resolve && row.resolveWritten && !Boolean.TRUE.equals(row.reopens)) {
-            // GitLab does not identify who reopened a discussion. After a possible resolve we cannot
-            // distinguish our own reopen from a person's, so we can only withdraw the pending resolve.
-            if (stopped || !row.pending() || !row.resolved()) return Change.UNCHANGED;
-            row.generation++;
-            actions.withdraw(workspaceId, LANE + id);
-            return Change.WITHDRAWN;
-        } else if (!stopped && resolve == row.resolved()) {
+        } else if (!stopped && row.resolved()) {
             return row.pending() ? Change.WAITING : Change.UNCHANGED;
         }
-        row.ask(resolve);
+        row.ask();
         if (created) entities.persist(row);
         String lane = LANE + id;
         actions.withdraw(workspaceId, lane);
@@ -74,7 +66,7 @@ public class ThreadMessages implements Messages.Threads {
                 ActionKind.WORK_THREAD,
                 workspaceId,
                 lane,
-                lane + ":" + row.generation + ":" + (resolve ? "RESOLVE" : "REOPEN"),
+                lane + ":" + row.generation + ":RESOLVE",
                 mapper.valueToTree(new Payload(id, row.generation)),
                 new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
         return Change.NEW;
@@ -93,9 +85,9 @@ public class ThreadMessages implements Messages.Threads {
     @Override
     public Attribution attribute(long workspaceId, UUID id, boolean resolved, @Nullable String actor) {
         var row = rows.lock(workspaceId, id).orElseThrow();
-        boolean resembles = row.actor != null && resolved == row.resolved();
+        boolean resembles = row.actor != null && resolved && row.resolved();
         boolean ours = resembles && actor != null && actor.equals(row.actor);
-        return new Attribution(ours, row.resolved(), resembles && !ours ? row.provider : null);
+        return new Attribution(ours, resembles && !ours ? row.provider : null);
     }
 
     @Override
@@ -104,26 +96,20 @@ public class ThreadMessages implements Messages.Threads {
     }
 
     @Transactional(readOnly = true)
-    public @Nullable Boolean pending(long workspaceId, Payload ask) {
+    public boolean pending(long workspaceId, Payload ask) {
         return rows.findByWorkspaceIdAndId(workspaceId, ask.resolutionId())
                 .filter(row -> row.current(ask.generation()))
-                .map(ThreadMessage::resolved)
-                .orElse(null);
+                .isPresent();
     }
 
     public MessageOwner.Permission begin(
-            Payload ask,
-            MessageOwner.ThreadPlace place,
-            boolean reopens,
-            String actor,
-            boolean resolve,
-            MessageOwner.Threads owner) {
+            Payload ask, MessageOwner.ThreadPlace place, String actor, MessageOwner.Threads owner) {
         long workspaceId = place.workspaceId();
-        var permission = owner.mayGo(workspaceId, ask.resolutionId(), place, resolve, ask.generation());
+        var permission = owner.mayGo(workspaceId, ask.resolutionId(), place, ask.generation());
         if (permission != MessageOwner.Permission.GO) return permission;
         var row = rows.lock(workspaceId, ask.resolutionId()).orElseThrow();
-        if (!row.current(ask.generation()) || resolve != row.resolved()) return MessageOwner.Permission.STOP;
-        row.begin(place.tool(), reopens, actor);
+        if (!row.current(ask.generation())) return MessageOwner.Permission.STOP;
+        row.begin(place.tool(), actor);
         return MessageOwner.Permission.GO;
     }
 
@@ -139,6 +125,6 @@ public class ThreadMessages implements Messages.Threads {
         var row = rows.lock(workspaceId, id).orElse(null);
         if (row == null || !row.current(ask.generation())) return;
         if (end == MessageOwner.End.DONE) row.confirm();
-        owner.ended(workspaceId, id, row.resolved(), end);
+        owner.ended(workspaceId, id, end);
     }
 }

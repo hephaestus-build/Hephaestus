@@ -17,8 +17,7 @@ public interface Messages {
         enum Change {
             NEW,
             WAITING,
-            UNCHANGED,
-            WITHDRAWN
+            UNCHANGED
         }
 
         void holdAll(long workspaceId, List<UUID> ids);
@@ -26,14 +25,13 @@ public interface Messages {
         /** The owner holds its rows of these threads and deletes them in the same transaction. */
         void erase(long workspaceId, List<UUID> ids);
 
-        Change want(long workspaceId, UUID id, long accountId, boolean resolve, boolean stopped);
+        Change want(long workspaceId, UUID id, long accountId, boolean stopped);
 
         boolean withdrawUnstarted(long workspaceId, UUID id);
 
         boolean current(long workspaceId, UUID id, int generation);
 
-        record Attribution(
-                boolean ours, boolean resolved, @Nullable String mismatchProvider) {}
+        record Attribution(boolean ours, @Nullable String mismatchProvider) {}
 
         Attribution attribute(long workspaceId, UUID id, boolean resolved, @Nullable String actor);
     }

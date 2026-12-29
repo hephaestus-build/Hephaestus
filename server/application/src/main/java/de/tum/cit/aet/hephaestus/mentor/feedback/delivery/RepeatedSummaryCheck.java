@@ -17,8 +17,8 @@ public class RepeatedSummaryCheck {
 
     /**
      * Whether {@code body} repeats the last summary confirmed on the work. A summary whose note Hephaestus closed as
-     * fixed is not repeated by the same words: the problem came back, and only a new note says so where Hephaestus
-     * never reopens a thread. Only the words count: an earlier release changed the white space of a summary before it
+     * fixed can use the same words again when the problem returns. Only the words count: an earlier release changed
+     * the white space of a summary before it
      * stored and posted it.
      */
     public boolean repeats(long workspaceId, long itemId, long developerId, String body) {
