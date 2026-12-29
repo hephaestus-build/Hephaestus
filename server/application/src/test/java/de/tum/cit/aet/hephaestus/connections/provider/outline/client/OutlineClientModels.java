@@ -46,7 +46,7 @@ public final class OutlineClientModels {
         setField(document, "revision", null);
         setField(document, "createdAt", createdAt);
         setField(document, "updatedAt", updatedAt);
-        setField(document, "publishedAt", null);
+        setField(document, "publishedAt", Instant.EPOCH);
         setField(document, "archivedAt", archivedAt);
         setField(document, "deletedAt", null);
         document.setTitle(title);
@@ -61,7 +61,7 @@ public final class OutlineClientModels {
 
     /** A document as {@code documents.info} gives it, with the fields that say where it is. */
     public static OutlineDocumentModel document(
-            String id, String collectionId, @Nullable Instant publishedAt, @Nullable Instant deletedAt) {
+            String id, @Nullable String collectionId, @Nullable Instant publishedAt, @Nullable Instant deletedAt) {
         OutlineDocumentModel document =
                 document(id, null, id, null, null, id, null, collectionId, null, null, null, null);
         setField(document, "publishedAt", publishedAt);

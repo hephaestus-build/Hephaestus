@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -846,6 +847,34 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
                 .expectBody(Void.class);
         assertThat(disclosureCount()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Entry.class,
+            names = {"RELEASE", "RESERVE"})
+    void shouldHidePersonalSpacesWhenAnAdminReleasesOrReservesResearchDays(Entry entry) {
+        String space = Long.toString(PersonalSpaceFixtures.insert(jdbc, adminId()));
+        var body = entry == Entry.RELEASE
+                ? new ReleaseResearchDatasetDTO(space, day, day, useUntil())
+                : new ReserveResearchDaysDTO(space, days(day, day));
+
+        request(entry, token(admin, null))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+        request(entry, token(admin, Instant.now()))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectHeader()
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
+                .expectBody(Void.class);
     }
 
     @Test

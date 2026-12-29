@@ -24169,7 +24169,7 @@ components:
           type: string
           description: "Where the setup goes: the installation page of the instance's\
             \ app, or the origin of the server that the access token is for"
-          example: https://gitlab.lrz.de
+          example: https://git.example.com
       required:
       - kind
       - setupUrl

@@ -147,8 +147,10 @@ public class ReviewThreadContentSource {
             ArrayNode threadArray = objectMapper.createArrayNode();
             for (PullRequestReviewThread t : threads) {
                 if (t == null
-                        || t.getComments().stream().allMatch(comment -> ReviewCommand.matches(comment.getBody()))
-                        || isHephaestusThread(t, posted.inline())) {
+                        || isHephaestusThread(t, posted.inlineFeedback())
+                        || t.getComments().stream()
+                                .allMatch(comment -> ReviewCommand.matches(comment.getBody())
+                                        || delivered(posted.inline(), comment.getNativeId()))) {
                     continue;
                 }
                 threadArray.add(toThread(t));

@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -22,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class GitHubFirstSourceRules implements FirstSourceRules {
 
-    private final CurrentAccountUsers accounts;
+    private final AccountIdentityQuery accounts;
     private final GitHubProperties settings;
 
     @Override
@@ -52,7 +53,10 @@ class GitHubFirstSourceRules implements FirstSourceRules {
     /** The link proves the person. Sign-in records it, while only a sync mirrors the actor. */
     @Override
     public void requireLinkedPerson(@Nullable String requested) {
-        if (accounts.providerLinks(IdentityProviderType.GITHUB.name()).isEmpty()) {
+        var accountId = SecurityUtils.getCurrentAccountId();
+        if (accountId.isEmpty()
+                || accounts.linkedServers(accountId.get(), IdentityProviderType.GITHUB)
+                        .isEmpty()) {
             throw new AccessForbiddenException("Connect your GitHub account before you create a GitHub workspace.");
         }
     }

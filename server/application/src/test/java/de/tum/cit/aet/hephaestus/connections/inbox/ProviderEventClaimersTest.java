@@ -71,7 +71,6 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                 mock(ProviderEventErrorHandler.class),
                 EventTraceContexts.none(),
                 new ProviderEventMetrics(registry, clock),
-                mock(ProcessedEventListener.class),
                 notifications,
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),

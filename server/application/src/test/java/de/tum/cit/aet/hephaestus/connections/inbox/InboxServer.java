@@ -35,6 +35,7 @@ final class InboxServer implements AutoCloseable {
     final ProviderEventHandlerResolver resolver;
     final ProviderEventStore store;
     final ProviderEventConsumer consumer;
+    final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ProviderEventClaimers claimers;
     private final JdbcTemplate jdbc;
 
@@ -68,10 +69,9 @@ final class InboxServer implements AutoCloseable {
                 new ProviderEventErrorHandler(properties, meters, store, clock),
                 context.getBean(EventTraceContext.class),
                 new ProviderEventMetrics(meters, clock),
-                mock(ProcessedEventListener.class),
                 notifications,
                 properties,
-                mock(ApplicationEventPublisher.class),
+                publisher,
                 clock);
         claimers = new ProviderEventClaimers(consumer, notifications, properties);
     }
