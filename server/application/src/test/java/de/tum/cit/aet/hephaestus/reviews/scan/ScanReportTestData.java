@@ -153,10 +153,8 @@ public class ScanReportTestData {
                         List.of("**/*"),
                         List.of(),
                         List.of("**/*"),
-                        new PracticeReads(
-                                "3.4.0",
-                                List.of(new PracticeReadSource(
-                                        new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)))),
+                        new PracticeReads(List.of(
+                                new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)))),
                 false,
                 original.guidance());
         var owner = data.scenario(definition);

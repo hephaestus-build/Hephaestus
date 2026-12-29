@@ -77,11 +77,6 @@ public record SourceContract(
         }
     }
 
-    // The practice options fixture copies a source until the practice contract pins are removed.
-    public List<SourceUsePurpose> useDecisionIds() {
-        return permittedUses;
-    }
-
     public boolean appliesTo(String itemKind) {
         return itemKinds.contains(itemKind);
     }

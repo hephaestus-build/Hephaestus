@@ -28,11 +28,9 @@ class WorkflowInvocationsTest extends BaseUnitTest {
     private static final long WRITER = 7;
     private static final PracticeReads READS =
             DefinitionTestFixtures.definition().reads();
-    private static final PracticeReads MORE_READS = new PracticeReads(
-            READS.contract(),
-            List.of(
-                    READS.sources().getFirst(),
-                    new PracticeReadSource(new SourceKind("scm.linked-work-items"), ReadNeed.OPTIONAL)));
+    private static final PracticeReads MORE_READS = new PracticeReads(List.of(
+            READS.sources().getFirst(),
+            new PracticeReadSource(new SourceKind("scm.linked-work-items"), ReadNeed.OPTIONAL)));
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final Map<Long, PinnedWorkflow> packages = new HashMap<>();

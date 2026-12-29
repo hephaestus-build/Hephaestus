@@ -86,7 +86,7 @@ class ScanAdmissionTest extends BaseUnitTest {
     private static final String DIGEST = digest(CONTENT);
     private final JsonMapper mapper = new JsonMapper();
     private final Clock clock = Clock.systemUTC();
-    private final ClasspathSourceCatalogRegistry catalogs = new ClasspathSourceCatalogRegistry(mapper, clock);
+    private final ClasspathSourceCatalogRegistry catalogs = new ClasspathSourceCatalogRegistry(mapper);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ResultStore results = mock(ResultStore.class);
     private List<ResultCandidate> staged = List.of();
@@ -137,7 +137,7 @@ class ScanAdmissionTest extends BaseUnitTest {
                         List.of("**/*"),
                         List.of(),
                         List.of("**/*"),
-                        new PracticeReads("3.4.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
+                        new PracticeReads(List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
                 original.lineNotes(),
                 original.guidance());
     }

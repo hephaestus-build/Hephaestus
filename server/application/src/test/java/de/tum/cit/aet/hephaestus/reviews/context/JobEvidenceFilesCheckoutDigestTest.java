@@ -119,7 +119,7 @@ class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
 
     @Test
     void shouldNotTakeASearchDigestForAFileRead() {
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var catalogs = new ClasspathSourceCatalogRegistry(mapper);
         var manifest = Objects.requireNonNull(new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(new ItemKind("scm.pull_request"), Map.of(TREE, CaptureContribution.empty()))
                 .manifest());

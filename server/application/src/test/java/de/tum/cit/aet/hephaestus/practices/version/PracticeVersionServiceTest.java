@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -22,16 +21,11 @@ import tools.jackson.databind.node.ObjectNode;
 class PracticeVersionServiceTest extends BaseUnitTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
-    private final SourceContractPins pins = mock(
-            SourceContractPins.class,
-            call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null);
-    private final PracticeReviewDigest digests = mock(PracticeReviewDigest.class);
     private final PracticeVersionService service = new PracticeVersionService(
             mock(PracticeRepository.class),
             versions,
             MAPPER,
-            pins,
-            digests,
+            mock(PracticeDefinitionValidator.class),
             mock(StoredWorkflows.class),
             mock(PracticeFiles.class));
 
@@ -68,28 +62,26 @@ class PracticeVersionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameForEachVersionTheVersionsOfItsPracticeWithTheSameQuestionUnderAnyAcceptedPin() {
+    void shouldNameForEachVersionTheVersionsOfItsPracticeWithTheSameQuestionAndWorkflow() {
         var current = DefinitionTestFixtures.definition();
-        var predecessor = DefinitionTestFixtures.onPredecessorContract(current);
         var changed = DefinitionTestFixtures.withCriteria(current, "Name the risk.");
         when(versions.findQuestions(7L, Set.of(1L, 2L, 4L, 9L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(current), null, null),
-                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(changed), null, null),
-                        new PracticeVersionRepository.Question(4, 5, MAPPER.valueToTree(changed), null, null)));
-        doReturn(List.of(predecessor, current)).when(pins).acceptedForms(current);
-        doReturn(List.of(changed)).when(pins).acceptedForms(changed);
-        when(digests.ofEach(Set.of(current, predecessor, changed)))
-                .thenReturn(Map.of(current, "v7:current", predecessor, "v7:predecessor", changed, "v7:changed"));
+                        new PracticeVersionRepository.Question(
+                                1, 5, MAPPER.valueToTree(current), "v7:current", null, null),
+                        new PracticeVersionRepository.Question(
+                                2, 5, MAPPER.valueToTree(changed), "v7:changed", null, null),
+                        new PracticeVersionRepository.Question(
+                                4, 5, MAPPER.valueToTree(changed), "v7:changed", 1L, "other")));
         when(versions.findReviewDigests(7L, Set.of(5L)))
                 .thenReturn(List.of(
                         new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:current", null, null),
                         new PracticeVersionRepository.ReviewDigestRow(2, 5, "v7:changed", null, null),
-                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:predecessor", null, null),
-                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null, null, null)));
+                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:current", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(4, 5, "v7:changed", 1L, "other")));
 
         assertThat(service.sameQuestion(7L, Set.of(1L, 2L, 4L, 9L)))
-                .containsOnly(Map.entry(1L, Set.of(1L, 3L)), Map.entry(2L, Set.of(2L)), Map.entry(4L, Set.of(2L, 4L)));
+                .containsOnly(Map.entry(1L, Set.of(1L, 3L)), Map.entry(2L, Set.of(2L)), Map.entry(4L, Set.of(4L)));
     }
 
     @Test
@@ -97,10 +89,10 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         var definition = DefinitionTestFixtures.definition();
         when(versions.findQuestions(7L, Set.of(1L, 11L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(definition), null, null),
-                        new PracticeVersionRepository.Question(11, 6, MAPPER.valueToTree(definition), null, null)));
-        doReturn(List.of(definition)).when(pins).acceptedForms(definition);
-        when(digests.ofEach(Set.of(definition))).thenReturn(Map.of(definition, "v7:same"));
+                        new PracticeVersionRepository.Question(
+                                1, 5, MAPPER.valueToTree(definition), "v7:same", null, null),
+                        new PracticeVersionRepository.Question(
+                                11, 6, MAPPER.valueToTree(definition), "v7:same", null, null)));
         when(versions.findReviewDigests(7L, Set.of(5L, 6L)))
                 .thenReturn(List.of(
                         new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:same", null, null),
@@ -116,10 +108,9 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         var current = DefinitionTestFixtures.definition();
         when(versions.findQuestions(7L, Set.of(1L, 2L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.Question(1, 5, recorded, null, null),
-                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(current), null, null)));
-        doReturn(List.of(current)).when(pins).acceptedForms(current);
-        when(digests.ofEach(Set.of(current))).thenReturn(Map.of(current, "v7:current"));
+                        new PracticeVersionRepository.Question(1, 5, recorded, "v7:old", null, null),
+                        new PracticeVersionRepository.Question(
+                                2, 5, MAPPER.valueToTree(current), "v7:current", null, null)));
         when(versions.findReviewDigests(7L, Set.of(5L)))
                 .thenReturn(List.of(
                         new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:old", null, null),
@@ -137,8 +128,8 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         ((ObjectNode) missingReviewer.path("reviewedBy")).remove("by");
         var missingAbout = definition();
         missingAbout.remove("about");
-        var missingSourceContract = definition();
-        ((ObjectNode) missingSourceContract.path("reads")).putNull("contract");
+        var missingSources = definition();
+        ((ObjectNode) missingSources.path("reads")).remove("sources");
         var missingScanReads = definition();
         var scan = missingScanReads.putObject("scan");
         scan.put("itemKind", "scm.file");
@@ -151,7 +142,7 @@ class PracticeVersionServiceTest extends BaseUnitTest {
                 .addObject()
                 .put("description", "A previously recorded limitation.");
         return Stream.of(
-                missingName, missingReviewer, missingAbout, missingSourceContract, missingScanReads, missingLimitCode);
+                missingName, missingReviewer, missingAbout, missingSources, missingScanReads, missingLimitCode);
     }
 
     private static ObjectNode definition() {

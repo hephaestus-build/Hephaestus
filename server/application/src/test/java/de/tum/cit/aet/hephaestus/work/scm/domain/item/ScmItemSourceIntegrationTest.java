@@ -1913,11 +1913,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.reviewOn(),
                 base.appliesWhen(),
                 base.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        Arrays.stream(kinds)
-                                .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
-                                .toList()),
+                new PracticeReads(Arrays.stream(kinds)
+                        .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
+                        .toList()),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

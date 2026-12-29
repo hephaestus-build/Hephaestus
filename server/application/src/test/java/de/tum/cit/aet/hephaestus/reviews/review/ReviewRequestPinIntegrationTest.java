@@ -621,13 +621,11 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     review.practice(),
                     withReads(
                             review.definition(),
-                            new PracticeReads(
-                                    reads.contract(),
-                                    Stream.concat(
-                                                    reads.sources().stream(),
-                                                    Stream.of(new PracticeReadSource(
-                                                            new SourceKind("scm.review-threads"), ReadNeed.REQUIRED)))
-                                            .toList())),
+                            new PracticeReads(Stream.concat(
+                                            reads.sources().stream(),
+                                            Stream.of(new PracticeReadSource(
+                                                    new SourceKind("scm.review-threads"), ReadNeed.REQUIRED)))
+                                    .toList())),
                     null);
             release.countDown();
 

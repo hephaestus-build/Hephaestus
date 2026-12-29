@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -127,15 +126,6 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 .add(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW.name())
                 .add(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW.name());
         assertThatThrownBy(() -> registry(catalog)).hasMessageContaining("contain unique purposes");
-    }
-
-    @Test
-    void shouldAcceptOnlyTheCurrentPin() {
-        var registry = new ClasspathSourceCatalogRegistry(mapper);
-        var reads = List.of(new SourceKind("scm.pull-request.core"));
-        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, reads))
-                .isTrue();
-        assertThat(registry.acceptsPin("3.3.0", reads)).isFalse();
     }
 
     private ClasspathSourceCatalogRegistry registry(ObjectNode catalog) {

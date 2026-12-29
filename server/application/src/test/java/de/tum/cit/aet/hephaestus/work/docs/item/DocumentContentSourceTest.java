@@ -149,8 +149,7 @@ class DocumentContentSourceTest extends BaseUnitTest {
                 .extracting(Map.Entry::getKey)
                 .containsExactly("published-decisions-name-the-alternatives");
         var mapper = JsonMapper.builder().build();
-        var exporter = new JobFolderIndexBuilder(
-                new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
         for (var entry : documentPractices) {
             var reads = entry.getValue().definition().reads().sources();
             assertThat(reads).as(entry.getKey()).anySatisfy(read -> {

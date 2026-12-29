@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,7 @@ class AutomatedReviewReadinessReportTest extends BaseUnitTest {
                 List.of(new SourceReadinessCheck(source, version, at, at, true, List.of())));
         var report = new AutomatedReviewReadinessReport(
                 version,
-                new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()).catalogDigest(),
+                new ClasspathSourceCatalogRegistry(mapper).catalogDigest(),
                 "scm.pull_request",
                 at,
                 at,

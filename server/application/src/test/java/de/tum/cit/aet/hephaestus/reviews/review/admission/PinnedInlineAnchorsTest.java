@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -70,7 +69,7 @@ class PinnedInlineAnchorsTest {
 
     private EvidenceCitation admitted(String path, String commit, int line) {
         var source = new SourceKind("scm.repository.tree");
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var catalogs = new ClasspathSourceCatalogRegistry(mapper);
         var contract = catalogs.current().source(source).orElseThrow();
         String statement = commit.equals(BASE) ? "unsafe();" : "checked();";
         String text = "prefix\nprefix\ncontext\n" + statement + "\ntail\n" + "padding\n".repeat(14) + "outside();\n";

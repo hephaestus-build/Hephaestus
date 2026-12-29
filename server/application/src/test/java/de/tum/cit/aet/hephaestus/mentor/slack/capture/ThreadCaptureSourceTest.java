@@ -248,8 +248,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                         "asks-answerable-questions",
                         "gives-actionable-answers",
                         "posts-clear-status-and-blocker-updates");
-        var exporter = new JobFolderIndexBuilder(
-                new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
         for (var entry : chatPractices) {
             var reads = entry.getValue().definition().reads().sources();
             assertThat(reads).as(entry.getKey()).anySatisfy(read -> {

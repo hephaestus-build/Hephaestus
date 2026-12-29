@@ -491,8 +491,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             ReviewJob current = invocation.getArgument(0);
             captures.incrementAndGet();
             var manifest = Objects.requireNonNull(new JobFolderIndexBuilder(
-                            new ClasspathSourceCatalogRegistry(
-                                    beans.getBean(JsonMapper.class), beans.getBean(Clock.class)),
+                            new ClasspathSourceCatalogRegistry(beans.getBean(JsonMapper.class)),
                             mapper,
                             beans.getBean(Clock.class))
                     .build(

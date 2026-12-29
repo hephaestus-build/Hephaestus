@@ -1191,7 +1191,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var source = pipeline(git, snapshots).sources();
         var pinned = source.pin(pull, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.4.0", 3);
         var layout = new FabricLayout(root.toString());
         try (var copy = EvidenceSpoolFixtures.directory(layout.spool(), pull.workspaceId())) {
             Path staging = copy.path();

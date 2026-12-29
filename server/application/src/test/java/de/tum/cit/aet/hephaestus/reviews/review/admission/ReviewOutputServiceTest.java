@@ -74,7 +74,6 @@ import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -265,7 +264,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var capture = mapper.createObjectNode();
         capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
-        var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var real = new ClasspathSourceCatalogRegistry(mapper);
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
         when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -431,11 +430,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         List.of(new AppliesWhenClause(null, null, "scm.inline-review-comments", null)),
                         "No inline review comments were captured."),
                 d.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        List.of(new PracticeReadSource(
-                                level == PracticeLevel.MEMBER ? new SourceKind("scm.pull-request.comments") : DIFF,
-                                ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(
+                        level == PracticeLevel.MEMBER ? new SourceKind("scm.pull-request.comments") : DIFF,
+                        ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -444,13 +441,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         List.of("**/*.java"),
                         List.of(),
                         List.of(),
-                        new PracticeReads(
-                                "3.4.0",
-                                List.of(new PracticeReadSource(
-                                        level == PracticeLevel.MEMBER
-                                                ? DIFF
-                                                : new SourceKind("scm.pull-request.comments"),
-                                        ReadNeed.REQUIRED)))),
+                        new PracticeReads(List.of(new PracticeReadSource(
+                                level == PracticeLevel.MEMBER ? DIFF : new SourceKind("scm.pull-request.comments"),
+                                ReadNeed.REQUIRED)))),
                 d.lineNotes(),
                 d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
@@ -911,7 +904,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var capture = mapper.createObjectNode();
         capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
-        var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var real = new ClasspathSourceCatalogRegistry(mapper);
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
         when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -955,7 +948,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.reviewOn(),
                         definition.appliesWhen(),
                         definition.about(),
-                        new PracticeReads(definition.reads().contract(), sources),
+                        new PracticeReads(sources),
                         definition.reviewedBy(),
                         definition.criteria(),
                         definition.script(),

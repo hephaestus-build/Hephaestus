@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +44,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
-            new ClasspathSourceCatalogRegistry(json, Clock.systemUTC()),
+            new ClasspathSourceCatalogRegistry(json),
             new ItemDescriptorRegistry(List.of(
                     new PullRequestItemDescriptor(),
                     new PullRequestReviewItemDescriptor(),
@@ -216,6 +215,29 @@ class PracticeFilesTest extends BaseUnitTest {
         assertThat(problems(folder))
                 .containsExactly(new PracticeFileProblemDTO(
                         PracticeFiles.PRACTICE, 3, 1, "UNKNOWN_KEY", "Remove the key severity."));
+    }
+
+    @Test
+    void shouldExplainHowToRemoveTheContractFromAnOlderFolder() {
+        var folder = bundled();
+        folder.put(
+                PracticeFiles.PRACTICE,
+                file(folder, PracticeFiles.PRACTICE).replaceFirst("\nreads:\\s*\n", "\nreads:\n  contract: 3.0.0\n"));
+        assertThat(problems(folder)).singleElement().satisfies(problem -> {
+            assertThat(problem.code()).isEqualTo("UNKNOWN_KEY");
+            assertThat(problem.message()).isEqualTo("Remove the contract line from reads.");
+        });
+    }
+
+    @Test
+    void shouldRefuseAnImportThatNamesARetiredSource() {
+        var folder = bundled();
+        folder.put(
+                PracticeFiles.PRACTICE,
+                file(folder, PracticeFiles.PRACTICE).replaceFirst("source: [^\n]+", "source: outline.documents"));
+        assertThat(problems(folder))
+                .extracting(PracticeFileProblemDTO::message)
+                .containsExactly("Choose read sources offered for this item kind.");
     }
 
     @Test

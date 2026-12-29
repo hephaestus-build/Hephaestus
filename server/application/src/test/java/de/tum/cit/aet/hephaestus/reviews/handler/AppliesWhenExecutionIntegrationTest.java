@@ -286,7 +286,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.4.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -975,11 +975,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -1065,11 +1063,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -1169,11 +1165,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        List.of(
-                                new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
-                                new PracticeReadSource(source, need))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
+                        new PracticeReadSource(source, need))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

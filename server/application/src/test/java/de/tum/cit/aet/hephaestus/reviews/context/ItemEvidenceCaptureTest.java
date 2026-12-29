@@ -49,7 +49,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var second = mock(ItemSource.class);
         when(first.supports(item)).thenReturn(owners == 2);
         when(second.supports(item)).thenReturn(owners == 2);
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper());
         var contexts = new ItemEvidenceCapture(
                 List.of(first, second),
                 registry,
@@ -71,7 +71,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     void shouldCaptureOnlySourcesPermittedForAutomatedReview(boolean permitted) {
         var mapper = new JsonMapper();
         var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var catalog = new ClasspathSourceCatalogRegistry(mapper);
         var kind = new SourceKind("docs.document.core");
         when(registry.current()).thenReturn(catalog.current());
         when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
@@ -112,7 +112,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     private Throwable prepareFailing(RuntimeException failure) {
         var mapper = new JsonMapper();
         var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var catalog = new ClasspathSourceCatalogRegistry(mapper);
         var kind = new SourceKind("docs.document.core");
         when(registry.current()).thenReturn(catalog.current());
         when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
@@ -159,7 +159,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldRejectAContractThatDoesNotMatchTheItem(boolean wrongVersion) {
         var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(mapper);
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
         when(snapshot.item()).thenReturn(item);
@@ -184,7 +184,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     void shouldReleaseTheFirstContributionWhenTheSecondSourceRefusesConsent() {
         var mapper = new JsonMapper();
         var clock = Clock.fixed(Instant.parse("2026-10-14T00:00:00Z"), ZoneOffset.UTC);
-        var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var registry = new ClasspathSourceCatalogRegistry(mapper);
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
         when(snapshot.item()).thenReturn(item);
@@ -218,7 +218,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReleaseCapturedInputsAndPreserveTheOriginalFailureWhenIndexingFails(boolean cleanupFails) {
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper());
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
         when(snapshot.item()).thenReturn(item);
@@ -257,7 +257,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @Test
     void shouldValidateTheEntirePlanBeforeCapturingAnySource() {
         var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(mapper);
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
         when(snapshot.item()).thenReturn(item);

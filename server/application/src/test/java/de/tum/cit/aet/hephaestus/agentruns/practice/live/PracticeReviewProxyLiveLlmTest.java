@@ -65,7 +65,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -469,12 +468,10 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewOn(),
                 base.appliesWhen(),
                 base.about(),
-                new PracticeReads(
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(),
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
-                                new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
+                        new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.OPTIONAL))),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

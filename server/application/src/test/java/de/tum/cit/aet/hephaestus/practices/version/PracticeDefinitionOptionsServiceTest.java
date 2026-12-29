@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -43,7 +41,6 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var name = new ItemEventName("scm.pull_request.opened");
         when(items.all()).thenReturn(List.of(descriptor));
         when(sources.current()).thenReturn(catalog);
-        when(catalog.version()).thenReturn(new SourceContractVersion("3.3.0"));
         when(catalog.sources()).thenReturn(List.of());
         when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
         when(descriptor.words())
@@ -71,7 +68,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepScanOnlySourcesOutOfTheParentItemReadOptions() {
-        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build());
         var tree = registry.requireSource(new SourceKind("scm.repository.tree"));
         var fileOnly = new SourceContract(
                 new SourceKind("custom.file.content"),
@@ -88,7 +85,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 tree.supportedAbsenceStates(),
                 tree.retentionPolicy(),
                 tree.erasurePolicy(),
-                tree.useDecisionIds(),
+                tree.permittedUses(),
                 tree.citation());
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(fileOnly)));
@@ -110,7 +107,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                         new PullRequestReviewItemDescriptor(),
                         new ThreadItemDescriptor(),
                         new DocumentItemDescriptor()));
-        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC());
+        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build());
         var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)

@@ -269,8 +269,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .filter(practice -> practice.definition().about() == AboutRole.REVIEWER)
                 .toList();
         var mapper = JsonMapper.builder().build();
-        var exporter = new JobFolderIndexBuilder(
-                new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
         assertThat(provider.sourceKinds()).containsExactly(ReviewThreadContentSource.KIND);
 
         assertThat(reviewerPractices).hasSize(3).allSatisfy(practice -> {

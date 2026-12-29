@@ -3126,13 +3126,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.reviewOn(),
                 d.appliesWhen(),
                 d.about(),
-                new PracticeReads(
-                        "3.4.0",
-                        List.of(new PracticeReadSource(
-                                unreadIssue
-                                        ? LinkedWorkItemContentSource.KIND
-                                        : new SourceKind("scm.pull-request.diff"),
-                                ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(
+                        unreadIssue ? LinkedWorkItemContentSource.KIND : new SourceKind("scm.pull-request.diff"),
+                        ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

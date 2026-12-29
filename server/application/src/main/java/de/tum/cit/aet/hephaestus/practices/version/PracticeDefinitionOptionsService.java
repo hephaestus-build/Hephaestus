@@ -29,8 +29,7 @@ public class PracticeDefinitionOptionsService {
 
     public PracticeDefinitionOptionsDTO options(@Nullable Long workspaceId) {
         return new PracticeDefinitionOptionsDTO(
-                items.all().stream().map(item -> options(item, workspaceId)).toList(),
-                sources.current().version().value());
+                items.all().stream().map(item -> options(item, workspaceId)).toList());
     }
 
     private PracticeItemTypeOptionDTO options(ItemDescriptor item, @Nullable Long workspaceId) {

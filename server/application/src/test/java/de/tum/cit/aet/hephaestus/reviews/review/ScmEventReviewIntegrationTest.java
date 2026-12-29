@@ -5864,12 +5864,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 reviewed ? AboutRole.REVIEWER : AboutRole.AUTHOR,
                 checks == null
                         ? original.reads()
-                        : new PracticeReads(
-                                original.reads().contract(),
-                                Stream.concat(
-                                                original.reads().sources().stream(),
-                                                Stream.of(new PracticeReadSource(PullRequestChecksRecord.KIND, checks)))
-                                        .toList()),
+                        : new PracticeReads(Stream.concat(
+                                        original.reads().sources().stream(),
+                                        Stream.of(new PracticeReadSource(PullRequestChecksRecord.KIND, checks)))
+                                .toList()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),

@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +69,7 @@ class AnswerCheckTest {
         String path = examples.file();
         String commit = HEAD;
         var source = new SourceKind("scm.repository.tree");
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var catalogs = new ClasspathSourceCatalogRegistry(mapper);
         var contract = catalogs.current().source(source).orElseThrow();
         String digest = ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
         var file = new CapturedSource("repos/reviewed/.git/HEAD", "text/plain", digest, text.length());

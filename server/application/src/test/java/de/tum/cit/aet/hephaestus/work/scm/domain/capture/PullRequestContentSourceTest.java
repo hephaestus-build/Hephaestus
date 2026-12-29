@@ -801,8 +801,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                             "reviews-respectfully-asks-rather-than-demands",
                             "reviews-substantively-with-understanding");
             var mapper = JsonMapper.builder().build();
-            var exporter = new JobFolderIndexBuilder(
-                    new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+            var exporter =
+                    new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
             assertThat(provider.sourceKinds()).contains(COMMENTS);
             for (var entry : reviewerPractices) {
                 var practice = entry.getValue();
@@ -1177,7 +1177,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 return provider.capture(context, selected.sources());
             });
             var mapper = new JsonMapper();
-            var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var registry = new ClasspathSourceCatalogRegistry(mapper);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.4.0", 3);
@@ -1257,7 +1257,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         selected.sources());
             });
             var mapper = new JsonMapper();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var catalog = new ClasspathSourceCatalogRegistry(mapper);
             var registry = mock(ClasspathSourceCatalogRegistry.class);
             when(registry.current()).thenReturn(catalog.current());
             when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());

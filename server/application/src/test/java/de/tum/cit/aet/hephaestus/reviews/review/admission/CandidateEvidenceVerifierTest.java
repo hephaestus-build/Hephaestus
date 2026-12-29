@@ -161,7 +161,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 new SourceCaptureFacts(now, null, null, "docs:one"),
                 limitations);
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -257,7 +257,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         DIFF.value(), CHANGE_RECORD + "#/diff", CitationSide.NEW, null, RANGE_TEXT, digest(RANGE))));
         texts.addAll(List.of(extra));
         return CapturedEvidence.of(new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 KIND.value(),
                 now,
@@ -642,7 +642,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 """);
             raw.putArray("citations").add(expected);
             var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
-            var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+            var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER), List.of());
             var kind = new ItemKind(fixture.path("manifest").path("itemKind").asString());
             var verified = verifier.verifyCandidate(
                     files,
@@ -661,7 +661,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseADocumentCitationWhenTheAssignedWorkIsABoard() {
         var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
-        var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+        var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER), List.of());
         lenient().when(files.readText("context/body.txt", digest(TEXT))).thenReturn(Optional.of(TEXT));
 
         assertThatThrownBy(() -> verifier.verifyCandidate(

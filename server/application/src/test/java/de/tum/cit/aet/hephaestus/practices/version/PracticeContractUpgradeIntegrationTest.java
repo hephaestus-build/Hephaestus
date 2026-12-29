@@ -32,14 +32,14 @@ class PracticeContractUpgradeIntegrationTest extends AbstractWorkspaceIntegratio
     JsonMapper mapper;
 
     @Test
-    void shouldAppendTheCurrentSourceContractAndPreserveRecordedHistoricalInputs() {
+    void shouldPreserveAnEarlierVersionWithARetiredSource() {
         var owner = persistUser("version-owner");
         var workspace = createWorkspace("version-contract", "Versions", "version-org", AccountType.ORG, owner);
         var authored = DefinitionTestFixtures.definition();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "owned-contract", new ItemKind("scm.pull_request"), authored, null, 0, null));
         var recorded = (ObjectNode) mapper.valueToTree(authored);
-        ((ObjectNode) recorded.path("reads")).put("contract", "1.3.0");
+        ((ObjectNode) recorded.path("reads").path("sources").get(0)).put("source", "workspace.project-inventory");
         var legacy = history.saveAndFlush(TestEntities.version(practice, 2, recorded, null));
         practice.setCurrentVersion(legacy);
         practices.saveAndFlush(practice);
@@ -50,9 +50,15 @@ class PracticeContractUpgradeIntegrationTest extends AbstractWorkspaceIntegratio
         var appended = versions.append(practice, authored, null);
         var retained = history.findById(previousId).orElseThrow();
         assertThat(retained.getDefinition()).isEqualTo(previousBytes);
-        assertThat(versions.definitionOf(retained).reads().contract()).isEqualTo("1.3.0");
+        assertThat(versions.definitionOf(retained)
+                        .reads()
+                        .sources()
+                        .getFirst()
+                        .source()
+                        .value())
+                .isEqualTo("workspace.project-inventory");
         assertThat(appended.getNumber()).isEqualTo(3);
-        assertThat(versions.definitionOf(appended).reads().contract()).isEqualTo("3.3.0");
+        assertThat(versions.definitionOf(appended).reads()).isEqualTo(authored.reads());
         assertThat(versions.definitionOf(appended).criteria())
                 .isEqualTo(versions.definitionOf(retained).criteria());
         assertThat(versions.definitionOf(appended).guidance())

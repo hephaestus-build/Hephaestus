@@ -12,16 +12,6 @@ import tools.jackson.databind.node.ObjectNode;
 /** Source catalog registries that differ from the shipped one, for tests outside this package. */
 public final class SourceCatalogTestRegistries {
 
-    /** The shipped registry, except that the current catalog changed the description of one source. */
-    public static ClasspathSourceCatalogRegistry withChangedSource(String kind) {
-        var mapper = JsonMapper.builder().build();
-        var catalog = read(mapper, ClasspathSourceCatalogRegistry.CATALOG_RESOURCE);
-        for (var source : catalog.path("sources")) {
-            if (source.path("kind").asString().equals(kind)) ((ObjectNode) source).put("description", "Changed");
-        }
-        return new ClasspathSourceCatalogRegistry(mapper, new ByteArrayResource(mapper.writeValueAsBytes(catalog)));
-    }
-
     /** The shipped registry, except that it refuses one use of a source. */
     public static ClasspathSourceCatalogRegistry withoutUse(SourceKind source, SourceUsePurpose purpose) {
         var mapper = JsonMapper.builder().build();

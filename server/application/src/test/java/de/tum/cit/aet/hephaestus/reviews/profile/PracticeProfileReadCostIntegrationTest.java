@@ -895,11 +895,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.reviewOn(),
                 original.appliesWhen(),
                 original.about(),
-                new PracticeReads(
-                        original.reads().contract(),
-                        kinds.stream()
-                                .map(kind -> new PracticeReadSource(new SourceKind(kind), ReadNeed.REQUIRED))
-                                .toList()),
+                new PracticeReads(kinds.stream()
+                        .map(kind -> new PracticeReadSource(new SourceKind(kind), ReadNeed.REQUIRED))
+                        .toList()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),

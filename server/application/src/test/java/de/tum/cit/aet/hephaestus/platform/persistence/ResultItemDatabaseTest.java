@@ -34,7 +34,7 @@ class ResultItemDatabaseTest {
             VALUES(999841,978001,'scm.file',978008,'src/guide.ts');
             INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
             SELECT 999831,p.workspace_id,p.id,2,jsonb_set(v.definition,'{scan}',
-                '{"itemKind":"scm.file","include":["**/*"],"exclude":[],"context":[],"reads":{"contract":"3.0.0","sources":[{"source":"scm.repository.tree","need":"COMPLETE"}]}}')
+                '{"itemKind":"scm.file","include":["**/*"],"exclude":[],"context":[],"reads":{"sources":[{"source":"scm.repository.tree","need":"COMPLETE"}]}}')
             FROM practice p JOIN practice_version v ON v.id=p.current_version_id WHERE p.id=978004;
             UPDATE practice SET current_version_id=999831 WHERE id=978004;
             INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at,version_kind,audience)

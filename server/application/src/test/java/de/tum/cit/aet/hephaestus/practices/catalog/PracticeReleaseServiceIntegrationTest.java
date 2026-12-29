@@ -25,13 +25,11 @@ import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
@@ -41,7 +39,6 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -342,24 +339,17 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(reset.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
     }
 
-    /**
-     * Before this release an edit moved the pin of a catalog copy to 3.1.0, and the bundled catalog still pins 3.0.0.
-     * The pin alone is no edit and no offer, and a reset or an accepted release keeps it, so the results stay current.
-     */
     @Test
     @WithAdminUser
-    void shouldKeepTheMovedPinOfAnEditedCopyWhenItIsResetOrTakesARelease() {
+    void shouldKeepTheDigestAfterResetAndALineNotesRelease() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("release-moved-pin", "Release", "moved-pin-org", AccountType.ORG, owner);
+        var workspace = createWorkspace("release-line-notes", "Release", "line-notes-org", AccountType.ORG, owner);
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var source = catalog.effectiveCatalog().installablePractices().getFirst();
         var bundled = source.effective().definition();
-        assertThat(bundled.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
-        var onCurrent = DefinitionTestFixtures.onCurrentContract(bundled);
         var practice = service.getPractice(ctx, source.slug());
-        movePin(practice, onCurrent);
 
         var origin = presenter.present(workspace.getId(), practice).catalogOrigin();
         assertThat(origin.state()).isEqualTo(CatalogEntryState.FROM_HEPHAESTUS);
@@ -370,10 +360,10 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 new PreviewPracticeReleaseRequestDTO(
                         Map.of(), PracticeReleaseChoice.OFFERED, List.of(target(practice)), true));
         assertThat(unchanged.fields()).isEmpty();
-        assertThat(unchanged.offered()).isEqualTo(onCurrent);
+        assertThat(unchanged.offered()).isEqualTo(bundled);
 
         var reset = releases.reset(ctx, target(practice), tag(unchanged.etag()), Channel.WEB);
-        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(onCurrent);
+        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(bundled);
 
         var renamed = DefinitionTestFixtures.withLineNotes(bundled, !bundled.lineNotes());
         customization.updatePractice(
@@ -400,21 +390,10 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         Channel.WEB)
                 .getFirst();
 
-        assertThat(versions.definitionOf(accepted.getCurrentVersion()))
-                .isEqualTo(DefinitionTestFixtures.onCurrentContract(renamed));
-        assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(onCurrent));
+        assertThat(versions.definitionOf(accepted.getCurrentVersion())).isEqualTo(renamed);
+        assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(bundled));
         assertThat(releases.list(ctx, false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
-    }
-
-    /** Stores the current version as an earlier release saved it. */
-    private void movePin(Practice practice, PracticeDefinition definition) {
-        var number = practice.getCurrentVersion().getNumber() + 1;
-        var before = practice.getCurrentVersion();
-        var moved = history.saveAndFlush(new PracticeVersion(
-                practice, number, mapper.valueToTree(definition), null, false, before.getWorkflow()));
-        practice.setCurrentVersion(moved);
-        practices.saveAndFlush(practice);
     }
 
     @Test

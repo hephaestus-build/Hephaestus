@@ -30,7 +30,6 @@ public final class DefinitionTestFixtures {
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(
-                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
@@ -53,7 +52,6 @@ public final class DefinitionTestFixtures {
                 null,
                 null,
                 new PracticeReads(
-                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("design.work.elements"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each decision on the board names the step that leads to it.",
@@ -124,55 +122,13 @@ public final class DefinitionTestFixtures {
                 new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
                 null,
                 kind.value().equals("scm.file") || kind.value().equals("scm.repository") ? null : AboutRole.AUTHOR,
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
                 null,
                 kind.value().equals("scm.pull_request"),
                 new PracticeGuidance(null, null, null, null, null));
-    }
-
-    private static @Nullable ScanDefinition scanOn(@Nullable ScanDefinition scan, String contract) {
-        if (scan == null) return null;
-        return new ScanDefinition(
-                scan.itemKind(),
-                scan.include(),
-                scan.exclude(),
-                scan.context(),
-                new PracticeReads(contract, scan.reads().sources()));
-    }
-
-    /** The same sources, with the pins of the item and of the scan at the current contract. */
-    public static PracticeDefinition onCurrentContract(PracticeDefinition original) {
-        return new PracticeDefinition(
-                original.name(),
-                original.reviewOn(),
-                original.appliesWhen(),
-                original.about(),
-                new PracticeReads("3.3.0", original.reads().sources()),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                scanOn(original.scan(), "3.3.0"),
-                original.lineNotes(),
-                original.guidance());
-    }
-
-    /** The definition as an instance saved it before source contract 3.3.0: the same sources, the predecessor pin. */
-    public static PracticeDefinition onPredecessorContract(PracticeDefinition original) {
-        return new PracticeDefinition(
-                original.name(),
-                original.reviewOn(),
-                original.appliesWhen(),
-                original.about(),
-                new PracticeReads("3.0.0", original.reads().sources()),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                scanOn(original.scan(), "3.0.0"),
-                original.lineNotes(),
-                original.guidance());
     }
 
     public static PracticeDefinition withAbout(PracticeDefinition original, @Nullable AboutRole about) {

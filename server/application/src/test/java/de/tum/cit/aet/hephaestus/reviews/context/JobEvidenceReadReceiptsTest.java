@@ -53,8 +53,7 @@ class JobEvidenceReadReceiptsTest extends BaseUnitTest {
     private static final byte[] BYTES = "Captured text\n".getBytes(StandardCharsets.UTF_8);
     private static final String DIGEST = ProvenanceDigest.sha256Hex(BYTES);
     private final JsonMapper mapper = new JsonMapper();
-    private final ClasspathSourceCatalogRegistry catalogs =
-            new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+    private final ClasspathSourceCatalogRegistry catalogs = new ClasspathSourceCatalogRegistry(mapper);
 
     @TempDir
     Path root;

@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -137,11 +136,9 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 upstream.repository().itemId(),
                 null));
         var base = DefinitionTestFixtures.definition(item.kind(), "Describe changes", "Explain what changed.", null);
-        var reads = new PracticeReads(
-                ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(),
-                List.of(
-                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
-                        new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.REQUIRED)));
+        var reads = new PracticeReads(List.of(
+                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
+                new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.REQUIRED)));
         var definition = new PracticeDefinition(
                 base.name(),
                 base.reviewOn(),
