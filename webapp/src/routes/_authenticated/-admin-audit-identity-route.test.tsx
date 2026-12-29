@@ -115,7 +115,7 @@ describe("audit detail follows the read it was opened from", () => {
 			});
 		});
 		await user.click(await screen.findByRole("button", { name: /^View details for/u }));
-		within(await screen.findByRole("dialog")).getByText("SUSPENDED");
+		within(await screen.findByRole("dialog")).getByText("Suspended");
 
 		await act(async () => {
 			router.history.back();
@@ -124,7 +124,7 @@ describe("audit detail follows the read it was opened from", () => {
 		// B answers from its cache, so its rows are ready at once; A's detail must not stand over them.
 		await screen.findByText("Other operator");
 		expect.soft(screen.queryByRole("dialog")).toBeNull();
-		expect.soft(screen.queryByText("SUSPENDED", { exact: true })).toBeNull();
+		expect.soft(screen.queryByText("Suspended", { exact: true })).toBeNull();
 		expect.soft(screen.queryByText("Acme operator")).toBeNull();
 		expect(paths.slice(0, 2)).toStrictEqual([
 			"/workspaces/other/config-audit",

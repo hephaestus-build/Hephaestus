@@ -82,7 +82,11 @@ describe("an ended connection whose data is not erased yet", () => {
 		serve(() => erasing(kind, displayName));
 		renderRouteAt(path);
 
-		await screen.findByText(STILL_ERASING, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			path === PAGES ? /^Data deletion is still in progress/u : STILL_ERASING,
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
 		expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
 		expect(screen.queryByLabelText(/server url|access token/iu)).toBeNull();

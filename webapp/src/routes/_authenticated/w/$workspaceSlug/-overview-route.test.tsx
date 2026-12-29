@@ -85,7 +85,7 @@ it("keeps a known connection fault when another read fails", async () => {
 	);
 	renderRouteAtWithRouter("/w/acme/overview");
 	const link = await screen.findByText("Open GitHub", undefined, ROUTE_RENDER_WAIT);
-	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
+	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
 	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
 

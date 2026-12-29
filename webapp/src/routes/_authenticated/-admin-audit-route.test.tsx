@@ -212,7 +212,7 @@ describe("audit read lifecycle", () => {
 		);
 		const detail = await screen.findByRole("dialog");
 		within(detail).getByText("Acme audit operator");
-		within(detail).getByText("SUSPENDED");
+		within(detail).getByText("Suspended");
 
 		try {
 			await act(async () => {
@@ -230,7 +230,7 @@ describe("audit read lifecycle", () => {
 			expect(router.state.location.pathname).toBe("/w/other/settings/audit");
 			// Soft assertions let the same run also verify that B's real response arrives independently.
 			expect.soft(screen.queryByRole("dialog")).toBeNull();
-			expect.soft(screen.queryByText("SUSPENDED", { exact: true })).toBeNull();
+			expect.soft(screen.queryByText("Suspended", { exact: true })).toBeNull();
 
 			nextWorkspace.resolve(
 				HttpResponse.json(

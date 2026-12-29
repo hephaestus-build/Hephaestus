@@ -123,7 +123,7 @@ describe("the tabs of an entry", () => {
 
 	it.each([
 		{ entry: "Work", path: `${WORK}?view=yours`, tab: "Workspace" },
-		{ entry: "AI models", path: "/w/acme/models", tab: "Usage and budget" },
+		{ entry: "Workspace settings", path: "/w/acme/models", tab: "Usage and budget" },
 	])("keep the keyboard focus in $entry when the page changes", async ({ entry, path, tab }) => {
 		const user = userEvent.setup();
 		const { router } = openAs("ADMIN", path);

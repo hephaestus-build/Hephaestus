@@ -301,10 +301,15 @@ describe("review route", () => {
 		renderRouteAt("/w/acme/admin/practices/review");
 
 		await screen.findByRole("heading", { name: "Workspace settings" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+		const group = await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+		expect(group.getAttribute("aria-expanded")).toBe("true");
+		await userEvent.click(group);
 
-		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");
-		expect(screen.queryByText("States the motivation")).toBeNull();
+		const summary = screen.getByRole("link", {
+			name: "2 practices: 1 set to off and 1 set to automatic.",
+		});
+		expect(summary.parentElement?.textContent).toContain("1 practice set by hand.");
+		expect(group.getAttribute("aria-expanded")).toBe("false");
 	});
 
 	it("retries a lost estimate with the original dates and key and starts a fresh estimate after success", async () => {

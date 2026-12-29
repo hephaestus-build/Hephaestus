@@ -114,10 +114,6 @@ export const INSTANCE_ROUTES = {
 const WORKSPACE_SETTING_SWITCHES = ["Publish the page", "Allow search engines"];
 
 export const OVERVIEW_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/": {
-		url: "/w/acme/admin",
-		heading: "Overview",
-	},
 	"/_authenticated/w/$workspaceSlug/overview": {
 		url: "/w/acme/overview",
 		heading: "Overview",
