@@ -69,6 +69,10 @@ void test("the default workflow judges two reviewers of one practice", async () 
 		assert.match(prompt, /this person's own words/u);
 		assert.doesNotMatch(prompt, /the work as a whole/u);
 		assert.ok(prompt.includes(`${practice.text}\n\n## The reason field`));
+		assert.match(
+			prompt,
+			/source you could not read.*choose COULD_NOT_DETERMINE\. State the open question in the reason\./u,
+		);
 	}
 	assert.deepEqual(
 		results.map(({ practice: key, person }) => [key, person]),

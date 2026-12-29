@@ -135,5 +135,6 @@ For the reason field alone, these instructions take precedence over all requests
 Write to the person who did the work. Use plain words and at most 20 words per sentence.
 For MET or NOT_MET, start with one specific place in the work. Say what happens there and why it matters.
 For DOES_NOT_APPLY, give only the fact that puts this work outside the practice, in one short sentence.
-Keep your review steps and the limits of your search private. Put quotes and source paths in the evidence fields.`;
+Leave out how you did the review. Put quotes and source paths in the evidence fields.
+If a source you could not read might change the outcome, choose COULD_NOT_DETERMINE. State the open question in the reason.`;
 }
