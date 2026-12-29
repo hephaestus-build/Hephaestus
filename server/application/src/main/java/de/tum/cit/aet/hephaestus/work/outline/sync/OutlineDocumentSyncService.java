@@ -533,7 +533,7 @@ public class OutlineDocumentSyncService {
                     OutlineMirrorWriter.CATALOG + selection.registrationId() + "." + selection.generation(),
                     target -> {
                         if (target.getId() != selection.registrationId()) return;
-                        target.recordTeamAccess(selection, requestedAt, teamPermission(upstream));
+                        target.recordTeamAccess(selection, requestedAt, OutlineSyncMapping.teamPermission(upstream));
                         if (upstream == null) return;
                         target.setName(upstream.name());
                         target.setUrlId(upstream.urlId());
@@ -545,11 +545,6 @@ public class OutlineDocumentSyncService {
                     attempt);
         }
         return live;
-    }
-
-    private static @Nullable String teamPermission(@Nullable Entry collection) {
-        if (collection == null || collection.deletedAt() != null || collection.archivedAt() != null) return null;
-        return collection.permission();
     }
 
     /**
