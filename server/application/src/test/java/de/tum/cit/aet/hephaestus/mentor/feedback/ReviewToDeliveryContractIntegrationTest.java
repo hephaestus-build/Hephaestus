@@ -116,10 +116,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -153,12 +151,9 @@ import tools.jackson.databind.node.ObjectNode;
  * transport is scripted.
  */
 class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
-    private static final Duration KILLED_SERVER_LEASE = Duration.ofSeconds(5);
     private static final String RECORD = "context/pull-request.md";
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
-    private static final String PLACE_SUMMARY =
-            "Name the failure cause in the error message, so the next reader can act on it.";
     private static final String TREE_SOURCE = "scm.repository.tree";
     private static final String TREE_HEAD = SandboxLayout.REPO_MOUNT_RELATIVE + ".git/HEAD";
     private static final String TREE_FILE = "export.txt";
@@ -191,9 +186,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobAssignments assignments;
-
-    @Autowired
-    private MeterRegistry meters;
 
     @Autowired
     private TransactionTemplate transactions;

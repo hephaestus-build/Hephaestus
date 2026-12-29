@@ -57,8 +57,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.FailedEventPublications;
-import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -118,12 +116,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private FailedEventPublications failedPublications;
-
-    @Autowired
-    private EventPublicationRegistry publicationRegistry;
 
     private Workspace workspace;
     private long account;

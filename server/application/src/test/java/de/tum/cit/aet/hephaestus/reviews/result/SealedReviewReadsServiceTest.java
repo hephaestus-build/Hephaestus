@@ -40,7 +40,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** An erasure that completes between a read's statements, which an integration test cannot place. */
 class SealedReviewReadsServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
-    private static final long ACCOUNT = 11L;
     private static final long ITEM = 13L;
     private static final long BOARD = 17L;
     private static final long PRACTICE_VERSION = 19L;

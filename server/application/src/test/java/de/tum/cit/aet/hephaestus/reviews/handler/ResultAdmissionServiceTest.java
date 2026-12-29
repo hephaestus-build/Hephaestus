@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -73,7 +72,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final JsonMapper mapper = new JsonMapper();
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobOutput output = mock(ReviewJobOutput.class);
-    private final AdmittedResultQuery proof = mock(AdmittedResultQuery.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);

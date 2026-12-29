@@ -9,12 +9,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -44,7 +41,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -54,7 +50,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -70,8 +65,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
@@ -93,15 +86,10 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -167,12 +155,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AgentRuns agentRuns;
 
-    @Autowired
-    private ReviewJobLifecycleService lifecycle;
-
-    @Autowired
-    private PersonDataRegistry personData;
-
     /** The jobs each test worker holds, by the worker's name. */
     private final Map<String, List<UUID>> owned = new HashMap<>();
 
@@ -231,40 +213,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ReviewMethodVerifier methods;
 
     @Autowired
-    private AccountRepository privateAccounts;
-
-    @Autowired
-    private IdentityRepository privateIdentities;
-
-    @Autowired
-    private MembershipRepository privateMemberships;
-
-    @Autowired
-    private ProblemRepository privateProblems;
-
-    @Autowired
-    private ResultProofMapper privateProof;
-
-    @Autowired
-    private ConnectionRepository privateConnections;
-
-    @Autowired
-    private RepositoryRepository privateRepositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository privateMonitors;
-
-    @Autowired
-    private PullRequestRepository privatePullRequests;
-
-    @Autowired
     private ItemRepository privateItems;
 
     @Autowired
     private ScmItemService privateItemSource;
-
-    @Autowired
-    private ScmItemSourceAccess privateSourceAccess;
 
     private Workspace workspace;
     private LlmModel instanceModel;
@@ -1442,28 +1394,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             + " ANY(pg_blocking_pids(pid)))",
                     Boolean.class,
                     holderPid));
-        });
-    }
-
-    private void pinScriptAssignments(UUID jobId, long person) {
-        transactionTemplate.executeWithoutResult(status -> {
-            ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-            var binding = modelAssignmentRepository
-                    .findByWorkspaceIdAndPurpose(workspace.getId(), ModelPurpose.PRACTICE_REVIEW)
-                    .getFirst();
-            var frozen = methods.freeze(RunModelPortFixtures.route(
-                    requireNonNull(workspace.getId()), binding, context.getBean(LlmModelResolver.class)));
-            var slots = List.of(new BoundModelSlot("review", ModelKind.CHAT, frozen));
-            String digest = requireNonNull(jdbc.queryForObject(
-                    "SELECT review_model_digest(CAST(? AS jsonb))",
-                    String.class,
-                    objectMapper.writeValueAsString(slots)));
-            jdbc.update(
-                    "UPDATE review_practice SET method=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
-                    objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)),
-                    workspace.getId(),
-                    job.getReviewId());
-            freezeAuthor(job, person);
         });
     }
 

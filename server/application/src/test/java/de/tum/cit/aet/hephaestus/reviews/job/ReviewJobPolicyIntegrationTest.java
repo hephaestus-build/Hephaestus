@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -183,13 +182,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private PersonDataService personData;
-
-    @Autowired
     private ReviewRunKind reviewRuns;
-
-    @Autowired
-    private ReviewJobPurgeContributor reviewPurge;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -852,12 +845,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
-    }
-
-    private Instant runDeadline(UUID runId) {
-        return Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT deadline FROM agent_run WHERE id=?", Timestamp.class, runId))
-                .toInstant();
     }
 
     private ProviderOutages outages(SimpleMeterRegistry metrics, @Nullable ModelCallFailure latestFailure) {
@@ -2847,21 +2834,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(ReviewAttemptMeasurements.class),
                 context.getBean(AgentRunAuthority.class),
                 runModels);
-    }
-
-    /** Leases the job's review run as its review sandbox's pull does; false when the sandbox has nothing to measure. */
-    private boolean claimedBySandbox(ReviewJob job, ReviewJobClaimService claims) {
-        var sandboxRuns = reviewSandboxRuns(claims);
-        String subject = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
-
-        return Boolean.TRUE.equals(transactions.execute(status -> agentRuns
-                .claimSubject(job.getWorkspaceId(), subject, Set.of(AgentRunKind.REVIEW))
-                .map(lease -> sandboxRuns.claimed(
-                        new AgentSandboxes.LiveSandbox(
-                                UUID.randomUUID(), job.getWorkspaceId(), subject, AgentSandboxKind.REVIEW),
-                        lease))
-                .orElseThrow()));
     }
 
     /** Nothing was erased: a source of a kind that no owner attributes cancels the claim with its own reason. */

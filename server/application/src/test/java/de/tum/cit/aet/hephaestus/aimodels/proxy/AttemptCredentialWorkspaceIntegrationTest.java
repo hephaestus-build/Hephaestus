@@ -92,7 +92,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.JsonNode;
@@ -106,7 +105,6 @@ import tools.jackson.databind.json.JsonMapper;
 class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
 
     private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
-    private static final LlmApiProtocol COMPLETIONS = LlmApiProtocol.OPENAI_COMPLETIONS;
     private static final SourceKind SOURCE = new SourceKind("scm.pull-request.core");
     private static final String CAPTURED = "a".repeat(64);
 
@@ -128,9 +126,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
 
     @Autowired
     private AgentRuns runs;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;

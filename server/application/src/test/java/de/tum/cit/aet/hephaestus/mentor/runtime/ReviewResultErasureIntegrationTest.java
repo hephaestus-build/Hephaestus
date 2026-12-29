@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -88,7 +87,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -120,9 +118,6 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewAdmissionData admissions;
-
-    @Autowired
-    private PracticeVersionService versions;
 
     @Autowired
     private ResultAdmissionService admission;
@@ -171,9 +166,6 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActionExecutor executor;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -346,11 +338,6 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
     private @Nullable Integer resultsLeft(ClaimedReview review) {
         return owner.queryForObject(
                 "SELECT count(*)::int FROM result WHERE review_id = ?", Integer.class, review.reviewId());
-    }
-
-    private @Nullable Integer feedbackLeft(ClaimedReview review) {
-        return owner.queryForObject(
-                "SELECT count(*)::int FROM feedback WHERE review_id = ?", Integer.class, review.reviewId());
     }
 
     private @Nullable Boolean receiptNames(ClaimedReview review, Commenter person) {

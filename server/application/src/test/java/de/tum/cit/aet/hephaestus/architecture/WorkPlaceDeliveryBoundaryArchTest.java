@@ -70,11 +70,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String MENTOR = BASE_PACKAGE + ".mentor.";
 
     private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation.";
-    private static final String CONVERSATION_HOST = BASE_PACKAGE + ".mentor.conversation.host.";
     private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
     private static final String CORE_ACTION = BASE_PACKAGE + ".delivery.action.";
-    private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.spi.";
-
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
     private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".delivery.adapter.";
 
