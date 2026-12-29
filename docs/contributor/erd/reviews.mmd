@@ -140,6 +140,8 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK
+        VARCHAR(16) feedback_writing
+        TIMESTAMPTZ work_feedback_at
     }
 
     ReviewAttemptInput {
@@ -187,20 +189,6 @@ erDiagram
         UUID batch_id PK,FK,UK
         BIGINT item_id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
-    ReviewCompositionBasi {
-        UUID job_id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        INTEGER admission_attempt "NOT NULL"
-        VARCHAR(64) admission_digest
-        VARCHAR(64) basis_digest "NOT NULL"
-        INTEGER basis_version "NOT NULL"
-        UUID copy_id "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        JSONB payload "NOT NULL"
-        JSONB copies "NOT NULL"
-        JSONB tools "NOT NULL"
     }
 
     ReviewItem {
@@ -259,8 +247,6 @@ erDiagram
         UUID handed_off_run_id FK,UK
         TIMESTAMPTZ admitted_at
         BIGINT call_pool_id
-        VARCHAR(16) feedback_producer
-        VARCHAR(32) feedback_producer_reason
         VARCHAR(32) outcome
         INTEGER attempt "NOT NULL"
         UUID evidence_copy_id
@@ -353,6 +339,8 @@ erDiagram
         VARCHAR(6) model
         VARCHAR(6) effort
         TIMESTAMPTZ asked_at "NOT NULL"
+        BIGINT reader_id FK
+        UUID reader_key
     }
 
     Account["Account · Accounts"]
@@ -368,7 +356,6 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Problem ||--|| ProblemLineage : has
-    ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
     Workspace ||--|| ReviewSetting : reviewed
@@ -407,7 +394,6 @@ erDiagram
     Account ||--o{ ReviewBatch : requested_by_account_id
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
-    Workspace ||--o{ ReviewCompositionBasi : reviewed
     ReviewStep ||--o{ ReviewItem : reviewed
     Item ||--o{ ReviewItem : reviewed
     ReviewJob ||--o{ ReviewItem : reviewed
@@ -425,6 +411,7 @@ erDiagram
     Workspace ||--o{ ReviewSchedule : reviewed
     ReviewJob ||--o{ ReviewStep : reviewed
     ReviewStep ||--o{ ReviewStep : reviewed
+    Account ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed

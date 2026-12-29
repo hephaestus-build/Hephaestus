@@ -23,7 +23,6 @@ export interface Section {
 	diff?: boolean;
 	board?: boolean;
 	generated?: boolean;
-	listing?: boolean;
 }
 
 interface Piece {
@@ -32,7 +31,6 @@ interface Piece {
 	key: string;
 	start: number;
 	generated?: boolean;
-	listing?: boolean;
 	file: string;
 	title: string;
 	text: string;
@@ -113,10 +111,7 @@ function* split(section: Section, limit: number): Generator<Piece> {
 	// An agent cites the path as it stands here, so it holds nothing but the path.
 	const path = `Path: ${JSON.stringify(section.file ?? section.path)}\n`;
 	const diff = section.file === undefined ? "" : `Diff: ${JSON.stringify(section.path)}\n`;
-	const header =
-		section.listing === true
-			? JSON.stringify(section.path)
-			: `${board}${path}${diff}Item: ${JSON.stringify(heading)}\n`;
+	const header = `${board}${path}${diff}Item: ${JSON.stringify(heading)}\n`;
 	const headerBytes = Buffer.byteLength(header);
 	if (headerBytes + 100 > limit) {
 		throw new Error(`The path ${section.path} leaves no room for lines in a work part.`);
@@ -135,7 +130,6 @@ function* split(section: Section, limit: number): Generator<Piece> {
 			path: section.path,
 			start: section.start,
 			generated: section.generated,
-			listing: section.listing,
 			file: section.file ?? section.path,
 			source: section.source,
 			title: heading,
@@ -153,7 +147,7 @@ function* split(section: Section, limit: number): Generator<Piece> {
 		text += row;
 		size += bytes;
 	}
-	if (text !== "" || section.listing === true) {
+	if (text !== "") {
 		yield piece();
 	}
 }

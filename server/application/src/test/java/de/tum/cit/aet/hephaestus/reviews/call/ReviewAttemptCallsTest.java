@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSavedObservations;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -77,6 +78,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
             mock(ReviewJobLifecycleService.class),
             receipts,
             mock(ReviewRunKind.class),
+            mock(ReviewSavedObservations.class),
             mock(ReviewStepCalls.class),
             manager);
 
@@ -90,7 +92,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAProgramCallingTheModelReservedForFeedback() {
-        job.setConfigSnapshot(ReviewJob.programConfig(job.getConfigSnapshot()));
+        job.setConfigSnapshot(ReviewJob.programConfig());
         when(jobs.findCall(job.getId(), run.workspaceId())).thenReturn(Optional.of(RuntimeJobTestData.call(job)));
         assertThat(send()).isEqualTo(Sent.ENDED);
         assertThat(sent).hasValue(0);

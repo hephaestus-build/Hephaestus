@@ -32,7 +32,9 @@ public record ReviewStepView(
         @Nullable ReviewCostDTO cost,
         int refusedAnswers,
         @Nullable FailureReason failureReason,
-        @Nullable JsonNode content) {
+        @Nullable JsonNode content,
+        boolean privateCall,
+        boolean hasContent) {
 
     @Schema(name = "ReviewCallState")
     public enum State implements Lifecycle<State> {
@@ -75,6 +77,10 @@ public record ReviewStepView(
         LIMIT,
         WORKFLOW_FAILED,
         PROVIDER_AWAY,
-        INTERRUPTED
+        INTERRUPTED;
+
+        public boolean reportedByWorkflow() {
+            return this != PROVIDER_AWAY && this != INTERRUPTED;
+        }
     }
 }

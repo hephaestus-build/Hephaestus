@@ -1,7 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { createHash } from "node:crypto";
 
-import { REPOSITORY_FILES } from "../kits/scm/sources.ts";
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { isJsonObject } from "../lib/core/json.ts";
 import { errorWith } from "../lib/core/workflow-failure.ts";
@@ -110,12 +109,26 @@ For a change, cite the source file and its line from the hunk.
 
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
-	const files = parts.some(({ pieces }) => pieces.some((piece) => piece.listing === true));
 	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system: [system, files && REPOSITORY_FILES, finish].filter(Boolean).join("\n"),
+		system: `${system}\n${finish}`,
 		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
+}
+
+export function feedbackPrompt(
+	task: string,
+	style: string,
+	instructions: string,
+	data: Json | undefined,
+	maxBytes: number,
+) {
+	const system = `${style}\n\n${instructions}`;
+	const prompt = `${task}\n\n${block("data", JSON.stringify(data))}`;
+	if (Buffer.byteLength(system) + Buffer.byteLength(prompt) > maxBytes) {
+		throw errorWith({ reason: "LIMIT", message: "The feedback prompt is too large." });
+	}
+	return { system, prompt };
 }
 
 async function verifyEvidence(
@@ -195,6 +208,7 @@ export async function answerTo(options: {
 	practices: readonly Practice[];
 	row: string;
 	server: Server;
+	reader?: string;
 	size: number;
 	/** The name of a text for the server, also when the agent read it as a file of the folder. */
 	textPath: (path: string) => string;
@@ -213,13 +227,22 @@ export async function answerTo(options: {
 	}
 	if (schema !== undefined) {
 		if (typeof value === "string") {
-			value = await decodeString(value, validate);
+			value = await decodeString(
+				value,
+				options.reader === undefined
+					? validate
+					: async (raw) => ({ malformed: answerShape(schema, raw).refusal }),
+			);
 		}
 		const shape = answerShape(schema, value);
 		if (shape.refusal !== undefined) {
 			return { refused: shape.refusal };
 		}
 		value = shape.normalized;
+	}
+	if (options.reader !== undefined) {
+		const refused = await server.checkFeedback(options.reader, value);
+		return refused === undefined ? { accepted: value } : { refused };
 	}
 	const author = await validate(value);
 	if (author.malformed !== undefined) {

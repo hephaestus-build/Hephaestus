@@ -403,7 +403,7 @@ export async function openCapture(folder: string) {
 		const hasChatMessages =
 			kind === "chat.thread" &&
 			allowed.some((entry) => /conversation_thread\.json#\/messages\/\d+\/text$/u.test(entry.path));
-		const canonical = (kind === "scm.repository" ? trees : allowed)
+		const canonical = allowed
 			.filter((entry) => {
 				const name = contextName(entry.path);
 				if (
@@ -419,7 +419,7 @@ export async function openCapture(folder: string) {
 				if (hasChatMessages && /conversation_thread\.json(?:#|$)/u.test(name)) {
 					return /#\/messages\/\d+\/text$/u.test(name);
 				}
-				return kind === "scm.repository" || !name.includes("#/") || entry === patch;
+				return !name.includes("#/") || entry === patch;
 			})
 			.toSorted(
 				(left, right) =>
@@ -429,26 +429,11 @@ export async function openCapture(folder: string) {
 			);
 		async function sectionsFor(wanted?: readonly Source[], signal?: AbortSignal) {
 			const selected =
-				wanted ??
-				sources.filter(
-					(source) => source !== TREE_SOURCE || kind === "scm.file" || kind === "scm.repository",
-				);
+				wanted ?? sources.filter((source) => source !== TREE_SOURCE || kind === "scm.file");
 			const result: Section[] = [];
 			for (const item of canonical) {
 				signal?.throwIfAborted();
-				if (!selected.some((source) => source === item.source)) {
-					continue;
-				}
-				if (wanted === undefined && kind === "scm.repository" && item.source === TREE_SOURCE) {
-					result.push({
-						source: TREE_SOURCE,
-						path: item.path,
-						title: "Repository files",
-						start: 1,
-						lines: [],
-						listing: true,
-					});
-				} else {
+				if (selected.some((source) => source === item.source)) {
 					result.push(...(await sectionsOf(item)));
 				}
 			}
@@ -680,7 +665,7 @@ export async function openCapture(folder: string) {
 			observeParts(answered: readonly PackedPart[]) {
 				for (const part of answered) {
 					for (const piece of part.pieces) {
-						if (piece.generated !== true && piece.listing !== true) {
+						if (piece.generated !== true) {
 							seen.add(unit(piece));
 						}
 					}

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { readers as readerSchema } from "./host/input.ts";
 
 import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
@@ -99,6 +100,10 @@ const review = await readFile(
 	new URL("../../../server/application/src/main/resources/workflows/review.ts", import.meta.url),
 	"utf8",
 );
+const feedback = await readFile(
+	new URL("../../../server/application/src/main/resources/workflows/feedback.ts", import.meta.url),
+	"utf8",
+);
 
 async function setup(
 	t: TestContext,
@@ -133,6 +138,14 @@ async function setup(
 		],
 		workflows: { test: pack(code) },
 		review: pack(review),
+		feedback: {
+			enabled: true,
+			measuring: false,
+			code: feedback,
+			style: "Style",
+			work: "Public comment",
+			page: "Private card",
+		},
 		deadline: Date.now() + 30_000,
 		models: { strong: { id: "test", contextTokens: 128_000, efforts: ["medium"] }, quick: null },
 		limits: {
@@ -182,6 +195,9 @@ async function setup(
 			assert.ok(!results.has(key));
 			results.set(key, end);
 		},
+		readers: async () => [],
+		checkFeedback: async () => undefined,
+		feedback: async () => undefined,
 		finish: async () => {
 			assert.equal(results.size, input.practices.length);
 			local.finished = true;
@@ -233,6 +249,286 @@ async function accept(task: AgentTask, value: Json) {
 const never: RunAgent = async () => {
 	throw new Error("No agent should run.");
 };
+
+const publicReader = {
+	id: "work",
+	person: "41",
+	place: "WORK",
+	results: [{ id: "public-result", lineNotes: true }],
+	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
+} as const;
+const privateReader = {
+	id: "page",
+	person: "41",
+	place: "PAGE",
+	results: [{ id: "private-result", reason: "Private source material" }],
+	earlier: [
+		{ id: "earlier-private-result", practice: "P", reason: "Private history of person 41" },
+	],
+	said: [{ at: "2026-12-28T15:00:00Z", text: "Private earlier advice" }],
+} as const;
+const publicAnswer = { text: "Public guidance", results: ["public-result"], notes: [] };
+const pageForAnotherPerson = {
+	...privateReader,
+	id: "another-page",
+	person: "42",
+	results: [{ id: "another-result", reason: "The second reader's private source" }],
+	earlier: [
+		{ id: "earlier-another-result", practice: "P", reason: "Private history of person 42" },
+	],
+	said: [],
+} as const;
+const publicAnswerWithNote = {
+	...publicAnswer,
+	notes: [{ result: "public-result", evidence: 0, text: "Public line guidance" }],
+};
+
+const privateAnswer = {
+	cards: [
+		{
+			practice: "P",
+			title: "Use a checklist",
+			text: "Private guidance",
+			results: ["private-result"],
+		},
+	],
+};
+
+void test("the gateway requires earlier observations only on the practice page", () => {
+	assert.equal(readerSchema.safeParse([{ ...publicReader, earlier: [] }]).success, false);
+	const { earlier: _earlier, ...withoutEarlier } = privateReader;
+	assert.equal(readerSchema.safeParse([withoutEarlier]).success, false);
+});
+
+void test("each feedback call sees just its reader and keeps its corrections there", async (t) => {
+	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`));
+	const { server, results } = scenario.local;
+	const requests: { reader: string; answer: Json }[] = [];
+	let saved: Parameters<Server["feedback"]>[0] | undefined;
+	const order: string[] = [];
+	server.readers = async () => {
+		assert.ok(results.has("P"));
+		return readerSchema.parse(structuredClone([privateReader, pageForAnotherPerson, publicReader]));
+	};
+	server.checkFeedback = async (reader, answer) => {
+		requests.push({ reader, answer });
+		return reader === "work" && requests.filter((request) => request.reader === "work").length === 1
+			? "The results field must name a result of this reader."
+			: undefined;
+	};
+	server.feedback = async (end) => {
+		saved = end;
+	};
+	await scenario.run(async (task) => {
+		const call = scenario.calls.get(task.call);
+		order.push(call?.reader ?? "missing reader");
+		assert.equal(task.model, "strong");
+		assert.equal(task.tools, false);
+		if (call?.reader === "page") {
+			assert.match(task.prompt, /Private source material.*Private earlier advice/su);
+			assert.match(task.prompt, /"earlier":\[.*Private history of person 41/u);
+			assert.ok("data" in call.asked);
+			assert.match(JSON.stringify(call.asked.data), /"earlier":true,"onWork":true/u);
+			assert.doesNotMatch(task.prompt, /Public earlier advice|second reader|history of person 42/u);
+			assert.match(
+				task.prompt,
+				/"onWork":\{"text":"Public guidance","notes":\["Public line guidance"\]\}/u,
+			);
+			return accept(task, privateAnswer);
+		}
+		if (call?.reader === "another-page") {
+			assert.match(task.prompt, /second reader's private source/u);
+			assert.doesNotMatch(
+				task.prompt,
+				/onWork|Public guidance|Public line guidance|Private source material|history of person 41/u,
+			);
+			return accept(task, { nothing: true });
+		}
+		assert.equal(call?.reader, "work");
+		assert.match(task.prompt, /public-result.*Public earlier advice/su);
+		assert.match(task.prompt, /"lineNotes":true/u);
+		assert.doesNotMatch(task.prompt, /"earlier"|onWork|Private|private-result|second reader/u);
+		assert.deepEqual(await task.answer({ ...publicAnswer, results: ["wrong"] }), {
+			refused: "The results field must name a result of this reader.",
+		});
+		return accept(task, publicAnswerWithNote);
+	});
+	assert.equal(order[0], "work");
+	assert.deepEqual(saved, {
+		pieces: [
+			{ reader: "page", answer: privateAnswer },
+			{ reader: "another-page", answer: { nothing: true } },
+			{ reader: "work", answer: publicAnswerWithNote },
+		],
+	});
+	assert.equal(scenario.local.finished, true);
+});
+
+void test("the measuring host saves results and ends without asking for feedback readers", async (t) => {
+	const scenario = await setup(t, workflowCode("return;"), captured, (input) => {
+		input.feedback.measuring = true;
+	});
+	const readers = t.mock.method(scenario.local.server, "readers");
+	const writeFeedback = t.mock.method(scenario.local.server, "feedback");
+
+	await scenario.run(async () => assert.fail("This workflow uses no model."));
+
+	assert.equal(scenario.local.results.size, 1);
+	assert.equal(scenario.local.finished, true);
+	assert.equal(readers.mock.callCount(), 0);
+	assert.equal(writeFeedback.mock.callCount(), 0);
+});
+
+void test("feedback scripts cannot read answers, supply data or work, or omit the reader", async (t) => {
+	const scenario = await setup(t, "", captured, (input) => {
+		input.practices = [];
+		input.feedback.code = `
+			import { agent, z } from "@hephaestus/workflow";
+			export const meta = { name: "Feedback", phases: [] };
+			export default async ({ readers }) => {
+				if (readers.some((reader) => "results" in reader || "said" in reader)) {
+					throw new Error("The program received reader data.");
+				}
+				const schema = z.strictObject({ nothing: z.literal(true) });
+				const answer = await agent("Private", { reader: "page", schema });
+				if (answer !== null) throw new Error("The program received a private answer.");
+				for (const options of [{ schema }, { reader: "work", schema, data: {} }, { reader: "work", schema, work: [] },
+					{ reader: "work", schema, tools: true }]) {
+					try { await agent("Refuse this request", options); } catch { continue; }
+					throw new Error("The host accepted an invalid request.");
+				}
+				await agent("Public", { reader: "work", schema });
+			};`;
+	});
+	const { server } = scenario.local;
+	server.readers = async () => [privateReader, publicReader];
+	const stored: Parameters<Server["feedback"]>[0][] = [];
+	server.feedback = async (end) => {
+		stored.push(end);
+	};
+	const tasks: string[] = [];
+	await scenario.run(async (task) => {
+		tasks.push(task.prompt.split("\n")[0] ?? "");
+		return accept(task, { nothing: true });
+	});
+	assert.deepEqual(tasks, ["Private", "Public"]);
+	assert.deepEqual(stored, [
+		{
+			pieces: [
+				{ reader: "page", answer: { nothing: true } },
+				{ reader: "work", answer: { nothing: true } },
+			],
+		},
+	]);
+});
+
+for (const workOutcome of ["has nothing to say", "fails"] as const) {
+	void test(`practice-page feedback continues without onWork when the work call ${workOutcome}`, async (t) => {
+		const scenario = await setup(t, "", captured, (input) => {
+			input.practices = [];
+		});
+		const { server } = scenario.local;
+		server.readers = async () => [privateReader, publicReader];
+		let saved: Parameters<Server["feedback"]>[0] | undefined;
+		server.feedback = async (end) => {
+			saved = end;
+		};
+		const order: string[] = [];
+		await scenario.run(async (task) => {
+			const reader = scenario.calls.get(task.call)?.reader;
+			order.push(reader ?? "missing reader");
+			if (reader === "work") {
+				if (workOutcome === "fails") {
+					throw new Error("The test model stopped.");
+				}
+				return accept(task, { nothing: true });
+			}
+			assert.equal(reader, "page");
+			assert.doesNotMatch(task.prompt, /onWork/u);
+			return accept(task, privateAnswer);
+		});
+		assert.deepEqual(order, ["work", "page"]);
+		assert.deepEqual(saved, {
+			pieces: [
+				{ reader: "page", answer: privateAnswer },
+				...(workOutcome === "fails" ? [] : [{ reader: "work", answer: { nothing: true } }]),
+			],
+		});
+	});
+}
+
+void test("a resumed feedback step reuses the work and page answers and makes no second call", async (t) => {
+	const scenario = await setup(t, "", captured, (input) => {
+		input.practices = [];
+	});
+	const { server } = scenario.local;
+	let pending = true;
+	let writes = 0;
+	server.readers = async () => (pending ? [privateReader, publicReader] : []);
+	server.feedback = async (end) => {
+		writes += 1;
+		if (writes === 1) {
+			throw new AttemptEndedError();
+		}
+		if (pending) {
+			assert.deepEqual(end, {
+				pieces: [
+					{ reader: "page", answer: privateAnswer },
+					{ reader: "work", answer: publicAnswerWithNote },
+				],
+			});
+		} else {
+			assert.deepEqual(end, { pieces: [] });
+		}
+		pending = false;
+	};
+	await assert.rejects(
+		scenario.run(async (task) => {
+			const reader = scenario.calls.get(task.call)?.reader;
+			if (reader === "page") {
+				assert.match(task.prompt, /onWork.*Public guidance.*Public line guidance/su);
+				return accept(task, privateAnswer);
+			}
+			assert.equal(reader, "work");
+			return accept(task, publicAnswerWithNote);
+		}),
+		AttemptEndedError,
+	);
+	await scenario.run(noFeedbackModel);
+	await scenario.run(noFeedbackModel);
+	assert.equal(scenario.calls.size, 2);
+	assert.equal(writes, 3);
+	assert.equal(scenario.local.finished, true);
+});
+
+const noFeedbackModel: RunAgent = async () => assert.fail("A saved answer must not use a model.");
+
+void test("failed feedback leaves the saved result and ends the review", async (t) => {
+	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`));
+	const { server, results } = scenario.local;
+	server.readers = async () => [privateReader];
+	const stored: Parameters<Server["feedback"]>[0][] = [];
+	server.feedback = async (end) => {
+		stored.push(end);
+	};
+	await scenario.run(async () => {
+		throw new Error("The model stopped.", {
+			cause: { reason: "MODEL_FAILED", message: "No answer." },
+		});
+	});
+	const call = [...scenario.calls].find(([, value]) => value.reader === privateReader.id);
+	assert.ok(call);
+	const end = scenario.local.ends.get(call[0]);
+	assert.ok(end && "failure" in end);
+	assert.equal(end.failure.reason, "MODEL_FAILED");
+	assert.ok("results" in (results.get("P") ?? {}));
+	assert.equal(scenario.local.finished, true);
+	assert.deepEqual(stored, [
+		{
+			failure: { reason: "WORKFLOW_FAILED", message: "The workflow could not write feedback." },
+		},
+	]);
+});
 
 void test("a review stop cannot become a workflow exception or a practice result", async (t) => {
 	const scenario = await setup(
@@ -304,7 +600,9 @@ void test("the message limit refuses oversized requests and the deadline stops a
 	await big.run(never);
 	const stopped = big.local.failed("P");
 	assert.equal(stopped.reason, "LIMIT");
-	const endless = await setup(t, workflowCode("while (true) {}"));
+	const endless = await setup(t, workflowCode("while (true) {}"), captured, (input) => {
+		input.feedback.measuring = true;
+	});
 	await assert.rejects(endless.run(never, Date.now() + 400), AttemptEndedError);
 	assert.equal(endless.local.results.size, 0);
 });
@@ -440,52 +738,6 @@ void test("parts use the capture of every supported kind and split long files by
 			assert.ok(parts.every(({ pieces }) => pieces.every(({ text }) => /\n\d+\| /u.test(text))));
 		}
 	}
-});
-
-void test("a repository lists its captured files and counts only files the agent opens", async (t) => {
-	const source = "scm.repository.tree";
-	const root = await folder(t, [
-		{ source, path: "context/item.json", text: "{}" },
-		...["LICENSE", "src/main.ts"].map((name) => ({
-			source,
-			path: name,
-			stagedPath: `repos/reviewed/${name}`,
-			text: "File contents stay on disk.",
-		})),
-	]);
-	const capture = await openCapture(root);
-	const scope = capture.scope([source], "scm.repository", {}, 12_000, {});
-	const shown = await scope.parts();
-	assert.deepEqual(
-		shown.flatMap(({ paths }) => paths),
-		["LICENSE", "src/main.ts"],
-	);
-	const parts = scope.resolveParts(shown.map(({ id }) => id));
-	const { system, prompt } = promptFor(
-		"Check the license.",
-		parts,
-		undefined,
-		[],
-		[],
-		true,
-		[],
-		15_000,
-	);
-	assert.match(system, /read.*repos\/reviewed\//iu);
-	assert.match(prompt, /"LICENSE"/u);
-	assert.match(prompt, /"src\/main.ts"/u);
-	assert.doesNotMatch(prompt, /File contents/u);
-	scope.observeParts(parts);
-	const before = await scope.reads();
-	assert.equal(before[0]?.read, 0);
-	scope.observeTools([{ tool: "read", on: "repos/reviewed/LICENSE", at: 1 }]);
-	const after = await scope.reads();
-	assert.deepEqual(after[0]?.missed, ["src/main.ts"]);
-	const selected = await scope.parts(undefined, ["LICENSE"]);
-	assert.deepEqual(
-		selected.flatMap(({ paths }) => paths),
-		["LICENSE"],
-	);
 });
 
 void test("model context sizes parts and prompts, and an oversized line keeps its number", () => {
@@ -994,6 +1246,60 @@ void test("the review limits the number of calls and how many agents run togethe
 	assert.equal(count, 2);
 	const saved = s.local.failed("P");
 	assert.equal(saved.reason, "LIMIT");
+});
+
+void test("feedback readers can each call the model after practices use their agent limit", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode(`await agent("Measure the practice"); return ${JSON.stringify(reviewed)};`),
+		captured,
+		(input) => {
+			input.limits.calls = 1;
+		},
+	);
+	const writes: Parameters<Server["feedback"]>[0][] = [];
+	scenario.local.server.readers = async () => [publicReader, privateReader];
+	scenario.local.server.feedback = async (result) => {
+		writes.push(result);
+	};
+	await scenario.run(async (task) => {
+		const reader = scenario.calls.get(task.call)?.reader;
+		if (reader === "work") {
+			return accept(task, publicAnswer);
+		}
+		if (reader === "page") {
+			return accept(task, privateAnswer);
+		}
+		return accept(task, "Measured");
+	});
+
+	assert.deepEqual(writes, [
+		{
+			pieces: [
+				{ reader: "work", answer: publicAnswer },
+				{ reader: "page", answer: privateAnswer },
+			],
+		},
+	]);
+	assert.equal(scenario.local.finished, true);
+});
+
+void test("a review above the feedback reader limit records a failure before any feedback call", async (t) => {
+	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`), captured);
+	const writes: Parameters<Server["feedback"]>[0][] = [];
+	scenario.local.server.readers = async () =>
+		Array.from({ length: 101 }, (_, index) => ({ ...privateReader, id: `page-${index}` }));
+	scenario.local.server.feedback = async (result) => {
+		writes.push(result);
+	};
+	await scenario.run(never);
+
+	assert.deepEqual(writes, [
+		{
+			failure: { reason: "LIMIT", message: "The review has too many feedback readers." },
+		},
+	]);
+	assert.equal(scenario.local.finished, true);
 });
 
 void test("an answer that exceeds the limit can be corrected before saving", async (t) => {

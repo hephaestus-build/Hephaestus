@@ -18,9 +18,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrati
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -308,6 +312,201 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 WHERE i.workspace_id=? AND i.job_id=? AND s.id=? AND s.status='FAILED' AND s.reason='WORKFLOW_FAILED'
                 """, String.class, job().getWorkspaceId(), pending.jobId(), step))
                 .isEqualTo("The quote is absent.");
+    }
+
+    @Test
+    void shouldRefuseToJournalEarlierFeedbackErasedSinceTheReaderWasPlanned() {
+        long workspace = pending.review().getWorkspaceId();
+        var reviewId = pending.review().getId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, earlier, workspace, reviewId, person);
+        var reader = pageReader(List.of(earlier));
+        owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier);
+
+        var call = new ReviewSteps.Begin(
+                CanonicalDigest.sha256Hex("feedback"),
+                null,
+                ReviewStepKind.AGENT,
+                null,
+                null,
+                ReviewStepView.Model.STRONG,
+                ReviewStepView.Effort.MEDIUM,
+                JSON.readTree("""
+                        {"prompt":"Write feedback","data":{"said":[{"text":"Earlier private text"}]},"parts":[]}
+                        """));
+        assertThatThrownBy(() -> journal.begin(fence(), call, reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM review_step WHERE workspace_id=? AND job_id=? AND reader_key=?
+                """, Long.class, workspace, pending.jobId(), reader))
+                .isZero();
+    }
+
+    @Test
+    void shouldKeepACallClearedWhenItsEarlierFeedbackIsErasedBeforeTheAnswer() {
+        long workspace = pending.review().getWorkspaceId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var earlier = UUID.randomUUID();
+        var earlierReview = admissions.about(pending.scenario(), person, ReviewAudience.OPERATIONAL);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now())
+                """, earlier, workspace, earlierReview.review().getId(), person);
+        var reader = pageReader(List.of(earlier));
+        var call = journal.begin(fence(), feedbackCall("open-feedback"), reader).id();
+        journal.start(fence(), call);
+
+        assertThat(owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier))
+                .isEqualTo(1);
+        String content = "SELECT content::text FROM review_step WHERE workspace_id=? AND id=?";
+        assertThat(owner.queryForObject(content, String.class, workspace, call)).isNull();
+
+        assertThatThrownBy(() -> end(call, "Answer depends on erased feedback"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThat(owner.queryForObject(content, String.class, workspace, call)).isNull();
+    }
+
+    @Test
+    void shouldKeepTheReadersReadyExportWhenAnOpenFeedbackCallFirstAnswers() {
+        var call = journal.begin(fence(), feedbackCall("completing-feedback"), pageReader(List.of()))
+                .id();
+        journal.start(fence(), call);
+        long reader = Objects.requireNonNull(pending.scenario().account().getId());
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long export =
+                Objects.requireNonNull(owner.queryForObject(ReadyExportFence.CTE + """
+                INSERT INTO account_export(account_id,status,expires_at,payload)
+                SELECT ?,'READY',now()+interval '1 hour',convert_to('{"feedback":"open"}','UTF8')
+                FROM fence RETURNING id
+                """, Long.class, reader, reader));
+        var nothing = JSON.createObjectNode().put("nothing", true);
+        var result = journal.end(
+                fence(),
+                call,
+                new ReviewSteps.Finish(null, JSON.createObjectNode().set("answer", nothing)));
+
+        assertThat(Objects.requireNonNull(result).value()).isEqualTo(nothing);
+        assertThat(owner.queryForMap(
+                        "SELECT status, payload IS NOT NULL AS kept FROM account_export WHERE id=?", export))
+                .containsEntry("status", "READY")
+                .containsEntry("kept", true);
+    }
+
+    @Test
+    void shouldGiveFeedbackItsOwnJournalAllowanceOnEachCopy() {
+        long workspace = pending.review().getWorkspaceId();
+        int practices = ReviewCallLimits.STANDARD.calls();
+        addCalls(workspace, root(), practices - 1, 0);
+        var reader = pageReader(List.of());
+
+        int readersPerCopy = 60;
+        var call = feedbackCall("first-feedback");
+        var first = journal.begin(fence(), call, reader);
+        journal.start(fence(), first.id());
+        var answer = journal.end(fence(), first.id(), finish("Feedback for this reader"));
+        addCalls(workspace, first.id(), readersPerCopy - 1, practices);
+
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(journal.begin(fence(), call, reader)).isEqualTo(new ReviewSteps.Begun(first.id(), answer));
+        copy();
+        assertThatThrownBy(() -> journal.begin(fence(), feedbackCall("over-practice-limit")))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+
+        addCalls(workspace, first.id(), readersPerCopy - 1, 0);
+        var next = journal.begin(fence(), call, reader);
+        assertThat(next.id()).isNotEqualTo(first.id());
+        assertThat(next.answer()).isNull();
+        addCalls(workspace, next.id(), AfterReview.MAX_READERS - readersPerCopy, readersPerCopy);
+
+        var overLimit = feedbackCall("over-feedback-limit");
+        assertThatThrownBy(() -> journal.begin(fence(), overLimit, reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(journal.begin(fence(), call, reader)).isEqualTo(next);
+        assertThatThrownBy(() -> journal.begin(fence(), overLimit, reader))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getReason()).isEqualTo("LIMIT"));
+    }
+
+    @Test
+    void shouldAskAgainWhenTheReaderPlanChangesWithoutChangingThePrompt() {
+        var reader = pageReader(List.of());
+        var call = feedbackCall("unchanged-prompt");
+        var first = journal.begin(fence(), call, reader);
+        journal.start(fence(), first.id());
+        journal.end(fence(), first.id(), finish("Feedback for the first plan"));
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_job SET capture=jsonb_set(
+                    capture, ARRAY['feedbackReaders',?,'publicationContext'], '"revised"'::jsonb)
+                WHERE workspace_id=? AND id=?
+                """, reader.toString(), pending.review().getWorkspaceId(), pending.jobId());
+        RuntimeJobTestData.reclaim(jdbc, job());
+
+        var next = journal.begin(fence(), call, reader);
+        assertThat(next.id()).isNotEqualTo(first.id());
+        assertThat(next.answer()).isNull();
+    }
+
+    private UUID pageReader(List<UUID> earlier) {
+        long workspace = pending.review().getWorkspaceId();
+        long person = Objects.requireNonNull(pending.scenario().account().getId());
+        var reader = AfterReview.readerId(pending.review().getId(), person, AfterReview.Place.PAGE);
+        var capture = JSON.createObjectNode();
+        capture.putObject("feedbackReaders")
+                .putObject(reader.toString())
+                .put("person", person)
+                .put("place", "PAGE")
+                .set("history", JSON.valueToTree(earlier));
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_job SET capture=coalesce(capture,'{}'::jsonb)||CAST(? AS jsonb)
+                 WHERE workspace_id=? AND id=?
+                """, JSON.writeValueAsString(capture), workspace, pending.jobId());
+        return reader;
+    }
+
+    private static ReviewSteps.Begin feedbackCall(String key) {
+        return new ReviewSteps.Begin(
+                CanonicalDigest.sha256Hex(key),
+                null,
+                ReviewStepKind.AGENT,
+                null,
+                null,
+                ReviewStepView.Model.STRONG,
+                ReviewStepView.Effort.MEDIUM,
+                JSON.readTree("""
+                        {"prompt":"Write feedback","parts":[]}
+                        """));
+    }
+
+    private static void addCalls(long workspace, UUID sample, int count, int offset) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
+                    run_id,lease_epoch,status,asked_at,started_at,ended_at,content_bytes,reader_id,reader_key)
+                SELECT gen_random_uuid(),j.workspace_id,j.id,lpad((n+?)::text,64,'0'),s.kind,s.model,
+                    j.evidence_copy_id,j.attempt,j.run_id,r.lease_epoch,'SUCCEEDED',now(),now(),now(),
+                    2,s.reader_id,CASE WHEN s.reader_key IS NOT NULL THEN gen_random_uuid() END
+                FROM review_step s
+                JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
+                JOIN agent_run r ON r.workspace_id=j.workspace_id AND r.id=j.run_id
+                CROSS JOIN generate_series(1,?) calls(n) WHERE s.workspace_id=? AND s.id=?
+                """, offset, count, workspace, sample);
     }
 
     @Test

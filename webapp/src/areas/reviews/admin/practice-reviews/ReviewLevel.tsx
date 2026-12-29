@@ -275,6 +275,9 @@ export function ReviewLevel({
 					/>
 				)}
 				{requestOutcome}
+				{review.live.feedbackWriting === "FAILED" && (
+					<p role="status">No feedback was written for this review.</p>
+				)}
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
 						<ReviewWhat

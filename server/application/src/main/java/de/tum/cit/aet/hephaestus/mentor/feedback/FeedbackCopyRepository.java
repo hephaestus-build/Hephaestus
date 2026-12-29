@@ -60,16 +60,6 @@ public class FeedbackCopyRepository {
         long getItemId();
     }
 
-    public interface UnsettledClaim {
-        UUID getFeedbackId();
-
-        UUID getCopyId();
-
-        Instant getWriteStartedAt();
-
-        long getPersonAccountId();
-    }
-
     public List<CopyCount> copyCounts(
             long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons) {
         return rows
@@ -293,40 +283,6 @@ public class FeedbackCopyRepository {
 
     public List<UUID> writeFencedFeedbackIds(long workspaceId, UUID[] feedbackIds) {
         return rows.writeFencedFeedbackIds(workspaceId, feedbackIds);
-    }
-
-    public Optional<Instant> runningAttemptStartedAt(long workspaceId, long developerId, UUID turnId, int attempt) {
-        return rows.runningAttemptStartedAt(workspaceId, developerId, turnId, attempt);
-    }
-
-    public int claimConversation(long workspaceId, UUID feedbackId, UUID copyId, UUID turnId) {
-        return rows.claimConversation(workspaceId, feedbackId, copyId, turnId);
-    }
-
-    public Optional<String> completedConversationText(long workspaceId, UUID turnId, UUID entryId, UUID feedbackId) {
-        return rows.completedConversationText(workspaceId, turnId, entryId, feedbackId);
-    }
-
-    public int recordConversationDelivered(
-            long workspaceId, UUID feedbackId, UUID copyId, UUID turnId, UUID entryId, Instant at) {
-        return rows.recordConversationDelivered(workspaceId, feedbackId, copyId, turnId, entryId, at);
-    }
-
-    public int recordConversationOutcome(
-            long workspaceId,
-            UUID feedbackId,
-            UUID copyId,
-            UUID turnId,
-            String state,
-            @Nullable String reason,
-            String readback,
-            @Nullable String detail) {
-        return rows.recordConversationOutcome(workspaceId, feedbackId, copyId, turnId, state, reason, readback, detail);
-    }
-
-    public List<UnsettledClaim> findUnsettledConversationClaims(
-            long workspaceId, UUID turnId, Instant since, Instant until) {
-        return rows.findUnsettledConversationClaims(workspaceId, turnId, since, until);
     }
 
     public boolean hasNewerSummaryReceipt(long workspaceId, UUID feedbackId, String externalRef) {

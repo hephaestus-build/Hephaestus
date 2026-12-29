@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.Av
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Attachment;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -68,8 +69,12 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     private static final List<SelectedRepository> PROJECTS =
             List.of(new SelectedRepository(5L, "my-group/five"), new SelectedRepository(6L, "my-group/six"));
 
-    private static final Confirmed CONFIRMED =
-            new Confirmed(GITLAB, "my-group", AccountType.ORG, new WorkspaceTokens.Choice(false, PROJECTS), CONNECTION);
+    private static final Confirmed CONFIRMED = new Confirmed(
+            GITLAB,
+            "my-group",
+            AccountType.ORG,
+            new WorkspaceTokens.Choice(RepositorySelection.SELECTED, PROJECTS),
+            CONNECTION);
 
     @Mock
     private WorkspaceService workspaces;
@@ -186,7 +191,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         order.verify(copies).holdForCapture();
         order.verify(removals).holdForAccount(3L, Removals.AccountWrite.CONTENT);
         order.verify(workspaces).createForAccount("first-source", "First source", "my-group", AccountType.ORG, 3L);
-        order.verify(followed).followFirst(11L, false, PROJECTS);
+        order.verify(followed).followFirst(11L, RepositorySelection.SELECTED, PROJECTS);
         order.verify(CONNECTION).attach(11L);
         order.verify(transactionManager).commit(any());
     }

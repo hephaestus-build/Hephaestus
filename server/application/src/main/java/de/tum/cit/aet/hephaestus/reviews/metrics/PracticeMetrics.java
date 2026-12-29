@@ -5,6 +5,10 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 public final class PracticeMetrics {
+
+    /** Reviews that recorded a failure to write feedback. */
+    public static final String REVIEW_FEEDBACK_FAILED = "practice.review.feedback.failed";
+
     public static final String AGENT_JOB_SERVER_ERROR = "agent.job.server.error";
 
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";

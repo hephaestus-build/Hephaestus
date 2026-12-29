@@ -64,7 +64,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
@@ -441,7 +441,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     PracticeRepository practices;
 
     @Autowired
-    FeedbackStoreService feedbackStore;
+    WorkflowFeedbackStore feedbackStore;
 
     @Autowired
     FeedbackPublicationContext publication;
@@ -1013,7 +1013,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long developer = Objects.requireNonNull(pending.developerId());
         UUID id = FeedbackIds.onWork(workspaceId, reviewId, developer);
         UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
-        feedbackStore.prepareAll(
+        feedbackStore.write(
                 workspaceId,
                 reviewId,
                 List.of(new FeedbackDraft(

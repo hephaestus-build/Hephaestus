@@ -8,7 +8,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Keeps the frozen practice definitions for the feedback composer. */
+/** Stages the frozen practice definitions and their granted context. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

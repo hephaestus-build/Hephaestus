@@ -5,7 +5,16 @@ import type { Evidence, EvidenceQuote, Result } from "../lib/result.ts";
  * What the host of the workflows needs from outside: a server and agents. The review sandbox gives it the gateway of the
  * server and Pi sessions. A measurement gives it a folder and any function that calls a model.
  */
-import type { Effort, Json, ModelChoice, Part, Person, Practice, Source } from "../lib/workflow.ts";
+import type {
+	Effort,
+	FeedbackReader,
+	Json,
+	ModelChoice,
+	Part,
+	Person,
+	Practice,
+	Source,
+} from "../lib/workflow.ts";
 
 /** `review.json` in the input folder of the sandbox, written by the server for each attempt. */
 export interface ReviewInput {
@@ -23,6 +32,14 @@ export interface ReviewInput {
 	workflows: Readonly<Record<string, WorkflowPackage>>;
 	/** The `review.ts` of this review as `workflow.ts`: the shipped one or the one of the workspace. Frozen with the review. */
 	review: WorkflowPackage;
+	feedback: {
+		enabled: boolean;
+		measuring: boolean;
+		code: string;
+		style: string;
+		work: string;
+		page: string;
+	};
 	/** Epoch milliseconds. */
 	deadline: number;
 	/** Without a quick model, the strong one serves both. */
@@ -122,6 +139,8 @@ export interface Call {
 	key: string;
 	/** The row id of the workflow that calls. Absent when `review.ts` makes the call. */
 	parent?: string;
+	/** The person and destination for a feedback call. The server resolves this entry. */
+	reader?: string;
 	kind: "AGENT" | "WORKFLOW";
 	/** A title of the frozen `meta`, at most 128 characters, so it holds no words of a person. */
 	phase?: string;
@@ -158,6 +177,16 @@ export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
 	facts?: Facts;
 };
 
+export interface Reader extends FeedbackReader {
+	readonly earlier?: readonly Json[];
+	readonly results: readonly Json[];
+	readonly said: readonly { at: string; text: string }[];
+}
+
+export type FeedbackEnd =
+	| { pieces: readonly { reader: string; answer: Json }[] }
+	| { failure: Failure };
+
 /** Each method can run again with the same values and then does nothing new. */
 export interface Server {
 	/** `POST …/review/calls`. With an answer, the call does not run. */
@@ -181,6 +210,9 @@ export interface Server {
 			| { failedStepId: string }
 			| { unrecordedFailure: FailureReason },
 	) => Promise<void>;
+	readers: () => Promise<readonly Reader[]>;
+	checkFeedback: (reader: string, answer: Json) => Promise<string | undefined>;
+	feedback: (end: FeedbackEnd) => Promise<void>;
 	/** `POST …/review/end`: every practice of this attempt has its end. */
 	finish: () => Promise<void>;
 }

@@ -211,7 +211,7 @@ public class ReviewAssignmentStoreService
     private void recordWithheld(long workspaceId, ReviewAssignmentId id, String reason, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
         var review = reviews.lockByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
-        // The resumed composition of an ended review settles again. That review already recorded its gaps.
+        // An ended review already recorded its gaps.
         if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
