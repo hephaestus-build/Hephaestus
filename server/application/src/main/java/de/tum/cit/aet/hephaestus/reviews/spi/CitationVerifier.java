@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +18,7 @@ public interface CitationVerifier {
      * version cites. No refusal means verified.
      */
     default CitationVerdict verify(CitationCheck check) {
-        return new CitationVerdict(java.util.List.of(), java.util.Map.of());
+        return new CitationVerdict(List.of(), Map.of());
     }
 
     /** The captured change whose complete list of files can establish applicability. */
