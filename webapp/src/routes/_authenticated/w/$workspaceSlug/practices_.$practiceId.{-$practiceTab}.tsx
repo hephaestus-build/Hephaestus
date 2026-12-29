@@ -158,14 +158,15 @@ const paramsSchema = z.object({
 	practiceTab: z.enum(["feedback", "workflow", "tests", "versions", "manage"]).optional(),
 });
 
+// The router decodes unquoted query values as numbers. A bad ID must not select the latest draft.
+const versionParam = z
+	.union([z.int().positive().transform(String), z.string().regex(/^[1-9][0-9]{0,18}$/u)])
+	.optional();
+
 const practiceSearch = z.object({
 	manageFrom: z.enum(["feedback", "workflow", "tests", "versions"]).optional().catch(undefined),
 	returnTo: z.string().max(2000).optional().catch(undefined),
-	version: z
-		.string()
-		.regex(/^[1-9][0-9]{0,18}$/u)
-		.optional()
-		.catch(undefined),
+	version: versionParam,
 	feedbackSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
 	feedbackCard: z.uuid().optional().catch(undefined),
 	feedbackView: z.enum(PRACTICE_FEEDBACK_VIEWS).optional().catch(undefined),
@@ -175,11 +176,7 @@ const practiceSearch = z.object({
 	compare: z.boolean().optional().catch(undefined),
 	matrix: z.boolean().optional().catch(undefined),
 	comparisonId: z.uuid().optional().catch(undefined),
-	baseline: z
-		.string()
-		.regex(/^[1-9][0-9]{0,18}$/u)
-		.optional()
-		.catch(undefined),
+	baseline: versionParam,
 	startTest: z.boolean().optional().catch(undefined),
 	testPage: z.number().int().min(0).optional().catch(undefined),
 	trial: z.uuid().optional().catch(undefined),
