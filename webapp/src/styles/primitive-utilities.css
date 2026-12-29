@@ -366,8 +366,30 @@
 	}
 }
 
-/* A composed field draws one boundary around the value and its actions. */
 @layer components {
+	/* Use svh so the frame stays still when the browser hides its bars during a scroll. */
+	.dialog-frame {
+		--dialog-inset: --spacing(4);
+		--dialog-top: var(--dialog-inset);
+		@apply fixed z-50 max-h-[calc(100svh-2rem)] gap-4 overflow-y-auto overscroll-contain bg-background p-(--dialog-inset) text-sm text-foreground ring-1 ring-foreground/10 outline-none;
+
+		@variant sm {
+			--dialog-inset: --spacing(6);
+			@apply top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl;
+		}
+
+		@variant max-sm {
+			@apply inset-x-0 bottom-0 rounded-t-xl pb-[calc(var(--dialog-inset)+var(--safe-bottom))];
+
+			/* The keyboard covers the bottom edge, so a form takes the whole screen. */
+			&[data-placement="center"]:has([data-slot="dialog-form"]) {
+				--dialog-top: calc(var(--dialog-inset) + var(--safe-top));
+				@apply inset-0 max-h-none rounded-none pt-(--dialog-top);
+			}
+		}
+	}
+
+	/* A composed field draws one boundary around the value and its actions. */
 	.field-surface {
 		@apply rounded-md border border-control-edge bg-transparent shadow-xs dark:bg-input/30;
 	}

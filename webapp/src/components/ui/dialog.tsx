@@ -13,7 +13,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DIALOG_ACTIONS, DIALOG_FRAME, DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
@@ -132,12 +132,8 @@ function DialogContent({
 						],
 					placement === "center" &&
 						size === "default" && [
-							"grid",
-							DIALOG_FRAME,
+							"dialog-frame grid has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
 							DIALOG_MOTION[motion].panel,
-							// The keyboard of a phone covers the bottom edge, so a form takes the whole screen.
-							"[--dialog-top:calc(var(--dialog-inset)+var(--safe-top))] max-sm:has-data-[slot=dialog-form]:inset-0 max-sm:has-data-[slot=dialog-form]:max-h-none max-sm:has-data-[slot=dialog-form]:rounded-none max-sm:has-data-[slot=dialog-form]:pt-(--dialog-top)",
-							"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
 						],
 					className,
 				)}
@@ -153,7 +149,7 @@ function DialogContent({
 									size === "panes" && "top-[calc(var(--safe-top)+0.5rem)] md:top-1.5",
 									size === "default" &&
 										(placement === "center"
-											? "end-[calc(var(--dialog-inset)-0.5rem)] top-[calc(var(--dialog-inset)-0.25rem)] max-sm:group-has-data-[slot=dialog-form]/dialog:top-[calc(var(--dialog-inset)-0.25rem+var(--safe-top))]"
+											? "end-[calc(var(--dialog-inset)-0.5rem)] top-[calc(var(--dialog-top)-0.25rem)]"
 											: "top-2"),
 								)}
 								size="icon-sm"

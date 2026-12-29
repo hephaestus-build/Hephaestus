@@ -11,7 +11,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DIALOG_ACTIONS, DIALOG_FRAME, DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -62,8 +62,7 @@ function AlertDialogContent({
 			/>
 			<AlertDialogContentPrimitive
 				className={cn(
-					"group/alert-dialog-content grid scroll-py-1 grid-cols-1",
-					DIALOG_FRAME,
+					"group/alert-dialog-content dialog-frame grid scroll-py-1 grid-cols-1",
 					DIALOG_MOTION.default.panel,
 					className,
 				)}
