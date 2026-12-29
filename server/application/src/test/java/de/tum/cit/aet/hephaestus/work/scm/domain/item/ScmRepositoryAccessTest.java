@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -28,9 +29,27 @@ import java.util.Optional;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ScmRepositoryAccessTest extends BaseUnitTest {
+    @ParameterizedTest
+    @EnumSource(value = IdentityProviderType.class, names = {"OIDC", "SLACK"})
+    void shouldRefuseNonScmProvidersBeforeLookingUpAConnection(IdentityProviderType type) {
+        var connections = mock(ActiveConnections.class);
+        var repositories = mock(RepositoryRepository.class);
+        var access = new ScmRepositoryAccess(connections, mock(), repositories, mock(), mock(), mock());
+        var repository = new Repository();
+        repository.setProviderId(2L);
+        var provider = new IdentityProviderLookup.Provider(2L, type, "https://example.test");
+
+        assertThat(catchThrowable(() -> access.authorize(1L, repository, provider)))
+                .asInstanceOf(InstanceOfAssertFactories.type(ItemCaptureException.class))
+                .extracting(ItemCaptureException::code)
+                .isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE);
+        verifyNoInteractions(repositories, connections);
+    }
+
     @Test
     void shouldCloneFromTheServerThatTheConnectionNames() {
         var connections = mock(ActiveConnections.class);
