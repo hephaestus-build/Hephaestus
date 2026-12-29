@@ -1,5 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+	type Mutation,
+	skipToken,
+	useMutation,
+	useMutationState,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -45,31 +52,64 @@ const PROMPT_CANCELED = "The passkey check did not finish. Try again when you’
 const CONFIRMATION_EXPIRED =
 	"Your passkey confirmation has expired. Verify your passkey again, then retry.";
 
+const CHANGE_KEY = ["passkeyChange"];
+const RECOVERY_CODES_KEY = ["passkeyRecoveryCodes"];
+
+interface PasskeyChange {
+	kind: PasskeyAction;
+	credentialId?: string;
+	execute: () => Promise<void>;
+}
+
+interface RecoveryCodes {
+	codes: string[];
+	/** The visit that shows them. Absent while nobody has seen them. */
+	shownIn?: symbol;
+}
+
 /**
  * The one owner of passkey enrollment, verification and management, for settings and for the
  * challenge page alike. `onVerified` runs only after the server accepted a verification the
  * developer started; nothing that the server refused before is sent again. `signInReturnTo` is
  * where a recent sign-in, asked for before a first passkey, comes back to; by default this page.
+ * `showsCodes` names the place that shows new recovery codes. Settings open over a page that can use
+ * this hook too, so the codes go to the place that asked for them.
  */
 export function usePasskeySettings({
 	onVerified,
 	signInReturnTo,
-}: { onVerified?: () => void; signInReturnTo?: string } = {}) {
+	showsCodes,
+}: {
+	onVerified?: () => void;
+	signInReturnTo?: string;
+	showsCodes?: "settings" | "instance-settings";
+} = {}) {
 	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmation = useConfirmAccess(challenge !== undefined, signInReturnTo);
 	const options = getPasskeyStatusOptions();
 	const status = useQuery(options);
 	useQueryReadRefusal(options.queryKey, status.isError, status.error);
-	const [recoveryCodes, setRecoveryCodes] = useState<string[]>();
+	// The server answers with the codes once, also when the reader left the settings in the meantime.
+	// They wait for the next visit, and no visit shows them after the one that showed them first.
+	const [visit] = useState(() => Symbol("visit"));
+	const codesKey = [...RECOVERY_CODES_KEY, showsCodes];
+	const { data: made } = useQuery<RecoveryCodes | null>({
+		queryKey: codesKey,
+		queryFn: skipToken,
+		gcTime: Infinity,
+	});
+	// The server keeps one set, so a change that ends it ends what every place shows.
+	const forgetRecoveryCodes = () => {
+		queryClient.setQueriesData({ queryKey: RECOVERY_CODES_KEY }, null);
+	};
+	const recoveryCodes =
+		made != null && (made.shownIn === undefined || made.shownIn === visit) ? made.codes : undefined;
 	const [ceremony, setCeremony] = useState<PasskeyAction>();
 	const [ceremonyError, setCeremonyError] = useState<unknown>();
 	const mutation = useMutation({
-		mutationFn: async (action: {
-			kind: PasskeyAction;
-			credentialId?: string;
-			execute: () => Promise<void>;
-		}) => action.execute(),
+		mutationKey: CHANGE_KEY,
+		mutationFn: async (change: PasskeyChange) => change.execute(),
 		onMutate: () => {
 			setCeremonyError(undefined);
 		},
@@ -80,6 +120,23 @@ export function usePasskeySettings({
 			await queryClient.invalidateQueries();
 		},
 	});
+	const [running] = useMutationState<
+		PasskeyChange | undefined,
+		Mutation<unknown, Error, PasskeyChange>
+	>({
+		filters: { mutationKey: CHANGE_KEY, status: "pending" },
+		select: ({ state }) => state.variables,
+	});
+	const codesReadable =
+		status.isSuccess || (status.isRefetchError && problemIsRetryable(status.error));
+	useEffect(() => {
+		if (codesReadable && made != null && made.shownIn === undefined) {
+			queryClient.setQueryData<RecoveryCodes>([...RECOVERY_CODES_KEY, showsCodes], {
+				...made,
+				shownIn: visit,
+			});
+		}
+	}, [codesReadable, made, queryClient, showsCodes, visit]);
 	const register = async (label: string) => {
 		setCeremony("register");
 		setCeremonyError(undefined);
@@ -158,14 +215,11 @@ export function usePasskeySettings({
 		completed: mutation.isSuccess ? mutation.variables.kind : undefined,
 		section: {
 			state: panelState(status, (passkeys) => ({ status: "ready" as const, passkeys })),
-			pendingAction: ceremony ?? (mutation.isPending ? mutation.variables.kind : undefined),
-			pendingCredentialId: mutation.isPending ? mutation.variables.credentialId : undefined,
+			pendingAction: ceremony ?? running?.kind,
+			pendingCredentialId: running?.credentialId,
 			supported: passkeysSupported(),
 			// Codes are shown once. A temporary outage after creation must not hide them.
-			recoveryCodes:
-				status.isSuccess || (status.isRefetchError && problemIsRetryable(status.error))
-					? recoveryCodes
-					: undefined,
+			recoveryCodes: codesReadable ? recoveryCodes : undefined,
 			operationError: error,
 			onRegister: (label) => {
 				void register(label);
@@ -190,16 +244,16 @@ export function usePasskeySettings({
 						await withSessionLock(async () =>
 							removePasskey({ path: { credentialId }, throwOnError: true }),
 						);
-						setRecoveryCodes(undefined);
+						forgetRecoveryCodes();
 					},
 				}),
 			onCreateRecoveryCodes: () =>
 				mutation.mutate({
 					kind: "codes",
 					execute: async () => {
-						setRecoveryCodes(undefined);
+						forgetRecoveryCodes();
 						const { data } = await createPasskeyRecoveryCodes({ throwOnError: true });
-						setRecoveryCodes(data.codes);
+						queryClient.setQueryData<RecoveryCodes>(codesKey, { codes: data.codes });
 					},
 				}),
 			onRecover: (code) =>
@@ -209,7 +263,7 @@ export function usePasskeySettings({
 						await withSessionLock(async () =>
 							recoverPasskeys({ body: { code }, throwOnError: true }),
 						);
-						setRecoveryCodes(undefined);
+						forgetRecoveryCodes();
 					},
 				}),
 		} satisfies PasskeySectionProps,

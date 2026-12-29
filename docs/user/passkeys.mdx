@@ -6,6 +6,7 @@ page_type: feature
 
 You can use a passkey to sign in to an existing account and to confirm admin access.
 You can still sign in through your connected provider.
+Nobody needs a passkey for ordinary member access.
 
 ## Sign in with a passkey
 
@@ -21,13 +22,13 @@ An older passkey can work for confirmation even if your device can’t find it a
 Hephaestus stores the passkey’s ID and public key, but it has no record of whether the passkey is discoverable.
 Sign in through your provider and [add another passkey](./user-settings#security).
 Try signing in with the new passkey before you remove the old one.
-
 ## Passkey protection
 
 Your instance or your workspace can require a passkey for administration.
 You cannot turn off a required policy in your personal settings.
 
 Adding a passkey also turns on **Personal admin protection** for you, even when your instance makes passkeys optional.
+If **Personal admin protection** is on, Hephaestus also asks for your passkey before you connect or disconnect an account.
 You can turn it off in **Passkeys**.
 Turning it off does not remove an instance or workspace requirement.
 
@@ -61,9 +62,13 @@ To leave without confirming, select **Not now**.
 ## Add a passkey
 
 1. Open [your settings](./user-settings) and select **Security**.
-2. Optional: Enter a **Passkey name**, such as the name of the device. Without a name, the passkey shows the date you added it.
-3. Select **Add passkey**.
-4. Follow your browser’s prompt.
+2. Select **Add passkey**.
+3. Optional: Enter a **Passkey name**, such as the name of the device. Without a name, the passkey shows the date you added it.
+4. Select **Add passkey** again.
+5. Follow your browser’s prompt.
+
+Your first passkey needs a recent sign-in.
+If **Confirm access** opens, sign in again and repeat the steps.
 
 The passkey appears in the list.
 Adding a passkey signs you out of your other sessions.

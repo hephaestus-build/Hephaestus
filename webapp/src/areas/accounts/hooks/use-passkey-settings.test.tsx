@@ -87,13 +87,15 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function setup() {
+function setupWith<Result>(render: () => Result) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	function Wrapper({ children }: { children: ReactNode }) {
 		return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 	}
-	return renderHook(() => usePasskeySettings(), { wrapper: Wrapper });
+	return renderHook(render, { wrapper: Wrapper });
 }
+
+const setup = () => setupWith(() => usePasskeySettings());
 
 function loadedPasskeys(state: ReturnType<typeof usePasskeySettings>["section"]["state"]) {
 	if (state.status !== "ready") {
@@ -298,6 +300,21 @@ describe("usePasskeySettings", () => {
 		]);
 		expect(result.current.section.recoveryCodes).toBeUndefined();
 		expect(removals).toBe(1);
+	});
+	it("shows new recovery codes in the settings that asked for them, not on the page below", async () => {
+		const codes = ["synthetic-recovery-code"];
+		server.use(http.post("*/user/passkeys/recovery-codes", () => HttpResponse.json({ codes })));
+		const { result } = setupWith(() => ({
+			settings: usePasskeySettings({ showsCodes: "settings" }),
+			instanceSettings: usePasskeySettings({ showsCodes: "instance-settings" }),
+			pageWithoutCodes: usePasskeySettings(),
+		}));
+		await waitFor(() => expect(result.current.settings.section.state.status).toBe("ready"));
+		act(() => result.current.settings.section.onCreateRecoveryCodes());
+		await waitFor(() => expect(result.current.settings.completed).toBe("codes"));
+		expect(result.current.settings.section.recoveryCodes).toStrictEqual(codes);
+		expect(result.current.instanceSettings.section.recoveryCodes).toBeUndefined();
+		expect(result.current.pageWithoutCodes.section.recoveryCodes).toBeUndefined();
 	});
 	it("keeps the displayed recovery codes when the last-key removal is refused", async () => {
 		const codes = ["synthetic-recovery-code"];

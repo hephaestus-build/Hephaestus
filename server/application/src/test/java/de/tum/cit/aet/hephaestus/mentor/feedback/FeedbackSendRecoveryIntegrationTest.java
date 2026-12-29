@@ -1833,7 +1833,19 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         assertThatThrownBy(() -> lifecycle.purgeWorkspace(
                         WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace)))
-                .isInstanceOf(PersonDataCopyUnresolved.class);
+                .isInstanceOfSatisfying(PersonDataCopyUnresolved.class, refusal -> {
+                    var problem = refusal.getBody();
+                    assertThat(problem.getStatus()).isEqualTo(409);
+                    assertThat(problem.getTitle()).isEqualTo("Conflict");
+                    assertThat(problem.getDetail())
+                            .isEqualTo("Feedback copy " + children().getFirst().getId()
+                                    + " of feedback " + feedbackId + " in review " + reviewId + " (workspace "
+                                    + workspaceId
+                                    + ") has an unresolved provider write."
+                                    + " Hephaestus checks the work for the comment one time by itself, which can take more than"
+                                    + " one hour. Try again after that. If the write is still unresolved then, open that"
+                                    + " feedback and select Check delivery.");
+                });
 
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);

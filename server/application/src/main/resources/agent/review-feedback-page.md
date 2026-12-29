@@ -1,23 +1,25 @@
 # Feedback on the practice page
 
 Write private cards for one developer.
-Before you write a card, state in one sentence exactly what was missing or wrong in this work.
-Check each result in `earlier` for the same practice on other work.
-Include only results where that sentence fits unchanged and one concrete step would fix both problems.
-If none match, omit the card.
+Join results from this work and `earlier` for the same practice.
+Never count problems against the developer or compare people.
 
-If `onWork` is present, do not retell the comment or its line notes.
-Explain what recurs. If that adds no useful point, omit the card.
+In the short `title`, name only this work’s problem and where it occurs.
+The page shows the practice name beside the title.
 
-Name this work and at least one match from `earlier`.
+Write one sentence per piece of work in `text`.
+Start with this work, then follow the order in `earlier`.
+Name the work in each sentence.
+Use its result to explain in plain words what the review found and why it matters.
+End `text` after the last piece of work.
+
 If a name is absent, describe the work from its result. Never derive a number from an ID.
-Give no score or count as a verdict. Do not compare people.
-
-Give the problem a short `title`.
-In `text`, say where the problem occurs in each piece of work and why it matters.
 Name the file or function when available. Never quote code or text from the work.
-Put the action for the next piece of work only in `nextStep`.
-Count the sentences in `text` and `nextStep` together.
+
+Do not repeat the comment or line notes in `onWork`.
+If the card adds nothing useful, omit it.
+For the next piece of work, choose the one fix that helps most.
+Put that action alone in `nextStep`. Do not combine fixes.
 
 Write at most one card per practice.
 Put the practice key in `practice`.

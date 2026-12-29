@@ -1,6 +1,6 @@
 /**
- * Workspace lifecycle SPIs. Feature modules provide guards for unsafe deletion and
- * contributors that erase their workspace-scoped data.
+ * For purge guards and cleanup, see {@link de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard}
+ * and {@link de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor}.
  *
  * <p>For lifecycle events, see {@link de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent} and
  * {@link de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent}.
