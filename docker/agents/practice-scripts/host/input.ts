@@ -114,14 +114,21 @@ export const answered = z.object({
 	tokens: z.int().nonnegative(),
 });
 export const begun = z.object({ id: z.string().min(1), answer: answered.optional() });
+const readerData = {
+	id: text,
+	person: text,
+	results: z.array(z.record(z.string(), z.json())),
+	said: z.array(z.object({ at: text, text })),
+};
 export const readers = z.array(
-	z.object({
-		id: text,
-		person: text,
-		place: z.enum(["WORK", "PAGE"]),
-		results: z.array(z.record(z.string(), z.json())),
-		said: z.array(z.object({ at: text, text })),
-	}),
+	z.discriminatedUnion("place", [
+		z.object({ ...readerData, place: z.literal("WORK"), earlier: z.never().optional() }),
+		z.object({
+			...readerData,
+			place: z.literal("PAGE"),
+			earlier: z.array(z.record(z.string(), z.json())),
+		}),
+	]),
 );
 export const evidence = z.array(
 	z.union([

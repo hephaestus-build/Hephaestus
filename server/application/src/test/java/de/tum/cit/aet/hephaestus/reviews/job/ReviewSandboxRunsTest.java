@@ -115,8 +115,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 results,
                 reviewRuns,
                 mock(AgentRuns.class),
-                mock(ClusterLock.class),
-                mock(ReviewFeedbackHandoff.class));
+                mock(ClusterLock.class));
 
         assertThatThrownBy(() -> measurements.get(run)).isInstanceOf(StaleRunException.class);
 
@@ -234,8 +233,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks(),
-                        mock(ReviewFeedbackHandoff.class)),
+                        preparationLocks()),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));
@@ -328,8 +326,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks(),
-                        mock(ReviewFeedbackHandoff.class)),
+                        preparationLocks()),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));
@@ -423,8 +420,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         attemptResults,
                         reviewRuns,
                         runs,
-                        preparationLocks(),
-                        mock(ReviewFeedbackHandoff.class)),
+                        preparationLocks()),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));

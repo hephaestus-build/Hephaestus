@@ -61,21 +61,10 @@ public class PrivateFeedbackCalls {
         return Set.copyOf(readable);
     }
 
-    /**
-     * The eraser binds an account. Find the affected jobs in a workspace transaction while the erasure holds the
-     * copy fence, then clear their contents in the erasure's own transaction.
-     */
-    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public List<UUID> jobsReadingEarlierResults(long workspaceId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return List.of();
-        owners.ofWorkspaceJob(workspaceId);
-        return steps.jobsReadingEarlierResults(
-                workspaceId, resultIds.stream().map(UUID::toString).toArray(String[]::new));
-    }
-
+    /** Clears only private call contents that used a result about to be erased. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void clearContents(long workspaceId, List<UUID> jobs) {
-        if (!jobs.isEmpty()) steps.clearContents(workspaceId, jobs.toArray(UUID[]::new));
+    public void clearEarlierResults(long workspaceId, Collection<UUID> resultIds) {
+        if (!resultIds.isEmpty()) steps.clearEarlierResults(workspaceId, resultIds.toArray(UUID[]::new));
     }
 
     private Set<UUID> readable(long workspaceId, long accountId, List<Binding> calls) {
@@ -114,6 +103,11 @@ public class PrivateFeedbackCalls {
                         && allowedEarlier.containsAll(call.earlier()))
                 .map(Binding::id)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    boolean holdEarlierFeedback(long workspaceId, List<UUID> ids) {
+        return feedback.holdEarlierFeedback(workspaceId, ids)
+                && removals.heldInSnapshot(Removals.Held.FEEDBACK, ids).isEmpty();
     }
 
     /** Holds what the private model will read while its journal call starts. */

@@ -66,7 +66,6 @@ class ReviewSteps {
     private final OwnerScope owners;
     private final Removals removals;
     private final AttemptCopyReceipts receipts;
-    private final AfterReview feedback;
     private final PrivateFeedbackCalls privateCalls;
     private final Practices practices;
     private final JsonMapper json;
@@ -81,7 +80,6 @@ class ReviewSteps {
             OwnerScope owners,
             Removals removals,
             AttemptCopyReceipts receipts,
-            AfterReview feedback,
             PrivateFeedbackCalls privateCalls,
             Practices practices,
             JsonMapper json,
@@ -94,7 +92,6 @@ class ReviewSteps {
         this.owners = owners;
         this.removals = removals;
         this.receipts = receipts;
-        this.feedback = feedback;
         this.privateCalls = privateCalls;
         this.practices = practices;
         this.json = json;
@@ -160,9 +157,8 @@ class ReviewSteps {
                 if (!privateCalls.holdEarlierResults(workspace, person, plan))
                     throw refused("The reader's earlier observations are no longer available.");
                 var earlier = ReviewStepContent.earlierFeedback(plan.path("history"));
-                if (!feedback.holdEarlierFeedback(workspace, earlier)
-                        || !removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier)
-                                .isEmpty()) throw refused("The reader's earlier feedback is no longer available.");
+                if (!privateCalls.holdEarlierFeedback(workspace, earlier))
+                    throw refused("The reader's earlier feedback is no longer available.");
             }
             steps.lockJournal(workspace, job.getReviewId());
             Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
@@ -265,7 +261,7 @@ class ReviewSteps {
             requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
-            if (row.getContent() == null) throw ended();
+            requireContent(row);
             if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
                 steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
             return true;
@@ -356,9 +352,14 @@ class ReviewSteps {
     }
 
     private ObjectNode content(CallRow row) {
+        return (ObjectNode) json.readTree(requireContent(row));
+    }
+
+    private static String requireContent(CallRow row) {
         String stored = row.getContent();
-        if (stored == null) throw ended();
-        return (ObjectNode) json.readTree(stored);
+        if (stored != null) return stored;
+        if (row.getReaderId() != null) throw refused("The earlier observations for this call are no longer available.");
+        throw ended();
     }
 
     private <T> T held(AgentRunFence fence, Function<OpenJob, T> write) {

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import {
@@ -59,7 +60,10 @@ let panel: Panel = {
 let safety: SafetyRow[] | Panel | null = null;
 let model: Model | null = null;
 if (values.run !== undefined) {
-	const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+	const head = execFileSync("git", ["rev-parse", "HEAD"], {
+		encoding: "utf8",
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	}).trim();
 	const run = measuredAt(parseRun(readJson(values.run), values.run), head);
 	if ("cases" in run) {
 		const calls = run.cases.map((row) => row.requests ?? row.answers ?? gate.panel.callsPerCase);

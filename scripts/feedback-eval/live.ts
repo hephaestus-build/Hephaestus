@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { readers as readerSchema } from "../../docker/agents/practice-scripts/host/input.ts";
 
 import type {
 	AgentTask,
@@ -91,7 +92,7 @@ export async function writeSyntheticFeedback(
 		save: async () => {
 			throw new Error("This run has no practice to measure.");
 		},
-		readers: async () => readers,
+		readers: async () => readerSchema.parse(JSON.parse(JSON.stringify(readers))),
 		checkFeedback: async (id, answer) =>
 			id === failReader ? "The evaluator refuses this invented answer." : check(id, answer),
 		feedback: async (end) => {

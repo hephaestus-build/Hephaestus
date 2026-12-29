@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { readers as readerSchema } from "./host/input.ts";
 
 import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
@@ -245,7 +246,6 @@ const publicReader = {
 	person: "41",
 	place: "WORK",
 	results: [{ id: "public-result", lineNotes: true }],
-	earlier: [{ reason: "Private field on an unexpected WORK response" }],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
 } as const;
 const privateReader = {
@@ -285,6 +285,12 @@ const privateAnswer = {
 	],
 };
 
+void test("the gateway requires earlier observations only on the practice page", () => {
+	assert.equal(readerSchema.safeParse([{ ...publicReader, earlier: [] }]).success, false);
+	const { earlier: _earlier, ...withoutEarlier } = privateReader;
+	assert.equal(readerSchema.safeParse([withoutEarlier]).success, false);
+});
+
 void test("each feedback call sees just its reader and keeps its corrections there", async (t) => {
 	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`));
 	const { server, results } = scenario.local;
@@ -293,7 +299,9 @@ void test("each feedback call sees just its reader and keeps its corrections the
 	const order: string[] = [];
 	server.readers = async () => {
 		assert.ok(results.has("P"));
-		return [privateReader, pageForAnotherPerson, publicReader];
+		return readerSchema.parse(
+			JSON.parse(JSON.stringify([privateReader, pageForAnotherPerson, publicReader])),
+		);
 	};
 	server.checkFeedback = async (reader, answer) => {
 		requests.push({ reader, answer });

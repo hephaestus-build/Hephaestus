@@ -63,7 +63,6 @@ public class ReviewAttemptMeasurements {
     private final ReviewRunKind reviewRuns;
     private final AgentRuns runs;
     private final ClusterLock preparationLocks;
-    private final ReviewFeedbackHandoff handoff;
     /**
      * The measurement of each attempt this replica runs. Preparing one reads the providers and writes the attempt's
      * folder, so it loads outside the map's lock ({@link CacheLoads}).
@@ -83,8 +82,7 @@ public class ReviewAttemptMeasurements {
             ReviewAttemptResults results,
             ReviewRunKind reviewRuns,
             AgentRuns runs,
-            ClusterLock preparationLocks,
-            ReviewFeedbackHandoff handoff) {
+            ClusterLock preparationLocks) {
         this.preparation = preparation;
         this.custody = custody;
         this.jobs = jobs;
@@ -97,7 +95,6 @@ public class ReviewAttemptMeasurements {
         this.reviewRuns = reviewRuns;
         this.runs = runs;
         this.preparationLocks = preparationLocks;
-        this.handoff = handoff;
     }
 
     private static void close(SandboxGatewaySessions.Session session) {
@@ -148,7 +145,7 @@ public class ReviewAttemptMeasurements {
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
                     prepared = preparation.prepare(
-                            job.getId(), job, run.fence(), model, stage, held -> handoff.handOn(run, held));
+                            job.getId(), job, run.fence(), model, stage, held -> results.handOnFeedback(run, held));
                 } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
                     throw restart(run, job, attempt, incomplete);
                 } catch (AttemptFolderBusyException | PessimisticLockingFailureException busy) {

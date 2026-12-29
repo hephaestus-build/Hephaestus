@@ -559,7 +559,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 mapper,
                 meters,
-                telemetry);
+                telemetry,
+                mock(ReviewFeedbackHandoff.class));
         var runKinds = beans.getBean(ReviewRunKind.class);
         var kind = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
@@ -590,8 +591,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         results,
                         runKinds,
                         runs,
-                        beans.getBean(ClusterLock.class),
-                        mock(ReviewFeedbackHandoff.class)),
+                        beans.getBean(ClusterLock.class)),
                 beans.getBean(AgentRunAuthority.class),
                 beans.getBean(RunModelAdmission.class),
                 mock(ReviewSandboxBinding.class));

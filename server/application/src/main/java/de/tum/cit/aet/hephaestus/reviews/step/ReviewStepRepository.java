@@ -16,16 +16,8 @@ import org.springframework.data.repository.query.Param;
 
 /** Journal queries run with the workspace bound. */
 interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
-    @NativeQuery("""
-        SELECT DISTINCT s.job_id FROM review_step s
-        WHERE s.workspace_id=:workspaceId AND s.reader_id IS NOT NULL AND s.content IS NOT NULL
-          AND jsonb_exists_any(s.content->'feedbackReader'->'earlier', CAST(:resultIds AS text[]))
-        ORDER BY s.job_id
-        """)
-    List<UUID> jobsReadingEarlierResults(long workspaceId, String[] resultIds);
-
-    @NativeQuery("SELECT public.clear_review_steps(:workspaceId, CAST(:jobIds AS uuid[]), CAST(NULL AS uuid))")
-    long clearContents(long workspaceId, UUID[] jobIds);
+    @NativeQuery("SELECT public.clear_earlier_result_calls(:workspaceId, CAST(:results AS uuid[]))")
+    long clearEarlierResults(long workspaceId, UUID[] results);
 
     interface OpenJob {
         UUID getId();
@@ -82,6 +74,9 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
         @Nullable
         String getContent();
+
+        @Nullable
+        Long getReaderId();
     }
 
     String CURRENT = """
@@ -91,7 +86,8 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     String WRITING_ROW = """
         SELECT id AS "id", kind,
-               run_id AS "runId", lease_epoch AS "leaseEpoch", status AS "status", started_at AS "startedAt", CAST(content AS text) AS "content"
+               run_id AS "runId", lease_epoch AS "leaseEpoch", status AS "status", started_at AS "startedAt", CAST(content AS text) AS "content",
+               reader_id AS "readerId"
         FROM review_step WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId
         """;
 

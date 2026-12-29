@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 import { parseCompositions, type RunFile } from "./feedback-eval/compositions.ts";
 import { parseGateConfig } from "./feedback-eval/gate.ts";
@@ -76,7 +77,10 @@ if (values.set === "proof") {
 	}
 } else {
 	const file = path.join(output, "compositions.json");
-	const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+	const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+		encoding: "utf8",
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	}).trim();
 	const run: RunFile = {
 		version: 1,
 		commit,

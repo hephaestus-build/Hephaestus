@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -10,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
@@ -21,8 +24,11 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 @Component
 @ConditionalOnServerRole
@@ -33,6 +39,7 @@ class WorkflowFeedbackEarlier {
     private final ResultProofMapper proof;
     private final ProductReferenceQuery references;
     private final ResultRepository results;
+    private final Results heldResults;
 
     List<AfterReview.EarlierResult> of(Result current, String practice, PracticePageSupportReader.Selection window) {
         long workspace = current.getWorkspaceId();
@@ -99,6 +106,34 @@ class WorkflowFeedbackEarlier {
                                     .toList());
                 })
                 .toList();
+    }
+
+    Map<UUID, Results.Held> hold(ReviewJob job, JsonNode planned) {
+        var entries = planned.properties();
+        if (entries.stream()
+                .noneMatch(entry -> !entry.getValue().path("earlier").isEmpty())) return Map.of();
+        var ids = entries.stream()
+                .flatMap(entry -> sourceIds(entry.getValue()))
+                .distinct()
+                .toList();
+        return heldResults.hold(job.getWorkspaceId(), ids);
+    }
+
+    @Nullable
+    List<PersonCopyIdentity> copiedPeople(long workspace, long person, JsonNode plan) {
+        var ids = sourceIds(plan).toList();
+        var authorized = history.findAll(workspace, ids, person, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        if (!authorized.keySet().containsAll(ids)) return null;
+        return authorized.values().stream()
+                .flatMap(row -> row.copiedIdentities().stream())
+                .distinct()
+                .toList();
+    }
+
+    private static Stream<UUID> sourceIds(JsonNode plan) {
+        return Stream.concat(
+                plan.path("results").valueStream().map(value -> UUID.fromString(value.asString())),
+                plan.path("earlier").propertyNames().stream().map(UUID::fromString));
     }
 
     Map<UUID, ResultHistoryEntry> readable(long workspace, long person, Collection<UUID> ids) {

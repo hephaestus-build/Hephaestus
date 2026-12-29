@@ -17,12 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -59,12 +56,10 @@ public class WorkflowFeedback implements AfterReview {
     private final EvidenceFileReads files;
     private final WorkflowFeedbackReaders readers;
     private final FeedbackHistoryQuery history;
-    private final ResultHistoryQuery results;
     private final FeedbackRepository feedbackRows;
     private final WorkflowFeedbackStore feedback;
     private final JsonMapper json;
     private final WorkflowFeedbackEarlier occurrences;
-    private final Results heldResults;
     private final ReviewFeedbackWriting writing;
 
     @Override
@@ -73,8 +68,7 @@ public class WorkflowFeedback implements AfterReview {
         var job = own(attempt, () -> {});
         var review = review(job);
         if (!open(review)) return false;
-        if (review.getOrigin() != ReviewOrigin.BACKFILL
-                && !readers.read(job, false).isEmpty()) return true;
+        if (!readers.read(job, false).isEmpty()) return true;
         writing.record(review, FeedbackWriting.NOTHING_TO_SAY, false);
         return false;
     }
@@ -195,7 +189,7 @@ public class WorkflowFeedback implements AfterReview {
             if (answers.putIfAbsent(piece.reader(), piece.answer()) != null)
                 throw new JobDeliveryException("Give at most one answer for each reader.");
         }
-        var held = holdEarlierResults(job, planned, answers.keySet());
+        var held = occurrences.hold(job, planned);
         var drafts = new ArrayList<FeedbackDraft>();
         boolean workAnswered = false;
         boolean workFailed = false;
@@ -206,6 +200,11 @@ public class WorkflowFeedback implements AfterReview {
             var outcome = outcomes.putObject(field.getKey())
                     .put("person", plan.path("person").asLong())
                     .put("place", plan.path("place").asString());
+            var earlier = recordedEarlier(job, plan, held, true);
+            if (earlier == null) {
+                withhold(outcome, "EARLIER_RESULTS_UNAVAILABLE");
+                continue;
+            }
             var answer = answers.get(reader);
             if (answer == null) {
                 var journalReason = failedCall.apply(reader);
@@ -215,11 +214,6 @@ public class WorkflowFeedback implements AfterReview {
                 if (reason.outranks(failure)) failure = reason;
                 outcome.put("outcome", FeedbackWriting.FAILED.name()).put("reason", reason.name());
                 workFailed |= work;
-                continue;
-            }
-            var earlier = recordedEarlier(job, plan, held, true);
-            if (earlier == null) {
-                withhold(outcome, "EARLIER_RESULTS_UNAVAILABLE");
                 continue;
             }
             var entry = entriesById.get(reader);
@@ -234,20 +228,37 @@ public class WorkflowFeedback implements AfterReview {
             }
             if (!answered.test(reader, answer))
                 throw new JobDeliveryException("Use the answer of the journal call for this reader.");
-            var retained = recordedHistory(job, entry, plan);
-            if (retained == null) {
+            var historyRead =
+                    recordedHistory(job, entry.person(), entry.reader().place(), plan);
+            if (historyRead == null) {
                 withhold(outcome, "EARLIER_FEEDBACK_UNAVAILABLE");
                 continue;
             }
-            var copied = copiedPeople(job, retained, plan);
+            var copied = copiedPeople(job, entry.person(), historyRead, plan);
             if (copied == null) {
                 withhold(outcome, "SUPPORT_UNAVAILABLE");
                 continue;
             }
+            var onWork = work
+                    ? List.<PersonCopyIdentity>of()
+                    : workAdviceCopies(job, entry.person(), planned, answers, answered);
+            if (onWork == null) {
+                withhold(outcome, "EARLIER_FEEDBACK_UNAVAILABLE");
+                continue;
+            }
+            var retained = new WorkflowFeedbackReaders.Entry(
+                    entry.person(),
+                    entry.reader(),
+                    entry.rows(),
+                    entry.lineNotes(),
+                    historyRead,
+                    plan.path("publicationContext").asString(null));
             var written = WorkflowFeedbackAnswers.drafts(job, retained, earlier, answer, placement(job, answer));
+            var copiedWords =
+                    Stream.concat(copied.stream(), onWork.stream()).distinct().toList();
             outcome.put(
                     "outcome", (written.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN).name());
-            written.stream().map(draft -> draft.withCopiedPeople(copied)).forEach(drafts::add);
+            written.stream().map(draft -> draft.withCopiedPeople(copiedWords)).forEach(drafts::add);
             workAnswered |= work;
         }
         requireAuthority.run();
@@ -276,6 +287,7 @@ public class WorkflowFeedback implements AfterReview {
 
     private static boolean open(Review review) {
         return review.getKind() == ReviewKind.ITEM
+                && review.getOrigin() != ReviewOrigin.BACKFILL
                 && !new ItemKind(review.getItemKind()).isCapturedWork()
                 && review.getFeedbackWriting() == null;
     }
@@ -326,18 +338,6 @@ public class WorkflowFeedback implements AfterReview {
         });
     }
 
-    private Map<UUID, Results.Held> holdEarlierResults(ReviewJob job, JsonNode planned, Set<UUID> answered) {
-        var selected = answered.stream().map(id -> planned.path(id.toString())).toList();
-        if (selected.stream().noneMatch(plan -> !plan.path("earlier").isEmpty())) return Map.of();
-        var ids = selected.stream()
-                .flatMap(plan -> Stream.concat(
-                        plan.path("results").valueStream().map(value -> UUID.fromString(value.asString())),
-                        plan.path("earlier").propertyNames().stream().map(UUID::fromString)))
-                .distinct()
-                .toList();
-        return heldResults.hold(job.getWorkspaceId(), ids);
-    }
-
     private @Nullable List<EarlierResult> recordedEarlier(
             ReviewJob job, JsonNode plan, Map<UUID, Results.Held> held, boolean requireHeld) {
         var earlier = plan.path("earlier").properties().stream()
@@ -355,46 +355,43 @@ public class WorkflowFeedback implements AfterReview {
         return available.size() == earlier.size() ? available : null;
     }
 
-    private WorkflowFeedbackReaders.@Nullable Entry recordedHistory(
-            ReviewJob job, WorkflowFeedbackReaders.Entry entry, JsonNode plan) {
+    private @Nullable List<FeedbackHistoryEntry> recordedHistory(
+            ReviewJob job, long person, Place place, JsonNode plan) {
         var earlier = new ArrayList<FeedbackHistoryEntry>();
         for (var id : plan.path("history")) {
-            var found = history.find(job.getWorkspaceId(), UUID.fromString(id.asString()), entry.person())
+            var found = history.find(job.getWorkspaceId(), UUID.fromString(id.asString()), person)
                     .orElse(null);
             if (found == null
                     || !found.wordsAllowed()
                     || !found.copiesRecorded()
                     || !found.copyAuthorityComplete()
-                    || found.destination()
-                            != WorkflowFeedbackReaders.destination(
-                                    entry.reader().place())) return null;
+                    || found.destination() != WorkflowFeedbackReaders.destination(place)) return null;
             earlier.add(found);
         }
-        return new WorkflowFeedbackReaders.Entry(
-                entry.person(),
-                entry.reader(),
-                entry.rows(),
-                entry.lineNotes(),
-                earlier,
-                plan.path("publicationContext").asString(null));
+        return earlier;
     }
 
     private @Nullable List<PersonCopyIdentity> copiedPeople(
-            ReviewJob job, WorkflowFeedbackReaders.Entry entry, JsonNode plan) {
-        var ids = Stream.concat(
-                        plan.path("results").valueStream().map(id -> UUID.fromString(id.asString())),
-                        plan.path("earlier").propertyNames().stream().map(UUID::fromString))
-                .toList();
-        var authorized =
-                results.findAll(job.getWorkspaceId(), ids, entry.person(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        if (!authorized.keySet().containsAll(ids)) return null;
-        return Stream.concat(
-                        entry.copiedPeople().stream(),
-                        authorized.values().stream()
-                                .map(ResultHistoryEntry::copiedIdentities)
-                                .flatMap(List::stream))
+            ReviewJob job, long person, List<FeedbackHistoryEntry> historyRead, JsonNode plan) {
+        var sources = occurrences.copiedPeople(job.getWorkspaceId(), person, plan);
+        if (sources == null) return null;
+        return Stream.concat(historyRead.stream().flatMap(row -> row.copiedIdentities().stream()), sources.stream())
                 .distinct()
                 .toList();
+    }
+
+    private @Nullable List<PersonCopyIdentity> workAdviceCopies(
+            ReviewJob job,
+            long person,
+            JsonNode planned,
+            Map<UUID, JsonNode> answers,
+            BiPredicate<UUID, JsonNode> answered) {
+        var workId = AfterReview.readerId(job.getReviewId(), person, Place.WORK);
+        var work = answers.get(workId);
+        if (work == null || !work.has("text") || !answered.test(workId, work)) return List.of();
+        var plan = planned.path(workId.toString());
+        var historyRead = recordedHistory(job, person, Place.WORK, plan);
+        return historyRead == null ? null : copiedPeople(job, person, historyRead, plan);
     }
 
     private @Nullable PinnedInlineAnchors placement(ReviewJob job, JsonNode answer) {

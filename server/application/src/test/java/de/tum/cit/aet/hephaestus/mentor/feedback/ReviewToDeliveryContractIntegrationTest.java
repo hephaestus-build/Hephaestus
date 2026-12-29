@@ -1454,6 +1454,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "Preserve the cause when a handler reports an error.",
                     List.of(currentId)))));
             feedbackWriter.check(attempt, page.id(), answer, () -> {});
+            var workAnswer = mapper.valueToTree(new AfterReview.WorkText(SUMMARY, List.of(currentId), List.of()));
+            feedbackWriter.check(attempt, work.id(), workAnswer, () -> {});
 
             if (losesAuthority) {
                 jdbc.update(
@@ -1463,8 +1465,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             }
             feedbackWriter.store(
                     attempt,
-                    () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(page.id(), answer))),
-                    (id, value) -> id.equals(page.id()) && value.equals(answer),
+                    () -> new AfterReview.Pieces(List.of(
+                            new AfterReview.Piece(page.id(), answer), new AfterReview.Piece(work.id(), workAnswer))),
+                    (id, value) -> (id.equals(page.id()) && value.equals(answer))
+                            || (id.equals(work.id()) && value.equals(workAnswer)),
                     ignored -> null,
                     () -> {});
 
@@ -1480,6 +1484,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("EARLIER_RESULTS_UNAVAILABLE");
                 assertThat(feedback.findByIdAndWorkspaceId(id, current.workspaceId()))
                         .isEmpty();
+                assertThat(admission.sealIfComplete(current.identity())).isTrue();
+                ActionTestSupport.drain(executor, jdbc);
+                assertThat(github.threads()
+                                .on(ScriptedGitHub.pullRequest(current.repository(), current.pullRequestNumber())))
+                        .hasSize(1);
                 return;
             }
 

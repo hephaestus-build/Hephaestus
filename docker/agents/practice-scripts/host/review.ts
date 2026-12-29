@@ -211,7 +211,17 @@ export const runReview: RunReview = async (input, outside) => {
 			model,
 			asked: askedFor({
 				prompt: request.prompt,
-				data: reader === undefined ? request.data : { results: reader.results, said: reader.said },
+				data:
+					reader === undefined
+						? request.data
+						: {
+								results: reader.results,
+								said: reader.said,
+								...(reader.place === "PAGE" && (reader.earlier?.length ?? 0) > 0
+									? { earlier: true }
+									: {}),
+								...(reader.place === "PAGE" && onWork !== undefined ? { onWork: true } : {}),
+							},
 				parts: parts.map(({ title, sources, paths, characters }) => ({
 					title,
 					sources,

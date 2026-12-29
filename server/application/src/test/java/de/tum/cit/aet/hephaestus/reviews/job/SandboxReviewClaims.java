@@ -141,7 +141,8 @@ public final class SandboxReviewClaims {
                 transactions,
                 context.getBean(ObjectMapper.class),
                 new SimpleMeterRegistry(),
-                context.getBean(ReviewJobTelemetry.class));
+                context.getBean(ReviewJobTelemetry.class),
+                mock(ReviewFeedbackHandoff.class));
         transactions.executeWithoutResult(status ->
                 results.waitForAvailability(jobs.findById(jobId).orElseThrow(), fence, "PROVIDER_UNAVAILABLE"));
     }

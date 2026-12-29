@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -66,6 +67,7 @@ public class ReviewAttemptResults {
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
     private final ReviewJobTelemetry jobTelemetry;
+    private final ReviewFeedbackHandoff handoff;
     private final Map<RequeueCause, Counter> infraRetryRequeued = new EnumMap<>(RequeueCause.class);
 
     public ReviewAttemptResults(
@@ -79,7 +81,8 @@ public class ReviewAttemptResults {
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
-            ReviewJobTelemetry jobTelemetry) {
+            ReviewJobTelemetry jobTelemetry,
+            ReviewFeedbackHandoff handoff) {
         this.jobRepository = jobRepository;
         this.admission = admission;
         this.preparation = preparation;
@@ -91,6 +94,7 @@ public class ReviewAttemptResults {
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
         this.jobTelemetry = jobTelemetry;
+        this.handoff = handoff;
         for (RequeueCause cause : RequeueCause.values())
             infraRetryRequeued.put(cause, infraRetryCounter(meterRegistry, cause.tag()));
     }
@@ -102,6 +106,10 @@ public class ReviewAttemptResults {
                         + " provider outage, by cause")
                 .tag("cause", cause)
                 .register(meterRegistry);
+    }
+
+    boolean handOnFeedback(SandboxRun run, ReviewJob job) {
+        return handoff.handOn(run, job);
     }
 
     void recordExecution(ReviewJob job) {

@@ -237,4 +237,24 @@ DROP TABLE public.composition_record;
         ]]></sql>
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
     </changeSet>
+    <changeSet id="1798503000000-3" author="hephaestus">
+        <comment>Clear the private calls that read an erased earlier result.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.clear_earlier_result_calls(p_workspace bigint, p_results uuid[]) RETURNS bigint
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH cleared AS (
+        UPDATE public.review_step s SET content = NULL
+        WHERE s.workspace_id = p_workspace AND s.reader_key IS NOT NULL
+          AND s.reader_id IS NOT NULL AND s.content IS NOT NULL
+          AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
+          AND jsonb_exists_any(s.content->'feedbackReader'->'earlier', p_results::text[])
+        RETURNING 1
+    )
+    SELECT count(*) FROM cleared
+$$;
+REVOKE ALL ON FUNCTION public.clear_earlier_result_calls(bigint, uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_earlier_result_calls(bigint, uuid[]) TO hephaestus_app;
+        ]]></sql>
+        <rollback><sql>DROP FUNCTION public.clear_earlier_result_calls(bigint, uuid[]);</sql></rollback>
+    </changeSet>
 </databaseChangeLog>

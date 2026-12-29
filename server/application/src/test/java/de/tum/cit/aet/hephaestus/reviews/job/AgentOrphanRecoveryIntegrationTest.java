@@ -912,7 +912,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 transactionTemplate,
                 objectMapper,
                 meterRegistry,
-                telemetry);
+                telemetry,
+                mock(ReviewFeedbackHandoff.class));
     }
 
     @Test

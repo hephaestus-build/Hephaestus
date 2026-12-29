@@ -141,7 +141,7 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
-        privateCalls.clearContents(ws, privateCalls.jobsReadingEarlierResults(ws, ids));
+        privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         return erased + rows.deleteResults(ws, selected);
     }

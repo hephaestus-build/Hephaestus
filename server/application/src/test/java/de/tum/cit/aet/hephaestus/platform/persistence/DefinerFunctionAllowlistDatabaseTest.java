@@ -52,6 +52,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.reassign_review_people(claimed bigint, unclaimed bigint)",
             "public.review_steps_of_jobs(p_jobs uuid[])",
             "public.erase_review_steps(p_workspace bigint, p_jobs uuid[])",
+            "public.clear_earlier_result_calls(p_workspace bigint, p_results uuid[])",
             "public.clear_review_steps(p_workspace bigint, p_jobs uuid[], p_kept_copy uuid)",
             "public.close_review_steps(p_workspace bigint, p_job uuid)",
             "public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer)",

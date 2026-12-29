@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
@@ -61,14 +60,7 @@ class WorkflowFeedbackReaders {
             List<AdmittedResultSnapshot> rows,
             Set<UUID> lineNotes,
             List<FeedbackHistoryEntry> history,
-            @Nullable String publicationContext) {
-        List<PersonCopyIdentity> copiedPeople() {
-            return history.stream()
-                    .flatMap(earlier -> earlier.copiedIdentities().stream())
-                    .distinct()
-                    .toList();
-        }
-    }
+            @Nullable String publicationContext) {}
 
     List<Entry> read(ReviewJob job, boolean includeHistory) {
         var review = assignments.review(job);

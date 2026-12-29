@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -141,7 +142,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         var history = mock(ResultHistoryQuery.class);
         var proofs = mock(ResultProofMapper.class);
         var earlier = new WorkflowFeedbackEarlier(
-                history, proofs, mock(ProductReferenceQuery.class), mock(ResultRepository.class));
+                history, proofs, mock(ProductReferenceQuery.class), mock(ResultRepository.class), mock(Results.class));
         var current = row(10, PERSON, 22, 8);
         var own = row(10, PERSON, 22, 6);
         var window = new PracticePageSupportReader.Selection(

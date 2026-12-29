@@ -1058,7 +1058,7 @@ It includes only public results and public history for a reader on the work.
 `feedback.ts` gets each reader's ID, person and place.
 The host adds that reader's results and earlier feedback to its model prompt.
 A practice-page prompt also gets earlier results of the same person on other work for those practices.
-The work calls go first. If a work call gives an answer, the host adds its comment and line notes to the practice-page prompt of that person.
+The work calls go first. If a work call writes a comment, the host adds that comment and its line notes to the practice-page prompt of that person.
 
 The model has no tools to read other data.
 The host stores the answer in that reader's agent call and returns an empty completion to the workflow.

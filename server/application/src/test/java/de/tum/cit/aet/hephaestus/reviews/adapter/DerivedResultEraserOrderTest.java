@@ -60,8 +60,7 @@ class DerivedResultEraserOrderTest {
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(calls).jobsReadingEarlierResults(WORKSPACE, ids);
-        order.verify(calls).clearContents(WORKSPACE, List.of());
+        order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }

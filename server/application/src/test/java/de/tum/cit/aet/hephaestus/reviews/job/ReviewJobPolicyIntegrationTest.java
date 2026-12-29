@@ -1190,7 +1190,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 mapper,
                 metrics,
-                new ReviewJobTelemetry(metrics, Tracer.NOOP));
+                new ReviewJobTelemetry(metrics, Tracer.NOOP),
+                mock(ReviewFeedbackHandoff.class));
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {

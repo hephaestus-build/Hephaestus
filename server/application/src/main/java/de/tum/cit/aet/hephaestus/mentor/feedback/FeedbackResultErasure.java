@@ -48,8 +48,7 @@ public class FeedbackResultErasure {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int delete(long workspaceId, Collection<UUID> resultIds, Collection<UUID> feedbackIds) {
-        if (!resultIds.isEmpty())
-            privateCalls.clearContents(workspaceId, privateCalls.jobsReadingEarlierResults(workspaceId, resultIds));
+        privateCalls.clearEarlierResults(workspaceId, resultIds);
         var citing = lineages.lock(
                 workspaceId, feedback.namedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds)));
         if (citing.isEmpty()) return 0;

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
@@ -23,19 +24,15 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -61,7 +58,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
     private final ResultAdmissionService admission = mock(ResultAdmissionService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final WorkflowFeedbackReaders readers = mock(WorkflowFeedbackReaders.class);
-    private final ResultHistoryQuery results = mock(ResultHistoryQuery.class);
+    private final WorkflowFeedbackEarlier occurrences = mock(WorkflowFeedbackEarlier.class);
     private final WorkflowFeedbackStore feedback = mock(WorkflowFeedbackStore.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final WorkflowFeedback service = new WorkflowFeedback(
@@ -72,12 +69,10 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(EvidenceFileReads.class),
             readers,
             mock(FeedbackHistoryQuery.class),
-            results,
             mock(FeedbackRepository.class),
             feedback,
             JSON,
-            mock(WorkflowFeedbackEarlier.class),
-            mock(Results.class),
+            occurrences,
             new ReviewFeedbackWriting(meters, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @BeforeEach
@@ -172,10 +167,6 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var entry = workReader(3, result);
         when(readers.read(job, true)).thenReturn(List.of(entry));
         when(readers.read(job, false)).thenReturn(List.of(entry));
-        var admitted = mock(ResultHistoryEntry.class);
-        when(admitted.copiedIdentities()).thenReturn(List.of());
-        when(results.findAll(attempt.workspaceId(), List.of(result), 3L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Map.of(result, admitted));
         service.readers(attempt.feedback(), () -> {});
 
         var answer = workAnswer(result);
@@ -200,10 +191,6 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var kept = workReader(4, result);
         when(readers.read(job, true)).thenReturn(List.of(lost, kept));
         when(readers.read(job, false)).thenReturn(List.of(kept));
-        var admitted = mock(ResultHistoryEntry.class);
-        when(admitted.copiedIdentities()).thenReturn(List.of());
-        when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Map.of(result, admitted));
         service.readers(attempt.feedback(), () -> {});
 
         var seen = new ArrayList<UUID>();
@@ -232,10 +219,6 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var kept = workReader(4, result);
         when(readers.read(job, true)).thenReturn(List.of(lost, kept));
         when(readers.read(job, false)).thenReturn(List.of(lost, kept));
-        var admitted = mock(ResultHistoryEntry.class);
-        when(admitted.copiedIdentities()).thenReturn(List.of());
-        when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Map.of(result, admitted));
         service.readers(attempt.feedback(), () -> {});
         var response = new AfterReview.Pieces(
                 List.of(new AfterReview.Piece(kept.reader().id(), workAnswer(result))));
@@ -260,6 +243,81 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                         .count())
                 .isEqualTo(1);
         verify(feedback).write(eq(attempt.workspaceId()), eq(reviewId), argThat(drafts -> drafts.size() == 1));
+    }
+
+    @Test
+    void shouldNotOfferOrStoreFeedbackForABackfillRetry() {
+        review.setOrigin(ReviewOrigin.BACKFILL);
+
+        assertThat(service.readers(attempt.feedback(), () -> {})).isEmpty();
+        service.store(
+                attempt.feedback(),
+                () -> {
+                    throw new AssertionError("A backfill has no feedback submission.");
+                },
+                (id, answer) -> true,
+                id -> null,
+                () -> {});
+        service.modelUnavailable(attempt.workspaceId(), reviewId);
+
+        assertThat(review.getFeedbackWriting()).isNull();
+        verifyNoInteractions(readers, feedback);
+    }
+
+    @Test
+    void shouldRecordTheCopiedPeopleOfOnlyTheSamePersonsWorkAdvice() {
+        var workResult = UUID.randomUUID();
+        var pageResult = UUID.randomUUID();
+        var otherResult = UUID.randomUUID();
+        var work = workReader(3, workResult);
+        var page = pageReader(3, pageResult);
+        var otherPage = pageReader(4, otherResult);
+        var namedInWork = new PersonCopyIdentity("GITHUB", "https://github.com", "12", null);
+        when(readers.read(job, true)).thenReturn(List.of(work, page, otherPage));
+        when(readers.read(job, false)).thenReturn(List.of(work, page, otherPage));
+        when(occurrences.copiedPeople(
+                        eq(attempt.workspaceId()),
+                        eq(3L),
+                        argThat(plan -> plan.path("place").asString().equals("WORK"))))
+                .thenReturn(List.of(namedInWork));
+        service.readers(attempt.feedback(), () -> {});
+
+        var pieces = new AfterReview.Pieces(List.of(
+                new AfterReview.Piece(work.reader().id(), workAnswer(workResult)),
+                new AfterReview.Piece(page.reader().id(), pageAnswer(pageResult)),
+                new AfterReview.Piece(otherPage.reader().id(), pageAnswer(otherResult))));
+        service.store(attempt.feedback(), () -> pieces, (id, value) -> true, id -> null, () -> {});
+
+        verify(feedback)
+                .write(
+                        eq(attempt.workspaceId()),
+                        eq(reviewId),
+                        argThat(drafts -> drafts.stream()
+                                                .filter(draft -> draft.page() != null)
+                                                .count()
+                                        == 2
+                                && drafts.stream()
+                                        .filter(draft -> draft.page() != null)
+                                        .allMatch(draft -> Objects.requireNonNull(draft.copiedPeople())
+                                                        .contains(namedInWork)
+                                                == (draft.developerId() == 3))));
+    }
+
+    private WorkflowFeedbackReaders.Entry pageReader(long person, UUID id) {
+        var result = workReader(person, id).reader().results();
+        var reader = new AfterReview.Reader(
+                AfterReview.readerId(reviewId, person, AfterReview.Place.PAGE),
+                Long.toString(person),
+                AfterReview.Place.PAGE,
+                result,
+                List.of(),
+                List.of());
+        return new WorkflowFeedbackReaders.Entry(person, reader, List.of(), Set.of(), List.of(), null);
+    }
+
+    private static ObjectNode pageAnswer(UUID id) {
+        return JSON.valueToTree(new AfterReview.PageCards(List.of(new AfterReview.Card(
+                "clear-names", "Name the outcome", "Both changes hide the retry outcome.", null, List.of(id)))));
     }
 
     private WorkflowFeedbackReaders.Entry workReader(long person, UUID id) {

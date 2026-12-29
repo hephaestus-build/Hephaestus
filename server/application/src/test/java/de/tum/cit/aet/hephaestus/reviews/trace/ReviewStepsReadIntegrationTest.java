@@ -278,7 +278,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         long reader = Objects.requireNonNull(scenario.account().getId());
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         admin = "mock-jwt-member-" + reader;
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var root = succeeded(review, "root");
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var otherReader = feedbackCall(review, erased, AfterReview.Place.PAGE, root);
+        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
         recordResultRead(call, scenario);
         var otherWork = data.onOtherWork(scenario);
         var other = about(otherWork, ReviewAudience.OPERATIONAL);
@@ -302,17 +305,17 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> {
             owners.ofJob(erased);
-            var affected = privateCalls.jobsReadingEarlierResults(workspace, List.of(prior.result()));
-            assertThat(affected).containsExactly(review.jobId());
-            privateCalls.clearContents(workspace, affected);
+            privateCalls.clearEarlierResults(workspace, List.of(prior.result()));
         });
         assertThat(owner.queryForList(
-                        "SELECT id FROM review_step WHERE workspace_id=? AND id IN (?,?) AND content IS NOT NULL",
+                        "SELECT id FROM review_step WHERE workspace_id=? AND id IN (?,?,?,?) AND content IS NOT NULL",
                         UUID.class,
                         workspace,
                         call,
-                        otherCall))
-                .containsExactly(otherCall);
+                        otherCall,
+                        otherReader,
+                        work))
+                .containsExactlyInAnyOrder(otherCall, otherReader, work);
     }
 
     @Test

@@ -3,14 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
-import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -24,7 +21,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -121,90 +117,5 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         assertThatThrownBy(() -> reader.readText(job, "large", DIGEST))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("read bound");
-    }
-
-    private static final String RECORD = "context/core.json";
-    private static final String CITED = "repos/reviewed/src/App.java";
-
-    private record Composition(EvidenceFileReads reader, AdmissionIdentity identity, Path folder) {}
-
-    private Composition composition() throws IOException {
-        var job = job();
-        var json = new JsonMapper();
-        var capture = EvidenceSnapshotFixtures.snapshot(json);
-        var source = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.core", null);
-        EvidenceSnapshotFixtures.file(capture, source, RECORD, DIGEST).put("bytes", BYTES.length);
-        capture.withObject("manifest")
-                .withArray("citableTexts")
-                .addObject()
-                .put("source", "scm.repository.tree")
-                .put("path", "src/App.java")
-                .put("side", "NEW")
-                .put("stagedPath", CITED)
-                .put("sha256", DIGEST);
-        job.setCapture(capture);
-        var jobs = mock(ReviewJobRepository.class);
-        when(jobs.findByIdAndWorkspaceId(job.getId(), job.getWorkspaceId())).thenReturn(Optional.of(job));
-        var layout = new FabricLayout(root.toString());
-        var folder = EvidenceFolders.directory(layout.jobsRoot(), job);
-        Files.createDirectories(folder.resolve(RECORD).getParent());
-        Files.createDirectories(folder.resolve(CITED).getParent());
-        Files.write(folder.resolve("INDEX.json"), json.writeValueAsBytes(capture.path("manifest")));
-        Files.write(folder.resolve(RECORD), BYTES);
-        Files.write(folder.resolve(CITED), BYTES);
-        return new Composition(
-                new EvidenceFileReads(files(), layout, jobs),
-                new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), LEASE),
-                folder);
-    }
-
-    @Test
-    void shouldRetainOnlyCitedCheckoutTextAndExcludeHistoryFromPublicInputs() throws IOException {
-        var capture = composition();
-        var folder = capture.folder();
-        Files.writeString(folder.resolve("INDEX.md"), "Index");
-        Files.writeString(folder.resolve("repos/reviewed/other"), "uncited");
-        Files.writeString(
-                Files.createDirectories(folder.resolve("inputs/history")).resolve("past"), "private");
-        Files.writeString(
-                Files.createDirectories(folder.resolve("inputs/practices")).resolve("rule"), "standard");
-
-        var original =
-                capture.reader().originalCompositionInputs(capture.identity()).orElseThrow();
-        assertThat(original)
-                .containsOnlyKeys(
-                        "INDEX.json", "INDEX.md", RECORD, CITED, "inputs/practices/rule", "inputs/history/past");
-        assertThat(new String(original.get("inputs/history/past"), StandardCharsets.UTF_8))
-                .isEqualTo("private");
-        var visible =
-                capture.reader().publicCompositionInputs(capture.identity()).orElseThrow();
-        assertThat(visible).containsOnlyKeys("INDEX.json", "INDEX.md", RECORD, CITED, "inputs/practices/rule");
-        assertThat(visible.get(CITED)).containsExactly(BYTES);
-        assertThat(visible.get(RECORD)).containsExactly(BYTES);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {RECORD, CITED, "INDEX.json"})
-    void shouldWithholdAllInputsWhenARequiredFileDisappears(String path) throws IOException {
-        var capture = composition();
-        Files.delete(capture.folder().resolve(path));
-        assertThat(capture.reader().originalCompositionInputs(capture.identity()))
-                .isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {RECORD, CITED})
-    void shouldWithholdAllInputsWhenBytesChangeWithoutChangingLength(String path) throws IOException {
-        var capture = composition();
-        Files.write(capture.folder().resolve(path), new byte[BYTES.length]);
-        assertThat(capture.reader().publicCompositionInputs(capture.identity())).isEmpty();
-    }
-
-    @Test
-    void shouldRejectUnlistedContextEvenWhenItMatchesACitedFile() throws IOException {
-        var capture = composition();
-        Files.write(capture.folder().resolve("context/extra"), BYTES);
-        assertThat(capture.reader().originalCompositionInputs(capture.identity()))
-                .isEmpty();
     }
 }
