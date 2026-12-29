@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -127,7 +127,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private SyncExecutionHandle handle;
 
     @Mock
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Mock
     private GitLabOrganizationLinkService organizationLinkService;
@@ -157,7 +157,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
         service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
-        lenient().when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
+        lenient().when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()
                 .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
@@ -187,7 +187,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 graphQlClientProvider,
                 responseHandler,
                 properties,
-                actorSelector,
+                repositorySources,
                 organizationLinkService,
                 noteReconciliation,
                 mock(SyncTargetProvider.class),
@@ -1149,7 +1149,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldSweepNothingWithoutAnActiveConnection() {
-            when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.empty());
+            when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.empty());
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
 

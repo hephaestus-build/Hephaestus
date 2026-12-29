@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.metrics.ActivityMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,7 +27,7 @@ public class ActivityEventService {
     private final ActivityPersonWriteAdmission admission;
     private final WorkspaceSummaryQuery workspaceQueries;
     private final ActivityLedgerRepository ledger;
-    private final WorkspaceActorSelector actors;
+    private final RepositorySources repositorySources;
     private final Counter eventsRecordedCounter;
     private final Counter eventsDuplicateCounter;
     private final Counter eventsFailedCounter;
@@ -41,11 +41,11 @@ public class ActivityEventService {
             MeterRegistry meterRegistry,
             ActivityPersonWriteAdmission admission,
             ActivityLedgerRepository ledger,
-            WorkspaceActorSelector actors) {
+            RepositorySources repositorySources) {
         this.eventRepository = eventRepository;
         this.admission = admission;
         this.ledger = ledger;
-        this.actors = actors;
+        this.repositorySources = repositorySources;
         this.workspaceQueries = workspaceQueries;
         this.eventsRecordedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_RECORDED)
                 .description("Number of activity events recorded")
@@ -99,7 +99,8 @@ public class ActivityEventService {
     }
 
     private boolean follows(long workspaceId, long repositoryId) {
-        return actors.connectedProviderId(workspaceId)
+        return repositorySources
+                .providerId(workspaceId)
                 .filter(providerId -> ledger.isMonitored(workspaceId, repositoryId, providerId))
                 .isPresent();
     }
