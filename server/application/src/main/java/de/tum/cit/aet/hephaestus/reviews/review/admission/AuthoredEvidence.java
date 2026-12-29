@@ -30,8 +30,11 @@ public final class AuthoredEvidence {
                                 .matches()) continue;
                 long first = parser.currentTokenLocation().getCharOffset();
                 if (first > offset) return null;
-                var record = mapper.readTree(parser);
-                if (offset < parser.currentLocation().getCharOffset()) return record;
+                // A record ends inside a larger document. Reading a tree from this parser would reject the
+                // following messages as trailing tokens.
+                parser.skipChildren();
+                long end = parser.currentLocation().getCharOffset();
+                if (offset < end) return mapper.readTree(body.substring(Math.toIntExact(first), Math.toIntExact(end)));
             }
         }
         return null;
