@@ -20,8 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +27,6 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,10 +40,6 @@ import org.springframework.util.ClassUtils;
 public class WorkspaceLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceLifecycleService.class);
-
-    @PersistenceContext
-    @Nullable
-    EntityManager entityManager;
 
     private final AuditLog configAudit;
     private final PersonalSpaceAuditErasure auditErasure;
@@ -111,16 +104,10 @@ public class WorkspaceLifecycleService {
         return suspendWorkspaceInTransaction(workspaceSlug);
     }
 
-    /** A locking query can return an entity that the transaction loaded before another writer committed. */
-    private Workspace current(Workspace locked) {
-        Objects.requireNonNull(entityManager).refresh(locked);
-        return locked;
-    }
-
     private Workspace suspendWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
-                .map(this::current)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
@@ -150,7 +137,7 @@ public class WorkspaceLifecycleService {
     private Workspace resumeWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
-                .map(this::current)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
@@ -172,7 +159,7 @@ public class WorkspaceLifecycleService {
     private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
-                .map(this::current)
+                .map(transitions::current)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         if (workspace.getStatus() == WorkspaceStatus.PURGED) {
@@ -211,7 +198,7 @@ public class WorkspaceLifecycleService {
     public boolean purgeAgain(long workspaceId) {
         var workspace = workspaceRepository
                 .findByIdForUpdate(workspaceId)
-                .map(this::current)
+                .map(transitions::current)
                 .orElse(null);
         if (workspace == null || workspace.getStatus() == WorkspaceStatus.PURGED) return false;
         purge(workspace);
@@ -386,7 +373,7 @@ public class WorkspaceLifecycleService {
         return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository
                     .findByIdForUpdate(workspaceId)
-                    .map(this::current)
+                    .map(transitions::current)
                     .orElse(null);
             if (workspace == null || !due.test(workspace)) return false;
             requireReadyForPurge(workspaceId);
@@ -409,7 +396,7 @@ public class WorkspaceLifecycleService {
     private boolean startRemoval(long workspaceId, Predicate<Workspace> admits, Consumer<Workspace> onStart) {
         return Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findByIdForUpdate(workspaceId)
-                .map(this::current)
+                .map(transitions::current)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && admits.test(workspace))
                 .map(workspace -> {
                     requireReadyForPurge(workspaceId);

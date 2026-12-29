@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceActivity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -14,9 +18,19 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkspaceTransitions {
 
+    @PersistenceContext
+    @Nullable
+    EntityManager entityManager;
+
     private final ApplicationEventPublisher events;
     private final WorkspaceRepository workspaces;
     private final WorkspaceActivity activity;
+
+    /** A locking query can return an entity that the transaction loaded before another writer committed. */
+    Workspace current(Workspace locked) {
+        Objects.requireNonNull(entityManager).refresh(locked);
+        return locked;
+    }
 
     boolean suspend(Workspace workspace) {
         return change(workspace, workspace::suspend);
