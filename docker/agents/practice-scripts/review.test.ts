@@ -290,6 +290,14 @@ void test("the message limit refuses oversized requests and the deadline stops a
 	assert.equal(endless.local.results.size, 0);
 });
 
+void test("the result explains the work to the people who did it", () => {
+	const { system } = promptFor("Judge the work.", [], undefined, [], [], true, [], 1000);
+	assert.match(system, /at most three short sentences/u);
+	assert.match(system, /DOES_NOT_APPLY.*one sentence/u);
+	assert.match(system, /what you read, searched or left out/u);
+	assert.match(system, /evidence fields/u);
+});
+
 void test("captured text stays in a data block even when it looks like a close tag", async (t) => {
 	const text = `${
 		captured

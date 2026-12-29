@@ -75,7 +75,7 @@ const about = {
 		.describe(
 			"The id of the person whose work it is about, null for the work as a whole. Only when you were given more than one person",
 		),
-	reason: words.max(4000).describe("Why this outcome, in one or two sentences"),
+	reason: words.max(4000),
 };
 
 export const RESULT_DESCRIPTION = "The result of one practice, for one person or for the work.";
