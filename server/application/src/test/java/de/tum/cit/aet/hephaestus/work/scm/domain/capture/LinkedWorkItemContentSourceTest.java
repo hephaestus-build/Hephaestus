@@ -202,13 +202,11 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
         var root = payload(metadata);
         var refs = root.path("references");
-        assertThat(refs).hasSize(9);
-        assertThat(refs.valueStream()
-                        .filter(ref -> ref.has("target"))
-                        .map(ref -> ref.path("field").asString()))
-                .containsExactly("title", "body", "body", "body", "source_branch", "message");
-        assertThat(refs.valueStream().filter(ref -> ref.has("target")))
-                .allSatisfy(ref -> assertThat(ref.path("target").asInt(-1)).isZero());
+        assertThat(refs).hasSize(8);
+        assertThat(root.at("/workItems/0/local").asBoolean()).isTrue();
+        assertThat(refs.valueStream().map(ref -> ref.path("field").asString()))
+                .doesNotContain("message")
+                .contains("title", "body", "source_branch");
         assertThat(refs.valueStream()
                         .filter(ref -> ref.path("field").asString().equals("body"))
                         .map(ref -> body.substring(
@@ -220,11 +218,25 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                         "https://scm.example/owner/repo/-/issues/7",
                         "https://other.example/owner/repo/issues/7",
                         "#99");
-        assertThat(refs.valueStream()
-                        .filter(ref -> !ref.has("target"))
-                        .map(ref -> ref.path("local").asBoolean()))
-                .containsExactlyInAnyOrder(false, false, true);
-        assertThat(refs.path(8).path("commit").asString()).isEqualTo(HEAD);
+        assertThat(refs.valueStream().filter(ref -> !ref.path("local").asBoolean()))
+                .hasSize(2);
+        assertThat(root.path("unresolvedReferences").toString()).isEqualTo("[99]");
+    }
+
+    @Test
+    void shouldLocateMarkdownDestinationsAcrossLinesAndInDefinitions() throws Exception {
+        String body = "See [issue][ticket] and [another](\nhttps://scm.example/owner/repo/issues/9)."
+                + "\n\n[ticket]: https://scm.example/owner/repo/issues/7"
+                + "\n[unused]: https://scm.example/owner/repo/issues/10";
+        pullRequestWithBody(body);
+        var root = payload(sampleMetadata());
+        assertThat(numbers(root.path("unresolvedReferences"))).containsExactlyInAnyOrder(7, 9);
+        assertThat(root.path("references")
+                        .valueStream()
+                        .map(ref -> body.substring(
+                                ref.path("start").asInt(), ref.path("end").asInt())))
+                .containsExactlyInAnyOrder(
+                        "https://scm.example/owner/repo/issues/7", "https://scm.example/owner/repo/issues/9");
     }
 
     @Test
@@ -294,7 +306,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
         var root = objectMapper.readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
         JsonNode items = root.path("workItems");
-        assertThat(root.at("/references/0/target").asInt(-1)).isZero();
+        assertThat(root.at("/workItems/0/local").asBoolean()).isTrue();
         assertThat(items.get(0).path("title").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(items.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(items.get(0).propertyNames()).doesNotContain("url", "createdAt", "closedAt");
@@ -441,6 +453,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             assertThat(item.propertyNames())
                     .containsExactlyInAnyOrder(
                             "number",
+                            "local",
                             "how",
                             "title",
                             "state",
@@ -561,7 +574,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
             var root = objectMapper.readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
             var items = root.path("workItems");
-            assertThat(root.at("/references/0/target").asInt()).isOne();
+            assertThat(items.path(0).path("local").asBoolean(true)).isFalse();
+            assertThat(items.path(1).path("local").asBoolean()).isTrue();
             assertThat(items.valueStream().map(item -> item.path("how").asString()))
                     .containsExactly("closesOnMerge", "mentions");
             assertThat(new String(

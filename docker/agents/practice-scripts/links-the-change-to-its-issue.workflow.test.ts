@@ -2,18 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { commit, dataOf, fixture, met, sha } from "./bundled-workflow-fixture.ts";
+import { commit, dataOf, fixture, met } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("links-the-change-to-its-issue");
 
 void test("each occurrence quotes its own field and keeps the captured target even without a URL", async () => {
 	const marker = "A message that Hephaestus may not read.";
-	const local = { number: 42, local: true, target: 1 };
+	const local = { number: 42, local: true };
 	const body = "other/app#42 and #42";
 	await run({
 		metadata: { title: "Fix #42", body, source_branch: "42-change" },
 		records: {
-			"commits.json": { commits: [commit("a"), commit("b", { message: "See #42" })] },
+			"commits.json": {
+				commits: [
+					commit("a"),
+					commit("b", {
+						message: "See #42",
+						references: [{ ...local, field: "message", start: 4, end: 7 }],
+					}),
+				],
+			},
 			"linked_work_items.json": {
 				workItems: [
 					{
@@ -22,14 +30,13 @@ void test("each occurrence quotes its own field and keeps the captured target ev
 						body: "",
 						url: "https://forge.example/other/app/issues/42",
 					},
-					{ number: 42, title: marker, body: marker },
+					{ ...local, title: marker, body: marker },
 				],
 				references: [
 					{ ...local, field: "title", start: 4, end: 7 },
 					{ number: 42, local: false, field: "body", start: 0, end: 12 },
 					{ ...local, field: "body", start: 17, end: 20 },
 					{ ...local, field: "source_branch", start: 0, end: 3 },
-					{ ...local, field: "message", commit: sha("b"), start: 4, end: 7 },
 				],
 			},
 		},
@@ -62,6 +69,26 @@ void test("each occurrence quotes its own field and keeps the captured target ev
 					["#42", 1, "context/commits.json", 16, "#42"],
 				],
 			);
+			return met;
+		},
+	});
+});
+
+void test("a link in the title can be judged without the commit record", async () => {
+	await run({
+		metadata: { title: "Fix #7" },
+		records: {
+			"linked_work_items.json": {
+				workItems: [{ local: true, number: 7, title: "Issue", body: "" }],
+				references: [{ field: "title", start: 4, end: 6, number: 7, local: true }],
+			},
+		},
+		reply(options) {
+			const { references } = dataOf(
+				options,
+				z.object({ references: z.array(z.object({ text: z.string(), target: z.number() })) }),
+			);
+			assert.deepEqual(references, [{ text: "#7", target: 0 }]);
 			return met;
 		},
 	});

@@ -11,11 +11,20 @@ const changedFileSchema = z.object({
 
 const optionalText = z.string().default("");
 
+export const issueOccurrence = z
+	.object({
+		start: z.int().nonnegative(),
+		end: z.int().positive(),
+		number: z.int().positive(),
+		local: z.boolean(),
+	})
+	.refine(({ start, end }) => start < end);
 const commitsRecordSchema = z.object({
 	commits: z.array(
 		z.object({
 			sha: commitIdSchema,
 			message: z.string(),
+			references: z.array(issueOccurrence.safeExtend({ field: z.literal("message") })).default([]),
 			author: optionalText,
 			authoredAt: optionalText,
 			committer: optionalText,

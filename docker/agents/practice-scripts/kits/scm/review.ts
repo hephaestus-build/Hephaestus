@@ -6,11 +6,13 @@
 import { z } from "zod";
 
 import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
-import { captureFailure, commitIdSchema, type RecordReader } from "../../lib/core/record.ts";
+import { captureFailure, type RecordReader } from "../../lib/core/record.ts";
+import { issueOccurrence } from "./change.ts";
 import type { SubIssueSource } from "./issue-classification.ts";
 import { pullRequestChecksRecordSchema } from "./records.ts";
 
 export interface LinkedWorkItem {
+	local?: boolean;
 	number: number;
 	title: string;
 	state?: string;
@@ -97,6 +99,7 @@ export interface ReviewDecision {
 }
 
 const linkedWorkItemSchema = z.object({
+	local: z.boolean().optional(),
 	number: z.int().positive(),
 	title: z.string().nullable(),
 	body: z.string().nullable(),
@@ -109,44 +112,28 @@ const linkedWorkItemSchema = z.object({
 	subIssuesCompleted: z.int().nonnegative().optional(),
 	subIssuesSource: z.enum(["provider", "children"]).optional(),
 });
-const reference = z.object({
-	start: z.int().nonnegative(),
-	end: z.int().positive(),
-	number: z.int().positive(),
-	local: z.boolean(),
-	/** Index in workItems. A local target can have its words left out. */
-	target: z.int().nonnegative().optional(),
+const occurrence = issueOccurrence.safeExtend({
+	field: z.enum(["title", "body", "source_branch"]),
 });
-const occurrence = z.discriminatedUnion("field", [
-	reference.extend({ field: z.enum(["title", "body", "source_branch"]) }),
-	reference.extend({ field: z.literal("message"), commit: commitIdSchema }),
-]);
 
-const linkedWorkItemCaptureSchema = z
-	.object({
-		references: z.array(occurrence).default([]),
-		workItems: z.array(linkedWorkItemSchema),
-		unresolvedReferences: z.array(z.int().positive()).optional(),
-		otherRepositories: z
-			.array(
-				z.strictObject({
-					reference: z
-						.string()
-						.max(266)
-						.regex(/^[\w.-]+(?:\/[\w.-]+)+#[1-9]\d{0,9}$/u),
-					closing: z.boolean(),
-				}),
-			)
-			.max(20)
-			.default([]),
-		otherRepositoriesOmitted: z.int().nonnegative().default(0),
-	})
-	.refine(({ references, workItems }) =>
-		references.every(
-			({ start, end, number, local, target }) =>
-				start < end && (target === undefined || (local && workItems[target]?.number === number)),
-		),
-	);
+const linkedWorkItemCaptureSchema = z.object({
+	references: z.array(occurrence).default([]),
+	workItems: z.array(linkedWorkItemSchema),
+	unresolvedReferences: z.array(z.int().positive()).optional(),
+	otherRepositories: z
+		.array(
+			z.strictObject({
+				reference: z
+					.string()
+					.max(266)
+					.regex(/^[\w.-]+(?:\/[\w.-]+)+#[1-9]\d{0,9}$/u),
+				closing: z.boolean(),
+			}),
+		)
+		.max(20)
+		.default([]),
+	otherRepositoriesOmitted: z.int().nonnegative().default(0),
+});
 const commentSchema = z.object({
 	body: z.string(),
 	author: z.string().optional(),

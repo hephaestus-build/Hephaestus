@@ -157,21 +157,20 @@ public class LinkedWorkItemContentSource {
             boolean authorLeftOut = (pullRequest != null && capture.leftOut(pullRequest.getAuthor()))
                     || (occasion != null && occasion.authorLeftOut());
             if (!authorLeftOut) {
-                references.collect("title", title, null);
-                references.collect("body", body, null);
+                references.collect("title", title);
+                references.collect("body", body);
             }
             references.branch(
                     firstNonBlank(m.sourceBranch(), pullRequest == null ? null : pullRequest.getHeadRefName()));
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
+                // Resolve candidates here, but keep the occurrences only with the permitted commit record.
                 gitRepositoryManager.forEachCommitSignature(
                         prepared.key(),
                         prepared.base(),
                         prepared.head(),
                         commit -> references.collect(
-                                "message",
-                                PullRequestContentSource.withoutTrailerAddresses(commit.message()),
-                                commit.sha()));
+                                null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
             }
 
             ArrayNode items = objectMapper.createArrayNode();
@@ -194,7 +193,6 @@ public class LinkedWorkItemContentSource {
                     .map(Issue::getAuthor)
                     .filter(Objects::nonNull)
                     .toList());
-            Map<Integer, Integer> localTargets = new LinkedHashMap<>();
             boolean wordsLeftOut = false;
             for (var entry : linked.entrySet()) {
                 var issue = entry.getValue();
@@ -208,9 +206,7 @@ public class LinkedWorkItemContentSource {
                 String path = path(entry.getKey(), repositoryId);
                 var item = toItem(issue, closing.containsKey(entry.getKey()) ? "closesOnMerge" : "mentions", leftOut);
                 item.put("path", path);
-                if (entry.getKey().repositoryId() == repositoryId) {
-                    localTargets.put(entry.getKey().number(), items.size());
-                }
+                item.put("local", entry.getKey().repositoryId() == repositoryId);
                 items.add(item);
                 files.put(path, leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(issue));
             }
@@ -220,7 +216,7 @@ public class LinkedWorkItemContentSource {
             ArrayNode unresolvedRefs = root.putArray("unresolvedReferences");
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
-            references.recordOccurrences(root, localTargets);
+            references.recordOccurrences(root);
             var unread = references.record(root, monitors, capture.workspaceId());
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));

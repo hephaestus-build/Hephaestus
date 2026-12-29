@@ -13,6 +13,8 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Link;
+import org.commonmark.node.LinkReferenceDefinition;
+import org.commonmark.node.Node;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
@@ -37,7 +39,7 @@ final class IssueReferences {
 
     private record Reference(String path, String reference, boolean closing) {}
 
-    private record Occurrence(String field, @Nullable String commit, int start, int end, int number, boolean local) {}
+    private record Occurrence(String field, int start, int end, int number, boolean local) {}
 
     private final List<Occurrence> occurrences = new ArrayList<>();
     private final Set<Integer> numbers = new LinkedHashSet<>();
@@ -61,11 +63,11 @@ final class IssueReferences {
         if (branch == null) return;
         var match = BRANCH_REF.matcher(branch);
         while (match.find()) {
-            add("source_branch", null, match.start(1), match.end(), Long.parseLong(match.group(1)), true);
+            add("source_branch", match.start(1), match.end(), Long.parseLong(match.group(1)), true);
         }
     }
 
-    void collect(String field, @Nullable String text, @Nullable String commit) {
+    void collect(@Nullable String field, @Nullable String text) {
         if (text == null) return;
         // A leading HTML comment can hide a whole CommonMark block. Nonbreaking spaces preserve UTF-16
         // offsets without turning the following prose into indented code.
@@ -75,43 +77,63 @@ final class IssueReferences {
                 .replace("<!--", "\u00a0".repeat(4));
         var number = NUMBER_REF.matcher(visible);
         while (number.find()) {
-            add(field, commit, number.start(), number.end(), Long.parseLong(number.group(1)), true);
+            add(field, number.start(), number.end(), Long.parseLong(number.group(1)), true);
         }
         if (!visible.contains("/")) return;
-        MARKDOWN.parse(visible).accept(new AbstractVisitor() {
+        var document = MARKDOWN.parse(visible);
+        var destinations = new LinkedHashSet<String>();
+        document.accept(new AbstractVisitor() {
+            @Override
+            public void visit(Link link) {
+                destinations.add(link.getDestination());
+                visitChildren(link);
+            }
+        });
+        document.accept(new AbstractVisitor() {
             @Override
             public void visit(Text words) {
                 for (var span : words.getSourceSpans()) {
                     int start = span.getInputIndex();
-                    collectLinks(field, commit, visible, start, start + span.getLength());
+                    collectLinks(field, visible, start, start + span.getLength());
                 }
             }
 
             @Override
             public void visit(Link link) {
                 visitChildren(link);
-                var url = link.getDestination();
-                if (!HOST.matcher(url).find()) return;
-                for (var span : link.getSourceSpans()) {
-                    int start = span.getInputIndex();
-                    String source = visible.substring(start, start + span.getLength());
-                    // An autolink is already present in its text. A link destination follows the label.
-                    int offset = source.indexOf("](");
-                    if (offset < 0) continue;
-                    int at = source.indexOf(url, offset + 2);
-                    if (at >= 0) collectLinks(field, commit, visible, start + at, start + at + url.length());
+                destination(link, link.getDestination(), "](");
+            }
+
+            @Override
+            public void visit(LinkReferenceDefinition definition) {
+                if (destinations.contains(definition.getDestination())) {
+                    destination(definition, definition.getDestination(), "]:");
                 }
+            }
+
+            private void destination(Node node, String url, String separator) {
+                if (!HOST.matcher(url).find()) return;
+                var spans = node.getSourceSpans();
+                if (spans.isEmpty()) return;
+                int start = spans.getFirst().getInputIndex();
+                var last = spans.getLast();
+                String source = visible.substring(start, last.getInputIndex() + last.getLength());
+                // An autolink is already present in its text. A destination can start on the next line.
+                int offset = source.indexOf(separator);
+                if (offset < 0) return;
+                int at = source.indexOf(url, offset + separator.length());
+                if (at >= 0) collectLinks(field, visible, start + at, start + at + url.length());
             }
         });
     }
 
-    private void add(String field, @Nullable String commit, int start, int end, long number, boolean local) {
+    private void add(@Nullable String field, int start, int end, long number, boolean local) {
         if (number <= 0 || number > Integer.MAX_VALUE) return;
         if (local) numbers.add((int) number);
-        occurrences.add(new Occurrence(field, commit, start, end, (int) number, local));
+        if (field != null) occurrences.add(new Occurrence(field, start, end, (int) number, local));
     }
 
-    private void collectLinks(String field, @Nullable String commit, String text, int start, int end) {
+    private void collectLinks(@Nullable String field, String text, int start, int end) {
         var match = LINK.matcher(text).region(start, end);
         while (match.find()) {
             long number = Long.parseLong(match.group("number"));
@@ -125,7 +147,7 @@ final class IssueReferences {
             }
             if (path == null || path.startsWith("./") || path.startsWith("../")) continue;
             boolean local = sameHost && own.equalsIgnoreCase(path);
-            add(field, commit, match.start("token"), match.end(), number, local);
+            add(field, match.start("token"), match.end(), number, local);
             if (local || !sameHost || !path.contains("/") || path.length() > 255) continue;
             String reference = path + "#" + number;
             links.merge(
@@ -135,21 +157,17 @@ final class IssueReferences {
         }
     }
 
-    // The local issue lookup and the provider closing query are both scoped to the pinned repository.
     // Store positions instead of copying words from another source into this one.
-    void recordOccurrences(ObjectNode root, Map<Integer, Integer> localTargets) {
+    void recordOccurrences(ObjectNode root) {
         if (occurrences.isEmpty()) return;
         var array = root.putArray("references");
         for (var occurrence : occurrences) {
-            var node = array.addObject()
+            array.addObject()
                     .put("field", occurrence.field())
                     .put("start", occurrence.start())
                     .put("end", occurrence.end())
                     .put("number", occurrence.number())
                     .put("local", occurrence.local());
-            if (occurrence.commit() != null) node.put("commit", occurrence.commit());
-            Integer target = occurrence.local() ? localTargets.get(occurrence.number()) : null;
-            if (target != null) node.put("target", target.intValue());
         }
     }
 

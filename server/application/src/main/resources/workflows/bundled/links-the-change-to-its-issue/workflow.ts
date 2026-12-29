@@ -19,16 +19,27 @@ async function check(practice: Practice, person: Person | null) {
 	const change = pr.record;
 	const linked = await pr.linkedIssues();
 	const series = await pr.commits();
-	const commits = new Map(series?.map((commit) => [commit.sha, commit]));
-	const references = linked?.references.map((ref) => {
-		const source = ref.field === "message" ? commits.get(ref.commit) : undefined;
-		const value = ref.field === "message" ? source?.message : change[ref.field];
-		const place = ref.field === "message" ? source?.evidence : pr.evidence(ref.field);
-		if (value === undefined || value === null || ref.end > value.length || place === undefined) {
+	const targets = new Map(
+		linked?.items.flatMap((item, index) =>
+			item.local === true ? [[item.number, index] as const] : [],
+		),
+	);
+	const references = [
+		...(linked?.references ?? []).map((ref) => ({
+			ref,
+			value: change[ref.field],
+			place: pr.evidence(ref.field),
+		})),
+		...(series ?? []).flatMap((commit) =>
+			commit.references.map((ref) => ({ ref, value: commit.message, place: commit.evidence })),
+		),
+	].map(({ ref, value, place }) => {
+		if (value === undefined || value === null || ref.end > value.length) {
 			throw new Error("The captured issue reference has no source text.");
 		}
 		const text = value.slice(ref.start, ref.end);
-		return { ...ref, text, evidence: { ...place, quote: text } };
+		const target = ref.local ? targets.get(ref.number) : undefined;
+		return { ...ref, text, target, evidence: { ...place, quote: text } };
 	});
 	const data = { change, ...linked, references };
 	return agent(
