@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -242,6 +243,32 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         assertThat(owner.queryForObject(content, String.class, workspace, call)).isNull();
+    }
+
+    @Test
+    void shouldKeepTheReadersReadyExportWhenAnOpenFeedbackCallFirstAnswers() {
+        var call = journal.begin(fence(), feedbackCall("completing-feedback"), pageReader(List.of()))
+                .id();
+        journal.start(fence(), call);
+        long reader = Objects.requireNonNull(pending.scenario().account().getId());
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long export =
+                Objects.requireNonNull(owner.queryForObject(ReadyExportFence.CTE + """
+                INSERT INTO account_export(account_id,status,expires_at,payload)
+                SELECT ?,'READY',now()+interval '1 hour',convert_to('{"feedback":"open"}','UTF8')
+                FROM fence RETURNING id
+                """, Long.class, reader, reader));
+        var nothing = JSON.createObjectNode().put("nothing", true);
+        var result = journal.end(
+                fence(),
+                call,
+                new ReviewSteps.Finish(null, JSON.createObjectNode().set("answer", nothing)));
+
+        assertThat(Objects.requireNonNull(result).value()).isEqualTo(nothing);
+        assertThat(owner.queryForMap(
+                        "SELECT status, payload IS NOT NULL AS kept FROM account_export WHERE id=?", export))
+                .containsEntry("status", "READY")
+                .containsEntry("kept", true);
     }
 
     @Test
