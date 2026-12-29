@@ -587,8 +587,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         int spent = agentRuns.capacity().reviewRetries() + 1;
         UUID jobId = runningJobOwnedBy("saved-at-limit", Instant.now(), spent);
         reviewedPerson(jobId);
-        var observed = saveResult(jobId, false);
         var job = jobRepository.findById(jobId).orElseThrow();
+        var copy = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                VALUES (?,?,?,'READY',
+                  jsonb_build_object('attempt',?,'identities',jsonb_build_array(),'writers',jsonb_build_array()))
+                """, copy, job.getWorkspaceId(), jobId, job.getAttempt());
+        var observed = saveResult(jobId, false, copy);
         expireLeasesOf("saved-at-limit");
         reaper.reap();
         fastForwardAvailableAt(jobId);
@@ -1522,6 +1528,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Result saveResult(UUID jobId, boolean admitted) {
+        return saveResult(jobId, admitted, null);
+    }
+
+    private Result saveResult(UUID jobId, boolean admitted, @Nullable UUID copy) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             UUID id = UUID.randomUUID();
@@ -1542,6 +1552,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .outcome(ResultOutcome.MET)
                     .summary("Stored result")
                     .explanation("The recorded quote supports it.")
+                    .evidenceCopyId(copy)
                     .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
                     .facts(
                             objectMapper.readTree(
@@ -1550,9 +1561,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .build();
             practiceResultRepository.saveAndFlush(row);
             jdbc.update(
-                    "UPDATE review_item SET state='JUDGED',job_id=? WHERE workspace_id=? AND review_id=?"
+                    "UPDATE review_item SET state='JUDGED',job_id=?,evidence_copy_id=? WHERE workspace_id=? AND review_id=?"
                             + " AND practice_id=? AND item_id=?",
                     job.getId(),
+                    copy,
                     job.getWorkspaceId(),
                     job.getReviewId(),
                     practice.getId(),

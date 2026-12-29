@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** What the claim of a queued review does with each answer to whether the review may start. */
 class ReviewJobClaimServiceTest extends BaseUnitTest {
@@ -189,6 +190,9 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
 
     @Test
     void shouldSealSavedObservationsIfTheBudgetWasSpentBeforeFeedback() {
+        var snapshot = JsonNodeFactory.instance.objectNode();
+        snapshot.putObject("model");
+        job.setConfigSnapshot(snapshot);
         when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
         when(assignments.readyForFeedbackOnly(eq(job), any())).thenReturn(true);
         when(assignments.hasSavedResults(job)).thenReturn(true);
