@@ -86,6 +86,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -1051,7 +1052,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
             } finally {
                 SecurityContextHolder.clearContext();
-                jdbc.update("DELETE FROM product_feedback WHERE id=?", report);
+                transactionTemplate.executeWithoutResult(
+                        status -> beans.getBean(ReportDeletion.class).selected(List.of(report)));
                 if (oldDestination.isEmpty()) jdbc.update("DELETE FROM product_feedback_destination WHERE id=1");
                 else
                     jdbc.update(

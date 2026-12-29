@@ -125,7 +125,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private ProductfeedbackPersonDataCatalog personData;
 
     @Autowired
-    private FeedbackAccountErasureAdapter feedbackErasure;
+    private ReportDeletion feedbackErasure;
 
     @Autowired
     private MeterRegistry meters;
@@ -177,7 +177,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void setUp() {
         rows = new IssueRows(jdbc, actions, reportIssues, transactionTemplate);
         // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
-        jdbc.update("DELETE FROM product_feedback");
+        transactionTemplate.executeWithoutResult(status -> feedbackErasure.selected(jdbc.query(
+                "SELECT id FROM product_feedback", (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)))));
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();

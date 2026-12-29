@@ -138,13 +138,14 @@ class ReportIssuesMigrationTest {
                 database,
                 "More than one issue or waiting action of a report has the key issue:" + publication(REPORT, "I_16"));
 
-        filing(database, REPORT, privateIssue(16));
         action(database, """
                 {"kind": "TRANSFER_ISSUE", "lane_key": "file_issue:%1$s", "state": "ADMITTED",
                  "idempotency_key": "transfer_issue:%1$s:I_99:1769936400000", "payload": {"nodeId": "I_99"}}""".formatted(REPORT));
         assertStops(database, "A waiting action belongs to no issue of its report: transfer_issue:" + REPORT);
 
-        filing(database, REPORT, privateIssue(16).replace("\"installation_id\": 7, ", ""));
+        PracticeMigrationFixture.execute(
+                database,
+                "UPDATE product_feedback_filing SET installation_id = NULL WHERE feedback_id = '" + REPORT + "'");
         assertStops(database, "An issue that can exist names no repository: issue:" + REPORT);
     }
 
@@ -164,7 +165,7 @@ class ReportIssuesMigrationTest {
                         "issue:%s %s PRESENT EXECUTING UNKNOWN PUBLISH".formatted(publication(REPORT, "I_16"), REPORT));
     }
 
-    /** The upgrade stops with this message and changes no row. The rows then make room for the next case. */
+    /** The upgrade changes no row. The next case can reuse the filing with different actions. */
     private static void assertStops(TestDatabase database, String message) {
         var rows = PracticeMigrationFixture.column(database, STORED);
         assertThat(rows).isNotEmpty();
@@ -174,9 +175,7 @@ class ReportIssuesMigrationTest {
 
         assertThat(PracticeMigrationFixture.column(database, STORED)).isEqualTo(rows);
         assertThat(lifecycleTrigger(database)).containsExactly("O");
-        PracticeMigrationFixture.execute(
-                database,
-                "DELETE FROM agent_action; DELETE FROM product_feedback_cleanup; DELETE FROM product_feedback");
+        PracticeMigrationFixture.execute(database, "DELETE FROM agent_action; DELETE FROM product_feedback_cleanup");
     }
 
     @Test

@@ -54,6 +54,9 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     private ProductFeedbackRepository feedback;
 
     @Autowired
+    private ReportDeletion erasure;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -199,7 +202,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
                 admin.markDeleted();
             }
             case "unverified" -> admin.setPrimaryEmailVerifiedAt(null);
-            case "source-erased" -> feedback.deleteById(item.getId());
+            case "source-erased" -> erasure.eraseAccount(Objects.requireNonNull(item.getAccountId()));
             default -> throw new IllegalArgumentException(change);
         }
         accounts.save(admin);

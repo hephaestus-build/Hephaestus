@@ -119,7 +119,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private FollowService follow;
 
     @Autowired
-    private FeedbackAccountErasureAdapter erasure;
+    private ReportDeletion erasure;
 
     private final Instant since = Instant.now().minusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
     /** The reports whose actions the test removes again. */
@@ -152,7 +152,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                 """);
         jdbc.update("DELETE FROM restore_barrier");
         rows.delete(created);
-        reports.deleteAllById(created);
+        transactions.executeWithoutResult(status -> erasure.selected(List.copyOf(created)));
         previousDestination.ifPresentOrElse(
                 destinations::save, () -> destinations.deleteById(ProductFeedbackDestination.SINGLETON));
     }

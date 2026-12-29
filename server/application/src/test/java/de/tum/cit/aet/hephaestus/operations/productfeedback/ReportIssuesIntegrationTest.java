@@ -67,7 +67,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     private ProductFeedbackFilingRepository filings;
 
     @Autowired
-    private FeedbackAccountErasureAdapter erasure;
+    private ReportDeletion erasure;
 
     @Autowired
     private List<PersonDataCatalog> personData;

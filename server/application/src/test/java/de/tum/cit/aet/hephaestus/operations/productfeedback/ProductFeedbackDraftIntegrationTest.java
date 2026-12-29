@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
@@ -50,6 +52,8 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -59,13 +63,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -132,6 +139,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     @Autowired
     private ProductFeedbackRepository feedbackRows;
 
+    @Autowired
+    private ReportDeletion deletion;
+
     private LlmModel model;
     private @Nullable String previousPublic;
     private @Nullable String previousPrivate;
@@ -185,8 +195,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @AfterEach
     void tearDown() {
+        transactions.executeWithoutResult(status -> deletion.selected(reportsCreated));
         reportsCreated.forEach(id -> {
-            jdbc.update("DELETE FROM product_feedback WHERE id=?", id);
             jdbc.update(
                     "DELETE FROM agent_sandbox WHERE workspace_id IS NULL AND subject_key=?",
                     new ProductFeedbackDrafts.Subject(id, 1).key());
@@ -455,12 +465,52 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         String token = sandbox(report);
         claim(token, run);
 
-        jdbc.update("DELETE FROM product_feedback WHERE id=?", report);
+        transactions.executeWithoutResult(status -> deletion.selected(List.of(report)));
 
         assertThat(runs.find(run.ref())).isEmpty();
         assertThat(sandboxState(run)).containsExactly("DELETING");
         gateway.perform(get(url(run) + "/context").headers(claimHeaders(token, run)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"claim, true", "claim, false", "end, true", "end, false"})
+    void shouldSerializeTheSandboxClaimAndEndWithReportDeletion(String operation, boolean deleteFirst) {
+        UUID report = report();
+        AgentRun queued = run(report);
+        var sandbox =
+                sandboxes.ensure(AgentRunRef.INSTANCE_SCOPE, queued.getConcurrencyKey(), AgentSandboxKind.DRAFT_REPORT);
+        var kind = kinds.stream()
+                .filter(candidate -> candidate.kind() == AgentRunKind.DRAFT_REPORT)
+                .findFirst()
+                .orElseThrow();
+        Supplier<Optional<AgentRunLease>> claim = () -> sandboxes.lease(
+                sandbox, Set.of(kind.kind()), () -> kind.beforeWrite(sandbox), lease -> kind.claimed(sandbox, lease));
+        Supplier<Boolean> write;
+        if (operation.equals("claim")) {
+            write = () -> claim.get().isPresent();
+        } else {
+            var lease = claim.get().orElseThrow();
+            var active = new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());
+            write = () -> Boolean.TRUE.equals(transactions.execute(status -> {
+                kind.beforeWrite(sandbox);
+                return kind.end(active, SandboxRunKind.Outcome.COMPLETED, "model_timeout", null);
+            }));
+        }
+        Supplier<Boolean> erase =
+                () -> Boolean.TRUE.equals(transactions.execute(status -> deletion.selected(List.of(report)) == 1));
+        var meetings = context.getBean(MeetingTransactions.class);
+
+        var met = deleteFirst
+                ? meetings.meet(Tx.stopping(erase, "ORDER BY feedback_id FOR UPDATE"), Tx.running(write))
+                : meetings.meet(Tx.stopping(write, "for no key update"), Tx.running(erase));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isTrue();
+        assertThat(met.second()).isEqualTo(!deleteFirst);
+        assertThat(runs.find(queued.ref())).isEmpty();
+        assertThat(filings.findById(report)).isEmpty();
+        assertThat(sandboxes.isLive(sandbox)).isFalse();
     }
 
     private AgentRun run(UUID report) {

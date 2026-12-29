@@ -608,7 +608,7 @@ It deletes only a removal that ended because a complete search showed that nothi
 ### Removal of the issues of a report
 
 The erasure of a reporter or a workspace turns each action that can have an issue into its removal, in one transaction.
-It locks the reports first and then the actions, both in the order of their ids ([Lock in one order](./transactions.mdx#lock-in-one-order)).
+It locks the filings first and then the actions, both in the order of their IDs ([Lock in one order](./transactions.mdx#lock-in-one-order)).
 The removal has no account and no text. It keeps the place, and it starts at once.
 If an attempt still holds the action, the removal starts one minute after the lease, so that a request on its way can arrive.
 If the action already waits longer, for example after a move took the lease from an attempt, the removal keeps that wait.

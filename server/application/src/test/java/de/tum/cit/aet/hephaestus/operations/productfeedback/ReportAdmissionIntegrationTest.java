@@ -1,11 +1,20 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -20,6 +29,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCal
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -32,6 +42,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -63,7 +74,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private static final String ERASURE_DELETED_THE_REPORTS = "DELETE FROM identity WHERE account_id";
     private static final String REMOVAL_HOLDS_THE_FILINGS = "FROM product_feedback_filing f JOIN product_feedback p";
     private static final String HOLDS_THE_FILING = "for no key update";
-    private static final String PURGE_DELETED_THE_REPORT = "delete from product_feedback where";
+    private static final String PURGE_DELETED_THE_REPORT = "DELETE FROM product_feedback WHERE";
     private static final Map<String, Object> NOTHING = Map.of("reports", 0L, "filings", 0L, "choices", 0L);
     private static final Map<String, Object> ONLY_THE_CHOICE = Map.of("reports", 0L, "filings", 0L, "choices", 1L);
 
@@ -77,7 +88,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private DestinationService destinationSettings;
 
     @Autowired
-    private FeedbackAccountErasureAdapter accountStep;
+    private ReportDeletion accountStep;
 
     @Autowired
     private FeedbackWorkspacePurgeAdapter workspaceStep;
@@ -141,8 +152,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM product_feedback WHERE account_id = ?", author);
-        jdbc.update("DELETE FROM product_feedback_consent WHERE account_id = ?", author);
+        accountStep.eraseAccount(author);
         destinations.save(previous);
     }
 
@@ -397,13 +407,13 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     void shouldTakeTurnsWithAPurgeAndAChangeOfTheDestinationsWhenADraftIsAdmitted() {
         long model = draftingModel();
         Workspace workspace = workspaceOfAuthor();
-        UUID purged = openCall(send(workspace, false), model).get();
+        UUID purged = draftCall(send(workspace, false), model).open();
         sentAMinuteAgo();
-        var call = openCall(send(null, false), model);
+        var call = draftCall(send(null, false), model);
 
         var met = meetings.meet(
                 Tx.stopping(() -> purge(workspace), PURGE_DELETED_THE_REPORT),
-                Tx.running(call),
+                Tx.running(call::open),
                 Tx.running(() -> answer(() -> destinationSettings.update(
                         new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, model, 50, false, false, false),
                         author))));
@@ -414,18 +424,280 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(callState(met.second())).isEqualTo("OPEN");
     }
 
+    @Test
+    void shouldSettleTheCallThatOpenedJustBeforeAccountErasure() {
+        long model = draftingModel();
+        UUID report = send(null, false);
+        var draft = draftCall(report, model);
+
+        var met = meetings.meet(Tx.stopping(draft::open, HOLDS_THE_FILING), Tx.running(this::accountStep));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(left()).isEqualTo(NOTHING);
+        assertSettled(report, met.first());
+    }
+
+    @Test
+    void shouldRefuseTheCallThatWaitedForWorkspacePurge() {
+        long model = draftingModel();
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = send(workspace, false);
+        var draft = draftCall(report, model);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS), Tx.running(draft::openIfCurrent));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEmpty();
+        assertGone(report);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheMeasuredCostWithoutTheReportInEitherOrder(boolean deleteFirst) {
+        long model = draftingModel();
+        UUID report = send(null, false);
+        var draft = draftCall(report, model);
+        UUID call = draft.open();
+        Supplier<Boolean> finish = () -> {
+            draft.complete(call);
+            return true;
+        };
+
+        var met = deleteFirst
+                ? meetings.meet(Tx.stopping(this::accountStep, REMOVAL_HOLDS_THE_FILINGS), Tx.running(finish))
+                : meetings.meet(Tx.stopping(finish, HOLDS_THE_FILING), Tx.running(this::accountStep));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertGone(report);
+        assertThat(usage(call))
+                .containsEntry("call_state", "ENDED")
+                .containsEntry("pricing_state", "PRICED")
+                .containsEntry("measurement_verification", "VERIFIED")
+                .containsEntry("run_id", null)
+                .doesNotContainEntry("source_id", report);
+        assertThat(jdbc.queryForObject("SELECT cost_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+                .isEqualByComparingTo("0.000036");
+    }
+
+    @Test
+    void shouldRemoveEveryGenerationButKeepOtherWorkspacesAndOtherKindsOfCall() {
+        long model = draftingModel();
+        Workspace removed = workspaceOfAuthor();
+        Workspace retained = workspaceOfAuthor();
+        UUID report = send(removed, false);
+        UUID call = draftCall(report, model).open();
+        var bound = usage(call).get("cost_bound_usd");
+        jdbc.update("""
+                INSERT INTO agent_run(id, kind, band, concurrency_key, deadline)
+                VALUES (gen_random_uuid(), 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
+                """, new ProductFeedbackDrafts.Subject(report, 2).key());
+        UUID settled = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, model_kind,
+                    funding_source, call_state, initial_pricing_state, pricing_state, cost_usd, occurred_at, started_at)
+                VALUES (?, 'REPORT_DRAFT', 'PRODUCT_FEEDBACK_DRAFT', ?, 2, 'CHAT', 'INSTANCE', 'SETTLED',
+                        'PRICED', 'PRICED', 0.15, now(), now())
+                """, settled, report);
+        var previous = usage(settled);
+        UUID probe = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, model_kind,
+                    funding_source, settle_after, call_state, initial_pricing_state, pricing_state, cost_usd,
+                    occurred_at, started_at)
+                VALUES (?, 'PROBE', 'PROBE', ?, 0, 'CHAT', 'INSTANCE', now(), 'ENDED', 'PRICED', 'PRICED', 1, now(), now())
+                """, probe, report);
+        var originalProbe = usage(probe);
+        sentAMinuteAgo();
+        UUID other = send(retained, false);
+        UUID otherCall = draftCall(other, model).open();
+        var originalCall = usage(otherCall);
+
+        purge(removed);
+
+        assertSettled(report, call);
+        assertThat(usage(call)).containsEntry("cost_bound_usd", bound);
+        var detached = usage(settled);
+        assertThat(detached).doesNotContainEntry("source_id", report);
+        assertThat(detached.get("source_id")).isNotEqualTo(usage(call).get("source_id"));
+        assertThat(detached)
+                .containsEntry("call_state", "SETTLED")
+                .containsEntry("cost_usd", previous.get("cost_usd"))
+                .containsEntry("pricing_state", previous.get("pricing_state"))
+                .containsEntry("measurement_verification", previous.get("measurement_verification"));
+        assertThat(usage(probe)).isEqualTo(originalProbe);
+        assertThat(usage(otherCall)).isEqualTo(originalCall);
+        assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE account_id = ?", UUID.class, author))
+                .containsExactly(other);
+    }
+
+    @Test
+    void shouldRollBackDraftCleanupWithTheReportAndThenRetry() {
+        long model = draftingModel();
+        UUID report = send(null, false);
+        UUID call = draftCall(report, model).open();
+        var before = usage(call);
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    accountStep();
+                    assertSettled(report, call);
+                    throw new IllegalStateException("Fail after report deletion");
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Fail after report deletion");
+
+        assertThat(usage(call)).isEqualTo(before);
+        assertThat(left()).containsEntry("reports", 1L).containsEntry("filings", 1L);
+        assertThat(jdbc.queryForObject("SELECT id FROM agent_run WHERE id = ?", UUID.class, before.get("run_id")))
+                .isEqualTo(before.get("run_id"));
+        accountStep();
+        assertSettled(report, call);
+    }
+
+    @Test
+    void shouldMeasureADetachedCallWhileErasureSettlesAnotherDraftWithoutFilings() {
+        long model = draftingModel();
+        UUID first = send(null, false);
+        var draft = draftCall(first, model);
+        UUID call = draft.open();
+        sentAMinuteAgo();
+        UUID second = send(null, false);
+        var scope = new PersonScope(author, List.of(), List.of());
+        var ledger = beans.getBean(AgentPersonDataCatalog.class).contributors().stream()
+                .filter(store -> store.store().equals("llm_usage_event"))
+                .findFirst()
+                .orElseThrow();
+        transactions.executeWithoutResult(status -> ledger.erase(ledger.select(scope), scope));
+        var detached = usage(call);
+        assertThat(detached).containsEntry("call_state", "SETTLED").doesNotContainEntry("source_id", first);
+        assertThat(detached.get("run_id")).isNotNull();
+
+        UUID other = draftCall(second, model).open();
+        var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
+        var filings = stores.stream()
+                .filter(store -> store.store().equals("product_feedback_filing"))
+                .findFirst()
+                .orElseThrow();
+        var reports = stores.stream()
+                .filter(store -> store.store().equals("product_feedback"))
+                .findFirst()
+                .orElseThrow();
+        var selection = reports.select(scope);
+        transactions.executeWithoutResult(status -> filings.erase(filings.select(scope), scope));
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> transactions.execute(status -> reports.erase(selection, scope)),
+                        "UPDATE llm_usage_event SET source_id"),
+                Tx.running(() -> {
+                    draft.complete(call);
+                    return callState(call);
+                }));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(2L);
+        assertThat(met.second()).isEqualTo("ENDED");
+        assertThat(usage(call)).containsEntry("run_id", null).containsEntry("source_id", detached.get("source_id"));
+        assertThat(jdbc.queryForObject("SELECT cost_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+                .isEqualByComparingTo("0.000036");
+        assertSettled(second, other);
+    }
+
+    @Test
+    void shouldEraseOnlyFrozenReportsAndCountEachOnceEvenAfterTheFilingStep() {
+        long model = draftingModel();
+        UUID report = send(null, false);
+        UUID call = draftCall(report, model).open();
+        var scope = new PersonScope(author, List.of(), List.of());
+        var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
+        var frozen = stores.stream()
+                .filter(store -> store.store().equals("product_feedback"))
+                .findFirst()
+                .orElseThrow();
+        var selection = frozen.select(scope);
+        var filings = stores.stream()
+                .filter(store -> store.store().equals("product_feedback_filing"))
+                .findFirst()
+                .orElseThrow();
+        transactions.executeWithoutResult(status -> filings.erase(filings.select(scope), scope));
+        sentAMinuteAgo();
+        UUID later = send(null, false);
+        UUID unrelated = draftCall(later, model).open();
+        var untouched = usage(unrelated);
+
+        var count = transactions.execute(status -> frozen.erase(selection, scope));
+        assertThat(count).isEqualTo(1L);
+        assertSettled(report, call);
+        var replay = transactions.execute(status -> frozen.erase(selection, scope));
+        assertThat(replay).isZero();
+        assertThat(usage(unrelated)).isEqualTo(untouched);
+        assertThat(left()).containsEntry("reports", 1L).containsEntry("filings", 1L);
+    }
+
+    @Test
+    void shouldDeleteAnOldReportWhenItsUnclaimedAccountIsAbsorbed() {
+        var providers = beans.getBean(IdentityProviderRepository.class);
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), null);
+        var people = beans.getBean(PeopleRegistryService.class);
+        long source = people.ensureHuman(identity, "Roster member").requireAccountId();
+        long model = draftingModel();
+        UUID report = send(null, false);
+        UUID call = draftCall(report, model).open();
+        // An unclaimed account cannot submit a new report. Reproduce an existing row before the merge.
+        jdbc.update("UPDATE product_feedback SET account_id = ? WHERE id = ?", source, report);
+
+        people.absorbUnclaimed(verifiedClaim(author, source, identity));
+
+        assertThat(accounts.existsById(source)).isFalse();
+        assertSettled(report, call);
+    }
+
+    private Map<String, @Nullable Object> usage(UUID call) {
+        return jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE id = ?", call);
+    }
+
+    private void assertSettled(UUID report, UUID call) {
+        assertGone(report);
+        assertThat(usage(call))
+                .containsEntry("call_state", "SETTLED")
+                .containsEntry("measurement_verification", "UNVERIFIABLE")
+                .containsEntry("pricing_state", "UNPRICED")
+                .containsEntry("cost_usd", null)
+                .containsEntry("unreported_calls", 1)
+                .containsEntry("run_id", null)
+                .doesNotContainEntry("source_id", report);
+        assertThat(jdbc.queryForObject(
+                        "SELECT cost_bound_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+                .isPositive();
+    }
+
+    private void assertGone(UUID report) {
+        assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
+                .isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM agent_run WHERE kind = 'DRAFT_REPORT' AND split_part(concurrency_key, ':', 2) = ?",
+                        UUID.class,
+                        report.toString()))
+                .isEmpty();
+    }
+
     private @Nullable String callState(UUID call) {
         return jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call);
     }
 
     /** The first model call of the report's draft. A sandbox already holds the run. */
-    private Supplier<UUID> openCall(UUID report, long model) {
+    private DraftCallFixture draftCall(UUID report, long model) {
         var draft = new ProductFeedbackDrafts.Subject(report, 1);
         var claim = Objects.requireNonNull(transactions.execute(status -> runs.claimSubject(
                                 AgentRunRef.INSTANCE_SCOPE, draft.key(), Set.of(AgentRunKind.DRAFT_REPORT))
                         .orElseThrow()))
                 .fence();
-        return () -> DraftCallFixture.open(beans, draft, claim, model);
+        return new DraftCallFixture(beans, draft, claim, model);
     }
 
     /** A person can send one report a minute. */
