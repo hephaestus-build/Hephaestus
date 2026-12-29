@@ -29,7 +29,7 @@ CREATE INDEX idx_review_step_feedback_history ON public.review_step
     WHERE reader_key IS NOT NULL AND content IS NOT NULL;
 
 CREATE FUNCTION public.person_review_feedback_calls()
-RETURNS TABLE (id uuid, workspace_id bigint, job_id uuid, asked_at timestamptz, content jsonb)
+RETURNS TABLE (id uuid, workspace_id bigint, job_id uuid, asked_at timestamptz, content jsonb, earlier_feedback jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT s.id, s.workspace_id, s.job_id, s.asked_at,
            jsonb_strip_nulls(jsonb_build_object(
@@ -37,7 +37,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
                'answer', s.content->'answer',
                'tokens', s.content->'tokens',
                'refusedAnswers', s.content->'refusedAnswers',
-               'failureReason', s.content->'failure'->'reason'))
+               'failureReason', s.content->'failure'->'reason')),
+           coalesce(s.content->'feedbackReader'->'history', '[]'::jsonb)
     FROM public.review_step s
     WHERE s.reader_id = public.current_owner_account() AND s.content IS NOT NULL
 $$;
@@ -91,6 +92,35 @@ END $$;
 REVOKE ALL ON FUNCTION public.clear_feedback_call_content() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER feedback_erases_call_content AFTER DELETE ON public.feedback
     FOR EACH ROW EXECUTE FUNCTION public.clear_feedback_call_content();
+
+CREATE FUNCTION public.feedback_call_export_changed() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', OLD.reader_id, NULL, NULL);
+    ELSE
+        PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', reader.reader_id, NULL, NULL)
+        FROM (SELECT DISTINCT deleted.reader_id FROM deleted_feedback_calls deleted
+              WHERE deleted.reader_id IS NOT NULL AND deleted.content IS NOT NULL ORDER BY 1) reader;
+    END IF;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.feedback_call_export_changed() FROM PUBLIC, hephaestus_app;
+
+CREATE TRIGGER review_step_deleted_exports AFTER DELETE ON public.review_step
+    REFERENCING OLD TABLE AS deleted_feedback_calls
+    FOR EACH STATEMENT EXECUTE FUNCTION public.feedback_call_export_changed();
+CREATE TRIGGER review_step_changed_exports AFTER UPDATE OF content ON public.review_step
+    FOR EACH ROW
+    WHEN (OLD.reader_id IS NOT NULL AND OLD.content IS NOT NULL AND (
+           NEW.content IS NULL OR OLD.reader_id IS DISTINCT FROM NEW.reader_id
+           OR (OLD.content ? 'asked' AND OLD.content->'asked' IS DISTINCT FROM NEW.content->'asked')
+           OR (OLD.content ? 'answer' AND OLD.content->'answer' IS DISTINCT FROM NEW.content->'answer')
+           OR (OLD.content ? 'tokens' AND OLD.content->'tokens' IS DISTINCT FROM NEW.content->'tokens')
+           OR (OLD.content ? 'refusedAnswers' AND OLD.content->'refusedAnswers' IS DISTINCT FROM NEW.content->'refusedAnswers')
+           OR (OLD.content->'failure' ? 'reason'
+               AND OLD.content->'failure'->'reason' IS DISTINCT FROM NEW.content->'failure'->'reason')))
+    EXECUTE FUNCTION public.feedback_call_export_changed();
         ]]></sql>
         <rollback><stop>Restore the verified backup from before the feedback writer switch.</stop></rollback>
     </changeSet>

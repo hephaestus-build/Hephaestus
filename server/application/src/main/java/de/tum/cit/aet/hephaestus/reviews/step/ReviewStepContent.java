@@ -44,12 +44,8 @@ public final class ReviewStepContent {
                 && value.path("quote").isString();
     }
 
-    public static Set<UUID> earlierFeedback(JsonNode readerPlan) {
-        return readerPlan
-                .path("history")
-                .valueStream()
-                .map(id -> UUID.fromString(id.asString()))
-                .collect(Collectors.toUnmodifiableSet());
+    public static Set<UUID> earlierFeedback(JsonNode history) {
+        return history.valueStream().map(id -> UUID.fromString(id.asString())).collect(Collectors.toUnmodifiableSet());
     }
 
     private static boolean isPlace(JsonNode value) {

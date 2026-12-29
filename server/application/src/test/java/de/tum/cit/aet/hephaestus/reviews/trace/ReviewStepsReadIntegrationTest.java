@@ -199,16 +199,44 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
 
-        var request = new PersonDataRequest();
-        request.setScopeJson(json.writeValueAsString(new PersonScope(erased, List.of(), List.of())));
-        var selected = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
-                Map.of("id", review.jobId().toString(), "workspace_id", Long.toString(workspace(scenario))))));
-        request.setSelectionsJson(json.writeValueAsString(Map.of("review_job", selected)));
-        request.startErasure(null);
-        transactions.executeWithoutResult(status -> entities.persist(request));
+        holdForErasure(erased, "review_job", review.jobId());
 
         assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
         notFound(ownStep(review, call));
+    }
+
+    @Test
+    void shouldLeaveAPrivateCallOutOfTheExportWhileItsEarlierFeedbackIsHeld() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, earlier, workspace(scenario), review.review().getId(), reader);
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, earlier, workspace(scenario), call);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        holdForErasure(erased, "feedback", earlier);
+
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+        notFound(ownStep(review, call));
+    }
+
+    private void holdForErasure(long erased, String store, UUID id) {
+        var request = new PersonDataRequest();
+        request.setScopeJson(json.writeValueAsString(new PersonScope(erased, List.of(), List.of())));
+        var selected = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("id", id.toString(), "workspace_id", Long.toString(workspace(scenario))))));
+        request.setSelectionsJson(json.writeValueAsString(Map.of(store, selected)));
+        request.startErasure(null);
+        transactions.executeWithoutResult(status -> entities.persist(request));
     }
 
     private JsonNode portableFeedbackCalls(long reader) {

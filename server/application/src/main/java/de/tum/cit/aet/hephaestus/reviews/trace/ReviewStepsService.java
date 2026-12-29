@@ -120,7 +120,8 @@ public class ReviewStepsService {
         var kept = step.content();
         if (kept == null || ownContents(step, frozenFeedbackJobs(List.of(step))) != ContentState.KEPT)
             throw unknown(stepId);
-        var history = ReviewStepContent.earlierFeedback(kept.path("feedbackReader"));
+        var history =
+                ReviewStepContent.earlierFeedback(kept.path("feedbackReader").path("history"));
         if (!removals.held(Removals.Held.FEEDBACK, history).isEmpty()) throw unknown(stepId);
         return detail(workspaceId, step, ContentState.KEPT);
     }

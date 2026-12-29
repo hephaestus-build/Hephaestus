@@ -134,7 +134,7 @@ class ReviewSteps {
             var plan = readerPlan(job, reader);
             if (plan != null) {
                 requireRecipient(plan.path("person").asLong());
-                var earlier = ReviewStepContent.earlierFeedback(plan);
+                var earlier = ReviewStepContent.earlierFeedback(plan.path("history"));
                 if (!feedback.holdEarlierFeedback(workspace, earlier)
                         || !removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier)
                                 .isEmpty()) throw refused("The reader's earlier feedback is no longer available.");
