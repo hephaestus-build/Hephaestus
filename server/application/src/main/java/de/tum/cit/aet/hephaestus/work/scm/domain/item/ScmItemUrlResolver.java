@@ -37,6 +37,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
         var work = address.get();
         var matches = items.atAddress(
                 workspaceId,
+                connection.get().connectionId(),
                 kind.name(),
                 server,
                 work.repositoryName(),

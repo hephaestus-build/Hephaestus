@@ -155,9 +155,20 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseToRestoreAnImportWithoutItsOriginalConnection() {
+        long workspace = workspace();
+        for (var kind : List.of("scm.repository", "docs.document")) {
+            var orphan = writer.upsert(new ItemRegistration(workspace, new ItemKind(kind), 1L, null, null));
+            assertThat(writer.remove(workspace, orphan.itemId(), Instant.now())).isTrue();
+            assertThat(writer.restore(workspace, orphan.itemId())).isFalse();
+            assertThat(writer.findSource(workspace, kind, 1L)).isEmpty();
+        }
+    }
+
+    @Test
     void shouldKeepIdentityAcrossRemoveAndRestore() {
         long workspace = workspace();
-        var registration = new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null);
+        var registration = new ItemRegistration(workspace, new ItemKind(ItemKind.CAPTURED_BOARD), 1L, null, null);
         var item = writer.upsert(registration);
         assertThat(writer.upsert(registration)).isEqualTo(item);
         assertThat(writer.remove(workspace, item.itemId(), Instant.now())).isTrue();
