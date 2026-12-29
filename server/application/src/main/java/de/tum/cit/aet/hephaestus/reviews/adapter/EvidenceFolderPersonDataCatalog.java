@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
@@ -19,7 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -91,7 +90,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
-    private final Removals removals;
+    private final ObjectProvider<PrivateFeedbackCalls> privateCalls;
     private final ObjectProvider<ReviewAttemptCustody> custody;
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
@@ -104,7 +103,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
-            Removals removals,
+            ObjectProvider<PrivateFeedbackCalls> privateCalls,
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
@@ -115,7 +114,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
-        this.removals = removals;
+        this.privateCalls = privateCalls;
         this.custody = custody;
         this.sandboxes = sandboxes;
         this.sessions = sessions;
@@ -272,9 +271,10 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                                 .filter(Objects::nonNull)
                                 .collect(Collectors.toSet());
                         var exported = new ArrayList<JsonNode>();
-                        for (var call : ownFeedbackCalls()) {
-                            if (calls.contains(call.path("id").asString())) exported.add(call);
-                        }
+                        if (frozenScope.accountId() != null && !calls.isEmpty())
+                            for (var call : ownFeedbackCalls(frozenScope.accountId())) {
+                                if (calls.contains(call.path("id").asString())) exported.add(call);
+                            }
                         selection.rows().stream()
                                 .filter(key -> key.columns().containsKey("job_id"))
                                 .forEach(key -> {
@@ -306,25 +306,26 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 });
     }
 
-    List<JsonNode> ownFeedbackCalls() {
-        record ExportedCall(UUID jobId, JsonNode content, Set<UUID> earlier) {}
+    List<JsonNode> ownFeedbackCalls(long accountId) {
+        record ExportedCall(UUID id, long workspace, JsonNode content) {}
         var calls = jdbc.query(
                 """
-                SELECT job_id,jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
-                                         'askedAt',asked_at,'content',content)::text,earlier_feedback::text
+                SELECT id,workspace_id,jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
+                                         'askedAt',asked_at,'content',content)::text
                 FROM public.person_review_feedback_calls() ORDER BY asked_at,id
                 """,
                 (rs, row) -> new ExportedCall(
                         rs.getObject(1, UUID.class),
-                        mapper.readTree(Objects.requireNonNull(rs.getString(2))),
-                        ReviewStepContent.earlierFeedback(mapper.readTree(Objects.requireNonNull(rs.getString(3))))));
-        var jobs = calls.stream().map(ExportedCall::jobId).collect(Collectors.toSet());
-        var held = removals.heldInSnapshot(Removals.Held.REVIEW_JOB, jobs);
-        var earlier = calls.stream().flatMap(call -> call.earlier().stream()).collect(Collectors.toSet());
-        var heldFeedback = removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier);
+                        rs.getLong(2),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(3)))));
+        var byWorkspace = calls.stream()
+                .collect(Collectors.groupingBy(
+                        ExportedCall::workspace, Collectors.mapping(ExportedCall::id, Collectors.toList())));
+        var visible = new HashMap<Long, Set<UUID>>();
+        byWorkspace.forEach((workspace, ids) ->
+                visible.put(workspace, privateCalls.getObject().readable(workspace, accountId, ids)));
         return calls.stream()
-                .filter(call ->
-                        !held.contains(call.jobId()) && call.earlier().stream().noneMatch(heldFeedback::contains))
+                .filter(call -> visible.getOrDefault(call.workspace(), Set.of()).contains(call.id()))
                 .map(ExportedCall::content)
                 .toList();
     }

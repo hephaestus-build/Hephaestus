@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -1240,7 +1241,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     namedJdbc,
                     mapper,
                     recordedWork,
-                    context.getBean(Removals.class),
+                    context.getBeanProvider(PrivateFeedbackCalls.class),
                     new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                     new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),

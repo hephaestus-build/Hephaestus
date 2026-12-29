@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -64,7 +64,7 @@ public class ReviewStepsService {
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
     private final CurrentDeveloperLookup developer;
-    private final Removals removals;
+    private final PrivateFeedbackCalls privateCalls;
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -98,13 +98,17 @@ public class ReviewStepsService {
         var workflows = shared ? List.<ReviewCallsDTO.WorkflowDTO>of() : steps.workflows(workspaceId, reviewId, shown);
         boolean stillShown =
                 practicesWithSteps(own.followed(workspaceId, itemId, reviewId)).containsAll(shown);
-        var held = frozenFeedbackJobs(feedback);
+        var privateIds = feedback.stream()
+                .filter(ReviewStepView::privateCall)
+                .map(ReviewStepView::id)
+                .toList();
+        var visible = privateIds.isEmpty() ? Set.<UUID>of() : privateCalls.readable(workspaceId, account, privateIds);
         return new ReviewCallsDTO(
                 reviewId,
                 ReviewContentState.SHOWN,
                 stillShown
                         ? found.stream()
-                                .map(step -> row(step, ownContents(step, held)))
+                                .map(step -> row(step, ownContents(step, visible)))
                                 .toList()
                         : List.of(),
                 stillShown ? workflows : List.of());
@@ -117,28 +121,13 @@ public class ReviewStepsService {
                 .findFirst()
                 .orElseThrow(() -> unknown(stepId));
         own.followed(workspaceId, itemId, reviewId);
-        var kept = step.content();
-        if (kept == null || ownContents(step, frozenFeedbackJobs(List.of(step))) != ContentState.KEPT)
-            throw unknown(stepId);
-        var history =
-                ReviewStepContent.earlierFeedback(kept.path("feedbackReader").path("history"));
-        if (!removals.held(Removals.Held.FEEDBACK, history).isEmpty()) throw unknown(stepId);
+        if (!privateCalls.readable(workspaceId, account, List.of(stepId)).contains(stepId)) throw unknown(stepId);
         return detail(workspaceId, step, ContentState.KEPT);
     }
 
-    private Set<UUID> frozenFeedbackJobs(Collection<ReviewStepView> calls) {
-        var jobs = calls.stream()
-                .filter(ReviewStepView::privateCall)
-                .map(ReviewStepView::jobId)
-                .collect(Collectors.toSet());
-        return removals.held(Removals.Held.REVIEW_JOB, jobs);
-    }
-
-    private static ContentState ownContents(ReviewStepView step, Set<UUID> held) {
+    private static ContentState ownContents(ReviewStepView step, Set<UUID> visible) {
         if (!step.hasContent()) return ContentState.DELETED;
-        return step.privateCall() && step.content() != null && !held.contains(step.jobId())
-                ? ContentState.KEPT
-                : ContentState.HIDDEN;
+        return visible.contains(step.id()) ? ContentState.KEPT : ContentState.HIDDEN;
     }
 
     /**

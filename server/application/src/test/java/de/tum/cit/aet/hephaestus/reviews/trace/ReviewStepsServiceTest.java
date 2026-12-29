@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -59,7 +59,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                mock(Removals.class));
+                mock(PrivateFeedbackCalls.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
         verify(steps).feedback(1L, id, null, 2L);
@@ -80,7 +80,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
                 developer(),
-                mock(Removals.class));
+                mock(PrivateFeedbackCalls.class));
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
@@ -138,7 +138,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
                 developer(),
-                mock(Removals.class));
+                mock(PrivateFeedbackCalls.class));
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -197,7 +197,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldHideTheReadersPrivateWordsWhileAnErasureHoldsTheirSource() {
+    void shouldHideTheReadersPrivateWordsWhenTheCallCannotBeRead() {
         var reviewId = UUID.randomUUID();
         var jobId = UUID.randomUUID();
         var callId = UUID.randomUUID();
@@ -233,8 +233,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.feedback(1L, reviewId, callId, 2L)).thenReturn(List.of(call));
         var own = mock(OwnItemTraceQueryService.class);
         when(own.followed(1L, 3L, reviewId)).thenReturn(page(ReviewStatus.RUNNING, List.of(), Map.of()));
-        var removals = mock(Removals.class);
-        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(jobId))).thenReturn(Set.of(jobId));
+        var privateCalls = mock(PrivateFeedbackCalls.class);
+        when(privateCalls.readable(1L, 2L, List.of(callId))).thenReturn(Set.of());
         var service = new ReviewStepsService(
                 mock(ReviewSummaryQueryService.class),
                 steps,
@@ -242,7 +242,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                removals);
+                privateCalls);
 
         assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
                 .singleElement()
@@ -296,7 +296,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ResultSourceAuthorization.class),
                 own,
                 developer(),
-                mock(Removals.class));
+                mock(PrivateFeedbackCalls.class));
     }
 
     private static FollowedItemTraceDTO page(

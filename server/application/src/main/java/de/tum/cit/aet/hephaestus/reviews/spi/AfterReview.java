@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
@@ -22,6 +23,9 @@ public interface AfterReview {
 
     /** Holds the earlier feedback that a journal call is about to record. */
     boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds);
+
+    /** The earlier practice-page feedback whose words this reader may still read. */
+    Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds);
 
     void store(
             AdmissionIdentity attempt,
