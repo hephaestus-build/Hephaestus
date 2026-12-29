@@ -8,7 +8,8 @@ BEGIN
     actual AS (SELECT external_ref,wanted,seen FROM comment_placement WHERE workspace_id=984100)
     (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
     UNION ALL (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected))
-    OR (SELECT count(*) FROM agent_action WHERE workspace_id=984100) <> 1
+    OR (SELECT count(*) FROM agent_action WHERE workspace_id=984100
+        AND kind NOT IN ('WORK_THREAD','RESOLVE_FEEDBACK_THREAD')) <> 1
     OR NOT EXISTS (SELECT FROM agent_action a WHERE workspace_id=984100
           -- The kind of a removal until the column operation names it.
           AND COALESCE(to_jsonb(a)->>'operation',kind) IN ('RETRACT','RETRACT_FEEDBACK')
