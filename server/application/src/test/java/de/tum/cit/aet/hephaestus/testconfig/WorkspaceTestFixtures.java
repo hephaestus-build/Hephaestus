@@ -340,12 +340,20 @@ public final class WorkspaceTestFixtures {
      * Creates an unsaved repository monitor.
      */
     public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(
+        return repositoryMonitor(
+                workspace,
                 workspace.getMembershipConnectionId() == null
                         ? sourceId(workspace.getId())
-                        : workspace.getMembershipConnectionId());
+                        : workspace.getMembershipConnectionId(),
+                nameWithOwner,
+                nativeId);
+    }
+
+    public static RepositoryToMonitor repositoryMonitor(
+            Workspace workspace, long connectionId, String nameWithOwner, long nativeId) {
+        RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(connectionId);
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         return monitor;

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -226,9 +227,17 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", workspace))
                         .isOne();
             case CONNECTION_REPLACED -> {
-                // A workspace has one token connection to GitHub, so the earlier one is erased first.
-                connections.deleteAll(connections.findByWorkspaceId(workspace));
-                connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
+                var previous = connections
+                        .findActive(workspace, IntegrationKind.GITHUB)
+                        .orElseThrow();
+                ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
+                connections.saveAndFlush(previous);
+                var replacement = new Connection(
+                        workspace,
+                        IntegrationKind.GITHUB,
+                        new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
+                ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
+                connections.saveAndFlush(replacement);
             }
         }
         ActionTestSupport.drain(executor, jdbc);
@@ -245,11 +254,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .containsEntry("started", false);
     }
 
-    private void connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
+    private long connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
         var connection = new Connection(workspace, kind, config);
         connection.setCredentials(new BearerToken("test-review-command-" + workspace, null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        return connections.saveAndFlush(connection).getId();
     }
 
     /**
@@ -633,9 +642,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         long author = linkIdentity(seed.account(), providerId);
 
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
-        connect(workspace.getId(), kind, config);
+        long connectionId = connect(workspace.getId(), kind, config);
 
-        var scenario = work.pullRequest(seed, provider, null);
+        var scenario = work.pullRequest(seed, provider, null, connectionId);
         long item = scenario.item().getId();
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);

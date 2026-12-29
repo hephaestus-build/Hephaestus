@@ -69,7 +69,7 @@ public class MonitoredPullRequestData {
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(author.getNativeId().toString());
         identities.saveAndFlush(identity);
-        return pullRequest(seed, provider, author);
+        return pullRequest(seed, provider, author, connection.getId());
     }
 
     /** Another pull request through the same repository connection and author. */
@@ -78,12 +78,16 @@ public class MonitoredPullRequestData {
         var first = pulls.findById(Objects.requireNonNull(seed.item().getSourceId()))
                 .orElseThrow();
         return pullRequest(
-                seed, Objects.requireNonNull(first.getRepository()), first.getAuthor(), first.getNumber() + 1);
+                seed,
+                Objects.requireNonNull(first.getRepository()),
+                first.getAuthor(),
+                first.getNumber() + 1,
+                Objects.requireNonNull(seed.item().getParentId()));
     }
 
-    /** {@code seed} on an open pull request of a monitored repository of {@code provider}, with no connection. */
+    /** An open pull request in a repository that the given connection monitors. */
     ReviewIntegrationData.Scenario pullRequest(
-            ReviewIntegrationData.Scenario seed, IdentityProvider provider, @Nullable User author) {
+            ReviewIntegrationData.Scenario seed, IdentityProvider provider, @Nullable User author, long connectionId) {
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -97,12 +101,20 @@ public class MonitoredPullRequestData {
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
-        return pullRequest(seed, repository, author, 1);
+                seed.workspace(), connectionId, repository.getNameWithOwner(), repository.getNativeId()));
+        var parent = items.importRoot(
+                new ItemRegistration(
+                        seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                connectionId);
+        return pullRequest(seed, repository, author, 1, parent.itemId());
     }
 
     private ReviewIntegrationData.Scenario pullRequest(
-            ReviewIntegrationData.Scenario seed, Repository repository, @Nullable User author, int number) {
+            ReviewIntegrationData.Scenario seed,
+            Repository repository,
+            @Nullable User author,
+            int number,
+            long parentId) {
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(repository.getProviderId());
@@ -120,10 +132,8 @@ public class MonitoredPullRequestData {
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull = pulls.saveAndFlush(pull);
-        var parent = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
         var item = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
         return new ReviewIntegrationData.Scenario(
                 seed.workspace(),
                 seed.account(),

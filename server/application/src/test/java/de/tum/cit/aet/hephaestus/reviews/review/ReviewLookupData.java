@@ -54,12 +54,13 @@ public class ReviewLookupData {
     /** The same mirrored work, monitored and indexed by another workspace with its own connection to the provider. */
     @Transactional
     public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
-        connect(workspace, type);
+        long connectionId = connect(workspace, type);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace,
+                connectionId,
                 mirrored.repository().getNameWithOwner(),
                 mirrored.repository().getNativeId()));
-        return register(workspace, mirrored, pullRequest);
+        return register(workspace, mirrored, pullRequest, connectionId);
     }
 
     /** A workspace whose only active connection is an Outline server, so no source provider answers for it. */
@@ -76,12 +77,18 @@ public class ReviewLookupData {
     /** Indexes mirrored work as the workspace's item, as the events of a sync do. */
     @Transactional
     public ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest) {
-        var parent = index.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.REPOSITORY,
-                mirrored.repository().getId(),
-                null,
-                null));
+        return register(workspace, mirrored, pullRequest, mirrored.connectionId());
+    }
+
+    private ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest, long connectionId) {
+        var parent = index.importRoot(
+                new ItemRegistration(
+                        workspace.getId(),
+                        ScmItemEvents.REPOSITORY,
+                        mirrored.repository().getId(),
+                        null,
+                        null),
+                connectionId);
         return index.upsert(new ItemRegistration(
                 workspace.getId(),
                 pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
@@ -94,7 +101,7 @@ public class ReviewLookupData {
         return type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
     }
 
-    private void connect(Workspace workspace, IdentityProviderType type) {
+    private long connect(Workspace workspace, IdentityProviderType type) {
         String server = server(type);
         var kind = IntegrationKind.fromName(type.name());
         ConnectionConfig config =
@@ -102,14 +109,14 @@ public class ReviewLookupData {
         var connection = new Connection(workspace.getId(), kind, config);
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        return connections.saveAndFlush(connection).getId();
     }
 
     /** Monitored, mirrored work that no event has indexed yet, as a sync leaves work another workspace mirrored. */
     @Transactional
     public Mirrored mirror(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
         String server = server(type);
-        connect(workspace, type);
+        long connectionId = connect(workspace, type);
         var provider = providers
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
@@ -126,7 +133,7 @@ public class ReviewLookupData {
         repository.setPushedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+                workspace, connectionId, repository.getNameWithOwner(), repository.getNativeId()));
         Issue work;
         if (pullRequest) {
             var pull = new PullRequest();
@@ -151,8 +158,8 @@ public class ReviewLookupData {
         String url = repository.getHtmlUrl() + route + work.getNumber();
         work.setHtmlUrl(url);
         work = issues.saveAndFlush(work);
-        return new Mirrored(monitor.getId(), repository, work.getId(), url);
+        return new Mirrored(monitor.getId(), connectionId, repository, work.getId(), url);
     }
 
-    public record Mirrored(long monitorId, Repository repository, long workId, String url) {}
+    public record Mirrored(long monitorId, long connectionId, Repository repository, long workId, String url) {}
 }
