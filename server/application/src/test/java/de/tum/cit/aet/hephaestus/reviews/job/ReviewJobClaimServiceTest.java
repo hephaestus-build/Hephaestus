@@ -57,7 +57,6 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
     private final ReviewPoolAdmission pools = mock(ReviewPoolAdmission.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewRunKind reviewRuns = mock(ReviewRunKind.class);
-    private final ReviewSavedObservations observations = mock(ReviewSavedObservations.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final AgentRunFence fence = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), 2);
     private final ReviewJobClaimService claims = new ReviewJobClaimService(
@@ -72,8 +71,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
             mock(ReviewJobTelemetry.class),
             pools,
             runs,
-            reviewRuns,
-            observations);
+            reviewRuns);
 
     @BeforeEach
     void readyToStart() {
@@ -179,14 +177,12 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
 
     @Test
     void shouldSealSavedObservationsIfTheAiChoiceChangedBeforeFeedback() {
-        when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+        when(assignments.readyForFeedbackOnly(eq(job), any())).thenReturn(true);
         when(permission.askBeforeClaim(job.run())).thenReturn(new Never(Why.AI_CHOICE, null));
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
-        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-        assertThat(job.getCancellationReason()).isNull();
-        verify(observations).seal(job, fence);
+        verify(reviewRuns).sealSaved(job, fence, ReviewStopReason.MODEL_UNAVAILABLE);
         verify(runs).end(fence, AgentRunStopReason.COMPLETED);
         verifyNoInteractions(budgets, pools, models);
     }
@@ -194,29 +190,43 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
     @Test
     void shouldSealSavedObservationsIfTheBudgetWasSpentBeforeFeedback() {
         when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+        when(assignments.readyForFeedbackOnly(eq(job), any())).thenReturn(true);
         when(assignments.hasSavedResults(job)).thenReturn(true);
         when(assignments.nothingOpen(eq(job), any())).thenReturn(true);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.EXHAUSTED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
-        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-        verify(observations).seal(job, fence);
+        verify(reviewRuns).sealSaved(job, fence, ReviewStopReason.BUDGET);
         verify(runs).end(fence, AgentRunStopReason.COMPLETED);
         verifyNoInteractions(pools, models);
+    }
+
+    @Test
+    void shouldGiveTheRetryLimitAsTheCauseWhenSavedObservationsCanBeSealed() {
+        when(runs.requireFacts(job.run())).thenReturn(RuntimeJobTestData.facts(job, 6));
+        when(assignments.hasSavedResults(job)).thenReturn(true);
+        when(assignments.readyForFeedbackOnly(eq(job), any())).thenReturn(true);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        verify(reviewRuns).sealSaved(job, fence, ReviewStopReason.TIMED_OUT);
+        verify(runs).end(fence, AgentRunStopReason.COMPLETED);
+        verifyNoInteractions(budgets, pools, models);
     }
 
     @Test
     void shouldCancelOnErasureEvenIfTheMeasurementsWereSaved() {
         when(policy.isJobSuppressed(job)).thenReturn(true);
         lenient().when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        lenient().when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+        lenient().when(assignments.readyForFeedbackOnly(eq(job), any())).thenReturn(true);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(job.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        verifyNoInteractions(observations, budgets, pools, models);
+        verify(reviewRuns, never()).sealSaved(any(), any(), any());
+        verifyNoInteractions(budgets, pools, models);
     }
 
     private void assertWaits() {

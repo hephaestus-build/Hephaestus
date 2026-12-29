@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -34,9 +35,10 @@ public class ReviewSavedObservations {
         return copies.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt());
     }
 
-    void seal(ReviewJob job, AgentRunFence fence) {
+    void seal(ReviewJob job, AgentRunFence fence, ReviewStopReason cause) {
         var attempt = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), fence.runId());
-        feedback.modelUnavailable(job.getWorkspaceId(), job.getReviewId());
+        // At the retry limit, settlement records a writing failure for the sealed observations.
+        if (cause != ReviewStopReason.TIMED_OUT) feedback.modelUnavailable(job.getWorkspaceId(), job.getReviewId());
         if (!admission.sealIfComplete(attempt)) throw new AdmissionConflictException();
     }
 
@@ -47,7 +49,7 @@ public class ReviewSavedObservations {
         var job = admission.ownedJob(attempt);
         if (!ReviewSandboxBinding.feedback(job.getConfigSnapshot()) || job.inputsErased())
             throw new ResultAdmissionService.StaleAttemptException();
-        seal(job, fence);
+        seal(job, fence, ReviewStopReason.MODEL_UNAVAILABLE);
         end.recordExecution(job);
         end.complete(job, fence);
     }

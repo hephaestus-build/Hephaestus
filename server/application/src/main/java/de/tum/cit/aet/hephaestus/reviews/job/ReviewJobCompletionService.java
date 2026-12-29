@@ -179,7 +179,7 @@ public class ReviewJobCompletionService {
                 outcome == RefusalOutcome.AUTHORITY_CHANGED || outcome == RefusalOutcome.PRACTICES_DISABLED;
         boolean sealed = ResultAdmissionService.isAdmitted(job);
         boolean savedBeforeRefusal =
-                !sealed && job.getStatus() == ReviewJobStatus.FAILED && authorityStopped && fullySaved(job);
+                !sealed && job.getStatus() == ReviewJobStatus.FAILED && authorityStopped && readyForFeedbackOnly(job);
         boolean admitted = sealed || savedBeforeRefusal;
         // A feedback claim clears the attempt clock. Saved measurements still prove that the review ran.
         boolean executionStarted = admitted || job.getExecutionStartedAt() != null;
@@ -344,10 +344,9 @@ public class ReviewJobCompletionService {
         return assignments.hasSavedResults(job);
     }
 
-    private boolean fullySaved(ReviewJob job) {
-        if (!keptResults(job)) return false;
+    private boolean readyForFeedbackOnly(ReviewJob job) {
         try {
-            return assignments.open(job).isEmpty();
+            return assignments.readyForFeedbackOnly(job, assignments.load(job));
         } catch (JobPreparationException missingAssignment) {
             return false;
         }

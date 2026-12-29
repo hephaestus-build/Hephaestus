@@ -60,8 +60,7 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewJobTelemetry.class),
                 poolAdmission(context, calls),
                 context.getBean(AgentRuns.class),
-                context.getBean(ReviewRunKind.class),
-                context.getBean(ReviewSavedObservations.class));
+                context.getBean(ReviewRunKind.class));
     }
 
     /**

@@ -193,6 +193,10 @@ public class ReviewJobAssignments {
         return hasSavedResults(job) && nothingOpen(job, assigned);
     }
 
+    boolean readyForFeedbackOnly(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return !assigned.isEmpty() && !assigned.getFirst().item().kind().isCapturedWork() && readyToSeal(job, assigned);
+    }
+
     /**
      * Whether the next attempt of the job needs no model call: each practice ended, or the job's capture decided that
      * it does not apply. An ended practice never opens again, and only an attempt with an open practice captures anew.

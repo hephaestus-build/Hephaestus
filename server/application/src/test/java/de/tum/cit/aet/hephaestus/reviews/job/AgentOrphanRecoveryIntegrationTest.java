@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -532,6 +533,88 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldCancelCapturedWorkWhenAuthorityEndsAfterItsObservationsAreSaved() {
+        UUID jobId = jobWithRun(
+                "saved-board",
+                Instant.now(),
+                0,
+                null,
+                ReviewJobStatus.RUNNING,
+                ReviewOrigin.REQUEST,
+                new ItemKind(ItemKind.CAPTURED_BOARD));
+        reviewedPerson(jobId);
+        var observed = saveResult(jobId, false);
+        var job = jobRepository.findById(jobId).orElseThrow();
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        transactionTemplate.executeWithoutResult(status -> {
+            reviewRuns.lock(job.run());
+            reviewRuns.refused(job.run(), fence.epoch(), ServingAnswer.EndReason.SWITCHED_OFF);
+            agentRuns.end(fence, AgentRunStopReason.AUTHORITY_CHANGED);
+        });
+        settle();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, observed.getReviewId()))
+                .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void shouldCancelWhenNobodyCanAttributeTheSourceOfASavedObservation() {
+        UUID jobId = jobWithRun(
+                "saved-unattributed",
+                Instant.now(),
+                0,
+                null,
+                ReviewJobStatus.RUNNING,
+                ReviewOrigin.REQUEST,
+                new ItemKind("fixture.unattributed"));
+        reviewedPerson(jobId);
+        var observed = saveResult(jobId, false);
+        var fence = RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        settle();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, observed.getReviewId()))
+                .isEqualTo("CANCELLED");
+        assertThat(jobRepository.findById(jobId).orElseThrow().getCancellationReason())
+                .isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
+    }
+
+    @Test
+    void shouldRecordFailedFeedbackAtTheRetryLimitAndKeepTheSavedObservation() {
+        int spent = agentRuns.capacity().reviewRetries() + 1;
+        UUID jobId = runningJobOwnedBy("saved-at-limit", Instant.now(), spent);
+        reviewedPerson(jobId);
+        var observed = saveResult(jobId, false);
+        var job = jobRepository.findById(jobId).orElseThrow();
+        expireLeasesOf("saved-at-limit");
+        reaper.reap();
+        fastForwardAvailableAt(jobId);
+        var subject = requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
+        var claims = reviewClaims(context.getBean(ReviewJobAssignments.class));
+        var failed = meterRegistry
+                .get(PracticeMetrics.REVIEW_FEEDBACK_FAILED)
+                .tag("reason", "WORKFLOW_FAILED")
+                .counter();
+        double before = failed.count();
+        transactionTemplate.executeWithoutResult(status -> {
+            var claim = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW));
+            assertThat(claims.claimLeased(claim.orElseThrow().fence())).isEmpty();
+        });
+        settle();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||feedback_writing FROM review WHERE id=?",
+                        String.class,
+                        observed.getReviewId()))
+                .isEqualTo("COMPLETE/FAILED");
+        assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
+        assertThat(failed.count()).isEqualTo(before + 1);
+    }
+
     /**
      * Every cause that ends the running review of a person's work, with what the review records. {@code change} takes the
      * workspace and the person. Only an admin's switch has a reason of its own: the review of a person has
@@ -854,6 +937,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
      * fixture freezes no assignment rows, so the claim reads the review's one assignment from a stub.
      */
     private ReviewJobClaimService reviewClaims() {
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        return reviewClaims(assignments);
+    }
+
+    private ReviewJobClaimService reviewClaims(ReviewJobAssignments assignments) {
         var policy = mock(ReviewMemberAiPolicy.class);
         SandboxReviewClaims.answering(policy, true);
         when(policy.route(any(), any()))
@@ -863,8 +952,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         UsageFundingSource.WORKSPACE,
                         DataHandlingTier.UNDECLARED,
                         ModelTarget.NONE)));
-        var assignments = mock(ReviewJobAssignments.class);
-        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var pools = LlmCallPermitsTestFixtures.idle();
@@ -880,8 +967,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewJobTelemetry.class),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns,
-                context.getBean(ReviewSavedObservations.class));
+                reviewRuns);
     }
 
     private ReviewAttemptResults results() {
@@ -1519,6 +1605,17 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             @Nullable ItemRef preparedWork,
             ReviewJobStatus status,
             ReviewOrigin origin) {
+        return jobWithRun(workerId, startedAt, attempt, preparedWork, status, origin, practice.getKind());
+    }
+
+    private UUID jobWithRun(
+            String workerId,
+            @Nullable Instant startedAt,
+            int attempt,
+            @Nullable ItemRef preparedWork,
+            ReviewJobStatus status,
+            ReviewOrigin origin,
+            ItemKind kind) {
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
 
@@ -1552,18 +1649,20 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,?,?,now()) RETURNING id",
                     Long.class,
                     workspace.getId(),
-                    practice.getKind().value(),
+                    kind.value(),
                     (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1));
             itemVersion = "fixture:one";
         } else {
             assertThat(preparedWork.workspaceId()).isEqualTo(workspace.getId());
-            assertThat(preparedWork.kind()).isEqualTo(practice.getKind());
+            assertThat(preparedWork.kind()).isEqualTo(kind);
             itemId = preparedWork.itemId();
             itemVersion = privateItemSource.pin(preparedWork, null).version().value();
         }
+        boolean board = kind.isCapturedWork();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,now(),'ITEM_REVISION',?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,"
+                        + " version_kind,audience,requested_by_id) VALUES"
+                        + " (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,now(),?,?,?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
@@ -1572,7 +1671,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
-                origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");
+                board ? "SUBMITTED_VERSION" : "ITEM_REVISION",
+                board ? "BOARD" : origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL",
+                board ? member() : null);
         var slots = List.of(new BoundModelSlot(
                 "review",
                 ModelKind.CHAT,

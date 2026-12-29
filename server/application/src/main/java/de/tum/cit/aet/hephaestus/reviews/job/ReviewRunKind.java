@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,6 +64,7 @@ public class ReviewRunKind implements RunOwner {
     private final ReviewEngines engines;
     private final ReviewJobLifecycleService lifecycle;
     private final ReviewPermission permission;
+    private final ReviewSavedObservations observations;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -72,7 +74,8 @@ public class ReviewRunKind implements RunOwner {
             ReviewStart reviewStart,
             ReviewEngines engines,
             ReviewJobLifecycleService lifecycle,
-            ReviewPermission permission) {
+            ReviewPermission permission,
+            ReviewSavedObservations observations) {
         this.jobs = jobs;
         this.runs = runs;
         this.assignments = assignments;
@@ -81,6 +84,7 @@ public class ReviewRunKind implements RunOwner {
         this.engines = engines;
         this.lifecycle = lifecycle;
         this.permission = permission;
+        this.observations = observations;
     }
 
     @Override
@@ -100,6 +104,19 @@ public class ReviewRunKind implements RunOwner {
         var check = engines.check(job.getWorkspaceId(), job.getReviewId());
         if (check == ReviewEngines.Check.BUSY) runs.defer(fence, AgentRuns.Deferral.LOCKED);
         return check != ReviewEngines.Check.SAME;
+    }
+
+    boolean writerRefusesAi(ReviewJob job) {
+        return observations.writerRefusesAi(job);
+    }
+
+    void sealSaved(ReviewJob job, AgentRunFence fence, ReviewStopReason cause) {
+        job.start(Instant.now());
+        job.setCallPoolId(null);
+        jobs.save(job);
+        observations.seal(job, fence, cause);
+        job.complete(Instant.now());
+        jobs.save(job);
     }
 
     /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
@@ -203,9 +220,15 @@ public class ReviewRunKind implements RunOwner {
         boolean erased = job.inputsErased()
                 || cause == ServingAnswer.EndReason.PERSON_GONE
                 || cause == ServingAnswer.EndReason.WORKSPACE_GONE;
-        if (erased && (ResultAdmissionService.isAdmitted(job) || assignments.hasSavedResults(job))) {
+        boolean unattributed = cause == ServingAnswer.EndReason.UNATTRIBUTED;
+        if (unattributed || (erased && (ResultAdmissionService.isAdmitted(job) || assignments.hasSavedResults(job)))) {
             job.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
-            job.cancel(ReviewJobCancellationReason.PERSON_DATA_ERASED, AUTHORITY_CHANGED, now);
+            job.cancel(
+                    unattributed
+                            ? ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN
+                            : ReviewJobCancellationReason.PERSON_DATA_ERASED,
+                    AUTHORITY_CHANGED,
+                    now);
             jobs.saveAndFlush(job);
             jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
             return;

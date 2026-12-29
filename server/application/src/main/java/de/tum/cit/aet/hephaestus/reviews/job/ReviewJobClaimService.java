@@ -71,7 +71,6 @@ public class ReviewJobClaimService {
     private final ReviewPoolAdmission poolAdmission;
     private final AgentRuns runs;
     private final ReviewRunKind reviewRuns;
-    private final ReviewSavedObservations observations;
 
     public ReviewJobClaimService(
             ReviewJobRepository jobRepository,
@@ -85,12 +84,10 @@ public class ReviewJobClaimService {
             ReviewJobTelemetry jobTelemetry,
             ReviewPoolAdmission poolAdmission,
             AgentRuns runs,
-            ReviewRunKind reviewRuns,
-            ReviewSavedObservations observations) {
+            ReviewRunKind reviewRuns) {
         this.jobRepository = jobRepository;
         this.runs = runs;
         this.reviewRuns = reviewRuns;
-        this.observations = observations;
         this.poolAdmission = poolAdmission;
         this.memberAiPolicy = memberAiPolicy;
         this.permission = permission;
@@ -258,7 +255,9 @@ public class ReviewJobClaimService {
         }
 
         if (why == Why.REQUESTER_LEFT)
-            return readyForFeedbackOnly(job, assigned) ? sealSaved(job, fence) : cancelLeft(job);
+            return assignments.readyForFeedbackOnly(job, assigned)
+                    ? sealSaved(job, fence, ReviewStopReason.MODEL_UNAVAILABLE)
+                    : cancelLeft(job);
 
         if (may == null) {
             if (!retriesExhausted(job, assignments.hasSavedResults(job))) return ClaimOutcome.BOARD_CHECK_FAILED;
@@ -279,7 +278,9 @@ public class ReviewJobClaimService {
         // One gate and one metric for each choice that keeps the models from the work. What staff see of the job
         // must not tell In-house from No AI, because the choice is private (ADR 0125 decision 1).
         if (why == Why.AI_CHOICE || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
-            return readyForFeedbackOnly(job, assigned) ? sealSaved(job, fence) : refuseMemberAi(job);
+            return assignments.readyForFeedbackOnly(job, assigned)
+                    ? sealSaved(job, fence, ReviewStopReason.MODEL_UNAVAILABLE)
+                    : refuseMemberAi(job);
         }
 
         // The workspace is paused or closing: the review waits, and no claim takes it before the workspace is back.
@@ -323,7 +324,7 @@ public class ReviewJobClaimService {
         if (programsOnly && !ReviewMethodVerifier.programsOnly(assigned)) return refuseUnavailableModel(job);
         boolean writesFeedback = retained && assignments.nothingOpen(job, assigned);
         var modelConfig = writesFeedback ? ReviewJob.feedbackModelConfig(snapshot) : snapshot;
-        if (writesFeedback && (modelConfig == null || observations.writerRefusesAi(job)))
+        if (writesFeedback && (modelConfig == null || reviewRuns.writerRefusesAi(job)))
             return claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE);
         boolean needsModel = writesFeedback || !programsOnly;
         ModelRoute budgetRoute =
@@ -436,27 +437,16 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    private boolean readyForFeedbackOnly(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return !assigned.isEmpty()
-                && !assigned.getFirst().item().kind().isCapturedWork()
-                && assignments.readyToSeal(job, assigned);
-    }
-
-    private TerminalClaim sealSaved(ReviewJob job, AgentRunFence fence) {
+    private TerminalClaim sealSaved(ReviewJob job, AgentRunFence fence, ReviewStopReason cause) {
         if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
-        job.start(Instant.now());
-        job.setCallPoolId(null);
-        jobRepository.save(job);
-        observations.seal(job, fence);
-        job.complete(Instant.now());
-        jobRepository.save(job);
+        reviewRuns.sealSaved(job, fence, cause);
         return new TerminalClaim(job, ReviewJobStatus.COMPLETED);
     }
 
     /** Claims an attempt that makes no model call: it withholds what its review still has open, with this cause. */
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, ReviewStopReason cause) {
-        if (readyForFeedbackOnly(job, assigned)) return sealSaved(job, fence);
+        if (assignments.readyForFeedbackOnly(job, assigned)) return sealSaved(job, fence, cause);
         String itemKind = assigned.getFirst().item().kind().value();
         if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         job.start(Instant.now());
