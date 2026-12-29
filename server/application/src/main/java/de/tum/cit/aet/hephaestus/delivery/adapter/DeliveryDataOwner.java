@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseActions;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesExportAdapter;

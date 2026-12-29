@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCata
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

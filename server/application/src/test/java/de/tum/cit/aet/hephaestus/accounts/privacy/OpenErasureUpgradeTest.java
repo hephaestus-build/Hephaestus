@@ -54,7 +54,7 @@ class OpenErasureUpgradeTest {
                 FROM (VALUES ('ERASING'), ('FAILED')) AS requests(state)
                 """, mapper.writeValueAsString(selections), mapper.writeValueAsString(receipts));
 
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
 
         var known = ErasureOrder.STEPS.stream().map(ErasureOrder.Step::store).toList();
         for (String state : List.of("ERASING", "FAILED")) {
