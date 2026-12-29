@@ -248,9 +248,8 @@ public class ResultAdmissionService {
      * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
      */
     private void logWithheld(ReviewJob sealed) {
-        JsonNode capture = sealed.getCapture();
-        if (capture == null || capture.path("withheld").isEmpty()) return;
-        JsonNode withheld = capture.path("withheld");
+        JsonNode withheld = Objects.requireNonNull(sealed.getCapture()).path("withheld");
+        if (withheld.isEmpty()) return;
         var practices = assignments.load(sealed).stream()
                 .collect(Collectors.toMap(
                         value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));

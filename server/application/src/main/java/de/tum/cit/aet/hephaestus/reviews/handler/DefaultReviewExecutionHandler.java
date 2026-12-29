@@ -507,7 +507,7 @@ public class DefaultReviewExecutionHandler {
                             }
                         } else if (read.need() == ReadNeed.COMPLETE
                                 && !available.readsAsComplete()
-                                && CapturedEvidence.entriesCutOff(available))
+                                && CapturedEvidence.entriesCutOff(available.limitations()))
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(
