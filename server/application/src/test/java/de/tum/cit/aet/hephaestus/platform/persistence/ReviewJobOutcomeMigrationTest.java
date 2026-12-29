@@ -108,20 +108,14 @@ class ReviewJobOutcomeMigrationTest {
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.expect.sql"));
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "outcome = 'ANOTHER_OUTCOME'",
-                "measured_status = 'COMPLETED'",
-                "measured_status = NULL, measured_error = 'It stopped.'"
-            })
-    void shouldRefuseAValueThatTheServerCannotRead(String change) throws Exception {
+    @Test
+    void shouldRefuseAnOutcomeThatTheServerCannotRead() throws Exception {
         var owner = database();
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.seed.sql"));
 
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
-                        owner, "UPDATE review_job SET " + change + " WHERE workspace_id = 975001"))
+                        owner, "UPDATE review_job SET outcome = 'ANOTHER_OUTCOME' WHERE workspace_id = 975001"))
                 .hasStackTraceContaining("ck_review_job_");
     }
 

@@ -68,10 +68,19 @@ async function check(practice: Practice) {
 					}),
 			),
 		);
-		const next = groups.flatMap((group, index) =>
-			group.filter((_, number) => kept[index]?.keep.includes(number) === true),
+		// A group whose agent failed goes on whole: nobody decided that its notes do not matter.
+		const next = groups.flatMap((group, index) => {
+			const choice = kept[index];
+			return choice ? group.filter((_, number) => choice.keep.includes(number)) : group;
+		});
+		const failed = kept.filter((choice) => choice === null).length;
+		log(
+			`${next.length} of ${notes.length} notes go on${
+				failed === 0
+					? ""
+					: `. The agent of ${failed} of ${groups.length} groups failed, so all their notes stay`
+			}`,
 		);
-		log(`${next.length} of ${notes.length} notes go on`);
 		if (next.length === notes.length) {
 			break;
 		}

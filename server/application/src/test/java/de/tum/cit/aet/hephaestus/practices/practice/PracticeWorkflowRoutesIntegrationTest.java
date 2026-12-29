@@ -101,7 +101,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.changedFields[*].field")
                 .isEqualTo(List.of("WORKFLOW"))
                 .jsonPath("$.choices[*].practiceKey")
-                .isEqualTo(List.of(slug, "verify"))
+                .isEqualTo(List.of(slug))
                 .jsonPath("$.targets[*].practiceSlug")
                 .isEqualTo(List.of(slug, "says-how-to-verify"))
                 .jsonPath("$.targets[1].before.id")

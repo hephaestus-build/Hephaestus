@@ -613,6 +613,31 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNameOnlyTheWriterThatIsThePersonInTheirExport() {
+        long own = Objects.requireNonNull(result.getDeveloperId());
+        asOwnerOfHistory(() -> {
+            jdbc.update(
+                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,by}','\"987654321\"') WHERE id=?",
+                    result.getId());
+            jdbc.update(
+                    "UPDATE problem SET citations=jsonb_set(citations,'{0,by}',to_jsonb(?::text)) WHERE result_id=?",
+                    Long.toString(own),
+                    result.getId());
+        });
+
+        var exported = export(account());
+
+        assertThat(exported.get("result")).singleElement().satisfies(row -> {
+            assertThat(row.at("/evidence/citations/0/quote").isString()).isTrue();
+            assertThat(row.at("/evidence/citations/0/by").isMissingNode()).isTrue();
+        });
+        assertThat(exported.get("problem"))
+                .singleElement()
+                .satisfies(row ->
+                        assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
+    }
+
+    @Test
     void shouldDeleteAResultThatNamesThePersonAndAlsoCopiedTheirWords() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);

@@ -46,9 +46,9 @@ final class ReviewCallSchema {
         "did":{"type":"array","items":{"type":"object"}},
         "answer":{},
         "places":{"type":"array","items":{"type":"object"}},
-        "refused":{"type":"array","items":{"type":"object","required":["at","answer","reason"],
+        "refused":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["at","answer","reason"],
           "properties":{"at":{"type":"integer"},"answer":{},"reason":{"type":"string"}}}},
-        "failure":{"type":["object","null"],"required":["reason","message","at"],"properties":{
+        "failure":{"type":["object","null"],"additionalProperties":false,"required":["reason","message","at"],"properties":{
           "reason":{"type":"string"},"message":{"type":"string"},"at":{"type":["string","null"]}}},
         "log":{"type":"array","items":{"type":"object"}},
         "facts":{"type":["object","null"]}

@@ -6,6 +6,7 @@
 The migration clears the table `review_step` and changes its columns.
 The previous release writes to columns that the migration removes.
 The calls of earlier reviews are no longer visible. Their results, feedback, model usage and cost stay.
+The migration also deletes the record of which sources an earlier review read for each result.
 
 To go back to the previous release, first restore the database from the restore point of this window.
 [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.

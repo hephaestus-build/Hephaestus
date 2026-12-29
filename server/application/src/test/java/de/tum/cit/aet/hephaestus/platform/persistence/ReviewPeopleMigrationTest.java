@@ -2,15 +2,42 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class ReviewPeopleMigrationTest {
+    private static final String CHANGELOG = "-feat-review-call-journal.xml";
+
+    /** The seed of the release upgrade test, on the schema before this change and on the present one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"before", "after"})
+    void shouldConvertTheSeededReviewsAndPracticeFromEitherRelease(String release) throws Exception {
+        var database = "before".equals(release)
+                ? PracticeMigrationFixture.historyBefore("prod", CHANGELOG)
+                : PracticeMigrationFixture.migratedDatabase("prod");
+        PracticeMigrationFixture.execute(database, seed("seed"));
+
+        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+
+        PracticeMigrationFixture.execute(database, seed("expect"));
+    }
+
+    private static String seed(String suffix) throws Exception {
+        try (var input = Objects.requireNonNull(ReviewPeopleMigrationTest.class.getResourceAsStream(
+                "/db/cutover-seeds/review-engine." + suffix + ".sql"))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     @Test
     void shouldEndAnOpenReviewWithoutDiscardingItsSavedResultOrInventingWorkflowFacts() throws Exception {
-        String changelog = "-feat-review-call-journal.xml";
-        var database = PracticeMigrationFixture.historyBefore("prod", changelog);
+        var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         NativePracticeFixture.seed(database, "result-parent.sql");
         PracticeMigrationFixture.execute(
                 database,
@@ -33,17 +60,19 @@ class ReviewPeopleMigrationTest {
                 CASE WHEN id::text LIKE '%14' THEN 'WITHHELD' WHEN status='COMPLETE' THEN 'DONE' ELSE status END,
                 CASE WHEN id::text LIKE '%14' THEN 'VERSION_UNAVAILABLE' END,'ITEM'
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
+            INSERT INTO account(id,display_name,status) VALUES(978009,'Gone','DELETED');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,result_id,detail)
             SELECT id,workspace_id,978004,item_id,item_kind,item_version,
                 CASE WHEN id::text LIKE '%12' THEN 'REUSED' ELSE 'STAGED' END,
                 CASE WHEN id::text LIKE '%12' THEN '00000000-0000-0000-0000-000000978021'::uuid END,
-                '{"developerId":978003}'::jsonb
+                jsonb_build_object('developerId',CASE WHEN id::text LIKE '%15' THEN 978009 ELSE 978003 END)
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
                 detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
-            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch)
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch,
+                reap_failures,reap_failed_at,reap_retry_at)
             VALUES('00000000-0000-0000-0000-000000978031',978001,'REVIEW','BACKGROUND','review:978013','LEASED',1,
-                now(),now()+interval '1 hour',1);
+                now(),now()+interval '1 hour',1,1,now(),now()+interval '1 minute');
             INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,ended_at,stop_reason,lease_epoch)
             VALUES('00000000-0000-0000-0000-000000978035',978001,'REVIEW','BACKGROUND','review:978013','ENDED',1,
                 now(),'DEADLINE',1);
@@ -57,7 +86,7 @@ class ReviewPeopleMigrationTest {
                 ('00000000-0000-0000-0000-000000978034',978001,'REVIEW','REVIEW_JOB',
                 '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978035',1,'CHAT','OPEN',now(),now());
             """);
-        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(CHANGELOG, 4));
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT r.state || '|' || j.status || '|' || e.call_state || '|' || e.pricing_state || '|' || e.unreported_calls
             FROM agent_run r JOIN review_job j ON j.run_id=r.id JOIN llm_usage_event e ON e.run_id=r.id
@@ -86,7 +115,7 @@ class ReviewPeopleMigrationTest {
                 .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody", "15|AUTHOR");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
-            """)).containsExactly("11", "12", "13", "15");
+            """)).as("no account that is gone").containsExactly("11", "12", "13");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id

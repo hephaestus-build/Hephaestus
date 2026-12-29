@@ -98,9 +98,9 @@ public class ReviewCompletion {
                     .put("reason", end.failure().name());
         } else {
             var receipt = output.save(job, end.results());
-            if (!receipt.withheldItems().isEmpty()) throw new StaleAttemptException();
             var review = assignments.review(job);
-            if (review.kind() == ReviewKind.ITEM) {
+            // A withheld practice keeps its reason, and the other practices of the attempt go on.
+            if (review.kind() == ReviewKind.ITEM && receipt.withheldItems().isEmpty()) {
                 var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
                 var expiry = review.evidenceExpiresAt();
                 if (expiry != null && expiry.isBefore(expires)) expires = expiry;

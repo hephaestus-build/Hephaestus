@@ -22,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -70,6 +71,9 @@ public class ReviewAnswerGate {
         } catch (AttemptFolderBusyException | UncheckedIOException busy) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "Try again when the captured work is ready.");
+        } catch (PessimisticLockingFailureException held) {
+            // Somebody changes a choice that the write must hold. The runner asks again.
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again when the review is ready.");
         } catch (CheckoutUnverifiedException unverified) {
             if (identity != null) captures.fail(identity, unverified);
             throw new StaleRunException(run.fence());

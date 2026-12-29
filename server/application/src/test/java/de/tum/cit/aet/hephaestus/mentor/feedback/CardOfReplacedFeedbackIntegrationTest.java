@@ -453,7 +453,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                         workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst()
                 .getId();
-        jdbc.update("UPDATE problem SET key = 'cover-failure' WHERE id = ?", problem);
+        jdbc.update("UPDATE problem SET identity = 'cover-failure' WHERE id = ?", problem);
         assertThat(answeredForALaterReview(problem)).isEmpty();
 
         disagree(disagreeWith(unread)).isOk();

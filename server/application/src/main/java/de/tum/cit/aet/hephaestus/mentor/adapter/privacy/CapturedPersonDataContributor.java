@@ -16,10 +16,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Retained product custody keeps exact-person selection independent of runtime receipt lifetime. */
 final class CapturedPersonDataContributor implements PersonDataCatalog.Store, PersonConversationRedactionSeeds {
@@ -79,9 +81,17 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
                 .map(row -> {
                     var reference = row.path(ownerColumn);
                     boolean own = reference.isString() && owned.contains(UUID.fromString(reference.asString()));
-                    return own ? row : metadata(row, keys);
+                    return own ? withoutOtherWriters(row, accountId) : metadata(row, keys);
                 })
                 .toList();
+    }
+
+    /** A citation names who wrote the quoted words by their account. An export names only the person's own account. */
+    private static JsonNode withoutOtherWriters(JsonNode row, @Nullable Long accountId) {
+        for (var quoted : row.findParents("quote"))
+            if (quoted instanceof ObjectNode citation
+                    && !Objects.toString(accountId).equals(citation.path("by").asString(""))) citation.remove("by");
+        return row;
     }
 
     private JsonNode metadata(JsonNode row, Set<String> keys) {

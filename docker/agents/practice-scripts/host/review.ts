@@ -87,6 +87,12 @@ export const runReview: RunReview = async (input, outside) => {
 		ordinal.set(key, count + 1);
 		return hash(canonicalJson([key, count]));
 	}
+	function countCall() {
+		calls += 1;
+		if (calls > Math.min(1000, input.limits.calls)) {
+			throw errorWith({ reason: "LIMIT", message: "The review reached its limit of calls." });
+		}
+	}
 	interface Frame {
 		practices: readonly Practice[];
 		people: readonly Person[];
@@ -126,10 +132,7 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 		const phase = phaseOf(message, request.phase);
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
-		calls += 1;
-		if (calls > Math.min(1000, input.limits.calls)) {
-			throw errorWith({ reason: "LIMIT", message: "The review reached its agent limit." });
-		}
+		countCall();
 		const effort =
 			request.effort === undefined
 				? (modelSpec.efforts.at(-1) ?? null)
@@ -343,6 +346,7 @@ export const runReview: RunReview = async (input, outside) => {
 		if (request.op !== "workflow") {
 			throw new Error("Expected a workflow.");
 		}
+		countCall();
 		const { name, args, schema } = request;
 		const practices =
 			request.practices?.map((key) => {

@@ -64,6 +64,12 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnServerRole
 public class ReviewAnswers {
+    /** The limits of {@code lib/result.ts}, which has an agent correct its answer before it gets here. */
+    private static final int MAX_WHAT_CHARS = 1_000;
+
+    private static final int MAX_WHY_CHARS = 2_900;
+    private static final int MAX_REASON_CHARS = 4_000;
+
     private final Map<ItemKind, CitationVerifier> verifiers;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
@@ -242,17 +248,19 @@ public class ReviewAnswers {
             var missing = new ArrayList<String>();
             for (var problem : result.findings()) {
                 if (problem.missing() != null) missing.add(masked(problem.missing()));
+                String what = within(masked(problem.what()), MAX_WHAT_CHARS, "what is seen");
+                String why = within(explanation(assignment, problem.why()), MAX_WHY_CHARS, "why it matters");
                 problems.add(new ProblemCandidate(
                         problems.size(),
                         null,
                         problem.severity(),
-                        masked(problem.what()),
-                        explanation(assignment, problem.why()),
+                        summary(what),
+                        what.equals(summary(what)) ? why : what + "\n\n" + why,
                         problem.evidence().stream().map(this::locate).toList(),
                         new StateBasis(""),
                         null));
             }
-            var reason = masked(result.reason());
+            var reason = within(masked(result.reason()), MAX_REASON_CHARS, "the reason");
             var example = result.example();
             var evidence = new ResultEvidence(
                     result.citations().stream().map(this::locate).toList(),
@@ -366,19 +374,24 @@ public class ReviewAnswers {
                                 ? "Quote text from the captured work at " + path + "."
                                 : "Quote the captured line “" + actualLine.get() + "”.");
             var occurrence = onLine.isEmpty() ? matches.getFirst() : onLine.getFirst();
+            // The same words can stand in two messages or on two cards. Without the right line nobody knows which was meant.
+            boolean onePlace = onLine.isEmpty() ? matches.size() == 1 : onLine.size() == 1;
             var citation = occurrence.citation();
             String by = null;
             String changed = null;
             if (verifier != null) {
                 var check = domainCheck(List.of(citation));
-                var anchor = verifier.verify(check).anchors().get(0);
-                if (anchor != null) citation = citation.withAnchor(anchor);
+                var verdict = verifier.verify(check);
+                if (!verdict.refusals().isEmpty())
+                    throw refuse(verdict.refusals().getFirst().message());
+                var anchor = verdict.anchors().get(0);
+                if (anchor != null && onePlace) citation = citation.withAnchor(anchor);
                 if (change != null)
                     changed = !verifier.hasChangedLine(check)
                             ? "unchanged"
                             : citation.side() == CitationSide.OLD ? "removed" : "added";
                 var input = ReviewInputFiles.fromCapture(mapper, files.capture());
-                if (input != null) {
+                if (input != null && onePlace) {
                     var writer = verifier.writer(citation, occurrence.offset(), this::readRecord);
                     if (writer != null)
                         for (var person : input.path("people"))
@@ -387,7 +400,7 @@ public class ReviewAnswers {
                 }
             }
             citation = citation.located(changed, by, value.call());
-            String writer = writerLabel(occurrence);
+            String writer = onePlace ? writerLabel(occurrence) : null;
             if (writer != null) writerLabels.put(citation, writer);
             verified.put(value, citation);
             return citation;
@@ -561,6 +574,11 @@ public class ReviewAnswers {
                 reason == null || reason.isBlank()
                         ? summary(practice.definition().criteria())
                         : reason);
+    }
+
+    private static String within(String value, int limit, String part) {
+        if (value.length() > limit) throw refuse("Shorten " + part + " to " + limit + " characters.");
+        return value;
     }
 
     private static String summary(String reason) {

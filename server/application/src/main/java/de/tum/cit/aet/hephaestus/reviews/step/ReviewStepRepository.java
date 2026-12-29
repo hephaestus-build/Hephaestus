@@ -130,9 +130,9 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("""
         SELECT count(*) FROM review_step s
         JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
-        WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId AND s.kind='AGENT'
+        WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
         """)
-    long countAgents(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    long countCalls(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery("""
         SELECT EXISTS (

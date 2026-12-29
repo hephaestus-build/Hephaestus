@@ -176,7 +176,10 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
                 , FALSE) AS "boardReview"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
-        LEFT JOIN LATERAL public.review_people(v.workspace_id,v.id) person ON true
+        LEFT JOIN LATERAL (
+            SELECT DISTINCT held.account_id FROM review_practice p
+            LEFT JOIN public.review_people(v.workspace_id,v.id) held ON held.role = p.about
+            WHERE p.workspace_id = v.workspace_id AND p.review_id = v.id AND p.status <> 'WITHHELD') person ON true
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
             AND NOT (""" + BoardReviews.REVIEW_V + """
                      AND v.requested_by_id IS NULL)

@@ -176,7 +176,7 @@ final class McpTrialCodes {
             case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
             case ReviewWithholdings.MODEL_PURPOSE_UNKNOWN -> Step.UNKNOWN_MODEL_PURPOSE;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
-            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
+            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE, ReviewWithholdings.EARLIER_RESULT -> Step.TRY_AGAIN;
             default -> Step.OTHER;
         };
     }
