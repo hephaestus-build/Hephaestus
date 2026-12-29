@@ -171,22 +171,6 @@ class LlmProxyService {
             HttpServletResponse response,
             HttpHeaders incomingHeaders,
             byte @Nullable [] body) {
-        return proxy(request, response, incomingHeaders, body, null);
-    }
-
-    /**
-     * Serves a sandbox's streamed model call. A call without streaming stays silent until the whole answer is ready.
-     * The silence limit could cut off a long generation. The capability probe runs within that limit and calls
-     * {@link #serve} directly.
-     *
-     * @param capture receives a copy of each chunk of a streamed answer, before the client does
-     */
-    public @Nullable ResponseEntity<?> proxy(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            HttpHeaders incomingHeaders,
-            byte @Nullable [] body,
-            @Nullable Consumer<byte[]> capture) {
         ProxyRouting routing = authenticatedRouting();
         ResponseEntity<String> rejected = validateSafeSurface(request);
         if (rejected != null) return rejected;
@@ -203,7 +187,7 @@ class LlmProxyService {
             return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.AI_CHOICE, ProxyRefusals.AI_CHOICE_REFUSED);
         if (!requestsStream(body))
             return refusals.of(HttpStatus.BAD_REQUEST, ProxyRefusal.NOT_STREAMED, NOT_STREAMED_MESSAGE);
-        return serve(routing, protocol, response, incomingHeaders, body, capture);
+        return serve(routing, protocol, response, incomingHeaders, body, null);
     }
 
     /**
@@ -420,6 +404,16 @@ class LlmProxyService {
         return !now.plus(asked).isAfter(absorbUntil);
     }
 
+    private ResponseEntity<String> sendRefusal(ProxyRouting routing, ProxyRoutingService.ModelRequestRefused refused) {
+        if (refused.busy()) return refusals.busy();
+        if (routingService.decidesAtSend(routing)) {
+            // The fence refuses the call. A fresh policy read can explain why, but cannot allow it to go.
+            ResponseEntity<String> reason = refusals.now(routing);
+            return reason == null ? refusals.busy() : reason;
+        }
+        return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+    }
+
     private @Nullable ResponseEntity<?> forward(
             ProxyRouting routing,
             LlmApiProtocol protocol,
@@ -432,7 +426,6 @@ class LlmProxyService {
         if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
         // Before the scan lock, so a call past the cap holds no thread while the attempt's previous call runs.
         if (call.isOverCap()) {
-            // A refused client asks again each second, so the counter carries the signal, not this line.
             log.debug(
                     "Model call refused, its attempt has its most calls in flight: principal={}",
                     routing.principalDescription());
@@ -442,6 +435,17 @@ class LlmProxyService {
                     .header(HttpHeaders.RETRY_AFTER, "1")
                     .header(REFUSAL_HEADER, ProxyRefusal.CALLS_IN_FLIGHT.name())
                     .body("This attempt already has its most model calls in flight.");
+        }
+        if (routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB) {
+            try {
+                var fence = routingService.sendFence(routing);
+                // Only the fence at the send can authorize it.
+                if (fence != null) fence.accept(() -> {});
+            } catch (ProxyRoutingService.ModelRequestRefused refused) {
+                return sendRefusal(routing, refused);
+            } catch (RuntimeException failure) {
+                return refusals.fenceCheckFailed(routing, failure);
+            }
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
         var session = routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB
@@ -727,24 +731,13 @@ class LlmProxyService {
                 if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
                     row.notSent();
-                    if (refused.busy()) return refusals.busy();
-                    if (routingService.decidesAtSend(routing)) {
-                        // The fence said only that the call may not go. This asks for the reason that the run records.
-                        // It never lets the call go: when nothing refuses any more, the caller asks again.
-                        ResponseEntity<String> reason = refusals.now(routing);
-                        return reason == null ? refusals.busy() : reason;
-                    }
-                    return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+                    return sendRefusal(routing, refused);
                 }
                 if (e instanceof FenceFailed failed) {
                     // No byte left, so the provider's health takes no failure from it and the row keeps no cost bound.
                     permit.released();
                     row.notSent();
-                    log.warn(
-                            "The last check before a model request failed for principal {}: reason={}",
-                            routing.principalDescription(),
-                            failed.failure.getClass().getSimpleName());
-                    return ResponseEntity.status(502).body("The server could not check whether this call may go.");
+                    return refusals.fenceCheckFailed(routing, failed.failure);
                 }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.
@@ -1230,12 +1223,6 @@ class LlmProxyService {
             case TIMED_OUT, UPSTREAM_IDLE -> "stalled";
             case STREAM_FAILED -> "error";
         };
-    }
-
-    /** As {@link ProxyRefusals#policy}, for a recorded answer served again: its tool calls could still publish. */
-    @Nullable
-    ResponseEntity<String> replayRefusal() {
-        return refusals.policy(authenticatedRouting());
     }
 
     /** Narrow on purpose: a blanket retry on 4xx would double every bad request the runner makes. */

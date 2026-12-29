@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.contract.Message;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -73,10 +73,7 @@ public class CommandAnswers {
                         .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
                         .toList();
         if (canFollow(onWork)) return;
-        boolean failed =
-                ReviewFeedbackRead.reason(record.map(ReviewFeedback::getReason).orElse(null), false)
-                        == Outcome.NOT_WRITTEN;
-        reply(workspace, ended.itemId(), ended.command(), text(ended, failed));
+        reply(workspace, ended.itemId(), ended.command(), text(ended));
     }
 
     /** Whether feedback is posted, can still be posted, or gave its place to newer feedback on the same work. */
@@ -86,13 +83,12 @@ public class CommandAnswers {
                         row -> row.getState() != FeedbackState.WITHHELD || LIFTED_LATER.contains(row.getStopReason()));
     }
 
-    private static String text(FeedbackReviews.CommentedReview ended, boolean failed) {
+    private static String text(FeedbackReviews.CommentedReview ended) {
         String work = work(ended.command().kind());
         return switch (ended.did()) {
-            case REVIEWED, WRITING_UNCONFIRMED ->
-                failed && ended.did() == FeedbackReviews.CommentedReview.Did.REVIEWED
-                        ? "Hephaestus reviewed this " + work + " but could not write its comment."
-                        : "Hephaestus reviewed this " + work + " and has no comment to post here.";
+            case REVIEWED ->
+                "The review of this " + work
+                        + " has ended. If you’re the author, you can check for feedback in Hephaestus.";
             case NOT_REVIEWED ->
                 "Hephaestus could not review this " + work + " this time, so it has no new feedback."
                         + " The review in Hephaestus says why.";
@@ -143,7 +139,7 @@ public class CommandAnswers {
         String tool = command.kind().name();
         String comment = Long.toString(command.commentId());
         messages.want(new Message(
-                "review-command:" + workspaceId + ":" + tool + ":" + comment,
+                DeliveryKeys.reviewCommandKey(workspaceId, tool, comment),
                 workspaceId,
                 new Message.Place(tool, itemId, address, comment),
                 text));

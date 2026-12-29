@@ -44,7 +44,7 @@ public class ReviewEngines {
 
     /**
      * Records the build at the first real start, including the inventory of a scan, under the parent lock. A later start
-     * keeps it: {@link #check} ended a review of another build before, and a sealed one composes on any build.
+     * keeps it: {@link #check} ends an unfinished review that another build started. Feedback for an item goes before its seal.
      */
     void pin(Review review) {
         if (review.getEngineBuild() != null) return;
@@ -69,7 +69,7 @@ public class ReviewEngines {
         var locked = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (locked.getStatus().isTerminal()) locked.stopResumed();
         else closure.close(locked, ReviewStatus.CANCELLED, ReviewStopReason.ENGINE_CHANGED, clock.instant());
-        closure.stopComposition(locked);
+        closure.stopOpenFeedback(locked);
         return Check.ENDED;
     }
 }

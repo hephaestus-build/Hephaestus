@@ -2,7 +2,9 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import {
+	callDetails,
 	callJournal,
+	reviewCall,
 	reviewCalls,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
@@ -215,5 +217,56 @@ export const RequestStatus = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The review is running.")).toBeVisible();
 		await expect(canvas.queryByText(/Observations appear/u)).not.toBeInTheDocument();
+	},
+});
+
+export const FeedbackWritingFailed = meta.story({
+	args: {
+		detail: {
+			status: "ready",
+			data: { ...trace, live: { ...trace.live, feedbackWriting: "FAILED" } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No feedback was written for this review.")).toBeVisible();
+	},
+});
+
+export const PersonalFeedbackFailed = meta.story({
+	args: {
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				review: {
+					...trace.review,
+					feedbackAfterReview: { work: "FEEDBACK", personal: "NOT_WRITTEN" },
+				},
+				live: { ...trace.live, feedbackWriting: "FAILED" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus could not write your personal feedback."),
+		).toBeVisible();
+	},
+});
+
+const privateCall = reviewCall("Write practice page feedback");
+export const OwnFeedbackCall = meta.story({
+	args: {
+		calls: { status: "ready", journal: callJournal(trace.review.id, [privateCall]) },
+		callDetail: {
+			selected: privateCall.id,
+			onSelect: fn(),
+			state: { status: "ready", call: callDetails(privateCall) },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("button", { name: "Call details for Write practice page feedback" }),
+		).toBeVisible();
 	},
 });

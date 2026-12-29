@@ -67,6 +67,19 @@ export type Workflow = (input: {
 	args?: Json;
 }) => Promise<Result | readonly Result[]>;
 
+export interface FeedbackReader {
+	readonly id: string;
+	readonly person: string;
+	readonly place: "WORK" | "PAGE";
+}
+
+/** The host supplies the reader's data to the agent and keeps its answer. */
+export type FeedbackWorkflow = (input: { readers: readonly FeedbackReader[] }) => Promise<void>;
+
+export interface ReaderOptions {
+	reader: string;
+}
+
 /** Captured work that fits one agent. The host adds its text to the prompt, so the host knows what an agent got. */
 export interface Part {
 	readonly title: string;
@@ -97,6 +110,7 @@ export type Check<T> = (answer: T) => string | undefined;
 
 /** One agent with its own context. It throws when the agent does not answer: a failure is never an empty answer. */
 export interface Agent {
+	(prompt: string, options: ReaderOptions & { schema: z.ZodType }): Promise<null>;
 	(prompt: string, options?: AgentOptions): Promise<string>;
 	<S extends z.ZodType>(
 		prompt: string,

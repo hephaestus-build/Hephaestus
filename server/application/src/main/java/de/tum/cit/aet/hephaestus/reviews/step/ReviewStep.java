@@ -93,6 +93,12 @@ public class ReviewStep {
     @Column(name = "ended_at")
     private @Nullable Instant endedAt;
 
+    @Column(name = "reader_id")
+    private @Nullable Long readerId;
+
+    @Column(name = "reader_key")
+    private @Nullable UUID readerKey;
+
     /** All the words of a call. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

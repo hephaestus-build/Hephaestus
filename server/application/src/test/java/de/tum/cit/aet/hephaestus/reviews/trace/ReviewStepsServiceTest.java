@@ -21,7 +21,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -57,10 +59,12 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 people,
                 mock(ResultSourceAuthorization.class),
                 own,
+                developer(),
+                mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
-        verifyNoInteractions(steps);
+        verify(steps).feedback(1L, id, null, 2L);
     }
 
     @Test
@@ -77,6 +81,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
+                mock(CurrentDeveloperLookup.class),
+                mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class));
 
         assertThat(service.ofReview(1L, id, 2L))
@@ -123,7 +129,9 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 null,
                 0,
                 null,
-                content);
+                content,
+                false,
+                true);
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
@@ -132,6 +140,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
+                mock(CurrentDeveloperLookup.class),
+                mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class));
 
         var opened = service.one(1L, id, call, 2L);
@@ -190,6 +200,64 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThat(own(steps, own).ofOwnReview(1L, 3L, id).calls()).isEmpty();
     }
 
+    @Test
+    void shouldHideTheReadersPrivateWordsWhenTheCallCannotBeRead() {
+        var reviewId = UUID.randomUUID();
+        var jobId = UUID.randomUUID();
+        var callId = UUID.randomUUID();
+        var content = new JsonMapper().createObjectNode().put("label", "Earlier private text");
+        var call = new ReviewStepView(
+                callId,
+                jobId,
+                "a".repeat(64),
+                0,
+                null,
+                ReviewStepKind.AGENT,
+                List.of(),
+                null,
+                ReviewStepView.Model.STRONG,
+                null,
+                ReviewStepView.Effort.MEDIUM,
+                ReviewStepView.State.SUCCEEDED,
+                Instant.now(),
+                Instant.now(),
+                Instant.now(),
+                1,
+                0,
+                0,
+                0,
+                null,
+                0,
+                null,
+                content,
+                true,
+                true);
+        var steps = mock(ReviewStepQuery.class);
+        when(steps.feedback(1L, reviewId, null, 2L)).thenReturn(List.of(call));
+        when(steps.feedback(1L, reviewId, callId, 2L)).thenReturn(List.of(call));
+        var own = mock(OwnItemTraceQueryService.class);
+        when(own.followed(1L, 3L, reviewId)).thenReturn(page(ReviewStatus.RUNNING, List.of(), Map.of()));
+        var privateCalls = mock(PrivateFeedbackCalls.class);
+        when(privateCalls.readable(1L, 2L, List.of(callId))).thenReturn(Set.of());
+        var service = new ReviewStepsService(
+                mock(ReviewSummaryQueryService.class),
+                steps,
+                mock(ReviewItemRepository.class),
+                mock(ResultSourceAuthorization.class),
+                own,
+                developer(),
+                privateCalls,
+                mock(SavedTrialInputs.class));
+
+        assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
+                .singleElement()
+                .satisfies(shown -> {
+                    assertThat(shown.contentState()).isEqualTo(ContentState.HIDDEN);
+                    assertThat(shown.label()).isNull();
+                });
+        assertThatThrownBy(() -> service.oneOwn(1L, 3L, reviewId, callId)).isInstanceOf(EntityNotFoundException.class);
+    }
+
     private static ReviewStepView step() {
         return new ReviewStepView(
                 UUID.randomUUID(),
@@ -214,7 +282,15 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 null,
                 0,
                 null,
-                null);
+                null,
+                false,
+                false);
+    }
+
+    private static CurrentDeveloperLookup developer() {
+        var developer = mock(CurrentDeveloperLookup.class);
+        when(developer.currentDeveloperIdElseThrow()).thenReturn(2L);
+        return developer;
     }
 
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
@@ -224,6 +300,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 own,
+                developer(),
+                mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class));
     }
 
@@ -244,6 +322,6 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewRefDTO.class),
                 List.of(),
                 results,
-                new ReviewLiveDTO(status, false, null, rows));
+                new ReviewLiveDTO(status, false, null, rows, null));
     }
 }

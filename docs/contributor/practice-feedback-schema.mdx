@@ -141,11 +141,11 @@ Composite foreign keys enforce the same workspace and developer on both parents.
 A problem reference must belong to the named result.
 A developerless result cannot support feedback.
 
-`review.checks.feedbackComposition` retains each feedback proposal's exact support per copy and its quiet decisions with prior-advice witness IDs.
-The same record retains the primary result and any explicit conversation replacement target.
+`review.checks.feedbackComposition` retains each piece's support per copy and its primary result.
+Records from earlier releases can also retain quiet decisions, prior advice and a conversation replacement target.
 Preparation rejects a replay that changes this record.
 For a public piece, the record also retains the publication context that the history read issued.
-The server sets it from the preparation request, and the composer cannot set it.
+The server sets it when it reads the earlier feedback for a call on the work.
 These records share the review's existing JSON limit and require no additional table.
 
 The runtime passes practice-page title, body and next step through the practices SPI.

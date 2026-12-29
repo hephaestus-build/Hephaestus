@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ReviewJobOutputsAdapter implements ReviewJobOutputs {
     private final ReviewJobRepository jobs;
-    private final ReviewCompositionBasisRepository bases;
     private final OwnerScope owners;
 
     @Override
@@ -32,8 +31,6 @@ class ReviewJobOutputsAdapter implements ReviewJobOutputs {
     public int clearSettled(long workspaceId, Collection<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return 0;
         var ids = reviewIds.toArray(UUID[]::new);
-        return jobs.clearSettledOutputs(workspaceId, ids)
-                + Math.toIntExact(jobs.clearSteps(workspaceId, ids))
-                + bases.deleteOfSettledJobs(workspaceId, ids);
+        return jobs.clearSettledOutputs(workspaceId, ids) + Math.toIntExact(jobs.clearSteps(workspaceId, ids));
     }
 }

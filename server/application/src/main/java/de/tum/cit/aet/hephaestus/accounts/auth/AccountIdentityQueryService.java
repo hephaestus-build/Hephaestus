@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityAttributes;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,13 +89,26 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> linkedServers(long accountId, IdentityProviderType type) {
+        return activeLinks(accountId)
+                .filter(link -> link.providerTeamId().isEmpty()
+                        && type.name().equals(providerRegistry.providerTypeName(link.providerId())))
+                .map(link -> providerRegistry.providerServerUrl(link.providerId()))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<IdentityView> activeLinksForAccount(Long accountId) {
         if (accountId == null) {
             return List.of();
         }
-        return identityRepository.findActiveByAccountId(accountId).stream()
-                .map(this::toView)
-                .toList();
+        return activeLinks(accountId).toList();
+    }
+
+    private Stream<IdentityView> activeLinks(long accountId) {
+        return identityRepository.findActiveByAccountId(accountId).stream().map(this::toView);
     }
 
     @Override

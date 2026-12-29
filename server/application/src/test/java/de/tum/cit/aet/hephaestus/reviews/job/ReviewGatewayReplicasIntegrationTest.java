@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -62,6 +62,7 @@ import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -443,6 +444,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
                 beans.getBean(RecordedScmWork.class),
+                beans.getBeanProvider(PrivateFeedbackCalls.class),
                 beans.getBeanProvider(ReviewAttemptCustody.class),
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),
@@ -457,7 +459,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 evidenceCaptures,
                 beans.getBean(AttemptInputs.class));
         var admission = mock(ResultAdmissionService.class, invocation -> {
-            if (invocation.getMethod().getName().equals("sealUnmeasured")
+            if (invocation.getMethod().getName().equals("finishUnmeasured")
                     && publication == Publication.COMPLETION_FAILED) {
                 completions.incrementAndGet();
                 throw new DataIntegrityViolationException("Prepared input completion failed");
@@ -557,7 +559,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 mapper,
                 meters,
-                telemetry);
+                telemetry,
+                mock(ReviewFeedbackHandoff.class));
         var runKinds = beans.getBean(ReviewRunKind.class);
         var kind = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
@@ -590,7 +593,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         runs,
                         beans.getBean(ClusterLock.class)),
                 beans.getBean(AgentRunAuthority.class),
-                beans.getBean(RunModelAdmission.class));
+                beans.getBean(RunModelAdmission.class),
+                mock(ReviewSandboxBinding.class));
         return new Replica(gateway(kind, localSessions), kind, custody, layout, job.getId(), preparation);
     }
 
@@ -630,7 +634,11 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             if (kind instanceof ReviewSandboxRuns reviews)
                 factory.registerSingleton(
                         "reviewSandboxController",
-                        new ReviewSandboxController(reviews, runs, beans.getBean(AgentRunAuthority.class)));
+                        new ReviewSandboxController(
+                                reviews,
+                                runs,
+                                beans.getBean(AgentRunAuthority.class),
+                                mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("reviewSandboxRuns", kind);
             factory.registerSingleton("sandboxGatewaySessions", sessions);
             factory.registerSingleton("agentSandboxes", owner);

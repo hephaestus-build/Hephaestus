@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

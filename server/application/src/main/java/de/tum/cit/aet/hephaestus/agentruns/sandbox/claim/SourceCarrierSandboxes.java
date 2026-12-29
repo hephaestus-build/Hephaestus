@@ -14,9 +14,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A conversation sandbox that received context or repository content serves no later run: its tool user can keep the content
- * in a file or a process, and a later attempt that read it would carry no record of the source. The run's end retires
- * such a sandbox at once and requests the subject's next one, so the next turn usually finds a sandbox booted. A sandbox
+ * A conversation sandbox that received context and a review sandbox that served a claim cannot serve another claim.
+ * The run's end retires such a sandbox at once. For a conversation it requests the subject's next sandbox. A sandbox
  * serves one run at a time, so when its run ends, no other run is leased in it. The claim's take-back ({@link
  * AgentSandboxes.Revocation#CARRIES_SOURCE}) stays the guard for any run that did not end.
  */
@@ -57,7 +56,7 @@ public class SourceCarrierSandboxes {
             boolean retired = Boolean.TRUE.equals(transactions.execute(status -> {
                 if (rows.lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
                         .isEmpty()) return false;
-                sandboxes.revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+                sandboxes.revokeSourceCarrier(sandbox);
                 return true;
             }));
             // A second call finds the sandbox retired: the first one requested its successor.
@@ -69,7 +68,8 @@ public class SourceCarrierSandboxes {
             // wait for neither. It starts after the count above, which counts the retired sandbox as occupied. A
             // failure is left to the reaper (deleteRevoked).
             Thread.ofVirtual().name("sandbox-retire").start(() -> sandboxes.deleteRevoked(sandbox));
-            if (room) sandboxes.ensure(sandbox.workspaceId(), sandbox.subjectKey(), sandbox.kind());
+            if (room && sandbox.kind() == AgentSandboxKind.CONVERSATION)
+                sandboxes.ensure(sandbox.workspaceId(), sandbox.subjectKey(), sandbox.kind());
         } catch (AgentSandboxes.InactiveWorkspaceException | MaintenanceInProgressException expected) {
             log.debug("No new sandbox for a subject whose workspace stopped or whose database migrates");
         } catch (RuntimeException e) {

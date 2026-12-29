@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewAttemptGuardService;
@@ -40,7 +44,10 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         RuntimeJobTestData.attempt(job, ATTEMPT);
         job.setRunId(UUID.randomUUID());
-        when(jobs.findByIdAndWorkspaceIdForUpdate(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
+        var held = mock(ReviewJobRepository.AnswerHold.class);
+        when(jobs.lockRunningAttempt(eq(JOB_ID), eq(WORKSPACE_ID), isNull(), anyInt()))
+                .thenAnswer(call ->
+                        job.isHeldBy(call.getArgument(3, Integer.class)) ? Optional.of(held) : Optional.empty());
         return job;
     }
 
@@ -87,7 +94,7 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAnUnknownJob() {
-        when(jobs.findByIdAndWorkspaceIdForUpdate(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(jobs.lockRunningAttempt(JOB_ID, WORKSPACE_ID, null, ATTEMPT)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, ATTEMPT))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);

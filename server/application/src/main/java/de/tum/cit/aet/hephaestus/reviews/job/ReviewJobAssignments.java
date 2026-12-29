@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -156,11 +155,6 @@ public class ReviewJobAssignments {
                 .ifPresent(assignment -> freshness.syncSources(job.getWorkspaceId(), assignment.id()));
     }
 
-    /** {@link ReviewFreshness#syncResults} for the results that a feedback package rests on. */
-    public void syncBasis(long workspaceId, Collection<UUID> resultIds) {
-        freshness.syncResults(workspaceId, resultIds);
-    }
-
     /** Practices refused at capture do not become missing result submissions. */
     public List<ReviewAssignmentSnapshot> admissible(ReviewJob job) {
         var captured = job.getCapture();
@@ -197,6 +191,10 @@ public class ReviewJobAssignments {
 
     public boolean readyToSeal(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return hasSavedResults(job) && nothingOpen(job, assigned);
+    }
+
+    boolean readyForFeedbackOnly(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return !assigned.isEmpty() && !assigned.getFirst().item().kind().isCapturedWork() && readyToSeal(job, assigned);
     }
 
     /**

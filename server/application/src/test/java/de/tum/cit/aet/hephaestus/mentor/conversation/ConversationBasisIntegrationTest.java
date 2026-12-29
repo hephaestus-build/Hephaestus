@@ -378,7 +378,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                                         "{\"hits\":[]}",
                                         false),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "No.")),
-                        null,
                         null));
         Answered unrelated = answer(thread, "Something else", "An unrelated answer.");
 
@@ -641,7 +640,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt)),
                         "Hephaestus could not finish this reply.",
                         ConversationTurn.SANDBOX_REPORTED_CAUSE + "ERROR: provider_unavailable",
-                        null,
                         null));
 
         ConversationTurn ended = turnRepository.findById(running.getId()).orElseThrow();
@@ -784,7 +782,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
         List<ConversationEntry> stored =
                 ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId());
         UUID result = stored.stream()
@@ -877,7 +875,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
         return ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId()).stream()
                 .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
                 .map(ConversationEntry::getId)

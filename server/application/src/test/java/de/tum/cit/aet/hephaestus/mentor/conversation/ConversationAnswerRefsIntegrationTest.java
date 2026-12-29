@@ -189,7 +189,6 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Here it is.")),
-                        null,
                         null));
         return Objects.requireNonNull(entries.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                         workspace.getId(), submitted.turn().getId(), ConversationEntry.Kind.ANSWER)

@@ -415,8 +415,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /**
      * Runs each pass that a scheduler runs outside the test profile until the scan closes: the driver enumerates and
      * queues the next file, the dispatcher starts a sandbox, the sandbox measures, and completion admits its results.
-     * Each file's job also queues a composition on the sandbox's subject, which {@link
-     * AgentRuntimeTestSupport#composeQueued} runs first.
      *
      * @return the closed review's status and stop reason
      */
@@ -430,9 +428,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                         // A sandbox whose scan just closed would wait out its pull of a next run (AgentNextWaits).
                         if (closed(scan)) return true;
                         dispatcher.dispatch();
-                        runtime.composeQueued(scan.id());
                         sandbox.drive(scan.id());
-                        runtime.composeQueued(scan.id());
                         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
                         completion.tick();
                         return closed(scan);

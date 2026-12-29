@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import java.time.Duration;
@@ -46,6 +46,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
     private final ReviewAttemptMeasurements measurements;
     private final AgentRunAuthority authority;
     private final RunModelAdmission models;
+    private final ReviewSandboxBinding binding;
 
     public ReviewSandboxRuns(
             ReviewJobClaimService claims,
@@ -57,7 +58,8 @@ public class ReviewSandboxRuns implements SandboxRunKind {
             AttemptCopyReceipts receipts,
             ReviewAttemptMeasurements measurements,
             AgentRunAuthority authority,
-            RunModelAdmission models) {
+            RunModelAdmission models,
+            ReviewSandboxBinding binding) {
         this.claims = claims;
         this.custody = custody;
         this.jobs = jobs;
@@ -68,6 +70,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         this.measurements = measurements;
         this.authority = authority;
         this.models = models;
+        this.binding = binding;
     }
 
     @Override
@@ -80,35 +83,45 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         return AgentSandboxKind.REVIEW;
     }
 
-    /** An admitted review measures nothing again: its claim hands it on to the run that composes it. */
+    @Override
+    public void beforeWrite(AgentSandboxes.LiveSandbox sandbox) {
+        receipts.holdCopyAdmission();
+    }
+
     @Override
     public boolean claimed(AgentSandboxes.LiveSandbox sandbox, AgentRunLease lease) {
-        var fence = lease.fence();
-        var started = claims.claimLeased(fence);
-        if (started.isEmpty()
-                || !ResultAdmissionService.isContinuation(started.get().job())) return started.isPresent();
-        if (reviewRuns.continueToCompose(started.get().job().getId(), fence).isEmpty())
-            throw new IllegalStateException("The claimed attempt lost its job under its lock");
-        return false;
+        var claimed = claims.claimLeased(lease.fence()).orElse(null);
+        if (claimed == null) return false;
+        binding.bind(sandbox, claimed.job());
+        return true;
     }
 
     /** No model call before the attempt's execution started: its work deadline counts from there. */
     @Override
     public Optional<ProxyAttempt> attempt(SandboxRun run) {
         // Every request of the sandbox authenticates here, so it reads the job's attempt, never its capture.
-        return jobs.findCallByRun(run.fence().runId(), run.fence().workspaceId())
-                .filter(job -> job.isHeldBy(
-                        run.fence().runId(), ReviewRunKind.attempt(run.fence().epoch())))
-                .flatMap(job -> Optional.ofNullable(job.executionStartedAt())
-                        .map(started -> new ProxyAttempt(
-                                ProxyAttempt.Caller.REVIEW,
-                                job.id(),
-                                job.workspaceId(),
-                                run.fence().epoch(),
-                                job.runId(),
-                                ReviewAttemptPreparation.workDeadline(
-                                        started,
-                                        ReviewAttemptPreparation.measurementModel(job.configSnapshot(), models)))));
+        try {
+            return jobs.findCallByRun(run.fence().runId(), run.fence().workspaceId())
+                    .filter(job -> job.isHeldBy(
+                            run.fence().runId(),
+                            ReviewRunKind.attempt(run.fence().epoch())))
+                    .flatMap(job -> {
+                        binding.require(run, job.configSnapshot());
+                        return Optional.ofNullable(job.executionStartedAt())
+                                .map(started -> new ProxyAttempt(
+                                        ProxyAttempt.Caller.REVIEW,
+                                        job.id(),
+                                        job.workspaceId(),
+                                        run.fence().epoch(),
+                                        job.runId(),
+                                        ReviewAttemptPreparation.workDeadline(
+                                                started,
+                                                ReviewAttemptPreparation.sandboxModel(job.configSnapshot(), models),
+                                                ReviewSandboxBinding.feedback(job.configSnapshot()))));
+                    });
+        } catch (StaleRunException stale) {
+            return Optional.empty();
+        }
     }
 
     /** The attempt's local archive, held while the replica serves its workspace. Its lookup ends a run whose authority narrowed while it was prepared. */
@@ -132,6 +145,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         var scope = new ReviewJobLogScope(job, fence);
         try {
             if (!job.isHeldBy(fence)) return true;
+            binding.require(run, job.getConfigSnapshot());
             results.recordExecution(job);
             if (outcome == Outcome.HANDED_ON && "WORKFLOW_FAILED".equals(cause))
                 return requeueWorkflowFailure(job, fence, answer);

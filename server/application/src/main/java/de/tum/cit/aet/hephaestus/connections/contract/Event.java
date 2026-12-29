@@ -19,6 +19,9 @@ public record Event(
     /** A reference issued by Connections after it proves the delivery. */
     public interface Connection {}
 
+    /** Reports the handler of a completed workspace delivery. */
+    public record Processed(long workspaceId, String tool, String name) {}
+
     @Override
     public String toString() {
         return "Event[tool=" + tool + ", name=" + name + ", workspaceId=" + workspaceId + ", receivedAt=" + receivedAt

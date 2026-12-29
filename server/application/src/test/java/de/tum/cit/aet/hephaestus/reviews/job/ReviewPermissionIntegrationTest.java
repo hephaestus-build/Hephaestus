@@ -43,8 +43,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import jakarta.persistence.EntityManager;
@@ -209,36 +209,19 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
     }
 
-    /** Such a claim calls no model, and the choice is the cause that it records. */
     @Test
-    void shouldLetOnlyTheStepsOfAClaimThatWithholdsPassAChoiceOfNoAi() {
+    void shouldStopMeasurementAndFeedbackWhenThePersonChoosesNoAi() {
         var run = run(review(author));
         var kind = context.getBean(ReviewRunKind.class);
-        int epoch = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id=?", Integer.class, run.id()));
         choose(AiChoice.NO_AI);
-        assertThat(kind.mayGo(run)).as("no claim of a composition").isInstanceOf(RunOwner.End.class);
+        assertThat(kind.mayGo(run)).as("measurement").isInstanceOf(RunOwner.End.class);
 
-        compositionClaim(run, epoch, "\"NO_AI\"");
-        assertThat(kind.mayGo(run)).isInstanceOf(RunOwner.Go.class);
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot = config_snapshot || jsonb_build_object('feedbackOnly', true) WHERE run_id = ?",
+                run.id());
+        assertThat(kind.mayGo(run)).as("feedback").isInstanceOf(RunOwner.End.class);
         RunOwner.Answer held = transactions.execute(status -> kind.mayGoHeld(run));
         assertThat(held).as("a model call").isInstanceOf(RunOwner.End.class);
-
-        compositionClaim(run, epoch, "null");
-        assertThat(kind.mayGo(run)).as("a claim that composes").isInstanceOf(RunOwner.End.class);
-        compositionClaim(run, epoch - 1, "\"NO_AI\"");
-        assertThat(kind.mayGo(run)).as("an earlier claim").isInstanceOf(RunOwner.End.class);
-    }
-
-    /** What the claim of a composition stores of its decision. */
-    private void compositionClaim(AgentRunRef run, int epoch, String withholdOnly) {
-        jdbc.update(
-                "UPDATE review_job SET capture = jsonb_build_object('compositionClaim', jsonb_build_object("
-                        + "'runId', run_id, 'epoch', ?, 'snapshot', jsonb_build_object('withholdOnly', ?::jsonb)))"
-                        + " WHERE run_id = ?",
-                epoch,
-                withholdOnly,
-                run.id());
     }
 
     @Test

@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,7 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -31,6 +33,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
@@ -97,6 +101,9 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Mock
     private ObjectProvider<PeopleRegistry> people;
 
+    @Mock
+    private SyncRunFence fence;
+
     private WorkspaceOrganizationMembershipAdapter adapter;
 
     /** The workspaces that a provider sync can still lock, by id. */
@@ -114,11 +121,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 roster,
                 organizationRepository,
                 teamMembershipRepository,
-                actorSelector,
                 locks,
-                sources,
-                providers,
-                new OtherLinks(providers, users, people));
+                new OrganizationConnections(actorSelector, sources, providers),
+                new OtherLinks(providers, users, people),
+                fence);
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.
         ReflectionTestUtils.setField(roots, "entityManager", mock(EntityManager.class));
         lenient()
@@ -239,6 +245,23 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 .containsExactly(
                         new ProviderMembers.AtMost(7L, ProviderMembers.Role.MEMBER),
                         new ProviderMembers.One(7L, Optional.empty()));
+    }
+
+    @Test
+    void shouldStopBeforeApplyingTheRosterOfALostRun() {
+        linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        when(locks.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+        doThrow(SyncRunLostException.class).when(fence).check();
+        var rosterRead = OrganizationSyncedEvent.complete(ORGANIZATION_ID, GROUP);
+
+        assertThatThrownBy(() -> adapter.onOrganizationMembershipsSynced(rosterRead))
+                .isInstanceOf(SyncRunLostException.class);
+
+        verifyNoInteractions(providerMembers);
     }
 
     /** The members that the list omits can still be in the organization, so it only adds. */

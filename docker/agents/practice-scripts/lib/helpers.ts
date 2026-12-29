@@ -2,8 +2,12 @@ import { z } from "zod";
 
 import type { Result } from "./result.ts";
 import { runtime, labels } from "./runtime.ts";
-import type { AgentOptions, Check, Person, Practice } from "./workflow.ts";
+import type { AgentOptions, Check, Person, Practice, ReaderOptions } from "./workflow.ts";
 
+export function agent(
+	prompt: string,
+	options: ReaderOptions & { schema: z.ZodType },
+): Promise<null>;
 export function agent<S extends z.ZodType>(
 	prompt: string,
 	options: AgentOptions & { schema: S; check?: Check<z.output<S>> },
@@ -11,7 +15,7 @@ export function agent<S extends z.ZodType>(
 export function agent(prompt: string, options?: AgentOptions): Promise<string>;
 export async function agent(
 	prompt: string,
-	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
+	options?: AgentOptions & Partial<ReaderOptions> & { schema?: z.ZodType; check?: Check<never> },
 ) {
 	try {
 		if (options === undefined) {

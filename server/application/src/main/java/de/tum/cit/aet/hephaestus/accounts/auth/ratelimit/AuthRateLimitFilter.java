@@ -5,6 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
@@ -135,7 +138,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 .orElse(null);
     }
 
-    private AuthRateLimitProperties.Limit limitOf(RateLimit budget) {
+    private BucketLimit limitOf(RateLimit budget) {
         return switch (budget) {
             case PASSKEY, OAUTH_AUTHORIZATION -> properties.oauthAuthorization();
             case REFRESH -> properties.refresh();

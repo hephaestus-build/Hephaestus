@@ -17,7 +17,6 @@ public class PrivacyJobMetrics implements CleanupRuns {
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
         AUTH_EVENT_RETENTION("auth_event_retention"),
-        BOARD_RESULT_CLEANUP("board_result_cleanup"),
         EXPORT_GENERATION("export_generation"),
         EXPORT_RETENTION("export_retention"),
         SUPPORT_SHARE_RETENTION("support_share_retention");

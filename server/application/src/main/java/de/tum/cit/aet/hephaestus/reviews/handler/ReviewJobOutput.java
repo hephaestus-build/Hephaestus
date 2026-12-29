@@ -39,14 +39,12 @@ public class ReviewJobOutput {
     private final ResultStore results;
 
     public AdmissionReceipt save(ReviewJob job, List<ResultCandidate> candidates) {
-        var files = new AttemptEvidence(job, this.files);
+        return save(job, candidates, quoteProbe(job));
+    }
+
+    AdmissionReceipt save(ReviewJob job, List<ResultCandidate> candidates, CapturedTextProbe captured) {
         return results.admit(
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                job.getId(),
-                job.getAttempt(),
-                candidates,
-                quoteProbe(Objects.requireNonNull(job.getCapture()), files));
+                job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt(), candidates, captured);
     }
 
     static String detail(String message) {
@@ -101,16 +99,21 @@ public class ReviewJobOutput {
      * Problem lineage asks whether an earlier problem's quoted text is still in this attempt's capture. An attempt
      * whose capture no longer reads as a whole manifest answers that it cannot say.
      */
-    private CapturedTextProbe quoteProbe(JsonNode capture, ReviewEvidence files) {
+    CapturedTextProbe quoteProbe(ReviewJob job) {
+        var capture = Objects.requireNonNull(job.getCapture());
         if (!capture.path("manifest").isObject()) return CapturedTextProbe.NONE;
         try {
-            return new CapturedQuoteProbe(CapturedEvidence.of(capture, mapper), files);
+            return new CapturedQuoteProbe(CapturedEvidence.of(capture, mapper), new AttemptEvidence(job, files));
         } catch (RuntimeException unreadable) {
             return CapturedTextProbe.NONE;
         }
     }
 
-    public record AttemptEvidence(ReviewJob job, EvidenceFileReads files) implements ReviewEvidence {
+    public record AttemptEvidence(ReviewJob job, EvidenceFileReads files, boolean localOnly) implements ReviewEvidence {
+        public AttemptEvidence(ReviewJob job, EvidenceFileReads files) {
+            this(job, files, false);
+        }
+
         @Override
         public long workspaceId() {
             return job.getWorkspaceId();
@@ -123,12 +126,12 @@ public class ReviewJobOutput {
 
         @Override
         public Optional<String> readText(String path, String sha256) {
-            return files.readText(job, path, sha256);
+            return files.readText(job, path, sha256, localOnly);
         }
 
         @Override
         public EvidenceDirectory verificationDirectory() {
-            return files.verificationDirectory(job);
+            return files.verificationDirectory(job, localOnly);
         }
     }
 }

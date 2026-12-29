@@ -29,6 +29,8 @@ Then come membership ends.
 Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
 Last come research facts: owed and recorded removals, then erased mappings.
 
+Recovery revokes all restored workspace invitation links, even when no one left. Workspace admins must create new links.
+
 Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.

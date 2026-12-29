@@ -202,7 +202,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 syncRunRepository,
                 syncConnections,
-                new SyncRequests(syncJobRepository, syncConnections, workspaceQueries, transactionTemplate),
+                new SyncRequests(syncJobRepository, syncConnections, workspaceQueries, transactionTemplate, mock()),
                 transactionTemplate,
                 clock);
     }

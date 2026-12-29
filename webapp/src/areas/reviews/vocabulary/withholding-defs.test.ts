@@ -94,6 +94,16 @@ describe("feedback after a review", () => {
 			"Hephaestus has no personal feedback from this review to show here.",
 		);
 	});
+
+	it("shows the missing model on the person's own feedback", () => {
+		const feedback = { work: "NO_FEEDBACK", personal: "MODEL_UNAVAILABLE" } as const;
+		expect(feedbackSentence(feedback, "personal")).toBe(
+			"No model was available to write your feedback.",
+		);
+		expect(feedbackSentence(feedback, "work")).toBe(
+			"Hephaestus has no comment on the work to show here.",
+		);
+	});
 });
 
 it("says a shared reason once and keeps two distinct failures", () => {

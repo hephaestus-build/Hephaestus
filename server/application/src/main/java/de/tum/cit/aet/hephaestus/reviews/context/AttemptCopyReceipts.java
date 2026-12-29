@@ -120,6 +120,11 @@ public class AttemptCopyReceipts {
         return receipts.completeReceipt(identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
+    /** Keeps erasure from retiring the bytes during a read that holds no review or job rows. */
+    public <T> T readLiveCopy(ReviewJob job, Supplier<T> read) {
+        return receipts.withLiveAttempt(job, read);
+    }
+
     /** See {@link EvidenceReceipts#holdCopyAdmission}. */
     public void holdCopyAdmission() {
         receipts.holdCopyAdmission();
@@ -176,11 +181,6 @@ public class AttemptCopyReceipts {
     /** See {@link EvidenceReceipts#holdVouchingReceipt}. */
     public boolean holdVouchingReceipt(ResultAdmissionService.AdmissionIdentity identity, UUID copyId) {
         return receipts.holdVouchingReceipt(copyId, identity.jobId(), identity.workspaceId(), identity.attempt());
-    }
-
-    /** See {@link EvidenceCaptures#inheritReceipt}. */
-    public void inheritPersonCapture(ReviewJob job, UUID originalCopyId, int originalAttempt) {
-        captures.inheritReceipt(job, originalCopyId, originalAttempt);
     }
 
     /** The exact rows a read during runtime returned, by the tables that own them. */
