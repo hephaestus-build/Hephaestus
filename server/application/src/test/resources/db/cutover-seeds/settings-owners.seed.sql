@@ -81,7 +81,7 @@ BEGIN
 END
 $$;
 
--- Hephaestus in numbers is off, and one half-year is withdrawn.
+-- The Statistics page is off, and one half-year is withdrawn.
 DO $$
 BEGIN
     IF to_regclass('public.public_usage_policy') IS NOT NULL THEN

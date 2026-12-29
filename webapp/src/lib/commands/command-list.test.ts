@@ -124,11 +124,11 @@ describe("commandList", () => {
 			"instance-ai-models",
 			"instance-ai-usage",
 			"reports",
+			"research-datasets",
 			"instance-settings",
 			"login-providers",
 			"instance-audit-log",
 			"provider-resource-cleanup",
-			"research-datasets",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({
 			to: "/admin/users",

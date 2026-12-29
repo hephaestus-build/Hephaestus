@@ -6,6 +6,12 @@ export const REPOSITORY_URL = "https://github.com/hephaestus-build/Hephaestus";
 /** Where a person proposes a change before they write it. */
 export const IDEAS_URL = `${REPOSITORY_URL}/discussions/categories/ideas`;
 
+/** Where a person asks for help. */
+export const SUPPORT_URL = `${REPOSITORY_URL}/discussions/categories/support`;
+
+/** The form for a bug report. */
+export const BUG_REPORT_URL = `${REPOSITORY_URL}/issues/new?template=bug.yml`;
+
 /** The server's own placeholder, `0.0.0-development`, is not one. */
 const RELEASE = /^(?!0\.0\.0)\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 

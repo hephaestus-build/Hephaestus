@@ -5942,7 +5942,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       security: []
-      summary: Read the released half-years of Hephaestus in numbers
+      summary: Read the released half-years of the Statistics page
       tags:
       - public-usage
   /public/usage/{period}:
@@ -5982,7 +5982,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       security: []
-      summary: Read one released half-year of Hephaestus in numbers
+      summary: Read one released half-year of the Statistics page
       tags:
       - public-usage
   /public/workspaces/{slug}/activity:

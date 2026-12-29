@@ -43,6 +43,7 @@ export const Default = meta.story();
 export const ChooseProvider = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
+		await expect(dialog.getByRole("button", { name: "Continue with GitHub" })).toHaveFocus();
 		await expect(dialog.getByRole("button", { name: "Continue with GitLab" })).toBeEnabled();
 		// A first-contact surface says that Hephaestus is software and can be wrong.
 		await expect(dialog.getByText(/can make mistakes/u)).toBeVisible();

@@ -39,6 +39,9 @@ export function Contributors({
 	contributors,
 	contributorsState,
 }: Pick<AboutPeopleProps, "contributors" | "contributorsState">) {
+	if (contributorsState.status === "ready" && contributors.length === 0) {
+		return null;
+	}
 	return (
 		<Section size="label" level={3} title="Contributors">
 			<ContributorGrid

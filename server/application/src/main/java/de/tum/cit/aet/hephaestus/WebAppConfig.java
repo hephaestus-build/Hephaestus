@@ -14,7 +14,7 @@ package de.tum.cit.aet.hephaestus;
  * @param browserFaultReports   Whether the web app reports the faults that readers meet.
  * @param pageExperienceMetrics Whether the web app reports page experience metrics.
  * @param pageTools             Whether the web app offers browser assistant page tools.
- * @param publicUsage           Whether Hephaestus in numbers is on (ADR 0153), so the footer links to it without a
+ * @param publicUsage           Whether the Statistics page is on (ADR 0153), so the footer links to it without a
  *                              read of the page's figures.
  */
 record WebAppConfig(
@@ -30,7 +30,7 @@ record WebAppConfig(
         boolean pageTools,
         boolean publicUsage) {
 
-    /** The same record, with Hephaestus in numbers on. */
+    /** The same record, with the Statistics page on. */
     WebAppConfig withPublicUsage() {
         return new WebAppConfig(
                 version,

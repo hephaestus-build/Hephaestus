@@ -495,6 +495,22 @@ export const SignedOut = meta.story({
 	},
 });
 
+/** **Sign in** opens the window over the page. Enter continues with the first provider. */
+export const SignIn = meta.story({
+	args: { reader: "signed-out" },
+	parameters: { router: { initialUrl: "/" } },
+	play: async ({ canvas }) => {
+		await userEvent.click(
+			within(canvas.getByRole("banner")).getByRole("button", { name: "Sign in" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Sign in to Hephaestus" });
+		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
+		).toHaveFocus();
+	},
+});
+
 export const SignedOutPhone = meta.story({
 	args: { reader: "signed-out" },
 	parameters: { router: { initialUrl: "/" } },

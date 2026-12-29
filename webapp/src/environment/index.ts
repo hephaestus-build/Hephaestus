@@ -87,7 +87,7 @@ const environment = {
 		: (devFlags?.pageExperienceMetrics ?? false),
 	pageTools: record ? record.pageTools : (devFlags?.pageTools ?? false),
 
-	/** Whether Hephaestus in numbers was on when the server wrote this page. */
+	/** Whether the Statistics page was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,
 };
 

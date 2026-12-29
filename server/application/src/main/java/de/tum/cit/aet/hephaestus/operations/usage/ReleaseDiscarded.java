@@ -9,6 +9,6 @@ final class ReleaseDiscarded extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     ReleaseDiscarded() {
-        super("The settings of Hephaestus in numbers changed while the release ran", null, false, false);
+        super("The settings of the Statistics page changed while the release ran", null, false, false);
     }
 }

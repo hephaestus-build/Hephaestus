@@ -50,7 +50,7 @@ BEGIN
         END IF;
     END IF;
     IF closed IS NOT TRUE THEN
-        RAISE EXCEPTION 'restore did not close Hephaestus in numbers';
+        RAISE EXCEPTION 'restore did not close the Statistics page';
     END IF;
 
     -- The choice is a column of instance_settings in a backup from before the table public_activity_policy.

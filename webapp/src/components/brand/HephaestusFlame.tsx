@@ -16,7 +16,7 @@ export interface HephaestusFlameProps extends Partial<FlameControls> {
 	/** How far the camera looks down on the flame, in degrees, from -15 to 45. */
 	pitch?: number;
 	/**
-	 * Lets the reader play with the living flame. The eyes lead the turn toward the pointer.
+	 * Lets the reader play with the living flame. The eyes follow the pointer anywhere on the page.
 	 * A press squashes the body. Drag to bend it and release to lift a small flame. It takes no focus
 	 * and tells nothing, so a page that sets it loses nothing for a reader without a pointer.
 	 */
@@ -31,6 +31,8 @@ export interface HephaestusFlameProps extends Partial<FlameControls> {
 const OPENING = 4500;
 /** Time for the small flame of a tap to rise after the pointer left. */
 const AFTERGLOW = 2500;
+/** Time for the eyes and the fire to settle after the pointer moved elsewhere on the page. */
+const WATCHING = 2500;
 
 /**
  * Hephaestus, large and alive: a calm flame that rises. It belongs only where Hephaestus speaks or is
@@ -38,6 +40,7 @@ const AFTERGLOW = 2500;
  *
  * The still picture shows at once. When the page is idle and the flame is on the screen, the living one
  * takes its place. It moves for a moment, then rests, and moves again while a pointer or a finger is on it.
+ * An interactive one also moves while the pointer moves anywhere on the page.
  * The picture stays with reduced motion and on a machine that cannot draw the flame.
  * The still picture shows the front, so `yaw` and `pitch` change only the living flame.
  */
@@ -125,6 +128,16 @@ export function HephaestusFlame({
 
 	useEffect(() => {
 		flame.current?.setInteractive(interactive);
+	}, [interactive]);
+
+	const watch = useEffectEvent(() => move(WATCHING));
+	useEffect(() => {
+		if (!interactive) {
+			return;
+		}
+		const follow = () => watch();
+		window.addEventListener("pointermove", follow, { passive: true });
+		return () => window.removeEventListener("pointermove", follow);
 	}, [interactive]);
 
 	return (

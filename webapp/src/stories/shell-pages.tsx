@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
+import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
@@ -102,23 +103,7 @@ export function ShellExample({
 	const menuButton = useRef<HTMLButtonElement>(null);
 
 	if (reader === "signed-out") {
-		return (
-			<AppShell
-				sidebarOpen
-				onSidebarOpenChange={fn()}
-				header={
-					<PublicHeader
-						session="signed-out"
-						sessionRetryPending={false}
-						onSignIn={fn()}
-						onRetrySession={fn()}
-					/>
-				}
-				footer={<PublicFooter showPublicUsage />}
-			>
-				<LandingPage onSignIn={fn()} />
-			</AppShell>
-		);
+		return <SignedOutExample />;
 	}
 
 	const active =
@@ -260,6 +245,53 @@ export function ShellExample({
 }
 
 /** The page of the address. An address without a page here says so under its own name. */
+/** The landing page. **Sign in** opens the sign-in window over it. */
+function SignedOutExample() {
+	const [signInOpen, setSignInOpen] = useState(false);
+	const openSignIn = () => setSignInOpen(true);
+	return (
+		<AppShell
+			sidebarOpen
+			onSidebarOpenChange={fn()}
+			header={
+				<PublicHeader
+					session="signed-out"
+					sessionRetryPending={false}
+					onSignIn={openSignIn}
+					onRetrySession={fn()}
+				/>
+			}
+			footer={<PublicFooter showPublicUsage />}
+		>
+			<LandingPage onSignIn={openSignIn} />
+			<LoginDialog
+				open={signInOpen}
+				host="hephaestus.example.org"
+				options={{
+					status: "ready",
+					providers: [
+						{
+							registrationId: "github",
+							displayName: "GitHub",
+							providerType: "GITHUB",
+							use: "SIGN_IN",
+						},
+						{
+							registrationId: "gitlab",
+							displayName: "GitLab",
+							providerType: "GITLAB",
+							use: "SIGN_IN",
+						},
+					],
+				}}
+				onSignIn={fn()}
+				onDevSignIn={fn(async () => undefined)}
+				onClose={() => setSignInOpen(false)}
+			/>
+		</AppShell>
+	);
+}
+
 function ExamplePage({
 	pathname,
 	entry,

@@ -1,22 +1,43 @@
 import { Link } from "@tanstack/react-router";
-import { LightbulbIcon, ServerIcon } from "lucide-react";
+import {
+	BugIcon,
+	ClockIcon,
+	GitBranchIcon,
+	GitCommitHorizontalIcon,
+	GitPullRequestIcon,
+	GraduationCapIcon,
+	LightbulbIcon,
+	MessagesSquareIcon,
+	ServerIcon,
+	TagIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
-import { cn } from "cn";
 import { InstitutionalAttribution } from "@/areas/site/landing/InstitutionalAttribution";
 import type { SiteReader } from "@/areas/site/OperatorText";
 import { SiteDocument } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
 import { GitHubIcon } from "@/components/icons/brand";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { docUrl } from "@/lib/docs-url";
-import type { RunningBuild } from "@/lib/running-build";
-import { commitUrl, IDEAS_URL, releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
+import { buildText, type RunningBuild } from "@/lib/running-build";
+import {
+	branchPullRequestUrl,
+	BUG_REPORT_URL,
+	commitUrl,
+	IDEAS_URL,
+	isRelease,
+	releaseNotesUrl,
+	REPOSITORY_URL,
+	SUPPORT_URL,
+} from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 
 import { type AboutPeopleProps, Contributors, Leads } from "./AboutPeople";
@@ -28,7 +49,7 @@ export interface AboutPageProps {
 	build: RunningBuild;
 	/** The name of a deployment that is not production. */
 	environmentName?: string;
-	/** Whether this server publishes Hephaestus in numbers. */
+	/** Whether this server publishes the Statistics page. */
 	showPublicUsage?: boolean;
 }
 
@@ -51,13 +72,13 @@ export function AboutPage({
 					<Build build={build} environmentName={environmentName} />
 					{showPublicUsage && (
 						<InlineLink tone="muted" render={<Link to="/usage" />}>
-							Hephaestus in numbers
+							Statistics
 						</InlineLink>
 					)}
 				</>
 			}
 		>
-			<Section size="lg" title="Team">
+			<Section size="lg" title="Who makes Hephaestus">
 				<div className="space-y-6 @2xl/surface:space-y-8">
 					<div className="flex flex-col items-start gap-x-10 gap-y-4 @2xl/surface:flex-row @2xl/surface:items-center">
 						<p className="flex-1 text-pretty">
@@ -78,33 +99,65 @@ export function AboutPage({
 					<Contributors {...people} />
 				</div>
 			</Section>
-			<Section size="lg" title="Take part">
-				<ul className="grid gap-3 @2xl/surface:grid-cols-3">
-					<Invitation
-						icon={<LightbulbIcon />}
-						title="Share your idea"
-						action="Start a discussion"
-						href={IDEAS_URL}
+			<Section size="lg" title="Get Hephaestus">
+				{reader === "signed-out" && (
+					<p className="text-pretty">
+						If your organization or course already runs Hephaestus, ask for its address and sign in
+						there.
+					</p>
+				)}
+				<LinkCards>
+					<LinkCard icon={<ServerIcon />} title="Self-host" href={docUrl("adminGuide")}>
+						Run Hephaestus on your own server.
+					</LinkCard>
+					<LinkCard
+						icon={<GraduationCapIcon />}
+						title="Use in a course"
+						href={docUrl("useInACourse")}
 					>
-						What would help you learn? Tell us what you’re missing.
-					</Invitation>
-					<Invitation
-						icon={<GitHubIcon />}
-						title="Build it with us"
-						action="View on GitHub"
-						href={REPOSITORY_URL}
+						Set up practice feedback for your students.
+					</LinkCard>
+				</LinkCards>
+			</Section>
+			<Section
+				size="lg"
+				title="Help and contributions"
+				actions={
+					<InlineLink tone="muted" size="sm" external href={REPOSITORY_URL}>
+						<GitHubIcon className="me-1.5 inline size-4 align-text-bottom" />
+						GitHub
+					</InlineLink>
+				}
+			>
+				<LinkCards>
+					<LinkCard icon={<MessagesSquareIcon />} title="Ask for help" href={SUPPORT_URL}>
+						Get help with setting up or using Hephaestus.
+					</LinkCard>
+					<LinkCard icon={<BugIcon />} title="Report a bug" href={BUG_REPORT_URL}>
+						Tell us what went wrong.
+					</LinkCard>
+					<LinkCard icon={<LightbulbIcon />} title="Suggest a feature" href={IDEAS_URL}>
+						Describe what you want to do and how the feature would help.
+					</LinkCard>
+					<LinkCard
+						icon={<GitPullRequestIcon />}
+						title="Contribute"
+						href={docUrl("contributorGuide")}
 					>
-						Hephaestus is free and open source. Read the code and make your first change.
-					</Invitation>
-					<Invitation
-						icon={<ServerIcon />}
-						title="Bring it to your team"
-						action="Set it up"
-						href={docUrl("firstSteps")}
-					>
-						Run Hephaestus on your own server, for your team or your course.
-					</Invitation>
-				</ul>
+						Follow the contributor guide to make your first change.
+					</LinkCard>
+				</LinkCards>
+				<p className="text-sm text-muted-foreground">
+					GitHub issues and discussions are public.
+					{reader !== "signed-out" && (
+						<>
+							{" "}
+							You can also select{" "}
+							<strong className="font-medium text-foreground">Send feedback</strong> in your account
+							menu.
+						</>
+					)}
+				</p>
 			</Section>
 		</SiteDocument>
 	);
@@ -113,25 +166,35 @@ export function AboutPage({
 /** The purpose and the principles of `FOUNDATIONS.md`, in the words of that file. */
 function Introduction() {
 	return (
-		<header className="grid items-center gap-x-10 gap-y-5 @2xl/surface:grid-cols-[minmax(0,1fr)_auto]">
-			<div data-title-line className={cn(TITLE_LINE, "@2xl/surface:self-end")}>
-				<h1 className="font-medium text-muted-foreground">About Hephaestus</h1>
+		<header className="space-y-5 @2xl/surface:space-y-7">
+			<div data-title-line className={TITLE_LINE}>
+				<h1 className="font-semibold text-muted-foreground">About Hephaestus</h1>
 			</div>
-			<HephaestusFlame
-				interactive
-				mirrored
-				className="w-44 justify-self-center @2xl/surface:col-start-2 @2xl/surface:row-span-2 @2xl/surface:row-start-1 @2xl/surface:w-64"
-			/>
-			<div className="space-y-4 @2xl/surface:self-start">
-				<p className="text-2xl type-display text-balance @2xl/surface:text-4xl">
-					AI should expand what people are capable of, not just what they can get done.
-				</p>
-				<p className="text-pretty">
-					Hephaestus is an open-source AI mentor built to make mentoring available to more people.
+			<div className="grid items-center gap-y-4 @2xl/surface:grid-cols-[minmax(0,1fr)_36%]">
+				<HephaestusFlame
+					interactive
+					mirrored
+					className="w-40 justify-self-center @2xl/surface:col-start-2 @2xl/surface:row-start-1 @2xl/surface:w-full"
+				/>
+				<div className="space-y-5 @2xl/surface:col-start-1 @2xl/surface:row-start-1">
+					<p className="text-3xl type-display text-balance @2xl/surface:text-4xl @3xl/surface:text-5xl">
+						AI should expand{" "}
+						<span className="text-highlight">
+							what people are <span className="whitespace-nowrap">capable of,</span>
+						</span>{" "}
+						not just what they can get done.
+					</p>
+					<p className="text-lg leading-relaxed text-pretty">
+						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
+					</p>
+				</div>
+			</div>
+			<div className="grid gap-x-8 gap-y-3 text-pretty @2xl/surface:grid-cols-2">
+				<p>
 					You choose what you want to learn and how much mentoring you want. As your goals change,
 					the mentoring changes with them.
 				</p>
-				<p className="text-pretty">
+				<p>
 					It is there to help you grow, not to assess you. And it makes it easier to learn from and
 					support one another.
 				</p>
@@ -140,71 +203,109 @@ function Introduction() {
 	);
 }
 
-/** One thing that the reader can do next. The whole card is the link. */
-function Invitation({
+function LinkCards({ children }: { children: ReactNode }) {
+	return <ul className="grid gap-3 @xl/surface:grid-cols-2">{children}</ul>;
+}
+
+/** One place that the reader can go to. The whole card is the link. */
+function LinkCard({
 	icon,
 	title,
-	action,
 	href,
 	children,
 }: {
 	icon: ReactNode;
 	title: string;
-	action: string;
 	href: string;
 	children: ReactNode;
 }) {
 	return (
-		<li className="flex">
+		<li className="flex min-w-0">
 			<Card
 				size="sm"
 				variant="interactive"
 				className="w-full"
 				render={<a href={href} target="_blank" rel="noopener noreferrer" />}
 			>
-				<CardHeader className="gap-y-3">
-					<div className="flex items-center gap-3">
+				<CardHeader>
+					<div className="flex items-start gap-3">
 						<span
 							aria-hidden
 							className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-highlight-wash text-highlight [&_svg]:size-5"
 						>
 							{icon}
 						</span>
-						<CardTitle render={<h3>{title}</h3>} />
+						<div className="space-y-1">
+							<CardTitle
+								render={
+									<h3>
+										{title}
+										<OutboundMark />
+									</h3>
+								}
+							/>
+							<CardDescription>{children}</CardDescription>
+						</div>
 					</div>
-					<CardDescription>{children}</CardDescription>
 				</CardHeader>
-				<CardFooter className="mt-auto">
-					<span className="font-medium text-highlight">
-						{action}
-						<OutboundMark />
-					</span>
-				</CardFooter>
 			</Card>
 		</li>
 	);
 }
 
-/** What runs here, for a person who reports a problem. */
+/** What runs here. A release on production is its version. Any other server also needs its commit and its age. */
 function Build({ build, environmentName }: Pick<AboutPageProps, "build" | "environmentName">) {
-	const { version, commit, branch } = build;
+	const { version, branch, commit, startedAt } = build;
+	const isPlainRelease = isRelease(version) && !hasText(environmentName);
 	return (
-		<>
-			{hasText(environmentName) && <Badge variant="outline">{environmentName}</Badge>}
-			<InlineLink tone="muted" external href={releaseNotesUrl(version)}>
-				Version {version}
-			</InlineLink>
-			{hasText(branch) && <span>{branch}</span>}
-			{/* A developer's commit may not be on GitHub yet. */}
-			{hasText(commit) && hasText(branch) && (
-				<span className="font-mono">{commit.slice(0, 7)}</span>
+		<div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+			{hasText(environmentName) && (
+				<Badge variant="warning" wrap>
+					{environmentName}
+				</Badge>
 			)}
-			{hasText(commit) && !hasText(branch) && (
-				<InlineLink tone="muted" external href={commitUrl(commit)}>
-					<span className="sr-only">Commit </span>
-					<span className="font-mono">{commit.slice(0, 7)}</span>
+			<div className="flex min-w-0 items-center gap-2">
+				<TagIcon aria-hidden className="size-4 shrink-0" />
+				{isRelease(version) ? (
+					<InlineLink tone="muted" external href={releaseNotesUrl(version)}>
+						Version {version}
+					</InlineLink>
+				) : (
+					<span className="wrap-anywhere">{version}</span>
+				)}
+				<CopyButton
+					aria-label="Copy version details"
+					value={buildText(environmentName ?? "This instance", build)}
+				/>
+			</div>
+			{hasText(branch) && (
+				<InlineLink
+					tone="muted"
+					external
+					href={branchPullRequestUrl(branch)}
+					className="min-w-0 wrap-anywhere"
+				>
+					<GitBranchIcon aria-hidden className="me-1.5 inline size-4 align-text-bottom" />
+					<span className="sr-only">Pull request for </span>
+					{branch}
 				</InlineLink>
 			)}
-		</>
+			{hasText(commit) && !isPlainRelease && (
+				<div className="flex items-center gap-1.5">
+					<GitCommitHorizontalIcon aria-hidden className="size-4" />
+					{/* A developer’s commit may not be on GitHub yet. */}
+					<InlineLink tone="muted" external href={hasText(branch) ? undefined : commitUrl(commit)}>
+						<span className="sr-only">Commit </span>
+						<span className="font-mono">{commit.slice(0, 7)}</span>
+					</InlineLink>
+				</div>
+			)}
+			{hasText(startedAt) && !isPlainRelease && (
+				<span>
+					<ClockIcon aria-hidden className="me-1.5 inline size-4 align-text-bottom" />
+					Started <RelativeTime value={startedAt} />
+				</span>
+			)}
+		</div>
 	);
 }

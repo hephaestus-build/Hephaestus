@@ -1,5 +1,6 @@
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import {
 	Dialog,
@@ -29,14 +30,15 @@ export function LoginDialog({ open, host, onClose, ...signIn }: LoginDialogProps
 			}}
 		>
 			<DialogContent>
-				<DialogHeader className="pe-8">
-					<DialogTitle>Sign in to Hephaestus</DialogTitle>
+				<DialogHeader className="items-center px-12 pt-4 text-center">
+					<HephaestusMark size={72} />
+					<DialogTitle className="mt-2 text-xl">Sign in to Hephaestus</DialogTitle>
 					<DialogDescription>{host}</DialogDescription>
 				</DialogHeader>
-				<DialogBody className="space-y-4">
+				<DialogBody className="space-y-5">
 					<SignInButtons {...signIn} />
-					<SignInNotice />
-					<LegalLinks />
+					<SignInNotice className="text-center" />
+					<LegalLinks className="justify-center" />
 				</DialogBody>
 			</DialogContent>
 		</Dialog>

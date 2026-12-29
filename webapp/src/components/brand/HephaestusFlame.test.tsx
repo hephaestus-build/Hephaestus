@@ -80,6 +80,23 @@ it("rests within five seconds and moves again while a pointer is on it", async (
 	expect(living.hold).toHaveBeenLastCalledWith(true);
 });
 
+it("wakes when the pointer moves anywhere on the page, only if it is interactive", async () => {
+	const { container, rerender } = render(<HephaestusFlame interactive />);
+	await waitFor(() => expect(isAlive(container)).toBe(true));
+	vi.useFakeTimers();
+	living.hold.mockClear();
+	fireEvent.pointerMove(document.body);
+	expect(living.hold).toHaveBeenLastCalledWith(false);
+	act(() => {
+		vi.advanceTimersByTime(5000);
+	});
+	expect(living.hold).toHaveBeenLastCalledWith(true);
+	rerender(<HephaestusFlame />);
+	living.hold.mockClear();
+	fireEvent.pointerMove(document.body);
+	expect(living.hold).not.toHaveBeenCalled();
+});
+
 it("rests by itself after the page opened", async () => {
 	vi.useFakeTimers();
 	const { container } = render(<HephaestusFlame />);

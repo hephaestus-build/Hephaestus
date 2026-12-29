@@ -114,11 +114,7 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: [
-			"Allow public activity pages",
-			"Publish Hephaestus in numbers",
-			"Personal admin protection",
-		],
+		mustReach: ["Allow public activity pages", "Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },

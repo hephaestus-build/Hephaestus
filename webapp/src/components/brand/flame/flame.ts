@@ -194,7 +194,7 @@ export async function startFlame(
 		return over;
 	};
 	const moved = (event: PointerEvent) => {
-		if (frame !== 0 && event.isPrimary && (owner === undefined || event.pointerId === owner)) {
+		if (event.isPrimary && (owner === undefined || event.pointerId === owner)) {
 			pointer = { x: event.clientX, y: event.clientY };
 		}
 	};

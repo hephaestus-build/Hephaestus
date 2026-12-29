@@ -64,10 +64,11 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	const otherWayIn = oauthProviders.length > singleSignOn.length;
 	return (
 		<div className="flex flex-col gap-2">
-			{oauthProviders.map((provider) => (
+			{oauthProviders.map((provider, index) => (
 				<SignInProviderButton
 					key={provider.registrationId}
 					provider={provider}
+					takesFocus={index === 0}
 					onSignIn={onSignIn}
 				/>
 			))}

@@ -1,12 +1,16 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, spyOn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { STORY_CONTRIBUTORS } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { hoursBefore } from "@/stories/story-clock";
 
 import { AboutPage } from "./AboutPage";
 import { TEAM } from "./team";
+
+const commit = "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0";
+const startedAt = hoursBefore(3).toISOString();
 
 const meta = preview.meta({
 	component: AboutPage,
@@ -19,13 +23,21 @@ const meta = preview.meta({
 			contributors: STORY_CONTRIBUTORS,
 			contributorsState: { status: "ready" },
 		},
-		build: { version: "0.74.0", commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0" },
+		build: { version: "0.74.0", commit, startedAt },
 	},
 	tags: ["page"],
 });
 
 export const Default = meta.story({
+	name: "Production",
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^Report a bug/u })).toHaveAttribute(
+			"href",
+			"https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml",
+		);
+		await expect(canvas.getByText("Send feedback")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy version details" })).toBeVisible();
+		await expect(canvas.queryByText(/^Started/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: /^Version 0\.74\.0/u })).toHaveAttribute(
 			"href",
 			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0",
@@ -44,36 +56,87 @@ export const Phone = meta.story({
 });
 
 export const Staging = meta.story({
-	args: { environmentName: "Staging" },
-	play: async ({ canvas }) => {
+	args: { environmentName: "Staging", build: { version: "nightly", commit, startedAt } },
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Staging")).toBeVisible();
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(canvas.getByRole("button", { name: "Copy version details" }));
+			await expect(write).toHaveBeenCalledWith(
+				`Hephaestus nightly (Staging)\nCommit: https://github.com/hephaestus-build/Hephaestus/commit/${commit}`,
+			);
+			await userEvent.keyboard("{Escape}");
+		} finally {
+			write.mockRestore();
+		}
 	},
 });
 
+export const Preview = meta.story({
+	args: {
+		environmentName: "Preview",
+		reader: "signed-out",
+		build: { version: "0.0.0-development", commit, startedAt },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Commit cb544ad/u })).toHaveAttribute(
+			"href",
+			`https://github.com/hephaestus-build/Hephaestus/commit/${commit}`,
+		);
+		await expect(canvas.queryByRole("link", { name: /^Version/u })).toBeNull();
+		await expect(canvas.queryByText("Send feedback")).toBeNull();
+		await expect(canvas.queryByRole("navigation", { name: "Related pages" })).toBeNull();
+	},
+});
+
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		environmentName: "Local",
+		build: {
+			version: "Development build",
+			branch: "feat/describe-how-to-set-up-a-workspace-for-a-course",
+		},
+	},
+	play: async () => expectNoPageOverflow(),
+});
+
 /** A developer's own server names the branch of its checkout. Its commit may not be on GitHub yet. */
-export const DevelopmentBuild = meta.story({
+export const Local = meta.story({
 	args: {
 		environmentName: "Local",
 		build: {
 			version: "Development build",
 			branch: "feat/app-shell",
-			commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0",
+			commit,
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("feat/app-shell")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /feat\/app-shell/u })).toHaveAttribute(
+			"href",
+			"https://github.com/hephaestus-build/Hephaestus/pulls?q=is%3Apr%20head%3Afeat%2Fapp-shell",
+		);
 		await expect(canvas.queryByRole("link", { name: /cb544ad/u })).toBeNull();
 	},
 });
 
-/** A server that publishes Hephaestus in numbers links the page here, for people who are signed in too. */
-export const WithNumbers = meta.story({
+export const WithStatistics = meta.story({
 	args: { showPublicUsage: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Hephaestus in numbers" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Statistics" })).toHaveAttribute(
 			"href",
 			"/usage",
 		);
+	},
+});
+
+export const NoContributors = meta.story({
+	args: {
+		people: { team: TEAM, contributors: [], contributorsState: { status: "ready" } },
+		build: { version: "0.74.0" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading", { name: "Contributors" })).toBeNull();
 	},
 });
 

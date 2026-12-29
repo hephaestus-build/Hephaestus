@@ -1,12 +1,13 @@
 import { Link } from "@tanstack/react-router";
 
-import { InlineLink } from "@/components/ui/inline-link";
+import { GitHubIcon } from "@/components/icons/brand";
+import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { docUrl } from "@/lib/docs-url";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
 
 export interface PublicFooterProps {
-	/** Whether this server publishes Hephaestus in numbers. */
+	/** Whether this server publishes the Statistics page. */
 	showPublicUsage?: boolean;
 }
 
@@ -21,17 +22,22 @@ export function PublicFooter({ showPublicUsage = false }: PublicFooterProps) {
 					</InlineLink>
 					{showPublicUsage && (
 						<InlineLink tone="muted" render={<Link to="/usage" />}>
-							Hephaestus in numbers
+							Statistics
 						</InlineLink>
 					)}
-					<InlineLink tone="muted" href={docUrl("userGuide")} external>
-						User guide
+					<InlineLink tone="muted" href={docUrl("home")} external>
+						Documentation
 					</InlineLink>
 					<InlineLink tone="muted" href={releaseNotesUrl()} external>
 						What’s new
 					</InlineLink>
-					<InlineLink tone="muted" href={REPOSITORY_URL} external>
-						Source code
+					<InlineLink
+						tone="muted"
+						render={<a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" />}
+					>
+						<GitHubIcon className="me-1.5 inline size-4 align-text-bottom" />
+						GitHub
+						<OutboundMark />
 					</InlineLink>
 				</nav>
 				<nav aria-label="Legal" className="flex flex-wrap items-center gap-x-6 gap-y-3">
