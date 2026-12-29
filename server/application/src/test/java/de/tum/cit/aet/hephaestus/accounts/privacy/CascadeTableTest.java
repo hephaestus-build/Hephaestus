@@ -541,7 +541,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL restore checks", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
-            Map.entry("PostgreSQL erasure removals", EnumSet.noneOf(CascadeDependent.class)),
             // A board's ordering lock: workspace and board IDs only.
             Map.entry("PostgreSQL mentor board ordering", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
@@ -579,7 +578,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
             "PostgreSQL Slack personal context grants",
-            "PostgreSQL Slack reply coverage",
             "PostgreSQL `agent_run`",
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
