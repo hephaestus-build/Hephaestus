@@ -80,7 +80,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Part | Status |
 | --- | --- |
 | Practice reviews that record observations with cited evidence | Exists |
-| Feedback on the work and on the Practice profile | Exists. A review workflow writes for each reader and place in a separate call. A person can ask about the saved observations and feedback in a conversation. |
+| Feedback on the work and on the Practice profile | Exists. Hephaestus writes for each reader and place in a separate call. Today this runs in the review job, after the observations are saved. A person can ask about the saved observations and feedback in a conversation. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | The mentor writes one feedback for everybody on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
@@ -111,7 +111,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | --- | --- |
 | Who do I talk to? | Hephaestus. You have one private conversation in each workspace. |
 | Does a review post comments? | No. A review returns observations, and the server seals them. The review posts nothing. |
-| Who writes the copy on my pull request? | The review's feedback step writes it from results that can appear on that work and from earlier public feedback. |
+| Who writes the copy on my pull request? | The feedback step writes it from results that can appear on that work and from earlier public feedback. |
 | Does a review result interrupt my conversation? | No. A result shows on its item card at once. A question gets its own answer, and background work does not hold it back. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
 | What if the model is down? | Two hours after the seal, a copy that is not posting is withheld. Nothing is posted in its place. |
@@ -487,7 +487,7 @@ Each record that arrives has **Keep out of this space**.
 
 ### Three writers, one rule each
 
-Today the review workflow writes the feedback on the work and on the Practice profile ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
+The feedback step writes the feedback on the work and on the Practice profile ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 The design splits the work between a review, the composer and the mentor runtime (ADR 0121, ADR 0160).
 
 | Writer | Writes | Never writes |

@@ -616,10 +616,12 @@ So the feedback must be able to state a number that the observation states, such
 
 **Confirmation of this amendment:** none, because the rule is removed with its tests.
 
-## Update — 2026-12-29: feedback comes from the review workflow
+## Update — 2026-12-29: the separate composition run is gone
 
-The review sandbox writes feedback for a person's review after it saves the results.
-See the [review workflow amendment](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-12-29-the-review-workflow-writes-feedback).
+The composition run that [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) describes no longer exists.
+Today the review job runs `feedback.ts` after it saves the results.
+This records the present code. It does not decide that writing feedback belongs to a review.
+See the [review workflow amendment](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-12-29-what-runs-after-the-last-practice).
 The review hands off board feedback only.
 The conversation reads the developer's observations and delivered feedback when asked.
 Earlier conversation receipts still link the feedback to the answer that showed it.

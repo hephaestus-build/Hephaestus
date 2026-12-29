@@ -602,10 +602,11 @@ The tool and the composition that started again after each send are removed.
 A later review also adds a new comment, and it does not rewrite an earlier one.
 An edit that an earlier release queued still ends by the rules of the send.
 
-## Update — 2026-12-29: the review workflow writes feedback
+## Update — 2026-12-29: what runs after the last practice
 
-This replaces the separate composition run and its retry rules in decisions 11 through 14 for a person's review.
-After the last practice ends, the host runs `feedback.ts` in the same attempt.
+The separate composition run and its retry rules in decisions 11 through 14 are gone.
+Today the review job runs `feedback.ts` in the same attempt.
+The place of this step is not a decision of this record.
 The server gives each reader one person and one place.
 A model call receives only that reader's results and earlier feedback.
 

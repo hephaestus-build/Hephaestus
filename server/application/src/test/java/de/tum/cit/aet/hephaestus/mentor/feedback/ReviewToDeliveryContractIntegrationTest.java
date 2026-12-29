@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
@@ -1332,6 +1333,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private void assignToCapturedWork(ClaimedReview review, Practice practice) {
         admissions.assigned(review.pending(), practice);
+        var practices = context.getBean(ReviewPracticeRepository.class);
+        var original = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(review.workspaceId(), review.reviewId(), review.practiceId())
+                .orElseThrow();
+        var added = practices
+                .findByWorkspaceIdAndReviewIdAndPracticeId(review.workspaceId(), review.reviewId(), practice.getId())
+                .orElseThrow();
+        added.setCaptureDecision(original.getCaptureDecision());
+        practices.saveAndFlush(added);
         recordCaptureOfOpenPractices(review);
     }
 

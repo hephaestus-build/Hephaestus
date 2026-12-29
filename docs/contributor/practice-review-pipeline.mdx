@@ -116,6 +116,7 @@ At dispatch and claim this hold also applies when the review saved its results a
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
+
 After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
 
