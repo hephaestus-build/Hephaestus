@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
@@ -57,7 +58,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 people,
                 mock(ResultSourceAuthorization.class),
                 own,
-                developer());
+                developer(),
+                mock(Removals.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
         verify(steps).feedback(1L, id, null, 2L);
@@ -77,7 +79,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
-                developer());
+                developer(),
+                mock(Removals.class));
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
@@ -134,7 +137,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
-                developer());
+                developer(),
+                mock(Removals.class));
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -192,6 +196,63 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThat(own(steps, own).ofOwnReview(1L, 3L, id).calls()).isEmpty();
     }
 
+    @Test
+    void shouldHideTheReadersPrivateWordsWhileAnErasureHoldsTheirSource() {
+        var reviewId = UUID.randomUUID();
+        var jobId = UUID.randomUUID();
+        var callId = UUID.randomUUID();
+        var content = new JsonMapper().createObjectNode().put("label", "Earlier private text");
+        var call = new ReviewStepView(
+                callId,
+                jobId,
+                "a".repeat(64),
+                0,
+                null,
+                ReviewStepKind.AGENT,
+                List.of(),
+                null,
+                ReviewStepView.Model.STRONG,
+                null,
+                ReviewStepView.Effort.MEDIUM,
+                ReviewStepView.State.SUCCEEDED,
+                Instant.now(),
+                Instant.now(),
+                Instant.now(),
+                1,
+                0,
+                0,
+                0,
+                null,
+                0,
+                null,
+                content,
+                true,
+                true);
+        var steps = mock(ReviewStepQuery.class);
+        when(steps.feedback(1L, reviewId, null, 2L)).thenReturn(List.of(call));
+        when(steps.feedback(1L, reviewId, callId, 2L)).thenReturn(List.of(call));
+        var own = mock(OwnItemTraceQueryService.class);
+        when(own.followed(1L, 3L, reviewId)).thenReturn(page(ReviewStatus.RUNNING, List.of(), Map.of()));
+        var removals = mock(Removals.class);
+        when(removals.held(Removals.Held.REVIEW_JOB, Set.of(jobId))).thenReturn(Set.of(jobId));
+        var service = new ReviewStepsService(
+                mock(ReviewSummaryQueryService.class),
+                steps,
+                mock(ReviewItemRepository.class),
+                mock(ResultSourceAuthorization.class),
+                own,
+                developer(),
+                removals);
+
+        assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
+                .singleElement()
+                .satisfies(shown -> {
+                    assertThat(shown.contentState()).isEqualTo(ContentState.HIDDEN);
+                    assertThat(shown.label()).isNull();
+                });
+        assertThatThrownBy(() -> service.oneOwn(1L, 3L, reviewId, callId)).isInstanceOf(EntityNotFoundException.class);
+    }
+
     private static ReviewStepView step() {
         return new ReviewStepView(
                 UUID.randomUUID(),
@@ -234,7 +295,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 own,
-                developer());
+                developer(),
+                mock(Removals.class));
     }
 
     private static FollowedItemTraceDTO page(

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -443,6 +444,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
                 beans.getBean(RecordedScmWork.class),
+                beans.getBean(Removals.class),
                 beans.getBeanProvider(ReviewAttemptCustody.class),
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),

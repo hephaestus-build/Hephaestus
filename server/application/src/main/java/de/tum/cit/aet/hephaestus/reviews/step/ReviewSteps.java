@@ -134,12 +134,10 @@ class ReviewSteps {
             var plan = readerPlan(job, reader);
             if (plan != null) {
                 requireRecipient(plan.path("person").asLong());
-                var earlier = plan.path("history")
-                        .valueStream()
-                        .map(id -> UUID.fromString(id.asString()))
-                        .collect(Collectors.toSet());
-                if (!feedback.holdEarlierFeedback(workspace, earlier))
-                    throw refused("The reader's earlier feedback is no longer available.");
+                var earlier = ReviewStepContent.earlierFeedback(plan);
+                if (!feedback.holdEarlierFeedback(workspace, earlier)
+                        || !removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier)
+                                .isEmpty()) throw refused("The reader's earlier feedback is no longer available.");
             }
             steps.lockJournal(workspace, job.getReviewId());
             Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")

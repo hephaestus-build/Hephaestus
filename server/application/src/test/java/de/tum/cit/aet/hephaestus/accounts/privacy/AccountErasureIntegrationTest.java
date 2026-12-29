@@ -2698,6 +2698,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 recordedWork,
+                beans.getBean(Removals.class),
                 new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                 new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                 new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),

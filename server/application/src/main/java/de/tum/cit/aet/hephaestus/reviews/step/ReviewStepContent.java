@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -40,6 +42,14 @@ public final class ReviewStepContent {
         return value.isObject()
                 && value.path("path").isString()
                 && value.path("quote").isString();
+    }
+
+    public static Set<UUID> earlierFeedback(JsonNode readerPlan) {
+        return readerPlan
+                .path("history")
+                .valueStream()
+                .map(id -> UUID.fromString(id.asString()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static boolean isPlace(JsonNode value) {

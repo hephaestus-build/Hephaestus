@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -63,6 +64,7 @@ public class ReviewStepsService {
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
     private final CurrentDeveloperLookup developer;
+    private final Removals removals;
 
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -96,12 +98,13 @@ public class ReviewStepsService {
         var workflows = shared ? List.<ReviewCallsDTO.WorkflowDTO>of() : steps.workflows(workspaceId, reviewId, shown);
         boolean stillShown =
                 practicesWithSteps(own.followed(workspaceId, itemId, reviewId)).containsAll(shown);
+        var held = frozenFeedbackJobs(feedback);
         return new ReviewCallsDTO(
                 reviewId,
                 ReviewContentState.SHOWN,
                 stillShown
                         ? found.stream()
-                                .map(step -> row(step, ownContents(step)))
+                                .map(step -> row(step, ownContents(step, held)))
                                 .toList()
                         : List.of(),
                 stillShown ? workflows : List.of());
@@ -113,14 +116,28 @@ public class ReviewStepsService {
         var step = steps.feedback(workspaceId, reviewId, stepId, account).stream()
                 .findFirst()
                 .orElseThrow(() -> unknown(stepId));
-        if (ownContents(step) != ContentState.KEPT) throw unknown(stepId);
         own.followed(workspaceId, itemId, reviewId);
+        var kept = step.content();
+        if (kept == null || ownContents(step, frozenFeedbackJobs(List.of(step))) != ContentState.KEPT)
+            throw unknown(stepId);
+        var history = ReviewStepContent.earlierFeedback(kept.path("feedbackReader"));
+        if (!removals.held(Removals.Held.FEEDBACK, history).isEmpty()) throw unknown(stepId);
         return detail(workspaceId, step, ContentState.KEPT);
     }
 
-    private static ContentState ownContents(ReviewStepView step) {
+    private Set<UUID> frozenFeedbackJobs(Collection<ReviewStepView> calls) {
+        var jobs = calls.stream()
+                .filter(ReviewStepView::privateCall)
+                .map(ReviewStepView::jobId)
+                .collect(Collectors.toSet());
+        return removals.held(Removals.Held.REVIEW_JOB, jobs);
+    }
+
+    private static ContentState ownContents(ReviewStepView step, Set<UUID> held) {
         if (!step.hasContent()) return ContentState.DELETED;
-        return step.privateCall() && step.content() != null ? ContentState.KEPT : ContentState.HIDDEN;
+        return step.privateCall() && step.content() != null && !held.contains(step.jobId())
+                ? ContentState.KEPT
+                : ContentState.HIDDEN;
     }
 
     /**

@@ -77,7 +77,7 @@ BEGIN
     WHERE s.workspace_id = p_workspace_id AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
       AND s.content->'feedbackReader'->'history' @> jsonb_build_array(p_feedback_id::text);
 END $$;
-REVOKE ALL ON FUNCTION public.forget_feedback_calls(bigint, uuid, bigint, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.forget_feedback_calls(bigint, uuid, bigint, text, uuid) FROM PUBLIC, hephaestus_app;
 
 CREATE FUNCTION public.clear_feedback_call_content() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -88,7 +88,7 @@ BEGIN
         OLD.id);
     RETURN OLD;
 END $$;
-REVOKE ALL ON FUNCTION public.clear_feedback_call_content() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.clear_feedback_call_content() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER feedback_erases_call_content AFTER DELETE ON public.feedback
     FOR EACH ROW EXECUTE FUNCTION public.clear_feedback_call_content();
         ]]></sql>

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
@@ -89,6 +90,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
+    private final Removals removals;
     private final ObjectProvider<ReviewAttemptCustody> custody;
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
@@ -101,6 +103,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
+            Removals removals,
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
@@ -111,6 +114,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
+        this.removals = removals;
         this.custody = custody;
         this.sandboxes = sandboxes;
         this.sessions = sessions;
@@ -302,11 +306,21 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     List<JsonNode> ownFeedbackCalls() {
-        return jdbc.query("""
-                SELECT jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
+        record ExportedCall(UUID jobId, JsonNode content) {}
+        var calls = jdbc.query(
+                """
+                SELECT job_id,jsonb_build_object('id',id,'workspaceId',workspace_id,'jobId',job_id,
                                          'askedAt',asked_at,'content',content)::text
                 FROM public.person_review_feedback_calls() ORDER BY asked_at,id
-                """, (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
+                """,
+                (rs, row) -> new ExportedCall(
+                        rs.getObject(1, UUID.class), mapper.readTree(Objects.requireNonNull(rs.getString(2)))));
+        var jobs = calls.stream().map(ExportedCall::jobId).collect(Collectors.toSet());
+        var held = removals.heldInSnapshot(Removals.Held.REVIEW_JOB, jobs);
+        return calls.stream()
+                .filter(call -> !held.contains(call.jobId()))
+                .map(ExportedCall::content)
+                .toList();
     }
 
     void eraseOwnedCases(long account) {
