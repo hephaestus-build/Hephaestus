@@ -4,4 +4,4 @@
 
 Practice reviews keep their observations when feedback writing fails. A separate model call writes for each reader and place. The review shows when Hephaestus could not write feedback.
 
-**Operators:** Stop every role for the upgrade. Keep a verified database backup. The upgrade keeps unread cards on the practice page, work copies that can still be sent, and conversation receipts. It removes prepared conversation texts that nobody received, except for writes that started and earlier links of a conversation that stays.
+**Operators** must stop every role for the upgrade and keep a verified database backup. The upgrade ends the old feedback runs and deletes their stored inputs and transcript parts. The observations stay. Open usage of those runs settles without a price. Unread practice-page cards, work copies that can still be sent, and conversation feedback with a receipt or an uncertain write stay. The upgrade keeps the earlier pieces those conversations replaced. Other prepared conversation feedback and its withdrawal decisions and notes are deleted. Request a new data export if a removed source expires a download.

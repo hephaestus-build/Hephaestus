@@ -1330,10 +1330,85 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AfterReview feedbackWriter;
 
+    @Test
+    void shouldKeepWrittenWorkFeedbackWhenAnotherReaderFails() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            saveAnswers(earlier.identity(), request(earlier));
+            assertThat(admission.sealIfComplete(earlier.identity())).isTrue();
+            var prior = earlier.work();
+            var repository =
+                    repositories.findByNameWithOwner(prior.repository()).orElseThrow();
+            var parent = items.findById(Objects.requireNonNull(earlier.item().parentId()))
+                    .orElseThrow();
+            var author = users.findByNativeIdAndProviderId(
+                            prior.authorNativeId(), prior.provider().getId())
+                    .orElseThrow();
+            try (var current = claimPull(
+                    prior.reviewed(),
+                    repository,
+                    parent,
+                    author,
+                    prior.authorNativeId(),
+                    prior.provider(),
+                    18,
+                    List.of(),
+                    false)) {
+                var attempt = current.identity();
+                saveAnswers(attempt, request(current));
+                var plan = feedbackWriter.readers(attempt, () -> {});
+                assertThat(plan)
+                        .extracting(AfterReview.Reader::place)
+                        .containsExactlyInAnyOrder(AfterReview.Place.WORK, AfterReview.Place.PAGE);
+                var work = plan.stream()
+                        .filter(reader -> reader.place() == AfterReview.Place.WORK)
+                        .findFirst()
+                        .orElseThrow();
+                var page = plan.stream()
+                        .filter(reader -> reader.place() == AfterReview.Place.PAGE)
+                        .findFirst()
+                        .orElseThrow();
+                var workAnswer = mapper.valueToTree(new AfterReview.WorkText(
+                        SUMMARY, List.of(work.results().getFirst().id()), List.of()));
+                var copiedQuote = mapper.valueToTree(new AfterReview.PageCards(List.of(new AfterReview.Card(
+                        current.practiceSlug(),
+                        "Trace failures",
+                        QUOTE,
+                        null,
+                        List.of(page.results().getFirst().id())))));
+                assertThatThrownBy(() -> feedbackWriter.check(attempt, page.id(), copiedQuote, () -> {}))
+                        .hasMessageContaining("without copying a quote");
+                feedbackWriter.check(attempt, work.id(), workAnswer, () -> {});
+                feedbackWriter.store(
+                        attempt,
+                        () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(work.id(), workAnswer))),
+                        (reader, answer) -> reader.equals(work.id()) && answer.equals(workAnswer),
+                        id -> page.id().equals(id) ? "TIME" : null,
+                        () -> {});
+
+                var saved = jobs.findById(attempt.jobId())
+                        .orElseThrow()
+                        .getCapture()
+                        .path("feedbackOutcomes");
+                assertThat(saved.path(work.id().toString()).path("outcome").asString())
+                        .isEqualTo("WRITTEN");
+                assertThat(saved.path(page.id().toString()).path("outcome").asString())
+                        .isEqualTo("FAILED");
+                assertThat(saved.path(page.id().toString()).path("reason").asString())
+                        .isEqualTo("TIME");
+                assertThat(jdbc.queryForList(
+                                "SELECT body FROM feedback WHERE workspace_id=? AND review_id=?",
+                                String.class,
+                                current.workspaceId(),
+                                current.reviewId()))
+                        .containsExactly(SUMMARY);
+                assertThat(admission.sealIfComplete(attempt)).isTrue();
+            }
+        }
+    }
+
     private void writeFeedback(ClaimedReview review) {
         var attempt = review.identity();
         saveAnswers(attempt, request(review));
-        assertThat(admission.sealIfComplete(attempt)).isTrue();
         var reader = feedbackWriter.readers(attempt, () -> {}).stream()
                 .filter(next -> next.place() == AfterReview.Place.WORK)
                 .findFirst()
@@ -1346,6 +1421,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
                 () -> {});
+        assertThat(admission.sealIfComplete(attempt)).isTrue();
     }
 
     private AfterReview.Reader workReader(ResultAdmissionService.AdmissionIdentity attempt) {

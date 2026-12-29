@@ -286,7 +286,9 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         FROM llm_call_pool p
         LEFT JOIN LATERAL (
           SELECT j.id, j.started_at,
-        """ + PRACTICES + " AS practices, CAST(j.config_snapshot->>'" + ReviewPoolAdmission.SESSION_LIMIT
+        """ + PRACTICES + " AS practices, CAST((CASE WHEN j.config_snapshot->>'feedbackOnly'='true'"
+                    + " AND j.config_snapshot->'feedback' IS NOT NULL THEN j.config_snapshot->'feedback'"
+                    + " ELSE j.config_snapshot END)->>'" + ReviewPoolAdmission.SESSION_LIMIT
                     + """
         ' AS integer) AS "sessionLimit"
           FROM review_job j

@@ -2612,6 +2612,8 @@ components:
       properties:
         failure:
           $ref: "#/components/schemas/FeedbackFailure"
+      required:
+        - failure
     FeedbackFailure:
       type: object
       properties:
@@ -2637,6 +2639,8 @@ components:
       properties:
         nothing:
           type: boolean
+      required:
+        - nothing
     FeedbackPageCard:
       type: object
       properties:
@@ -2660,6 +2664,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FeedbackPageCard"
+      required:
+        - cards
     FeedbackPiece:
       type: object
       properties:
@@ -2685,6 +2691,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FeedbackPiece"
+      required:
+        - pieces
     FeedbackPlace:
       type: string
       enum:
@@ -2824,6 +2832,10 @@ components:
             format: uuid
         text:
           type: string
+      required:
+        - notes
+        - results
+        - text
     Lease:
       type: object
       properties:

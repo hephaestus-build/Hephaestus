@@ -313,12 +313,20 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
 
-        boolean programsOnly = ReviewJob.withoutModel(job.getConfigSnapshot());
+        var snapshot = job.getConfigSnapshot();
+        boolean programsOnly = ReviewJob.withoutModel(snapshot);
         if (programsOnly && !ReviewMethodVerifier.programsOnly(assigned)) return refuseUnavailableModel(job);
+        boolean writesFeedback = retained && assignments.nothingOpen(job, assigned);
+        var modelConfig = writesFeedback ? ReviewJob.feedbackModelConfig(snapshot) : snapshot;
+        if (writesFeedback && modelConfig == null)
+            return claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE);
+        boolean needsModel = writesFeedback || !programsOnly;
         ModelRoute budgetRoute =
-                programsOnly ? null : memberAiPolicy.route(job, assigned).orElse(null);
+                needsModel ? memberAiPolicy.route(job, assigned).orElse(null) : null;
+        if (writesFeedback && budgetRoute == null)
+            return claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE);
         LlmBudgetBlockReason blockReason =
-                programsOnly ? LlmBudgetBlockReason.NONE : budgets.verdict(job.getWorkspaceId(), budgetRoute);
+                needsModel ? budgets.verdict(job.getWorkspaceId(), budgetRoute) : LlmBudgetBlockReason.NONE;
         if (blockReason != LlmBudgetBlockReason.NONE) {
             if (assignments.readyToSeal(job, assigned))
                 return claimToWithhold(job, fence, assigned, ReviewStopReason.BUDGET);
@@ -338,15 +346,15 @@ public class ReviewJobClaimService {
         // A source can become restricted during the budget check. Recheck it against the same assignments.
         // Before the job starts, refresh availability and grants. Refuse a changed binding so the queued job keeps the
         // model, behavior and price it froze at submission.
-        ModelRoute route =
-                programsOnly ? null : memberAiPolicy.route(job, assigned).orElse(null);
-        FrozenRunModel model = route == null ? null : admitModels(job, route, assigned);
-        if (!programsOnly && model == null)
+        ModelRoute route = needsModel ? memberAiPolicy.route(job, assigned).orElse(null) : null;
+        FrozenRunModel model =
+                route == null || modelConfig == null ? null : admitModels(modelConfig, route, assigned, writesFeedback);
+        if (needsModel && model == null)
             return retained
                     ? claimToWithhold(job, fence, assigned, ReviewStopReason.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
         String itemKind = assigned.getFirst().item().kind().value();
-        JsonNode config = model == null ? job.getConfigSnapshot() : model.json();
+        JsonNode config = model == null ? snapshot : model.json();
         ReviewPoolAdmission.Claim pool = null;
         // A review with saved results can still need sessions to write feedback.
         if (model != null && (retained || !assignments.nothingOpen(job, assigned))) {
@@ -372,8 +380,9 @@ public class ReviewJobClaimService {
             job.setCallPoolId(null);
             if (!programsOnly) config = models.withSessionLimit(config, 0);
         }
-        var frozen = (ObjectNode) config.deepCopy();
-        var planningBudget = job.getConfigSnapshot().get(ReviewJob.PLANNING_BUDGET);
+        var frozen = (ObjectNode) (programsOnly ? snapshot : config).deepCopy();
+        if (programsOnly && writesFeedback) frozen.set("feedback", config);
+        var planningBudget = snapshot.get(ReviewJob.PLANNING_BUDGET);
         if (planningBudget != null) frozen.set(ReviewJob.PLANNING_BUDGET, planningBudget);
         else if (model != null) {
             var tokens = budgets.planningTokens(job.getWorkspaceId(), model.json());
@@ -446,13 +455,10 @@ public class ReviewJobClaimService {
     // Readmission refuses a changed tier slot, an unavailable model and one that no longer resolves to the frozen model
     // alike: each leaves the job's model unavailable.
     private @Nullable FrozenRunModel admitModels(
-            ReviewJob job, ModelRoute route, List<ReviewAssignmentSnapshot> assigned) {
+            JsonNode frozen, ModelRoute route, List<ReviewAssignmentSnapshot> assigned, boolean writesFeedback) {
         try {
-            var frozen = job.getConfigSnapshot();
-            if (ReviewJob.withoutModel(frozen)) return null;
             var admitted = models.readmit(route, frozen).orElse(null);
-            if (admitted == null) return null;
-            methods.requireReviewModel(assigned, route);
+            if (admitted != null && !writesFeedback) methods.requireReviewModel(assigned, route);
             return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;

@@ -63,6 +63,12 @@ public class ReviewStepQuery {
                 attempt.workspaceId(), attempt.jobId(), reader, json.writeValueAsString(answer));
     }
 
+    public @Nullable String failedFeedbackReason(AdmissionIdentity attempt, UUID reader) {
+        owners.ofWorkspaceJob(attempt.workspaceId());
+        return steps.failedFeedbackReason(attempt.workspaceId(), attempt.jobId(), reader)
+                .orElse(null);
+    }
+
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
         return read(workspaceId, reviewId, null, null, null, false);
     }

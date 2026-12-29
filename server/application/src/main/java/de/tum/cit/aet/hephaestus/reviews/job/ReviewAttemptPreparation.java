@@ -174,7 +174,7 @@ public class ReviewAttemptPreparation {
             // Sandboxes access providers through the LLM proxy with an attempt-scoped credential.
             Instant started = owned(jobId, fence).getExecutionStartedAt();
             if (started == null) started = jobRepository.databaseClock();
-            Instant workDeadline = workDeadline(started, model);
+            Instant workDeadline = workDeadline(started, model, feedbackOnly);
             Instant tokenExpiry = workDeadline.plus(SandboxLayout.GATEWAY_GRACE);
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
@@ -207,7 +207,7 @@ public class ReviewAttemptPreparation {
                 var held = owned(jobId, fence);
                 files.putAll(
                         feedbackOnly
-                                ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit)
+                                ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit, model)
                                 : reviewInputs.build(held, preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
                         agentSpec.image(),
@@ -263,12 +263,23 @@ public class ReviewAttemptPreparation {
         return ReviewJob.withoutModel(snapshot) ? null : models.read(snapshot);
     }
 
+    static @Nullable FrozenRunModel sandboxModel(JsonNode snapshot, RunModelAdmission models) {
+        var config = ReviewSandboxBinding.activeModelConfig(snapshot);
+        return config == null ? null : models.read(config);
+    }
+
     public static int timeoutSeconds(@Nullable FrozenRunModel model) {
         return model == null ? Math.toIntExact(ResourceLimits.MAX_RUNTIME.toSeconds()) : model.timeoutSeconds();
     }
 
     static Instant workDeadline(Instant started, @Nullable FrozenRunModel model) {
         return started.plusSeconds(timeoutSeconds(model)).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    static Instant workDeadline(Instant started, @Nullable FrozenRunModel model, boolean feedbackOnly) {
+        return feedbackOnly
+                ? started.plusSeconds(Math.min(180, timeoutSeconds(model))).truncatedTo(ChronoUnit.SECONDS)
+                : workDeadline(started, model);
     }
 
     /**
@@ -306,7 +317,8 @@ public class ReviewAttemptPreparation {
      * its next claim asks the pool.
      */
     private int sessionLimit(ReviewJob job) {
-        int reserved = models.sessionLimit(job.getConfigSnapshot());
+        int reserved = models.sessionLimit(
+                Objects.requireNonNull(ReviewSandboxBinding.activeModelConfig(job.getConfigSnapshot())));
         if (reserved < 1) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
         return reserved;
     }

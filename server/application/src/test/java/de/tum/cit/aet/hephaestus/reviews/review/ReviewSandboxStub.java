@@ -130,6 +130,11 @@ final class ReviewSandboxStub implements SandboxClaims {
     private record Comment(String text, @Nullable Consumer<String> afterSaved) {}
 
     private final Map<UUID, Comment> comments = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<Long, String>> privateCards = new ConcurrentHashMap<>();
+
+    void writeCards(UUID review, Map<Long, String> cards) {
+        privateCards.put(review, Map.copyOf(cards));
+    }
 
     void writeComment(UUID review, String text, @Nullable Consumer<String> afterSaved) {
         comments.put(review, new Comment(text, afterSaved));
@@ -435,6 +440,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         }
         if (!input.path("feedback").path("measuring").asBoolean()
                 && feedback(
+                        proxy,
                         base,
                         token,
                         UUID.fromString(reviewId),
@@ -443,12 +449,13 @@ final class ReviewSandboxStub implements SandboxClaims {
         return null;
     }
 
-    private boolean feedback(String base, Map<String, String> token, UUID reviewId, boolean enabled)
+    private boolean feedback(String proxy, String base, Map<String, String> token, UUID reviewId, boolean enabled)
             throws IOException, InterruptedException {
         var route = base + "/review/feedback";
         var submission = mapper.createObjectNode();
         var pieces = submission.putArray("pieces");
         var comment = comments.get(reviewId);
+        var cards = privateCards.getOrDefault(reviewId, Map.of());
         if (enabled) {
             var response = send(route + "/readers", token, null);
             if (response.statusCode() == 409) throw new RunEnded(route);
@@ -457,7 +464,19 @@ final class ReviewSandboxStub implements SandboxClaims {
             for (var reader : mapper.readTree(response.body())) {
                 String id = reader.path("id").asString();
                 var answer = mapper.createObjectNode();
-                if (comment != null && reader.path("place").asString().equals("WORK")) {
+                String card = reader.path("place").asString().equals("PAGE")
+                        ? cards.get(Long.parseLong(reader.path("person").asString()))
+                        : null;
+                if (card != null) {
+                    var result = reader.path("results").path(0);
+                    answer.putArray("cards")
+                            .addObject()
+                            .put("practice", result.path("practice").path("key").asString())
+                            .put("title", "Explain the change")
+                            .put("text", card)
+                            .putArray("results")
+                            .add(result.path("id").asString());
+                } else if (comment != null && reader.path("place").asString().equals("WORK")) {
                     answer.put("text", comment.text());
                     answer.putArray("results")
                             .add(reader.path("results").path(0).path("id").asString());
@@ -476,6 +495,11 @@ final class ReviewSandboxStub implements SandboxClaims {
                 String callId = started.path("id").asString();
                 if (!started.has("answer")) {
                     put(calls + "/" + callId + "/start", token, mapper.createObjectNode());
+                    if (card != null) {
+                        var session = new HashMap<>(token);
+                        session.put("X-Agent-Step", callId);
+                        complete(proxy, session, "feedback");
+                    }
                     post(route + "/check", token, piece);
                     var end = mapper.createObjectNode();
                     end.set("answer", answer);

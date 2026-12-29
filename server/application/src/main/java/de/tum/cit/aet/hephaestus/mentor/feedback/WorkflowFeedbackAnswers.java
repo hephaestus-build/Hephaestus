@@ -180,6 +180,7 @@ final class WorkflowFeedbackAnswers {
         var basis = new ArrayList<FeedbackBasisInput>();
         retained.forEach(ref -> basis.add(new FeedbackBasisInput(ref.resultId(), ref.problemId(), basis.size())));
         var work = entry.reader().place() == AfterReview.Place.WORK;
+        var model = ReviewJob.feedbackModelConfig(job.getConfigSnapshot());
         return new FeedbackDraft(
                 id,
                 job.getWorkspaceId(),
@@ -196,7 +197,9 @@ final class WorkflowFeedbackAnswers {
                 new FeedbackCompositionTrace(edges, List.of(), null, primary)
                         .withPublicationContext(entry.publicationContext()),
                 page,
-                null,
+                model == null
+                        ? null
+                        : model.path("model").path("upstreamModelId").asString(null),
                 null);
     }
 

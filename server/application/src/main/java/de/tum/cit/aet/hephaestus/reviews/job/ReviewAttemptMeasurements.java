@@ -121,8 +121,7 @@ public class ReviewAttemptMeasurements {
                             .call(
                                     "review-preparation:" + key.workspaceId() + ":" + key.runId() + ":" + key.attempt(),
                                     Duration.ofSeconds(ReviewAttemptPreparation.timeoutSeconds(
-                                            ReviewAttemptPreparation.measurementModel(
-                                                    job.getConfigSnapshot(), models))),
+                                            ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models))),
                                     () -> prepare(
                                             run,
                                             job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence())),
@@ -141,7 +140,7 @@ public class ReviewAttemptMeasurements {
         try {
             var measurement = new AtomicReference<SandboxGatewaySessions.Session>();
             custody.hold(attempt, () -> {
-                FrozenRunModel model = ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models);
+                FrozenRunModel model = ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models);
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
@@ -174,7 +173,9 @@ public class ReviewAttemptMeasurements {
                     }
                     try {
                         var input = workspaces.createInputArchive(
-                                evidenceFiles.archiveDirectory(job),
+                                ReviewSandboxBinding.feedback(job.getConfigSnapshot())
+                                        ? evidenceFiles.feedbackArchiveDirectory(job)
+                                        : evidenceFiles.archiveDirectory(job),
                                 spec.inputFiles(),
                                 spec.inputFilesOnDisk(),
                                 spec.inputDirectories());

@@ -231,7 +231,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 List.of(new AfterReview.Piece(kept.reader().id(), workAnswer(result))));
         TransactionSynchronizationManager.initSynchronization();
         try {
-            service.store(attempt, () -> response, (id, value) -> true, () -> {});
+            service.store(attempt, () -> response, (id, value) -> true, id -> "TIME", () -> {});
             service.store(attempt, () -> response, (id, value) -> true, () -> {});
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         } finally {
@@ -245,7 +245,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         assertThat(outcomes.path(kept.reader().id().toString()).path("outcome").asString())
                 .isEqualTo("WRITTEN");
         assertThat(meters.get("practice.review.feedback.failed")
-                        .tag("reason", "WORKFLOW_FAILED")
+                        .tag("reason", "TIME")
                         .counter()
                         .count())
                 .isEqualTo(1);

@@ -683,8 +683,11 @@ export const runReview: RunReview = async (input, outside) => {
 	try {
 		signal.throwIfAborted();
 		const remaining = Math.max(0, Math.min(2_147_483_647, input.deadline - Date.now()));
-		// Reserve the last quarter, up to three minutes, for feedback. Keep up to 30 seconds to store it and end.
-		const reserve = input.feedback.enabled ? Math.min(180_000, Math.floor(remaining / 4)) : 0;
+		// Leave time in the feedback claim for the last write and the attempt's end.
+		const reserve =
+			input.feedback.enabled && !input.feedback.measuring
+				? Math.min(180_000, Math.floor(remaining / 4))
+				: 0;
 		if (open.size > 0) {
 			const measure = AbortSignal.timeout(remaining - reserve);
 			const reviewSignal = AbortSignal.any([signal, measure]);

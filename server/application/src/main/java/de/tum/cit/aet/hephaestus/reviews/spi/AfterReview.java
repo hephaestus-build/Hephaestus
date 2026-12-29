@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -21,12 +22,23 @@ public interface AfterReview {
     /** Decides whether the completed measurements need a sandbox for feedback. */
     boolean wantsHandoff(ReviewJob job);
 
+    /** Records when eligible feedback has no available model. The caller holds the review. */
+    void modelUnavailable(ReviewJob job);
+
     List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
 
     void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);
 
     /** Holds the earlier feedback that a journal call is about to record. */
     boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds);
+
+    default void store(
+            AdmissionIdentity attempt,
+            Supplier<Submission> submission,
+            BiPredicate<UUID, JsonNode> answered,
+            Runnable requireAuthority) {
+        store(attempt, submission, answered, reader -> null, requireAuthority);
+    }
 
     /** The earlier practice-page feedback whose words this reader may still read. */
     Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds);
@@ -35,6 +47,7 @@ public interface AfterReview {
             AdmissionIdentity attempt,
             Supplier<Submission> submission,
             BiPredicate<UUID, JsonNode> answered,
+            Function<UUID, @Nullable String> failure,
             Runnable requireAuthority);
 
     static UUID readerId(UUID review, long person, Place place) {
@@ -83,26 +96,35 @@ public interface AfterReview {
 
     sealed interface Submission permits Pieces, Failure {}
 
-    @Schema(name = "FeedbackPieces")
+    @Schema(
+            name = "FeedbackPieces",
+            requiredProperties = {"pieces"})
     record Pieces(List<Piece> pieces) implements Submission {}
 
     @Schema(name = "FeedbackFailure")
     record Failure(String reason, String message, @Nullable String at) implements Submission {}
 
+    @Schema(requiredProperties = {"failure"})
     record FailedSubmission(Failure failure) {}
 
     sealed interface Answer permits Nothing, WorkText, PageCards {}
 
-    @Schema(name = "FeedbackNoText")
+    @Schema(
+            name = "FeedbackNoText",
+            requiredProperties = {"nothing"})
     record Nothing(boolean nothing) implements Answer {}
 
-    @Schema(name = "FeedbackWorkText")
+    @Schema(
+            name = "FeedbackWorkText",
+            requiredProperties = {"text", "results", "notes"})
     record WorkText(String text, List<UUID> results, List<Note> notes) implements Answer {}
 
     @Schema(name = "FeedbackLineNote")
     record Note(UUID result, int evidence, String text) {}
 
-    @Schema(name = "FeedbackPageCards")
+    @Schema(
+            name = "FeedbackPageCards",
+            requiredProperties = {"cards"})
     record PageCards(List<Card> cards) implements Answer {}
 
     @Schema(name = "FeedbackPageCard")

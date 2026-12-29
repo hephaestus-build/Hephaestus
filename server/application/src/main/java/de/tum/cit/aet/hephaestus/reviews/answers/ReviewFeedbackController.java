@@ -100,6 +100,7 @@ public class ReviewFeedbackController {
                     identity,
                     () -> submission(request),
                     (reader, answer) -> journal.acceptedFeedbackAnswer(identity, reader, answer),
+                    reader -> journal.failedFeedbackReason(identity, reader),
                     () -> gate.requirePhase(run, true));
             return null;
         });

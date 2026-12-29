@@ -138,8 +138,8 @@ public class ReviewMemberAiPolicy {
      * whether the choice excludes the workspace's review assignments, as the planner does.
      */
     public boolean choiceExcludesModel(ReviewJob job, long accountId) {
-        var snapshot = job.getConfigSnapshot();
-        if (ReviewJob.withoutModel(snapshot))
+        var snapshot = ReviewSandboxBinding.activeModelConfig(job.getConfigSnapshot());
+        if (snapshot == null)
             return ReviewModelScope.of(null, List.of(accountId))
                     .choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
         var model = models.read(snapshot).target();
@@ -226,8 +226,9 @@ public class ReviewMemberAiPolicy {
      * accepts every kind.
      */
     public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
-        if (ReviewJob.withoutModel(configSnapshot)) return EnumSet.allOf(DataHandlingTier.class);
-        var place = models.read(configSnapshot).tier();
+        var active = ReviewSandboxBinding.activeModelConfig(configSnapshot);
+        if (active == null) return EnumSet.allOf(DataHandlingTier.class);
+        var place = models.read(active).tier();
         var kinds = EnumSet.allOf(DataHandlingTier.class);
         if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
         return kinds;
