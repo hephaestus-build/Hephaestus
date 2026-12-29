@@ -85,26 +85,30 @@ public class LlmUsageService {
     }
 
     @Transactional(readOnly = true)
-    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory, boolean details) {
-        var models = usageRepository.periodModels(workspaceId, range.from(), range.to(), details).stream()
-                .map(row -> new PeriodUsageDTO.Model(
-                        row.getDay(),
-                        row.getOperation(),
-                        row.getFunding(),
-                        row.getModel(),
-                        row.getPractice(),
-                        row.getItemKind(),
-                        row.getReviewId(),
-                        row.getFailedUsd(),
-                        row.getCancelledUsd(),
-                        row.getConfirmedUsd(),
-                        row.getUnmeasured(),
-                        row.getInputTokens(),
-                        row.getOutputTokens(),
-                        row.getCacheReadTokens(),
-                        row.getCacheWriteTokens(),
-                        row.getReasoningTokens()))
-                .toList();
+    public PeriodUsageDTO period(
+            long workspaceId, TimeRange range, boolean partialHistory, boolean hourly, boolean details) {
+        var models =
+                usageRepository
+                        .periodModels(workspaceId, range.from(), range.to(), hourly ? "hour" : "day", details)
+                        .stream()
+                        .map(row -> new PeriodUsageDTO.Model(
+                                row.getDay(),
+                                row.getOperation(),
+                                row.getFunding(),
+                                row.getModel(),
+                                row.getPractice(),
+                                row.getItemKind(),
+                                row.getReviewId(),
+                                row.getFailedUsd(),
+                                row.getCancelledUsd(),
+                                row.getConfirmedUsd(),
+                                row.getUnmeasured(),
+                                row.getInputTokens(),
+                                row.getOutputTokens(),
+                                row.getCacheReadTokens(),
+                                row.getCacheWriteTokens(),
+                                row.getReasoningTokens()))
+                        .toList();
         var totals = models.stream()
                 .collect(Collectors.groupingBy(PeriodUsageDTO.Model::funding, TreeMap::new, Collectors.toList()))
                 .entrySet()

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.spi.TimeBucketSize;
+import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

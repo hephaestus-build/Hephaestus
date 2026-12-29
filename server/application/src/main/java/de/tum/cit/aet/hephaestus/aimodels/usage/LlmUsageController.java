@@ -50,8 +50,9 @@ public class LlmUsageController {
     public PeriodUsageDTO period(
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,
-            @RequestParam(defaultValue = "false") boolean allTime) {
-        return readPeriod(workspace, range, allTime, false);
+            @RequestParam(defaultValue = "false") boolean allTime,
+            @RequestParam(defaultValue = "false") boolean hourly) {
+        return readPeriod(workspace, range, allTime, hourly, false);
     }
 
     @GetMapping("/breakdown")
@@ -60,18 +61,22 @@ public class LlmUsageController {
     public PeriodUsageDTO breakdown(
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,
-            @RequestParam(defaultValue = "false") boolean allTime) {
-        return readPeriod(workspace, range, allTime, true);
+            @RequestParam(defaultValue = "false") boolean allTime,
+            @RequestParam(defaultValue = "false") boolean hourly) {
+        return readPeriod(workspace, range, allTime, hourly, true);
     }
 
     private PeriodUsageDTO readPeriod(
-            WorkspaceContext workspace, TimeRangeFilterParams range, boolean allTime, boolean details) {
+            WorkspaceContext workspace, TimeRangeFilterParams range, boolean allTime, boolean hourly, boolean details) {
         var retained = clock.instant().minus(usageProperties.retention());
         var window = allTime
                 ? new TimeRange(retained, clock.instant())
                 : range.toRange(clock).utcDays();
+        if (hourly) {
+            TimeRangeFilterParams.requireSingleDay(window);
+        }
         return llmUsageService.period(
-                workspace.id(), window, allTime || window.from().isBefore(retained), details);
+                workspace.id(), window, allTime || window.from().isBefore(retained), hourly, details);
     }
 
     @GetMapping("/recent-models")

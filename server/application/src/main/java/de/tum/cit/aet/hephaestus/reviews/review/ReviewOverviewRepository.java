@@ -142,18 +142,18 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     WITH dates AS (
                       SELECT 'REVIEW' AS kind,\s""" + BoardAudience.REVIEW_LISTED_AT + """
 
-                    AS at, q.status AS state, q.item_kind AS work_kind FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
+                    AS at, q.status AS state, q.item_kind AS work_kind, NULL::bigint AS practice_id FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
                     + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
-                    UNION ALL SELECT 'RESULT',r.recorded_at,r.outcome,NULL FROM result r WHERE r.workspace_id=:ws
+                    UNION ALL SELECT 'RESULT',r.recorded_at,r.outcome,NULL,r.practice_id FROM result r WHERE r.workspace_id=:ws
                       AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + LIVE_RESULT + """
-                    UNION ALL SELECT 'FEEDBACK',f.created_at,f.state,NULL FROM feedback f WHERE f.workspace_id=:ws
+                    UNION ALL SELECT 'FEEDBACK',f.created_at,f.state,NULL,NULL FROM feedback f WHERE f.workspace_id=:ws
                       AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + BoardAudience.FEEDBACK_READABLE + """
                     )
                     SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
-                      kind,state,work_kind AS "workKind",count(*) AS amount
-                    FROM dates GROUP BY 1,2,3,4
+                      kind,state,work_kind AS "workKind",practice_id AS "practiceId",count(*) AS amount
+                    FROM dates GROUP BY 1,2,3,4,5
                     """,
             nativeQuery = true)
     List<BucketCount> buckets(long ws, @Nullable Long reader, Instant from, Instant to, Long[] starts);
@@ -207,6 +207,9 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
         @Nullable
         String getWorkKind();
+
+        @Nullable
+        Long getPracticeId();
 
         int getAmount();
     }

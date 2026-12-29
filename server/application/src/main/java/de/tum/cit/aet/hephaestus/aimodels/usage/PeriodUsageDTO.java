@@ -27,7 +27,10 @@ public record PeriodUsageDTO(
 
     @Schema(name = "PeriodModelUsageDTO")
     public record Model(
-            @NonNull Instant day,
+            @Schema(description = "Start of the UTC day or requested hour. Board activity stays at UTC midnight.")
+            @NonNull
+            Instant day,
+
             @NonNull String operation,
             @NonNull String funding,
             @Nullable String model,

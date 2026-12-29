@@ -40,11 +40,15 @@ public class WorkspaceOverviewController {
     public MentoringActivityDTO mentoring(
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,
-            @RequestParam(defaultValue = "false") boolean allTime) {
+            @RequestParam(defaultValue = "false") boolean allTime,
+            @RequestParam(defaultValue = "false") boolean hourly) {
         var period = allTime
                 ? new TimeRange(Instant.EPOCH, clock.instant())
                 : range.toRange(clock).utcDays();
-        return runs.mentoring(workspace.id(), period.from(), period.to());
+        if (hourly) {
+            TimeRangeFilterParams.requireSingleDay(period);
+        }
+        return runs.mentoring(workspace.id(), period.from(), period.to(), hourly);
     }
 
     @GetMapping

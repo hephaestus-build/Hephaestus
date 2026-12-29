@@ -13349,6 +13349,12 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: hourly
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -13401,6 +13407,12 @@ paths:
           format: date-time
       - in: query
         name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: hourly
         required: false
         schema:
           type: boolean
@@ -15170,6 +15182,12 @@ paths:
           format: date-time
       - in: query
         name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: hourly
         required: false
         schema:
           type: boolean
@@ -19561,12 +19579,12 @@ paths:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
         \ were created, a board review by the UTC day of it, results by when they\
-        \ were recorded and feedback by when it was created. The range is split into\
-        \ UTC days, weeks or months, by its length. Review and result counts are exact.\
-        \ Results exclude board reviews and Calibration. Feedback counts include only\
-        \ readable pieces. The range is widened to whole UTC days: from rounds down\
-        \ and to rounds up to a UTC midnight, and the response's from and to give\
-        \ the range counted."
+        \ were recorded and feedback by when it was created. By default the range\
+        \ is split into UTC days, weeks or months, by its length. Review and result\
+        \ counts are exact. Results exclude board reviews and Calibration. Feedback\
+        \ counts include only readable pieces. The range is widened to whole UTC days:\
+        \ from rounds down and to rounds up to a UTC midnight, and the response's\
+        \ from and to give the range counted."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -19609,6 +19627,13 @@ paths:
         schema:
           type: boolean
           default: false
+      - description: Override the interval. HOUR requires one UTC day. Board reviews
+          stay at the start of their UTC day.
+        in: query
+        name: bucket
+        required: false
+        schema:
+          $ref: "#/components/schemas/TimeBucketSize"
       responses:
         "200":
           content:
@@ -32730,6 +32755,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         failedUsd:
           type: number
           format: decimal
@@ -37781,7 +37808,7 @@ components:
       - unverifiableReason
     ReviewBucket:
       type: object
-      description: "One UTC day, week or month of workspace activity."
+      description: "One UTC hour, day, week or month of workspace activity."
       properties:
         breakdown:
           anyOf:
@@ -37826,6 +37853,15 @@ components:
           additionalProperties:
             type: integer
             format: int32
+        resultsByPractice:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+              format: int32
+          description: "Nonzero result counts by practice slug and outcome, recorded\
+            \ in this interval."
         reviews:
           type: object
           additionalProperties:
@@ -42628,7 +42664,11 @@ components:
       - name
     TimeBucketSize:
       type: string
+      description: "The interval of each bucket. The default is a day for ranges up\
+        \ to 31 days, a week from Monday for ranges up to 184 days, a month for longer\
+        \ ones"
       enum:
+      - HOUR
       - DAY
       - WEEK
       - MONTH
@@ -45175,6 +45215,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         elapsed:
           type: number
           format: double
@@ -45340,6 +45382,8 @@ components:
         day:
           type: string
           format: date-time
+          description: Start of the UTC day or requested hour. Board activity stays
+            at UTC midnight.
         failed:
           type: integer
           format: int64

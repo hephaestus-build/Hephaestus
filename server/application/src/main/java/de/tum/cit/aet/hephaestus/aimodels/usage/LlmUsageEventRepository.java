@@ -812,29 +812,29 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     @Query(
-            value =
-                    "SELECT e.funding_source AS funding, e.model AS model, date_trunc('day', e.occurred_at, 'UTC') AS day,"
-                            + OPERATION + " AS operation,"
-                            + " CASE WHEN :details AND (q.audience='OPERATIONAL' OR q.kind='TRIAL' OR q.id IS NULL) THEN coalesce(v.name, p.slug) END AS practice,"
-                            + " CASE WHEN :details AND q.audience='OPERATIONAL' THEN q.item_kind END AS itemKind,"
-                            + " CASE WHEN :details AND q.audience='OPERATIONAL' AND q.kind IN ('ITEM','SCAN') THEN q.id END AS reviewId,"
-                            + " SUM(" + CONFIRMED
-                            + ") FILTER (WHERE :details AND a.stop_reason IN ('FAILED','ATTEMPTS_EXHAUSTED','DEADLINE')) AS failedUsd,"
-                            + " SUM(" + CONFIRMED
-                            + ") FILTER (WHERE :details AND a.stop_reason='CANCELLED') AS cancelledUsd,"
-                            + " COALESCE(SUM("
-                            + CONFIRMED
-                            + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
-                            + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"
-                            + " SUM(e.cache_read_tokens) AS cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
-                            + " SUM(e.reasoning_tokens) AS reasoningTokens FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id"
-                            + " LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id"
-                            + " LEFT JOIN practice p ON :details AND p.workspace_id=e.workspace_id AND p.id=e.practice_id"
-                            + " LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id"
-                            + " WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
-                            + " AND e.occurred_at<:to GROUP BY 1,2,3,4,5,6,7 ORDER BY 3,4,1,2,5,6,7",
+            value = "SELECT e.funding_source AS funding, e.model AS model, date_trunc("
+                    + "CASE WHEN q.audience='BOARD' THEN 'day' ELSE :unit END, e.occurred_at, 'UTC') AS day,"
+                    + OPERATION + " AS operation,"
+                    + " CASE WHEN :details AND (q.audience='OPERATIONAL' OR q.kind='TRIAL' OR q.id IS NULL) THEN coalesce(v.name, p.slug) END AS practice,"
+                    + " CASE WHEN :details AND q.audience='OPERATIONAL' THEN q.item_kind END AS itemKind,"
+                    + " CASE WHEN :details AND q.audience='OPERATIONAL' AND q.kind IN ('ITEM','SCAN') THEN q.id END AS reviewId,"
+                    + " SUM(" + CONFIRMED
+                    + ") FILTER (WHERE :details AND a.stop_reason IN ('FAILED','ATTEMPTS_EXHAUSTED','DEADLINE')) AS failedUsd,"
+                    + " SUM(" + CONFIRMED
+                    + ") FILTER (WHERE :details AND a.stop_reason='CANCELLED') AS cancelledUsd,"
+                    + " COALESCE(SUM("
+                    + CONFIRMED
+                    + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
+                    + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"
+                    + " SUM(e.cache_read_tokens) AS cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
+                    + " SUM(e.reasoning_tokens) AS reasoningTokens FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id"
+                    + " LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id"
+                    + " LEFT JOIN practice p ON :details AND p.workspace_id=e.workspace_id AND p.id=e.practice_id"
+                    + " LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id"
+                    + " WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
+                    + " AND e.occurred_at<:to GROUP BY 1,2,3,4,5,6,7 ORDER BY 3,4,1,2,5,6,7",
             nativeQuery = true)
-    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to, boolean details);
+    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to, String unit, boolean details);
 
     interface PeriodModel {
         @Nullable
