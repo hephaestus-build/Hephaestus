@@ -2,103 +2,103 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 1892,
+			"growthBytes": 2219,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 11999,
+			"growthBytes": 13249,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 12025,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
-			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 1381,
+			"growthBytes": 13274,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 1192,
+			"growthBytes": 1191,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
-			"growthBytes": 1341,
+			"growthBytes": 1335,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 1231,
+			"growthBytes": 1223,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
-			"growthBytes": 1242,
+			"growthBytes": 1241,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-conversations.tsx?tsr-split=component",
-			"growthBytes": 63375,
+			"growthBytes": 63381,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/index.tsx?tsr-split=component",
-			"growthBytes": 35047,
+			"growthBytes": 35053,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 228880,
+			"growthBytes": 230803,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 55364,
+			"growthBytes": 56149,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 1097,
+			"growthBytes": 1099,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 2409,
+			"growthBytes": 2406,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview_.activity.tsx?tsr-split=component",
+			"growthBytes": 95895,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 133779,
+			"growthBytes": 137956,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 1647,
+			"growthBytes": 1646,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 12021,
+			"growthBytes": 13257,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
 			"reason": "Mentoring adds a Conversations route, feedback by practice with links to later reviews, and plan status and publication details. Review evidence opens on demand in the shared drawer."
 		}
