@@ -435,10 +435,9 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
             }
         } else {
             jdbc.update(
-                    (state.equals("missing")
-                                    ? "DELETE FROM review_attempt_input"
-                                    : "UPDATE review_attempt_input SET content='changed'")
-                            + " WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'",
+                    state.equals("missing")
+                            ? "DELETE FROM review_attempt_input WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'"
+                            : "UPDATE review_attempt_input SET content='changed' WHERE workspace_id=? AND job_id=? AND copy_id=? AND path='INDEX.json'",
                     job.getWorkspaceId(),
                     job.getId(),
                     copy);
