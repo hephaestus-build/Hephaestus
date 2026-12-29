@@ -1575,20 +1575,31 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseTheMeasuringSandboxTokenAfterItHandsOnToTheFeedbackSandbox() {
-        var work = work(ensureGitHubProvider(), true);
-        var practice = practice(work.workspace(), Reads.THE_WORK);
-        sandbox.prepare(() -> {});
-        sandbox.checkHandoff();
-        sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+        boolean silent = SilentModeRows.isOn(jdbc);
+        SilentModeRows.turnOff(jdbc);
+        try {
+            var work = delivering(IdentityProviderType.GITHUB).work();
+            // The title alone must supply all the evidence for the practice.
+            var practice = practice(
+                    work.workspace(), "names-its-change", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+            sandbox.prepare(() -> {});
+            sandbox.checkHandoff();
+            sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
 
-        UUID reviewId = requested(work, practice);
-        runtime.settle(reviewId);
+            UUID reviewId = requested(work, practice);
+            runtime.settle(reviewId);
 
-        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
-        assertThat(sandbox.calls)
-                .filteredOn(call -> call.path().startsWith("retired/"))
-                .hasSize(2)
-                .allSatisfy(call -> assertThat(call.status()).isIn(401, 403, 409, 410));
+            assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
+            assertThat(sandbox.calls)
+                    .as("calls of the measuring and feedback sandboxes")
+                    .filteredOn(call -> call.path().startsWith("retired/"))
+                    .hasSize(2)
+                    .allSatisfy(call -> assertThat(call.status()).isIn(401, 403, 409, 410));
+        } finally {
+            SilentModeRows.set(jdbc, silent);
+        }
     }
 
     /**
