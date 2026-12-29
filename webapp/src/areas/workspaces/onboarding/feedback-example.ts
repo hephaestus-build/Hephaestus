@@ -1,8 +1,14 @@
-import type { EvidenceCitation, ItemRef, Problem, ResultDetail, WorkOption } from "@/api/types.gen";
+import type {
+	EvidenceCitation,
+	ItemRef,
+	Problem,
+	ResultDetail,
+	ProviderReference,
+} from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
+import { exampleChanges, type ExampleOption } from "@/integrations/items/example-changes";
 import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
-import { ITEM_KIND } from "@/lib/item-kinds";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that
@@ -12,7 +18,7 @@ import { ITEM_KIND } from "@/lib/item-kinds";
  */
 export interface FeedbackExample {
 	card: PracticeFeedbackCardEntry;
-	/** The pull request that the reader follows from the card. */
+	/** The change that the reader follows from the card. */
 	work: ItemRef;
 	/** The first review of that work, which found the missing test. */
 	found: ResultDetail;
@@ -22,49 +28,6 @@ export interface FeedbackExample {
 
 const DAY_MS = 86_400_000;
 
-type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
-
-function exampleChanges(options: readonly ExampleOption[]) {
-	const change = options.find(({ kind }) => kind === ITEM_KIND.pullRequest);
-	const gitlab = change?.provider === "GITLAB";
-	const provider = gitlab ? "GITLAB" : "GITHUB";
-	const origin = { sourceKey: "example-shop", provider, name: gitlab ? "GitLab" : "GitHub" };
-	const place = {
-		availability: "AVAILABLE",
-		id: "example-repository",
-		kind: ITEM_KIND.repository,
-		origin,
-		noun:
-			options.find((option) => option.provider === provider && option.kind === ITEM_KIND.repository)
-				?.name ??
-			(gitlab ? { one: "project", many: "projects" } : { one: "repository", many: "repositories" }),
-		path: "example/web-shop",
-	} as const;
-	const noun = change?.name ?? { one: "pull request", many: "pull requests" };
-	function item(number: number, title: string) {
-		const id = `example-${number}`;
-		return {
-			id,
-			kind: ITEM_KIND.pullRequest,
-			reference: {
-				availability: "AVAILABLE",
-				id,
-				kind: ITEM_KIND.pullRequest,
-				origin,
-				place,
-				noun,
-				nativeLabel: `${gitlab ? "!" : "#"}${number}`,
-				title,
-			},
-		} satisfies ItemRef;
-	}
-	return {
-		coupon: item(28, "Fix the coupon check"),
-		work: item(34, "Fix rounding of discounts in the cart total"),
-		noun,
-		place,
-	};
-}
 const PRACTICE = { slug: "example-tests", name: "Include tests with the change" };
 const TESTING = { slug: "example-testing", name: "Testing your changes", color: "amber" };
 
@@ -119,8 +82,9 @@ function result(
 export function feedbackExample(
 	now: Date,
 	options: readonly ExampleOption[] = [],
+	sites: readonly ProviderReference[] = [],
 ): FeedbackExample {
-	const { coupon, work, noun, place } = exampleChanges(options);
+	const { coupon, work, noun, place } = exampleChanges(options, sites);
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 

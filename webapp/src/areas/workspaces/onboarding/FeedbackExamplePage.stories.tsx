@@ -90,6 +90,34 @@ export const GitLab = meta.story({
 	},
 });
 
+/** The site is already known while the workspace loads the list of work kinds. */
+export const GitLabEvidence = meta.story({
+	args: {
+		view: "evidence",
+		example: feedbackExample(
+			new Date(STORY_NOW),
+			[],
+			[
+				{
+					availability: "AVAILABLE",
+					kind: "site",
+					id: "gitlab-shop",
+					origin: { provider: "GITLAB", name: "GitLab", sourceKey: "gitlab-shop" },
+					noun: { one: "site", many: "sites" },
+					title: "GitLab",
+				},
+			],
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "What the review found on !34" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/A made-up merge request/u)).toBeVisible();
+		await expect(canvas.queryByText(/pull request|#34/u)).toBeNull();
+	},
+});
+
 /** What the review found: the problem, the lines it cites, and where the review looked for a test. */
 export const Evidence = meta.story({
 	args: { view: "evidence" },
