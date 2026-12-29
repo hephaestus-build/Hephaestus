@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -43,9 +45,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganizationMemberEdge;
@@ -486,29 +488,32 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 sourceWrites);
     }
 
+    private final GitHubContent content = mock(GitHubContent.class);
+
     private GitHubLabelSyncService labelSync() {
+        var pages = new GitHubRepositoryPages(
+                context.getBean(RepositorySources.class),
+                content,
+                context.getBean(GitHubGraphQlConfig.class),
+                context.getBean(GitHubGraphQlSyncCoordinator.class));
         return new GitHubLabelSyncService(
                 repositories,
-                clients,
+                pages,
                 context.getBean(GitHubLabelProcessor.class),
                 sourceWrites,
                 labels,
-                context.getBean(GitHubSyncProperties.class),
-                context.getBean(GitHubExceptionClassifier.class),
-                new GraphQlPaginationHelper(clients, context.getBean(GitHubGraphQlSyncCoordinator.class)));
+                context.getBean(GitHubExceptionClassifier.class));
     }
 
     private void answerLabelsAfter(Runnable event) {
-        var label = new GHLabel();
-        label.setId("LA_late");
-        label.setName("late");
-        label.setColor("ededed");
-        var page = new GHLabelConnection();
-        page.setNodes(List.of(label));
-        page.setTotalCount(1);
-        page.setPageInfo(lastPage());
-        var response = answerAfter(event, "GetRepositoryLabels", "repository.labels", GHLabelConnection.class, page);
-        answersFor(response, "repository.databaseId", repository.getNativeId());
+        when(content.read(any(), eq(GitHubContent.DocumentName.GetRepositoryLabels), any(), any()))
+                .thenAnswer(call -> {
+                    event.run();
+                    return new GitHubContent.Data("""
+                            {"repository":{"databaseId":%d,"labels":{"totalCount":1,"pageInfo":{"hasNextPage":false},
+                            "nodes":[{"id":"LA_late","name":"late","color":"ededed"}]}}}
+                            """.formatted(repository.getNativeId()), List.of());
+                });
     }
 
     private void assertNothingStored() {

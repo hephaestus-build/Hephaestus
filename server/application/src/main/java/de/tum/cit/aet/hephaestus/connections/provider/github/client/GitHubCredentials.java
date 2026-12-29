@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +41,21 @@ class GitHubCredentials {
                 .connection()
                 .fencingToken();
         return follow(workspaceId, began, purpose, workspaceId);
+    }
+
+    /** Every attempt must use the credential that also authorizes the write of the complete list. */
+    Function<Duration, GitHubCredential> granted(Grant grant) {
+        long workspaceId = grant.connection().workspaceId();
+        var fence = ConnectionFencingToken.from(grant);
+        if (fence.kind() != IntegrationKind.GITHUB) throw new IllegalArgumentException("Expected a GitHub source");
+        return left -> {
+            var stored = connections.require(workspaceId, fence, ConnectionPurpose.WORK);
+            if (!accessOf(stored).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
+                    || !Objects.equals(
+                            stored.connection().config().providerAccountId(),
+                            grant.connection().providerAccountId())) throw new ConnectionEndedException(workspaceId);
+            return current(workspaceId, stored, left);
+        };
     }
 
     /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */

@@ -311,6 +311,29 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     private static final long NATIVE_ID = 555L;
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSetNoCooldownForTheListThatLostTheInstallation(boolean labels) {
+        var target = recentlySynced()
+                .lastLabelsSyncedAt(Instant.EPOCH)
+                .lastMilestonesSyncedAt(Instant.EPOCH)
+                .build();
+        var gone = new InstallationNotFoundException(100L);
+        if (labels)
+            when(labelSyncService.syncLabelsForRepository(SCOPE_ID, REPOSITORY_ID))
+                    .thenThrow(gone);
+        else
+            when(milestoneSyncService.syncMilestonesForRepository(SCOPE_ID, REPOSITORY_ID))
+                    .thenThrow(gone);
+
+        assertThatThrownBy(() -> service.syncSyncTarget(target)).isSameAs(gone);
+
+        verify(syncTargetProvider, never()).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.MILESTONES), any());
+        verify(syncTargetProvider, times(labels ? 0 : 1))
+                .updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.LABELS), any());
+        verifyNoInteractions(issueSyncService, pullRequestSyncService);
+    }
+
     @Test
     void shouldRecordTheAccountThatTheOrganizationSyncRead() {
         organizationSyncReadsAccount(4242L);

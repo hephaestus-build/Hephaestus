@@ -130,11 +130,22 @@ class GitHubGraphQlClients {
             Function<Duration, GitHubCredential> credential,
             @Nullable ProviderWriteGuard guard,
             @Nullable Consumer<ProviderReply.Exchange> given) {
-        // A caller that reads page after page must hear before its first page that the installation is gone.
-        // A writer calls after its last check, and what it was allowed must not grow old while a new token is awaited.
-        if (guard != null) Objects.requireNonNull(credential.apply(longest));
-        else reads.read("GitHub token", longest, () -> {}, credential);
-        return http.mutate()
+        return bound(longest, credential, guard, given).client();
+    }
+
+    /** The quota key stays in Connections. It belongs to the credential of this read. */
+    record Bound(HttpGraphQlClient client, String limit) {}
+
+    Bound bound(
+            Duration longest,
+            Function<Duration, GitHubCredential> credential,
+            @Nullable ProviderWriteGuard guard,
+            @Nullable Consumer<ProviderReply.Exchange> given) {
+        // A writer calls after its last check, so it cannot wait for the token.
+        var first = guard == null
+                ? reads.read("GitHub token", longest, () -> {}, credential)
+                : Objects.requireNonNull(credential.apply(longest));
+        var client = http.mutate()
                 .interceptor(new GraphQlClientInterceptor() {
                     @Override
                     public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
@@ -145,6 +156,7 @@ class GitHubGraphQlClients {
                     }
                 })
                 .build();
+        return new Bound(client, first.limit());
     }
 
     private Mono<ClientGraphQlResponse> read(

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,10 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.DocumentName;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.reactive.ClientHttpRequest;
@@ -48,6 +57,110 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
     private static final String MUTATION = "mutation AddThing { addThing }";
     private static final String READ = "{\"data\":{\"thing\":\"a\"}}";
     private static final String LIMITED = "\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"limit\"}]}";
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                "{ viewer { login } }",
+                "query WrongName { viewer { login } }",
+                "mutation GetRepositoryLabels { addThing }",
+                "subscription GetRepositoryLabels { thing }",
+                "query GetRepositoryLabels { thing } mutation Other { addThing }",
+                "query GetRepositoryLabels { thing } query Other { thing }",
+                "query GetRepositoryLabels {"
+            })
+    void shouldRefuseAnUnsafeDocumentBeforeTheCredentialOrTheExchange(String text) {
+        var documents = mock(GitHubGraphQlModel.class);
+        DocumentSource source = name -> Mono.just(text);
+        when(documents.documents()).thenReturn(source);
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        var content = new GrantedGitHubContent(documents, clients, keys, mock(GitHubLimits.class), LONGEST);
+        var grant = new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
+
+        assertThat(content.read(
+                        grant,
+                        DocumentName.GetRepositoryLabels,
+                        new GitHubContent.Arguments("org", "repo", null),
+                        GitHubContent.Waiter.SYNC))
+                .isInstanceOf(GitHubContent.Failed.class);
+        verifyNoInteractions(keys, clients);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSendNoSecondPageAfterAReconnectOrAKeyChange(boolean reconnect) {
+        var row = token(10L, 0L, "fixture");
+        connect(1L, row);
+        var grant = new Connection.Grant(
+                new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null),
+                0L,
+                row.fence().credentialGeneration());
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.mapper()).thenReturn(GitHubCallsFixture.NO_MODEL.mapper());
+        when(model.documents()).thenReturn(name -> Mono.just("query " + name + " { repository { databaseId } }"));
+        var keys = new GitHubCredentials(connections, mock(InstallationTokens.class), problems);
+        var limits = GitHubCallsFixture.limits(clock);
+        var clients = new GitHubGraphQlClients(
+                keys,
+                limits,
+                ProviderReadsFixture.withoutWaits(),
+                new GraphQlMutations(),
+                model,
+                GitHubCallsFixture.client((request, next) -> {
+                    addresses.add(request.url().toString());
+                    return Mono.just(answer(HttpStatus.OK, READ).build());
+                }));
+        var content = new GrantedGitHubContent(model, clients, keys, limits, LONGEST);
+        assertThat(content.read(
+                        grant,
+                        DocumentName.GetRepositoryLabels,
+                        new GitHubContent.Arguments("org", "repo", null),
+                        GitHubContent.Waiter.SYNC))
+                .isInstanceOf(GitHubContent.Data.class);
+
+        connect(1L, reconnect ? token(10L, 1L, "fixture") : token(10L, 0L, "replacement"));
+
+        assertThat(content.read(
+                        grant,
+                        DocumentName.GetRepositoryLabels,
+                        new GitHubContent.Arguments("org", "repo", "next"),
+                        GitHubContent.Waiter.SYNC))
+                .isEqualTo(new GitHubContent.Failed(GitHubContent.Failure.ENDED));
+        assertThat(addresses).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveTheLimitAndAnInterruptedWait(boolean interrupt) {
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.documents()).thenReturn(name -> Mono.just("query " + name + " { repository { databaseId } }"));
+        var client = mock(HttpGraphQlClient.class);
+        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        when(client.document(anyString())).thenReturn(page);
+        when(page.variable(anyString(), any())).thenReturn(page);
+        var until = Instant.now().plusSeconds(interrupt ? 60 : 300);
+        when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
+        var content = GitHubCallsFixture.content(model, client);
+        var grant = new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
+
+        try {
+            if (interrupt) Thread.currentThread().interrupt();
+            var answer = content.read(
+                    grant,
+                    DocumentName.GetRepositoryLabels,
+                    new GitHubContent.Arguments("org", "repo", null),
+                    GitHubContent.Waiter.SYNC);
+            assertThat(Thread.currentThread().isInterrupted()).isEqualTo(interrupt);
+            assertThat(answer)
+                    .isEqualTo(new GitHubContent.Failed(
+                            interrupt ? GitHubContent.Failure.UNAVAILABLE : new GitHubContent.Wait(until)));
+        } finally {
+            Thread.interrupted();
+        }
+        verify(page).execute();
+    }
 
     @Test
     void shouldReadGitHubWithTheTokenOfTheConnection() {

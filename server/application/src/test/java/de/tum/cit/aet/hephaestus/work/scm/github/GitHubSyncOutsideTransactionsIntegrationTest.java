@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
@@ -1753,11 +1753,15 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     /** Another owner of the name, or a page without an end, says nothing about what the stored repository still has. */
     @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
+    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag", "invalidItem"})
     void shouldKeepTheMilestonesOfARepositoryThatTheListingDoesNotSettle(String page) {
         serve(milestonePage());
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
-        serve(emptyPage(page, "repository", repositoryNativeId, "milestones"));
+        var empty = emptyPage(page, "repository", repositoryNativeId, "milestones");
+        serve(
+                page.equals("invalidItem")
+                        ? empty.replace("\"totalCount\":0,\"nodes\":[]", "\"totalCount\":1,\"nodes\":[{\"number\":0}]")
+                        : empty);
 
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
 
@@ -1766,11 +1770,15 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
+    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag", "invalidItem"})
     void shouldKeepTheLabelsOfARepositoryThatTheListingDoesNotSettle(String page) {
         serve(labelPage());
         labels().syncLabelsForRepository(workspaceId, repositoryId);
-        serve(emptyPage(page, "repository", repositoryNativeId, "labels"));
+        var empty = emptyPage(page, "repository", repositoryNativeId, "labels");
+        serve(
+                page.equals("invalidItem")
+                        ? empty.replace("\"totalCount\":0,\"nodes\":[]", "\"totalCount\":1,\"nodes\":[{}]")
+                        : empty);
 
         labels().syncLabelsForRepository(workspaceId, repositoryId);
 
@@ -2004,14 +2012,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         return transactional(
                 GitHubMilestoneSyncService.class,
                 new GitHubMilestoneSyncService(
-                        context.getBean(MilestoneRepository.class),
                         context.getBean(RepositoryRepository.class),
-                        clients,
+                        GitHubRepositoryPagesFixture.over(
+                                context, clients.forScope(workspaceId, Duration.ofSeconds(30))),
                         context.getBean(GitHubMilestoneProcessor.class),
-                        context.getBean(GitHubSyncProperties.class),
-                        context.getBean(GitHubExceptionClassifier.class),
-                        context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        SourceWritesFixture.over(transactions)));
+                        SourceWritesFixture.over(transactions),
+                        context.getBean(MilestoneRepository.class)));
     }
 
     private GitHubLabelSyncService labels() {
@@ -2019,13 +2025,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 GitHubLabelSyncService.class,
                 new GitHubLabelSyncService(
                         context.getBean(RepositoryRepository.class),
-                        clients,
+                        GitHubRepositoryPagesFixture.over(
+                                context, clients.forScope(workspaceId, Duration.ofSeconds(30))),
                         context.getBean(GitHubLabelProcessor.class),
                         SourceWritesFixture.over(transactions),
                         context.getBean(LabelRepository.class),
-                        context.getBean(GitHubSyncProperties.class),
-                        context.getBean(GitHubExceptionClassifier.class),
-                        new GraphQlPaginationHelper(clients, context.getBean(GitHubGraphQlSyncCoordinator.class))));
+                        context.getBean(GitHubExceptionClassifier.class)));
     }
 
     private GitHubCollaboratorSyncService collaborators() {
