@@ -2,8 +2,6 @@
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
-Connections GitHubEventResources
-Connections GitHubInstallationAction
 Connections GitHubTokenAccounts
 Connections InstallationConnections
 Connections InstallationNotFoundException

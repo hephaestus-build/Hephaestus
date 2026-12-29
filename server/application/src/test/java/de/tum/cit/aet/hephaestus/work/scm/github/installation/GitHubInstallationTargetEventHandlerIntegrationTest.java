@@ -24,9 +24,12 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegrationTest {
 
@@ -156,22 +159,22 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         // Then - handler logs warning but doesn't crash
     }
 
-    @Test
-    void shouldHandleUnknownActionGracefully() throws Exception {
-        // Given - load a valid event and create with unknown action
-        GitHubInstallationTargetEventDTO baseEvent = loadPayload("installation_target");
-        GitHubInstallationTargetEventDTO event = new GitHubInstallationTargetEventDTO(
-                "unknown_action",
-                baseEvent.installation(),
-                baseEvent.account(),
-                baseEvent.targetType(),
-                baseEvent.changes(),
-                baseEvent.sender());
-        setupTestWorkspace(required(baseEvent.installation()).id(), "OldName");
+    @ParameterizedTest
+    @CsvSource({"ReNaMeD,HephaestusTest2", "unknown_action,HephaestusTest", ",HephaestusTest"})
+    void shouldRenameOnlyForTheRenameAction(@Nullable String action, String expectedLogin) throws Exception {
+        ObjectNode payload = objectMapper.valueToTree(loadPayload("installation_target"));
+        if (action == null) payload.remove("action");
+        else payload.put("action", action);
+        var event = objectMapper.treeToValue(payload, GitHubInstallationTargetEventDTO.class);
+        var workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
 
-        // When - should not throw
         handle(handler, event);
-        // Then - handler logs debug message for unhandled action
+
+        assertThat(workspaceRepository
+                        .findById(required(workspace.getId()))
+                        .orElseThrow()
+                        .getAccountLogin())
+                .isEqualTo(expectedLogin);
     }
 
     private GitHubInstallationTargetEventDTO loadPayload(String filename) throws IOException {
