@@ -208,6 +208,13 @@ class AgentPersonDataCatalogDatabaseTest {
         UUID anotherAnswer = UUID.randomUUID();
         long otherAccount = Objects.requireNonNull(plain.queryForObject(
                 "INSERT INTO account(display_name) VALUES ('Other asker') RETURNING id", Long.class));
+        var reviewer = new PersonScope(otherAccount, List.of(), List.of());
+        assertThat(unacknowledgedStore.select(reviewer).rows()).isEmpty();
+        plain.update("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                SELECT workspace_id,review_id,?,'REVIEWER' FROM review_job WHERE id=?
+                """, otherAccount, job);
+        assertThat(unacknowledgedStore.select(reviewer).rows()).containsExactlyElementsOf(jobKeys(111));
         String answer = """
                 INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
                 VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}')

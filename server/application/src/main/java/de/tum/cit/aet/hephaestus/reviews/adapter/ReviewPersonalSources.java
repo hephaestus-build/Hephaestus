@@ -34,6 +34,8 @@ public class ReviewPersonalSources implements PersonalReviews {
                 SELECT * FROM unnest(:workspaces, :itemIds, :direct) AS m(workspace_id, item_id, direct)
             )
             SELECT id FROM review WHERE requested_by_id=:account
+            UNION SELECT r.id FROM review r JOIN review_person p
+                ON (p.review_id,p.workspace_id)=(r.id,r.workspace_id) WHERE p.account_id=:account
             UNION SELECT r.id FROM review r JOIN result x
                 ON (x.review_id,x.workspace_id)=(r.id,r.workspace_id) WHERE x.person_account_id=:account
             UNION SELECT r.id FROM review r JOIN matches m
