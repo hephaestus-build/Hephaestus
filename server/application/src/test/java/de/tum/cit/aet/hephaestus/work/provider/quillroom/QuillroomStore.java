@@ -48,7 +48,7 @@ public class QuillroomStore implements ConnectionDataErasure {
         return selected.contains(item);
     }
 
-    void store(ItemRef item, Document document) {
+    public void store(ItemRef item, Document document) {
         if (!selected(item)) throw new IllegalStateException("Document was not selected");
         documents.put(item, document);
     }

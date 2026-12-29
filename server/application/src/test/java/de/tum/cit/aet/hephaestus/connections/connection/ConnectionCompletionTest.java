@@ -226,7 +226,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 .thenAnswer(inv -> inv.getArgument(0));
         var key = IntegrationKind.fromName(QuillroomConnection.KIND.name());
         var completed = new ConnectFinalization.Completed(
-                "team", null, null, new QuillroomConnection.Settings(QuillroomConnection.SERVER));
+                "team", null, null, new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team"));
 
         var stored = service.completeFirstConnection(attempt(key), completed);
 

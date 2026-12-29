@@ -101,11 +101,12 @@ class QuillroomTest extends BaseUnitTest {
     void shouldRequireTheOriginalServerWithoutRegisteringAnIdentityProvider() {
         var registration = mock(IdentityProviderLookup.Registration.class);
         var namespaces = new SourceProviderNamespaces(mock(), registration);
-        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER);
+        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
 
         namespaces.ensure(QuillroomConnection.KIND, settings);
         assertThat(settings.sourceServer(QuillroomConnection.KIND)).contains(QuillroomConnection.SERVER);
-        assertThatThrownBy(() -> namespaces.ensure(QuillroomConnection.KIND, new QuillroomConnection.Settings(" ")))
+        assertThatThrownBy(() ->
+                        namespaces.ensure(QuillroomConnection.KIND, new QuillroomConnection.Settings(" ", "team")))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(registration);
     }

@@ -102,7 +102,12 @@ public class QuillroomConnection {
         }
     }
 
-    public record Settings(String serverUrl) implements ConnectionConfig {
+    public record Settings(String serverUrl, String teamId) implements ConnectionConfig {
+        @Override
+        public String providerAccountId() {
+            return teamId;
+        }
+
         @Override
         public String configuredUrl() {
             return serverUrl;
@@ -130,7 +135,7 @@ public class QuillroomConnection {
             @Override
             public Answer check(Question question) {
                 return "fixture".equals(question.token())
-                        ? new Answer.Confirmed(new Settings(SERVER))
+                        ? new Answer.Confirmed(new Settings(SERVER, "team"))
                         : new Answer.Refused("Invalid fixture token.");
             }
         };

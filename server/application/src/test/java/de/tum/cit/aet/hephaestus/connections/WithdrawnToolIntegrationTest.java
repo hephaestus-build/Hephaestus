@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnect
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomStore;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +53,9 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RestoredDisconnects restored;
+
+    @Autowired
+    private QuillroomStore documents;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -100,9 +105,9 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheOriginalServerEvenWithoutAnAccountProviderOrInstalledAdapter() {
+    void shouldReadAndEraseTheRestoredDocumentWithoutAnAccountProviderOrInstalledAdapter() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("quillroom"));
-        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER);
+        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
         var connection = new Connection(Objects.requireNonNull(workspace.getId()), QuillroomConnection.KIND, settings);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var id = connections.saveAndFlush(connection).getId();
@@ -113,6 +118,25 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getOrigin()).isEqualTo(QuillroomConnection.SERVER);
         assertThat(stored.getConfig().sourceNamespace(stored.getKind())).isEmpty();
         assertThat(strategies.find(stored.getKind())).isEmpty();
+        var item = new ItemRef(
+                stored.getWorkspaceId(),
+                42L,
+                DocumentEvents.DOCUMENT,
+                19L,
+                null,
+                null,
+                id,
+                stored.getKind().name());
+        documents.select(item);
+        documents.store(item, new QuillroomStore.Document("Plan", "Restored text"));
+        assertThat(documents.read(item)).isPresent();
+
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isTrue();
+        assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
+        documents.select(item);
+        assertThat(documents.read(item)).isEmpty();
+        documents.deselect(item);
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isFalse();
     }
 
     private Connection store() {
