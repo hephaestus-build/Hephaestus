@@ -72,8 +72,12 @@ export function providerCalls(clock: ModelClock = liveClock) {
 	) {
 		const signal = options.signal ?? new AbortController().signal;
 		const fetch = options.fetch ?? globalThis.fetch;
-		const sinceRefusal = new Map<string, number>();
-		const nextBusyWait = gatewayBusyBackoff();
+		const waiting = {
+			reason: "",
+			contextMs: 0,
+			totalMs: 0,
+			next: gatewayBusyBackoff(),
+		};
 		for (;;) {
 			signal.throwIfAborted();
 			let transient = false;
@@ -123,23 +127,37 @@ export function providerCalls(clock: ModelClock = liveClock) {
 				open -= 1;
 			}
 			if (poolWait !== undefined) {
-				const since = sinceRefusal.get(poolWait.reason) ?? clock.now();
-				sinceRefusal.set(poolWait.reason, since);
-				const remaining = poolWait.limit - (clock.now() - since);
+				if (waiting.reason !== poolWait.reason) {
+					waiting.reason = poolWait.reason;
+					waiting.contextMs = 0;
+					waiting.next = gatewayBusyBackoff();
+				}
+				const context = poolWait.reason === "CONTEXT_BUSY";
+				const remaining = Math.min(
+					MAX_REVIEW_MS - waiting.totalMs,
+					context ? poolWait.limit - waiting.contextMs : poolWait.limit,
+				);
 				if (remaining > 0) {
-					await clock.wait(Math.min(nextBusyWait(), remaining), signal);
+					const beforeWait = clock.now();
+					await clock.wait(Math.min(waiting.next(), remaining), signal);
 					signal.throwIfAborted();
-					if (clock.now() - since < poolWait.limit) {
+					const waited = clock.now() - beforeWait;
+					waiting.totalMs += waited;
+					if (context) {
+						waiting.contextMs += waited;
+					}
+					if (waited < remaining) {
 						continue;
 					}
 				}
 				throw new AgentRunError(
-					poolWait.reason === "CONTEXT_BUSY"
+					context
 						? "The server stayed busy and could not start the model call."
 						: "The server stayed busy waiting for a place for the model call.",
 					"WORKFLOW_FAILED",
 				);
 			}
+			waiting.reason = "";
 			if (transient) {
 				failed();
 			}

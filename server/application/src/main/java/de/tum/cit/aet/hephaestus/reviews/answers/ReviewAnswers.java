@@ -103,34 +103,43 @@ public class ReviewAnswers {
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
-        return admission.readAnswer(identity, job -> {
-            var captured = new Capture(
-                    new ReviewJobOutput.AttemptEvidence(job, files),
-                    assignments.load(job).getFirst());
-            return request.values().stream()
-                    .map(value -> {
-                        try {
-                            var citation = captured.locate(value);
-                            return new Answer.CheckedEvidence(
-                                    new Answer.Place(
-                                            citation.path(),
-                                            citation.startLine(),
-                                            citation.endLine(),
-                                            citation.shownQuote(),
-                                            citation.sourceKind().value(),
-                                            citation.change(),
-                                            citation.by(),
-                                            request.call(),
-                                            citation.anchor() == null
-                                                    ? captured.writerLabels.get(citation)
-                                                    : citation.anchor().labelAtCapture()),
-                                    null);
-                        } catch (JobDeliveryException refused) {
-                            return new Answer.CheckedEvidence(null, refused.getMessage());
-                        }
-                    })
-                    .toList();
-        });
+        return admission
+                .<List<Answer.CheckedEvidence>>readAnswer(identity, job -> {
+                    var assignment = assignments.load(job).getFirst();
+                    return () -> checkedEvidence(job, assignment, request);
+                })
+                .orElseGet(() -> request.values().stream()
+                        .map(_ -> new Answer.CheckedEvidence(
+                                null, "The submitted version ended before it could be read."))
+                        .toList());
+    }
+
+    private List<Answer.CheckedEvidence> checkedEvidence(
+            ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.EvidenceRequest request) {
+        var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
+        return request.values().stream()
+                .map(value -> {
+                    try {
+                        var citation = captured.locate(value);
+                        return new Answer.CheckedEvidence(
+                                new Answer.Place(
+                                        citation.path(),
+                                        citation.startLine(),
+                                        citation.endLine(),
+                                        citation.shownQuote(),
+                                        citation.sourceKind().value(),
+                                        citation.change(),
+                                        citation.by(),
+                                        request.call(),
+                                        citation.anchor() == null
+                                                ? captured.writerLabels.get(citation)
+                                                : citation.anchor().labelAtCapture()),
+                                null);
+                    } catch (JobDeliveryException refused) {
+                        return new Answer.CheckedEvidence(null, refused.getMessage());
+                    }
+                })
+                .toList();
     }
 
     public void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
@@ -160,7 +169,7 @@ public class ReviewAnswers {
                                         .distinct()
                                         .count()
                                 != results.size()) throw refuse("Give one result per person.");
-                var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files), assignment);
+                var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files, true), assignment);
                 var input = ReviewInputFiles.fromCapture(mapper, job.getCapture());
                 var model = input == null
                         ? null

@@ -237,6 +237,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setRunId(LEASE);
         job.setCapture(mapper.createObjectNode());
         when(jobs.findByIdAndWorkspaceId(job.getId(), 1L)).thenReturn(Optional.of(job));
+        lenient()
+                .when(assignments.review(job))
+                .thenReturn(RuntimeReviewTestData.review(ReviewKind.TRIAL, RuntimeReviewTestData.assignment(5L, null)));
         lenient().when(jobs.findAnswerSnapshot(job.getId(), 1L)).thenReturn(Optional.of(job));
         when(jobs.findCall(job.getId(), 1L)).thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
         when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenReturn(Optional.of(job));
@@ -337,17 +340,16 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, true, false, true);
         when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, false, true);
 
-        UUID id = service.readAnswer(attempt, ReviewJob::getId);
-        assertThat(id).isEqualTo(job.getId());
-        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+        assertThat(service.readAnswer(attempt, owned -> owned::getId)).contains(job.getId());
+        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
                 .as("the copy expired")
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
                 .as("a writer withdrew consent")
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("sealed");
-        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
                 .as("the answer is final")
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
     }
@@ -358,9 +360,27 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
         when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true);
 
-        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
         verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
+    }
+
+    @Test
+    void shouldSkipEvidenceOfAnEndedVersionBeforeAnyRead() {
+        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
+
+        assertThat(service.<String>readAnswer(identity(), _ -> {
+                    throw new AssertionError("An ended version cannot prepare an evidence read");
+                }))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldDiscardEvidenceWhenItsSubmittedVersionEndsDuringTheRead() {
+        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(false, true);
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+
+        assertThat(service.readAnswer(identity(), _ -> () -> "withdrawn words")).isEmpty();
     }
 
     @Test
@@ -1077,7 +1097,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .withObject("state")
                 .put("content", "EMPTY");
         var history = SandboxLayout.HISTORY_PREFIX + "previous.json";
-        when(reads.originalCompositionInputs(job))
+        when(reads.originalCompositionInputs(job, List.of()))
                 .thenReturn(Optional.of(Map.of(
                         SandboxLayout.MANIFEST_PATH,
                         mapper.writeValueAsBytes(snapshot.path("manifest")),

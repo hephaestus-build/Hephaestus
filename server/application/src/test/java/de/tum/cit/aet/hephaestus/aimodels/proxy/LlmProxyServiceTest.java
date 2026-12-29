@@ -2181,6 +2181,26 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldReturnBadGatewayWhenTheEarlyFenceCheckFails() {
+            ProxyRouting routing = streamingRouting();
+            authenticate(routing);
+            fenceOfEachSend(_ -> {
+                throw new IllegalStateException("The check failed");
+            });
+
+            ResponseEntity<?> answer = streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(answer).isNotNull();
+            assertThat(answer.getStatusCode().value()).isEqualTo(502);
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        @Test
         @DisplayName(
                 "a call past its attempt's cap of calls in flight is refused before the provider and may ask again")
         void shouldRefuseTheCallWhenItsAttemptHasItsMostCallsInFlight() {
@@ -2199,6 +2219,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
             assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
                     .isEqualTo("CALLS_IN_FLIGHT");
+            verify(routingService, never()).sendFence(any());
             assertThat(upstream.getRequestCount()).isZero();
             assertThat(streamingMeterRegistry
                             .counter(AgentMetrics.LLM_PROXY_REFUSED, "refusal", "calls_in_flight")

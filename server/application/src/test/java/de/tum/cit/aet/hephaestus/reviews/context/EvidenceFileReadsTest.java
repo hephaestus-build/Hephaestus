@@ -191,15 +191,12 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     @Test
     void shouldReadNoTreeTextWhenTheSealKeepsNoQuotes() throws IOException {
         var capture = composition(1000);
-        long start = System.nanoTime();
         var retained = capture.reader().originalCompositionInputs(capture.job()).orElseThrow();
         long treeBytes = retained.entrySet().stream()
                 .filter(file -> file.getKey().startsWith("repos/"))
                 .mapToLong(file -> file.getValue().length)
                 .sum();
-        assertThat(treeBytes)
-                .as("tree bytes read in %d ms", (System.nanoTime() - start) / 1_000_000L)
-                .isZero();
+        assertThat(treeBytes).isZero();
     }
 
     @Test

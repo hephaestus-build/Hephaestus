@@ -62,12 +62,21 @@ public class EvidenceFileReads {
     }
 
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
-        folders.requireAttemptFolder(job);
+        return verificationDirectory(job, false);
+    }
+
+    public EvidenceDirectory verificationDirectory(ReviewJob job, boolean localOnly) {
+        requireFolder(job, localOnly);
         return new EvidenceDirectory("inputs/", directory(layout.jobsRoot(), job));
     }
 
     public Optional<String> readText(ReviewJob job, String path, String sha) {
+        return readText(job, path, sha, false);
+    }
+
+    public Optional<String> readText(ReviewJob job, String path, String sha, boolean localOnly) {
         try {
+            requireFolder(job, localOnly);
             Path file = sourceFile(job, path);
             if (Files.size(file) > 32 * 1024 * 1024L)
                 throw new IllegalArgumentException("Captured text exceeds its read bound");
@@ -101,16 +110,16 @@ public class EvidenceFileReads {
      * unreadable file, leaves nothing to retain rather than a part.
      */
     public Optional<Map<String, byte[]>> originalCompositionInputs(ReviewJob job) {
-        return originalCompositionInputs(job, List.of());
+        return compositionInputs(job, true, true, List.of(), false);
     }
 
     public Optional<Map<String, byte[]>> originalCompositionInputs(ReviewJob job, List<EvidenceCitation> quotes) {
-        return compositionInputs(job, true, true, quotes);
+        return compositionInputs(job, true, true, quotes, true);
     }
 
     /** A later answer adds its quotes to the context and history that the first answer kept. */
     public Optional<Map<String, byte[]>> quotedCompositionInputs(ReviewJob job, List<EvidenceCitation> quotes) {
-        return compositionInputs(job, false, false, quotes);
+        return compositionInputs(job, false, false, quotes, true);
     }
 
     /**
@@ -118,13 +127,13 @@ public class EvidenceFileReads {
      * for a seal whose producer composes nothing from that history (ADR 0160).
      */
     public Optional<Map<String, byte[]>> publicCompositionInputs(ReviewJob job) {
-        return compositionInputs(job, true, false, List.of());
+        return compositionInputs(job, true, false, List.of(), false);
     }
 
     private Optional<Map<String, byte[]>> compositionInputs(
-            ReviewJob job, boolean context, boolean history, List<EvidenceCitation> quotes) {
+            ReviewJob job, boolean context, boolean history, List<EvidenceCitation> quotes, boolean localOnly) {
         Path root = directory(layout.jobsRoot(), job);
-        folders.requireAttemptFolder(job);
+        requireFolder(job, localOnly);
         try {
             var files = new TreeMap<String, byte[]>();
             if (!Files.isReadable(regularFile(root, SandboxLayout.MANIFEST_PATH))) return Optional.empty();
@@ -247,8 +256,12 @@ public class EvidenceFileReads {
         return file;
     }
 
+    private void requireFolder(ReviewJob job, boolean localOnly) {
+        if (localOnly) folders.requireLocalAttemptFolder(job);
+        else folders.requireAttemptFolder(job);
+    }
+
     private Path sourceFile(ReviewJob job, String filePath) throws IOException {
-        folders.requireAttemptFolder(job);
         Path root = directory(layout.jobsRoot(), job);
         Path sourceFile = safePath(root, filePath);
         if (!sourceFile.toRealPath().startsWith(root.toRealPath())

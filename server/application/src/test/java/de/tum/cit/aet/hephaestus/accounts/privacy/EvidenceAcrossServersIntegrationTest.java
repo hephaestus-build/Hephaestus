@@ -266,7 +266,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
             // Reading an answer builds the missing folder before the transaction that verifies the request.
             var staging = new Replica("answer", recorded);
-            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> {
+            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> () -> {
                         throw new StaleAttemptException();
                     }))
                     .isInstanceOf(StaleAttemptException.class);

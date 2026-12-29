@@ -962,7 +962,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
                admission_digest IS NOT NULL AND admission_attempt IS NOT NULL AS admitted,
                capture IS NOT NULL AS captured
         FROM review_job WHERE id=:id AND workspace_id=:workspaceId AND status='RUNNING'
-          AND (CAST(:runId AS uuid) IS NULL OR run_id=:runId) AND attempt=:attempt FOR UPDATE
+          AND (CAST(:runId AS uuid) IS NULL OR run_id=:runId) AND attempt=:attempt FOR NO KEY UPDATE
         """)
     Optional<AnswerHold> lockRunningAttempt(
             @Param("id") UUID id,

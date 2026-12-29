@@ -86,19 +86,19 @@ public class ResultAdmissionService {
         this.completion = completion;
     }
 
-    public <T> T readAnswer(AdmissionIdentity identity, Function<ReviewJob, T> read) {
+    public <T> Optional<T> readAnswer(AdmissionIdentity identity, Function<ReviewJob, Supplier<T>> prepare) {
         receipts.ensureAttemptFolder(identity);
         var first = answerSnapshot(identity);
-        recheckRead(identity, first);
+        if (!recheckRead(identity, first)) return Optional.empty();
         T answer;
         try {
-            answer = receipts.readLiveCopy(first, () -> read.apply(first));
+            var read = prepare.apply(first);
+            answer = receipts.readLiveCopy(first, read);
         } catch (RuntimeException invalid) {
-            recheckRead(identity, first);
+            if (!recheckRead(identity, first)) return Optional.empty();
             throw invalid;
         }
-        recheckRead(identity, first);
-        return answer;
+        return recheckRead(identity, first) ? Optional.of(answer) : Optional.empty();
     }
 
     private ReviewJob answerSnapshot(AdmissionIdentity identity) {
@@ -107,15 +107,18 @@ public class ResultAdmissionService {
                 .orElseThrow(StaleAttemptException::new);
     }
 
-    private void recheckRead(AdmissionIdentity identity, ReviewJob first) {
-        transactions.executeWithoutResult(status -> {
-            var current = holdAnswer(identity).job();
+    private boolean recheckRead(AdmissionIdentity identity, ReviewJob first) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var held = holdAnswer(identity);
+            if (held.ended()) return false;
+            var current = held.job();
             requireSameCopy(first, current);
             if (current.isAdmitted()
                     || !receipts.vouchesForLiveAttempt(identity)
                     || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
                 throw new StaleAttemptException();
-        });
+            return true;
+        }));
     }
 
     private static void requireSameCopy(ReviewJob first, ReviewJobRepository.AnswerHold current) {
@@ -145,9 +148,10 @@ public class ResultAdmissionService {
         if (first == null) return;
         CheckedAnswer checked;
         try {
+            var files = completion.answerFiles(first.job());
             checked = receipts.readLiveCopy(first.job(), () -> {
                 var result = check.apply(first.job(), first.assignment());
-                return new CheckedAnswer(result, completion.answerInputs(first.job(), result));
+                return new CheckedAnswer(result, completion.answerInputs(first.job(), result, files));
             });
         } catch (RuntimeException invalid) {
             // A correction may refer to this capture. Only the still-owning attempt may receive it.

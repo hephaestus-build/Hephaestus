@@ -450,6 +450,57 @@ for (const [reason, limitMs] of [
 	});
 }
 
+for (const [description, reasons] of [
+	["one request waiting ten minutes for capacity", ["CONTEXT_BUSY", "CONTEXT_BUSY"]],
+	["three minutes of calls in flight", ["CONTEXT_BUSY", "CALLS_IN_FLIGHT", "CONTEXT_BUSY"]],
+] as const) {
+	void test(`context retries still work after ${description}`, async (t) => {
+		let now = 0;
+		let calls = 0;
+		const waits: number[] = [];
+		const gateway = createServer((_request, response) => {
+			const reason = reasons[calls];
+			calls += 1;
+			if (reasons.length === 2 && calls === 2) {
+				now += 10 * 60_000;
+			}
+			if (reason !== undefined) {
+				response.writeHead(503, { "Hephaestus-Proxy-Refusal": reason }).end();
+			} else {
+				response.writeHead(200).end();
+			}
+		});
+		gateway.listen(0, "127.0.0.1");
+		await once(gateway, "listening");
+		t.after(() => {
+			gateway.closeAllConnections();
+			gateway.close();
+		});
+		const address = gateway.address();
+		assert.ok(address !== null && typeof address !== "string");
+		const { run } = await agent(t, [], {
+			clock: {
+				now: () => now,
+				wait: async (ms) => {
+					waits.push(ms);
+					now += reasons[calls - 1] === "CALLS_IN_FLIGHT" ? 3 * 60_000 : ms;
+				},
+			},
+			stream: async (model, _request, options) => {
+				const response = await options?.fetch?.(`http://127.0.0.1:${address.port}`);
+				return reply(model, response?.ok ? answer("accepted") : []);
+			},
+		});
+
+		assert.deepEqual(await run({ ...fixture, maxModelCalls: 1 }), {
+			answer: { value: "accepted" },
+			tokens: 2,
+		});
+		assert.equal(calls, reasons.length + 1);
+		assert.deepEqual(waits, reasons.length === 2 ? [1000, 2000] : [1000, 1000, 1000]);
+	});
+}
+
 void test("a retry keeps its claim and distinguishes the agent limit from the end of the attempt", async (t) => {
 	let limited = false;
 	let fetched = 0;

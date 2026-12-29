@@ -109,7 +109,11 @@ public class ReviewJobOutput {
         }
     }
 
-    public record AttemptEvidence(ReviewJob job, EvidenceFileReads files) implements ReviewEvidence {
+    public record AttemptEvidence(ReviewJob job, EvidenceFileReads files, boolean localOnly) implements ReviewEvidence {
+        public AttemptEvidence(ReviewJob job, EvidenceFileReads files) {
+            this(job, files, false);
+        }
+
         @Override
         public long workspaceId() {
             return job.getWorkspaceId();
@@ -122,12 +126,12 @@ public class ReviewJobOutput {
 
         @Override
         public Optional<String> readText(String path, String sha256) {
-            return files.readText(job, path, sha256);
+            return files.readText(job, path, sha256, localOnly);
         }
 
         @Override
         public EvidenceDirectory verificationDirectory() {
-            return files.verificationDirectory(job);
+            return files.verificationDirectory(job, localOnly);
         }
     }
 }

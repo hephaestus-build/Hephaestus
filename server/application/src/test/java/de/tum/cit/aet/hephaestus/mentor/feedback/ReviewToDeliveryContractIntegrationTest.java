@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -234,6 +236,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -259,6 +262,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.BootstrapUtils;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -624,6 +628,69 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.practiceId(),
                             review.item().itemId()))
                     .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.JUDGED));
+        }
+    }
+
+    @Test
+    void shouldSaveNothingWhenAWriterRefusesAiAfterTheCaptureWasRead() {
+        var subject = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+        var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
+            UUID jobId = review.identity().jobId();
+            doAnswer(read -> {
+                        Object checked = read.callRealMethod();
+                        refusesAi(writer);
+                        return checked;
+                    })
+                    .when(copyReads)
+                    .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
+
+            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review)))
+                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+
+            assertThat(resultIds(review)).isEmpty();
+            assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), jobId))
+                    .isEmpty();
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
+        }
+    }
+
+    @Test
+    void shouldKeepBothAnswersWhenPracticesReadTheFirstCompositionInputsTogether() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC);
+                var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sibling = sibling(review, "parallel-practice", DefinitionTestFixtures.definition());
+            UUID jobId = review.identity().jobId();
+            var bothReading = new CyclicBarrier(2);
+            doAnswer(read -> {
+                        // Both saves have already decided that they are the first to read the composition inputs.
+                        bothReading.await(15, TimeUnit.SECONDS);
+                        return read.callRealMethod();
+                    })
+                    .when(copyReads)
+                    .readLiveCopy(argThat(job -> jobId.equals(job.getId())), any());
+
+            var first = executor.submit(() -> saveAnswers(review.identity(), request(review)));
+            var second = executor.submit(
+                    () -> saveAnswers(review.identity(), requestForPractice(review, sibling.getSlug())));
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+
+            assertThat(resultIds(review)).hasSize(2).doesNotHaveDuplicates();
+            assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), jobId))
+                    .hasValueSatisfying(basis -> {
+                        assertThat(basis.getPayload().path("files").propertyNames())
+                                .contains(
+                                        RECORD,
+                                        SandboxLayout.PRACTICES_PREFIX + review.practiceSlug() + ".md",
+                                        SandboxLayout.PRACTICES_PREFIX + sibling.getSlug() + ".md");
+                        assertThat(basis.getCopies()).hasSize(1);
+                    });
         }
     }
 
@@ -5127,6 +5194,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             inputs.close();
         }
     }
+
+    @MockitoSpyBean
+    private AttemptCopyReceipts copyReads;
 
     @Autowired
     private ReviewAnswers workflowAnswers;

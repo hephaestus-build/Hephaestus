@@ -223,17 +223,6 @@ class LlmProxyService {
             byte[] body,
             @Nullable Consumer<byte[]> capture) {
         accounting.recordGatewayRequest(body.length);
-        if (routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB) {
-            var fence = routingService.sendFence(routing);
-            if (fence != null) {
-                try {
-                    // Fail before allocating a provider connection. Only the fence at the send can authorize it.
-                    fence.accept(() -> {});
-                } catch (ProxyRoutingService.ModelRequestRefused refused) {
-                    return sendRefusal(routing, refused);
-                }
-            }
-        }
         // Begun first and closed last, so that nothing before the provider call can leave it open for the turn's end.
         try (var evaluationCall = evaluation == null
                         ? null
@@ -441,6 +430,14 @@ class LlmProxyService {
         return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
     }
 
+    private static ResponseEntity<String> fenceCheckFailed(ProxyRouting routing, Throwable failure) {
+        log.warn(
+                "The check before a model request failed for principal {}: reason={}",
+                routing.principalDescription(),
+                failure.getClass().getSimpleName());
+        return ResponseEntity.status(502).body("The server could not check whether this call may go.");
+    }
+
     private @Nullable ResponseEntity<?> forward(
             ProxyRouting routing,
             LlmApiProtocol protocol,
@@ -453,7 +450,6 @@ class LlmProxyService {
         if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
         // Before the scan lock, so a call past the cap holds no thread while the attempt's previous call runs.
         if (call.isOverCap()) {
-            // A refused client asks again each second, so the counter carries the signal, not this line.
             log.debug(
                     "Model call refused, its attempt has its most calls in flight: principal={}",
                     routing.principalDescription());
@@ -463,6 +459,17 @@ class LlmProxyService {
                     .header(HttpHeaders.RETRY_AFTER, "1")
                     .header(REFUSAL_HEADER, ProxyRefusal.CALLS_IN_FLIGHT.name())
                     .body("This attempt already has its most model calls in flight.");
+        }
+        if (routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB) {
+            try {
+                var fence = routingService.sendFence(routing);
+                // Only the fence at the send can authorize it.
+                if (fence != null) fence.accept(() -> {});
+            } catch (ProxyRoutingService.ModelRequestRefused refused) {
+                return sendRefusal(routing, refused);
+            } catch (RuntimeException failure) {
+                return fenceCheckFailed(routing, failure);
+            }
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
         var session = routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB
@@ -754,11 +761,7 @@ class LlmProxyService {
                     // No byte left, so the provider's health takes no failure from it and the row keeps no cost bound.
                     permit.released();
                     row.notSent();
-                    log.warn(
-                            "The last check before a model request failed for principal {}: reason={}",
-                            routing.principalDescription(),
-                            failed.failure.getClass().getSimpleName());
-                    return ResponseEntity.status(502).body("The server could not check whether this call may go.");
+                    return fenceCheckFailed(routing, failed.failure);
                 }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.

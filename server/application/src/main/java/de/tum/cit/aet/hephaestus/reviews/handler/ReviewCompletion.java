@@ -137,21 +137,31 @@ public class ReviewCompletion {
     record AnswerInputs(
             CapturedTextProbe captured, @Nullable Map<String, byte[]> original, boolean includesContext) {}
 
-    AnswerInputs answerInputs(ReviewJob job, ResultAdmissionService.PracticeEnd end) {
+    enum AnswerFiles {
+        NONE,
+        QUOTES,
+        CONTEXT_AND_QUOTES
+    }
+
+    AnswerFiles answerFiles(ReviewJob job) {
+        if (assignments.review(job).kind() != ReviewKind.ITEM) return AnswerFiles.NONE;
+        return bases.existsByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
+                ? AnswerFiles.QUOTES
+                : AnswerFiles.CONTEXT_AND_QUOTES;
+    }
+
+    AnswerInputs answerInputs(ReviewJob job, ResultAdmissionService.PracticeEnd end, AnswerFiles files) {
         if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
         var captured = output.quoteProbe(job);
-        if (assignments.review(job).kind() != ReviewKind.ITEM) return new AnswerInputs(captured, null, false);
+        if (files == AnswerFiles.NONE) return new AnswerInputs(captured, null, false);
         var quotes = end.results().stream()
                 .flatMap(result -> CompositionEvidence.citations(result).stream())
                 .toList();
-        if (bases.existsByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId()))
+        if (files == AnswerFiles.QUOTES)
             return new AnswerInputs(
                     captured, reads.quotedCompositionInputs(job, quotes).orElse(null), false);
-        var original = (quotes.isEmpty()
-                        ? reads.originalCompositionInputs(job)
-                        : reads.originalCompositionInputs(job, quotes))
-                .orElse(null);
-        return new AnswerInputs(captured, original, true);
+        return new AnswerInputs(
+                captured, reads.originalCompositionInputs(job, quotes).orElse(null), true);
     }
 
     ObjectNode copyCapture(ReviewJob job) {
