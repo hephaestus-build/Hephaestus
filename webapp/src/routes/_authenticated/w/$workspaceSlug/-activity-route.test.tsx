@@ -1322,7 +1322,7 @@ function peopleNames(): (string | null)[] {
 	return within(screen.getByRole("table", { name: "People" }))
 		.getAllByRole("row")
 		.slice(1)
-		.map((row) => within(row).getByRole("link").textContent);
+		.map((row) => within(within(row).getByRole("link")).getByText(/^(?:Ada|Bob)$/u).textContent);
 }
 
 /** The people at once for the first read; every later read waits until `held` settles. */
@@ -2088,8 +2088,9 @@ describe("Workspace activity", () => {
 			expect(served).toStrictEqual([403]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
 			expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
-			// The chosen repository is only the address's own key, and can still be cleared.
-			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+			// The address can be cleared without revealing a name after a refused read.
+			const filter = screen.getByRole("combobox", { name: "Repository" });
+			expect(filter.textContent).not.toContain("acme/api");
 			screen.getByRole("button", { name: "Reset" });
 			expect(readsOf("/activity/people")).toHaveLength(0);
 		});

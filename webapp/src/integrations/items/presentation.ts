@@ -47,7 +47,7 @@ export function presentation(to: Visible) {
 		return { mark, icon: ArchiveIcon, ink: neutral, label: "Removed" };
 	}
 	const definition = to.state && adapter?.state?.(to.kind, to.state.code);
-	const specific = adapter?.kind?.(to.kind, to.traits);
+	const specific = to.kind === "tool" ? mark : adapter?.kind?.(to.kind, to.traits);
 	const kindIcon = specific ?? otherKinds.get(to.kind) ?? workGlyph(to.kind);
 	const fallback = to.state === undefined ? kindIcon : CircleHelpIcon;
 	return {

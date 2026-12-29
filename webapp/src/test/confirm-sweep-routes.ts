@@ -1,6 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
+import { refText } from "@/integrations/items/sentence";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
@@ -263,7 +264,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
 		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: "ls1intum/hephaestus",
+		heading: refText(COMPLETE_REVIEW.item.reference, "placed"),
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

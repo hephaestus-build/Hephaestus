@@ -334,10 +334,8 @@ function workspaceWorkTitle(
 	teams: ActivityTeam[] | undefined,
 	workspaceName: string | undefined,
 ): string {
-	if (team !== undefined) {
-		return teamPaths(teams ?? []).find(({ key }) => key === team)?.label ?? "Team activity";
-	}
-	return workspaceName ?? "Activity";
+	const teamName = teamPaths(teams ?? []).find(({ key }) => key === team)?.label;
+	return workLogTitle(teamName ?? team ?? workspaceName ?? "Activity");
 }
 
 /** Which workspace a notification is about, since the admin may be looking at another one by then. */

@@ -102,8 +102,8 @@ describe("workspace failed events route", () => {
 		await screen.findByText("Replayed", { exact: true });
 		expect(served.replays).toStrictEqual(["4821"]);
 		// Only the read after the replay holds event 4907, and it no longer holds event 4821.
-		await screen.findByRole("row", { name: /GitHub event 4907/u });
-		const row = screen.getByRole("row", { name: /GitHub event 4821/u });
+		await screen.findByRole("row", { name: /GitHub\s*event 4907/u });
+		const row = screen.getByRole("row", { name: /GitHub\s*event 4821/u });
 		expect(within(row).queryByRole("button", { name: /^Replay event/u })).toBeNull();
 		expect(toast.success).toHaveBeenCalledWith("Event 4821 waits to be handled again", {
 			description: "If it fails again, this page says so.",

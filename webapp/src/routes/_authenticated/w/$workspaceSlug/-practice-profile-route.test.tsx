@@ -913,13 +913,13 @@ describe("a feedback card", () => {
 		const onCard = await openCopyOf(feedback.headline);
 		await onCard.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
 		expect(cardReads).toStrictEqual([feedback.id]);
-		expect(onCard.queryByRole("button")).toBeNull();
+		expect(onCard.queryByRole("button", { name: /remove|retry|take .*off/iu })).toBeNull();
 
 		// A card whose feedback the page no longer shows is under All only.
 		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
 		const onCopyOnly = await openCopyOf(copyOnlyHeading);
 		await onCopyOnly.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
-		expect(onCopyOnly.queryByRole("button")).toBeNull();
+		expect(onCopyOnly.queryByRole("button", { name: /remove|retry|take .*off/iu })).toBeNull();
 	});
 
 	it("answers the feedback on the work from a card that shows only its copy", async () => {

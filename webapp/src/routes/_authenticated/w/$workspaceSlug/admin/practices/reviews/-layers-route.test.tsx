@@ -265,7 +265,7 @@ describe("a row's own record, Track and Trace", () => {
 
 		const [trace] = await screen.findAllByRole(
 			"link",
-			{ name: /^Trace review of #/u },
+			{ name: /^Trace review of .*#/u },
 			ROUTE_RENDER_WAIT,
 		);
 		assert(trace);

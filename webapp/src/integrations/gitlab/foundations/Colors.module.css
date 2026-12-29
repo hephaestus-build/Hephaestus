@@ -3,13 +3,13 @@
 	font-family: "GitLab Preview Sans";
 	font-weight: 100 900;
 	font-display: swap;
-	src: url("./GitLabSans.woff2") format("woff2");
+	src: url("./Sans.woff2") format("woff2");
 }
 @font-face {
 	font-family: "GitLab Preview Mono";
 	font-weight: 100 800;
 	font-display: swap;
-	src: url("./GitLabMono.woff2") format("woff2");
+	src: url("./Mono.woff2") format("woff2");
 }
 :global(.dark) :is(.base, .logo) {
 	color-scheme: dark;

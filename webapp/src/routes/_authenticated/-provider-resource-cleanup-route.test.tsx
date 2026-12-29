@@ -334,7 +334,7 @@ describe("provider resource cleanup routes", () => {
 		await userEvent.click(
 			await screen.findByRole(
 				"link",
-				{ name: "Open connection administration" },
+				{ name: "Open connection administration for own, connection 7" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
@@ -361,7 +361,7 @@ describe("provider resource cleanup routes", () => {
 		renderRouteAt("/admin/provider-resource-cleanup");
 		const link = await screen.findByRole(
 			"link",
-			{ name: "Open connection administration" },
+			{ name: "Open connection administration for own, connection 7" },
 			ROUTE_RENDER_WAIT,
 		);
 		const target = new URL(String(link.getAttribute("href")), window.location.origin);

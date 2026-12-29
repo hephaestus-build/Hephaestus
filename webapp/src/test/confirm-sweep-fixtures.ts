@@ -464,7 +464,7 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
-		reference: exampleWireReference({ provider: "GITHUB", kind: "connection", id: "1" }),
+		reference: exampleWireReference({ provider: "GITHUB", kind: "tool", title: "GitHub", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
 		credentialsStored: false,
@@ -474,7 +474,7 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
-		reference: exampleWireReference({ provider: "SLACK", kind: "connection", id: "2" }),
+		reference: exampleWireReference({ provider: "SLACK", kind: "tool", title: "Slack", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -484,7 +484,12 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
-		reference: exampleWireReference({ provider: "OUTLINE", kind: "connection", id: "3" }),
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			title: "Outline",
+			id: "3",
+		}),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -509,7 +514,12 @@ const gitLabIntegrations = integrations.map((entry) =>
 	entry.kind === "GITHUB"
 		? {
 				...entry,
-				reference: exampleWireReference({ provider: "GITLAB", kind: "connection", id: "1" }),
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				displayName: "GitLab",
 				managedAtProvider: false,
@@ -752,7 +762,12 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
 			HttpResponse.json({
 				id: Number(params.connectionId),
-				reference: exampleWireReference({ provider: "GITLAB", kind: "connection", id: "1" }),
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
@@ -849,7 +864,12 @@ export function workspaceHandlers() {
 				{
 					connectionId: 1,
 					displayName: "GitHub",
-					reference: exampleReference({ provider: "GITHUB", kind: "connection", id: "1" }),
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "tool",
+						title: "GitHub",
+						id: "1",
+					}),
 					providerType: "GITHUB",
 					available: true,
 					linked: true,

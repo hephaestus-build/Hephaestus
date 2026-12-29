@@ -28,7 +28,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("Ada Lovelace");
+		await expect(panel.getByRole("heading", { level: 2, name: /Ada Lovelace/u })).toHaveTextContent(
+			"Ada Lovelace",
+		);
 		await expect(panel.getByRole("link", { name: /Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
 			"href",
 			"https://github.com/ada",
@@ -60,7 +62,7 @@ export const Unavailable = meta.story({
 	args: { person: { login: "ada", reference: { availability: "UNAVAILABLE" } } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Work unavailable")).toBeVisible();
+		await expect(panel.getByRole("heading", { name: "Work unavailable" })).toBeVisible();
 		await expect(panel.queryByRole("link")).not.toBeInTheDocument();
 	},
 });

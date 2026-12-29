@@ -31,7 +31,7 @@ export function PersonActivityHeader({
 	);
 	return (
 		<DetailDrawerHeader nested={nested} path={path} current={name}>
-			<DrawerTitle size="lg" className="min-w-0">
+			<DrawerTitle aria-label={person ? name : undefined} size="lg" className="min-w-0">
 				{person ? <ItemReference to={person.reference} level="placed" /> : fallback}
 			</DrawerTitle>
 			{scope !== undefined && <DrawerDescription>{scope}</DrawerDescription>}

@@ -58,6 +58,7 @@ export const OneTeam = meta.story({
 export const Loading = meta.story({
 	args: { teams: undefined, value: "payments" },
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const popup = within(await settledPopup());
 		await userEvent.type(popup.getByRole("combobox", { name: "Search teams" }), "zz");

@@ -14,4 +14,4 @@ See ui-LICENSE.txt (MIT, Copyright GitLab Inc.).
 
 The unmodified variable fonts come from @gitlab/fonts 1.3.1.
 https://www.npmjs.com/package/@gitlab/fonts/v/1.3.1
-See GitLabSans-OFL.txt and GitLabMono-OFL.txt (SIL Open Font License 1.1).
+See Sans-OFL.txt and Mono-OFL.txt (SIL Open Font License 1.1).

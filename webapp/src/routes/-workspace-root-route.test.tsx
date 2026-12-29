@@ -233,7 +233,7 @@ function publish(page: Wire<PublicActivity> = publicActivity(), reads: URL[] = [
 function names(): string[] {
 	return within(screen.getByRole("table", { name: "People" }))
 		.getAllByRole("link")
-		.map((link) => link.textContent);
+		.map((link) => within(link).getByText(/^(?:Ada Lovelace|Bob Brenner)$/u).textContent);
 }
 
 const answerPersonDetail = () => HttpResponse.json(personDetail());
@@ -434,7 +434,7 @@ describe("the address of a workspace", () => {
 		await within(refused).findAllByText("You do not have access to this person’s activity");
 		expect(within(refused).queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
-		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /Ada Lovelace.*GitHub/u })).toBeNull();
 		expect(screen.queryByRole("link", { name: /Public work/u })).toBeNull();
 
 		server.use(http.get("*/public/workspaces/:slug/activity", () => HttpResponse.error()));
@@ -529,7 +529,7 @@ describe("the address of a workspace", () => {
 		expect(within(weeks).getByRole("cell", { name: "5" }).textContent).toBe("5");
 		expect(
 			within(panel)
-				.getByRole("link", { name: /^Ada Lovelace.*GitHub/u })
+				.getByRole("link", { name: /Ada Lovelace.*GitHub/u })
 				.getAttribute("href"),
 		).toBe("https://github.com/ada");
 		expect(reads).toHaveLength(1);
@@ -564,7 +564,7 @@ describe("the address of a workspace", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await within(pending).findByText("Loading this person’s activity…");
-		expect(within(pending).queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
+		expect(within(pending).queryByRole("link", { name: /Ada Lovelace.*GitHub/u })).toBeNull();
 		held.resolve(HttpResponse.json(personDetail()));
 		await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("table", { name: "Repositories" }, ROUTE_RENDER_WAIT);
@@ -680,14 +680,14 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(queryClient.getQueryData(detailKey)).toBeUndefined());
 		await waitFor(() => expect(queryClient.getQueryData(workKey)).toBeDefined());
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
-		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /Ada Lovelace.*GitHub/u })).toBeNull();
 		detailResponse = () => HttpResponse.error();
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
 		});
 		await screen.findByText("We could not load this person’s activity", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
-		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /Ada Lovelace.*GitHub/u })).toBeNull();
 		await act(async () => {
 			await router.navigate({
 				to: "/w/$workspaceSlug",

@@ -41,6 +41,7 @@ function created(body: CreateWorkspaceRequest) {
 		workspaceSlug: body.workspaceSlug,
 		displayName: body.displayName,
 		accountLogin: body.accountLogin,
+		sites: [],
 		createdAt: "2026-09-26T10:00:00Z",
 		practicesEnabled: false,
 	};

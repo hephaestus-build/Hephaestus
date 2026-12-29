@@ -576,7 +576,7 @@ describe("GitLab", () => {
 		const input = screen.getByLabelText("Add a project");
 		await user.type(input, project);
 		await press(user, "Add project");
-		await screen.findByText("We could not add the project");
+		await screen.findByText("Couldn’t add the project");
 		expect(input).toHaveProperty("value", project);
 		await press(user, "Add project");
 		await screen.findByRole("button", { name: `Stop monitoring ${project}` });

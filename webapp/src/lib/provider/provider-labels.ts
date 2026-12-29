@@ -1,14 +1,6 @@
 import { hasText } from "@/lib/text";
 
-/**
- * The one place a provider *type* becomes human-readable text.
- *
- * The server emits provider types as SCREAMING_CASE enum names (`GITHUB`, `OUTLINE`, …). Those are
- * wire values, never user-facing copy — every surface that shows a provider to a person routes
- * through here so `OUTLINE` never leaks to a reader as `OUTLINE`.
- *
- * Distinct from `provider-terms.ts`, which is SCM-only vocabulary (PR vs MR, repo vs project).
- */
+/** Sign-in providers can include registrations without a work integration. */
 const PROVIDER_LABELS: Record<string, string> = {
 	GITHUB: "GitHub",
 	GITLAB: "GitLab",

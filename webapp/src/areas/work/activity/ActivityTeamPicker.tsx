@@ -39,7 +39,7 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 	}
 	const selected: TeamOption = options.find((option) => option.key === (value ?? "")) ?? {
 		key: value ?? "",
-		label: "Unavailable team",
+		label: value ?? "Unavailable team",
 	};
 	return (
 		<ItemScope items={teams?.map(({ reference }) => reference) ?? []}>

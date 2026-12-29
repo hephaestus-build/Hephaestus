@@ -523,7 +523,11 @@ describe("practice review list routes", () => {
 		);
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText(name, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole(
+			"link",
+			{ name: (label) => label.includes(`Feedback for ${name}`) },
+			ROUTE_RENDER_WAIT,
+		);
 
 		expect(screen.queryByRole("link", { name: `All feedback for ${name}` })).toBeNull();
 	});

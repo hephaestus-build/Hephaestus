@@ -661,7 +661,7 @@ it("renders verified nonmember target teams and withdraws them when its workspac
 		}),
 	);
 	const { router, queryClient } = renderRouteAtWithRouter("/w/tutors/admin/teams");
-	await screen.findByRole("heading", { name: "Tutors Team" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: /Tutors Team/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.pathname).toBe("/w/tutors/admin/teams");
 	screen.getByText("Tutors administration");
 	expect(requests).toHaveLength(1);
@@ -675,7 +675,7 @@ it("renders verified nonmember target teams and withdraws them when its workspac
 		});
 	});
 	await within(screen.getByRole("main")).findByRole("alert");
-	expect(screen.queryByRole("heading", { name: "Tutors Team" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: /Tutors Team/u })).toBeNull();
 });
 
 it("keeps Retry pending while the teams list loads again", async () => {

@@ -60,11 +60,14 @@ const SHARED_THEME_TOKENS = "webapp/src/styles/theme-tokens.css";
 const webappInputsOfTheExtension = [
 	/^webapp\/brand\/hephaestus-mark\.webp$/u,
 	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
-	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
-	/^webapp\/src\/components\/icons\/(?:brand\.tsx|concept-icons\.ts)$/u,
+	/^webapp\/src\/components\/ui\/(?:(?:avatar|inline-link|kbd|popup-motion|scroll-area|skeleton|spinner|tooltip)\.tsx|(?:current-list|element-props|focus|part-class)\.ts)$/u,
+	/^webapp\/src\/components\/icons\/(?:brand\.tsx|gitlab-icons\.tsx|concept-icons\.ts)$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
-	/^webapp\/src\/lib\/(?:dates|item-kinds|provider\/provider-terms|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/lib\/(?:avatar|dates|external-address|item-kinds|item-reference|numbers|provider\/provider-labels|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/integrations\//u,
+	/^webapp\/src\/stories\/integrations\/test-data\.ts$/u,
+	/^webapp\/src\/test\/to-wire\.ts$/u,
 	/^webapp\/src\/styles\.css$/u,
 ];
 

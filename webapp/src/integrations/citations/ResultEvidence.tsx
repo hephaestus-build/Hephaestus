@@ -1,8 +1,8 @@
-import { use, type ReactElement } from "react";
+import { use, lazy, Suspense, type ReactElement } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { formatNumber } from "@/lib/numbers";
-import { EvidenceExcerpt } from "./EvidenceExcerpt";
 import {
 	BoardEvidenceReaderContext,
 	EvidenceReaderContext,
@@ -12,12 +12,31 @@ import {
 	type ResultEvidenceProps,
 } from "./readers";
 
+const EvidenceExcerpt = lazy(async () => {
+	const module = await import("./EvidenceExcerpt");
+	return { default: module.EvidenceExcerpt };
+});
+
 function Disclosure({ label, children }: { label: string; children: ReactElement }) {
 	return (
 		<div className="min-w-0" data-agent-hidden>
 			<Collapsible>
 				<CollapsibleSummary>{label}</CollapsibleSummary>
-				<CollapsibleContent>{({ open }) => open && children}</CollapsibleContent>
+				<CollapsibleContent>
+					{({ open }) =>
+						open && (
+							<Suspense
+								fallback={
+									<LoadingRegion label="Loading evidence…">
+										<span>Loading evidence…</span>
+									</LoadingRegion>
+								}
+							>
+								{children}
+							</Suspense>
+						)
+					}
+				</CollapsibleContent>
 			</Collapsible>
 		</div>
 	);

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { address } from "@/lib/external-address";
 import { workNames } from "@/lib/item-kinds";
+import { isVisibleReference } from "@/lib/item-reference";
 import { grammar, review, merge, pull, quillroom } from "@/stories/integrations/examples";
 import { providerGrammar } from "./grammar";
+import { presentation } from "./presentation";
 import { feedbackOn, reviewOf, type Part } from "./relations";
 import { mirror } from "./token-examples";
 
@@ -55,4 +57,21 @@ it("requires the parent ID and source even for identical project names and numbe
 	expect(reviewOf({ ...review, parentId: "elsewhere" }, merge)).toBeUndefined();
 	expect(reviewOf(review, mirror)).toBeUndefined();
 	expect(feedbackOn(review, { ...part, work: pull }, "UNCHANGED")).toBeUndefined();
+});
+
+it("uses the connected tool's mark and keeps an unknown state neutral", () => {
+	const source = { ...merge, state: undefined, kind: "tool" };
+	const known = presentation(source);
+	expect(known.mark).toBeDefined();
+	expect(known.icon).toBe(known.mark);
+	const unknown = presentation({
+		...source,
+		state: { code: "FUTURE", name: "Waiting for a permit" },
+	});
+	expect(unknown.label).toBe("Waiting for a permit");
+	expect(unknown.icon).not.toBe(known.icon);
+});
+it("withholds even a named item if the availability code is unknown", () => {
+	expect(isVisibleReference({ ...pull, availability: "FUTURE" })).toBe(false);
+	expect(isVisibleReference({ availability: "AVAILABLE" })).toBe(false);
 });

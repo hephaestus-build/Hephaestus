@@ -63,6 +63,7 @@ export function useBoards() {
 }
 
 export function boardUrl(tool: string) {
-	const page = tool === "GitLab" || tool === "Slack" ? "lifecycle-guide" : "lifecycle";
-	return `./?path=/story/integrations-${tool.toLowerCase()}-foundations-${page}--board`;
+	const name = tool.toLowerCase();
+	const page = name === "gitlab" || name === "slack" ? "lifecycle-guide" : "lifecycle";
+	return `./?path=/story/integrations-${name}-foundations-${page}--board`;
 }
