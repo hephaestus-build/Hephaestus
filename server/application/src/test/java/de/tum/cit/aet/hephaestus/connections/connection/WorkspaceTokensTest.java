@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Request;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -113,7 +114,7 @@ class WorkspaceTokensTest extends BaseUnitTest {
                         SERVER,
                         "renamed-group",
                         AccountType.ORG,
-                        new WorkspaceTokens.Choice(true, List.of()),
+                        new WorkspaceTokens.Choice(RepositorySelection.ALL, List.of()),
                         id -> {}));
     }
 
@@ -127,8 +128,8 @@ class WorkspaceTokensTest extends BaseUnitTest {
                 request(null, Set.of(5L)));
 
         assertThat(confirmed.selection())
-                .isEqualTo(
-                        new WorkspaceTokens.Choice(false, List.of(new SelectedRepository(5L, "renamed-group/five"))));
+                .isEqualTo(new WorkspaceTokens.Choice(
+                        RepositorySelection.SELECTED, List.of(new SelectedRepository(5L, "renamed-group/five"))));
     }
 
     @Test

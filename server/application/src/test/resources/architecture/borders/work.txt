@@ -17,7 +17,6 @@ Connections OutlineEventType
 Connections ProcessedEventListener
 Connections RecordedConnection
 Connections RecordedConnections
-Connections RepositorySelection
 Connections SyncConnections
 Connections connection database-reads
 Mentor ConversationContextFence
