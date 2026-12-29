@@ -65,7 +65,7 @@ It never covers a person's conversation with Hephaestus, an answer that is close
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
 A practice export can include a workflow package.
 For a trial, the client reads the status and the reasons.
-The client can read the full result, also for another person’s work, [when it has access to the trial](#read-a-trial).
+With [access to the trial](#read-a-trial), the client can also read the full result for another person's work.
 A trial keeps its result in the trial report and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
@@ -146,7 +146,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
-| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
+| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
@@ -270,19 +270,19 @@ You cannot undo the deletion.
 
 ### When consent is refused
 
-| The page says | Why |
+| The page says | What to do |
 |---|---|
-| Only workspace admins and owners can connect a client. | You do not have either role in this workspace. |
-| Finish recovery in your passkey settings, then try connecting the client again. | Your account is in passkey recovery. |
-| Your passkey did not confirm | The browser prompt closed, timed out, or the passkey was refused. Select **Allow with passkey** again. |
-| This request has expired | A consent request waits 10 minutes. Start the client's sign-in again. |
-| This client cannot connect | The client's metadata document could not be read, or it lists a redirect that is not HTTPS or a loopback address. |
+| Workspace admin access required | Ask a workspace admin or owner to connect the client. |
+| Finish passkey recovery | Complete recovery in your passkey settings. Then start sign-in again in the client. |
+| Passkey verification failed | The browser prompt closed, timed out, or the passkey was refused. Select **Allow with passkey** again. |
+| Request no longer available | Someone answered the request or it expired after 10 minutes. Start the client's sign-in again. |
+| This client cannot connect | Hephaestus could not verify the client ID, the client details or the return address. Contact the client developer. |
 
 ## Revoke a client
 
 Each of these ends a client's access at once:
 
-- A workspace admin disconnects it in **Workspace settings → Connected MCP clients**. The list shows when each client was last used, until when it keeps its access if it stays unused, and whether a passkey confirmed it.
+- A workspace admin disconnects it in **Workspace settings → Connected MCP clients**. Check the permissions, who approved the connection and when it was last used. Select **Disconnect** next to the client host.
 - The person who approved it ends the session in their session list.
 - **Sign out everywhere** ends every client session of the account.
 - Suspending or deleting the account ends them all.

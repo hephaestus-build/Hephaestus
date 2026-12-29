@@ -46,11 +46,12 @@ export const Ready = meta.story({
 		await expect(canvas.getByText(request.clientHost)).toBeVisible();
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.getByText(/Allow access only if you started this sign-in/u)).toBeVisible();
-		await expect(canvas.getByText(/cannot read private conversations/u)).toBeVisible();
+		await expect(canvas.queryByText(/cannot read private conversations/u)).toBeNull();
 		await expect(canvas.queryByText(request.redirectHost)).toBeNull();
-		const details = canvas.getByRole("button", { name: "Details" });
+		const details = canvas.getByRole("button", { name: "Details about this connection" });
 		await userEvent.click(details);
 		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
+		await expect(canvas.getByText(/cannot read private conversations/u)).toBeVisible();
 		await expect(canvas.getByText(request.clientName)).toBeVisible();
 		await userEvent.click(details);
 		const read = canvas.getByRole("button", { name: "Details for Read practices and reviews" });
@@ -109,12 +110,13 @@ export const AdditionalPermission = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getAllByText("Already allowed")).toHaveLength(2);
 		await expect(canvas.getByText("New")).toBeVisible();
-		await expect(canvas.getByText(/Permissions may vary by installation/u)).toBeVisible();
+		await expect(canvas.getByText(/Included with Change practices/u)).toBeVisible();
+		await expect(canvas.getByText(/Publish drafts without testing/u)).toBeVisible();
 		const details = canvas.getByRole("button", {
 			name: "Details for Publish and use practice versions",
 		});
 		await userEvent.click(details);
-		await expect(canvas.getByText(/with or without a test/u)).toBeVisible();
+		await expect(canvas.getByText(/reset practices to catalog versions/u)).toBeVisible();
 		await userEvent.click(details);
 		const publish = canvas.getByRole("checkbox", {
 			name: "Publish and use practice versions New",
@@ -177,9 +179,9 @@ export const SeveralPermissions = meta.story({
 		await expect(canvas.queryByText(/on this computer/u)).toBeNull();
 		const changeDetails = canvas.getByRole("button", { name: "Details for Change practices" });
 		await userEvent.click(changeDetails);
-		await expect(
-			canvas.getByText(/pause or resume feedback.*Tests can incur model costs/u),
-		).toBeVisible();
+		await expect(canvas.getByText(/pause or resume feedback/u)).toBeVisible();
+		await expect(canvas.getByText(/Tests can incur model costs/u)).toBeVisible();
+		await expect(canvas.getByText(/whole edit a proposal/u)).toBeVisible();
 		await userEvent.click(changeDetails);
 		const readPractices = canvas.getByRole("checkbox", { name: "Read practices and reviews" });
 		await expect(readPractices).toBeChecked();
@@ -192,6 +194,7 @@ export const SeveralPermissions = meta.story({
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Change practices" }));
 		await expect(readPractices).toBeChecked();
 		await expect(readPractices).toBeEnabled();
+		await expect(canvas.queryByText(/Included with Change practices/u)).toBeNull();
 
 		await userEvent.click(readPractices);
 		await expect(canvas.getByText(/Choose at least one permission/u)).toBeVisible();
@@ -235,6 +238,8 @@ export const NotAdmin = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Workspace admin access required")).toBeVisible();
+		await expect(canvas.queryByText(/Allow access only/u)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -253,7 +258,7 @@ export const RecoveryPending = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Finish recovery in your passkey settings/u)).toBeVisible();
+		await expect(canvas.getByText("Finish passkey recovery")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Allow" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -273,7 +278,7 @@ export const NeedsPasskey = meta.story({
 		},
 	},
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByText("A passkey is required here")).toBeVisible();
+		await expect(canvas.queryByRole("alert")).toBeNull();
 		await expect(canvas.getByText(/90 days of inactivity/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Allow with passkey" }));
 		if (args.state.status === "ready") {
@@ -315,7 +320,7 @@ export const PasskeyFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Your passkey did not confirm")).toBeVisible();
+		await expect(canvas.getByText("Passkey verification failed")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Allow with passkey" })).toBeEnabled();
 	},
 });
@@ -401,7 +406,7 @@ export const Expired = meta.story({
 		</ApplyAlertUpdate>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expectAlertUpdate(canvas, "This request has expired", async () =>
+		await expectAlertUpdate(canvas, "Request no longer available", async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
 	},

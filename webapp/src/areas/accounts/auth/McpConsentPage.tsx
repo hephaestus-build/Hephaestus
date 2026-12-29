@@ -83,24 +83,27 @@ export interface McpConsentPageProps {
 	confirmAccess?: ConfirmAccessDialogProps;
 }
 
-const REFUSALS: Record<McpConsentRefusal, string> = {
-	NOT_ADMIN:
-		"Only workspace admins and owners can connect a client. You do not have either role in this workspace.",
-	PASSKEY_RECOVERY_PENDING:
-		"Finish recovery in your passkey settings, then try connecting the client again.",
+const REFUSALS: Record<McpConsentRefusal, { title: string; message: string }> = {
+	NOT_ADMIN: {
+		title: "Workspace admin access required",
+		message: "Ask a workspace admin or owner to connect this client.",
+	},
+	PASSKEY_RECOVERY_PENDING: {
+		title: "Finish passkey recovery",
+		message: "Complete recovery in your passkey settings, then start sign-in again in the client.",
+	},
 };
 
 const INVALID: Record<McpAuthorizationError, string> = {
-	INVALID_CLIENT: "The client did not identify itself with a client metadata document.",
-	INVALID_CLIENT_METADATA: "The client’s metadata document could not be read or is not valid.",
-	INVALID_REDIRECT_URI:
-		"The requested return address is missing from the client’s metadata document.",
+	INVALID_CLIENT: "The client did not provide a valid client ID.",
+	INVALID_CLIENT_METADATA: "We could not verify the client’s details.",
+	INVALID_REDIRECT_URI: "The client’s return address is invalid.",
 };
 
 /** An admin decides which permissions an MCP client gets in one workspace. */
 export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 	const title =
-		state.status === "ready"
+		state.status === "ready" && state.request.refusal === undefined
 			? `Allow ${isolated(state.request.clientName)} to access ${isolated(state.request.workspaceName)}?`
 			: "Connect an MCP client";
 	return (
@@ -121,12 +124,19 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 	const keepFocusOnPage = useFocusOnLeave("main-content");
 	switch (state.status) {
 		case "loading": {
-			return <Skeleton className="h-48 w-full" />;
+			return (
+				<>
+					<span role="status" className="sr-only">
+						Loading access request…
+					</span>
+					<Skeleton className="h-48 w-full" />
+				</>
+			);
 		}
 		case "error": {
 			return (
 				<Alert variant="destructive">
-					<AlertTitle>Hephaestus could not load this request</AlertTitle>
+					<AlertTitle>We could not complete this request</AlertTitle>
 					<AlertDescription>
 						<p>{state.message}</p>
 						<Button
@@ -144,10 +154,10 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 		case "gone": {
 			return (
 				<Alert>
-					<AlertTitle>This request has expired</AlertTitle>
+					<AlertTitle>Request no longer available</AlertTitle>
 					<AlertDescription>
-						Someone already answered this request or the 10-minute limit has expired. Start sign-in
-						again in the client.
+						This request was already answered or expired after 10 minutes. Start sign-in again in
+						the client.
 					</AlertDescription>
 				</Alert>
 			);
@@ -156,7 +166,7 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 			return (
 				<Alert variant="destructive">
 					<AlertTitle>This client cannot connect</AlertTitle>
-					<AlertDescription>{INVALID[state.reason]}</AlertDescription>
+					<AlertDescription>{INVALID[state.reason]} Contact the client developer.</AlertDescription>
 				</Alert>
 			);
 		}
@@ -196,7 +206,9 @@ function Request({
 							</>
 						)}
 					</p>
-					<CollapsibleSummary>Details</CollapsibleSummary>
+					<CollapsibleSummary aria-label="Details about this connection">
+						Details
+					</CollapsibleSummary>
 				</div>
 				<CollapsibleContent>
 					<DescriptionList variant="compact" className="mt-2">
@@ -210,8 +222,33 @@ function Request({
 							<bdi>{request.redirectHost}</bdi>
 						</DescriptionListRow>
 					</DescriptionList>
+					<div className="mt-2 space-y-2 text-sm text-muted-foreground">
+						{currentScopes.length > 0 && (
+							<p>
+								“Already allowed” means you granted this permission on at least one connection. Your
+								other connections keep their permissions.
+							</p>
+						)}
+						<p>
+							The client cannot read private conversations, answers hidden from workspace admins or
+							secrets.
+						</p>
+						<p>Admins can disconnect this client in Workspace settings.</p>
+					</div>
 				</CollapsibleContent>
 			</Collapsible>
+			{refusal !== undefined && (
+				<Alert variant="destructive">
+					<AlertTitle>{REFUSALS[refusal].title}</AlertTitle>
+					<AlertDescription>
+						<bdi>{request.clientName}</bdi> requested access to <bdi>{request.workspaceName}</bdi>.{" "}
+						{REFUSALS[refusal].message}
+					</AlertDescription>
+				</Alert>
+			)}
+			{refusal === undefined && passkey !== undefined && (
+				<PasskeyStep passkey={passkey} pending={pending === "passkey"} />
+			)}
 			<FieldSet className="gap-1">
 				<FieldLegend>Requested permissions</FieldLegend>
 				<ul className="divide-y border-y">
@@ -249,7 +286,7 @@ function Request({
 												</FieldLabel>
 												{words !== undefined && (
 													<FieldDescription>
-														{implicit && "Included with Change practices. "}
+														{(implicit || included) && "Included with Change practices. "}
 														{words.summary}
 													</FieldDescription>
 												)}
@@ -260,7 +297,7 @@ function Request({
 												render={
 													<Button
 														variant="ghost"
-														size="icon-sm"
+														size="icon-lg"
 														className="group"
 														aria-label={`Details for ${label}`}
 													/>
@@ -275,7 +312,11 @@ function Request({
 									</div>
 									{words !== undefined && (
 										<CollapsibleContent>
-											<p className="mt-2 ps-6 text-sm">{words.details}</p>
+											<ul className="ms-6 mt-2 list-disc space-y-1.5 ps-4 text-sm">
+												{words.details.map((detail) => (
+													<li key={detail}>{detail}</li>
+												))}
+											</ul>
 										</CollapsibleContent>
 									)}
 								</Collapsible>
@@ -285,34 +326,17 @@ function Request({
 				</ul>
 			</FieldSet>
 			<div aria-live="polite" className="empty:hidden">
-				{chosenScopes.length === 0 && (
+				{refusal === undefined && chosenScopes.length === 0 && (
 					<p className="text-sm">Choose at least one permission or select Deny.</p>
 				)}
 			</div>
-			<div className="space-y-2 text-sm text-muted-foreground">
-				{currentScopes.length > 0 && (
-					<p>Permissions may vary by installation. Your choices apply only to this connection.</p>
-				)}
-				<p>
-					The client cannot read private conversations, answers hidden from workspace admins or
-					secrets. Access ends after 90 days of inactivity or when an admin disconnects this
-					connection.
-				</p>
-				{request.loopbackRedirect && (
-					<p className="text-foreground">
-						A program on this computer will receive your response. Allow access only if you started
-						this sign-in.
-					</p>
-				)}
-			</div>
-			{refusal !== undefined && (
-				<Alert variant="destructive">
-					<AlertTitle>You cannot allow this client</AlertTitle>
-					<AlertDescription>{REFUSALS[refusal]}</AlertDescription>
-				</Alert>
-			)}
-			{refusal === undefined && passkey !== undefined && (
-				<PasskeyStep passkey={passkey} pending={pending === "passkey"} />
+			{refusal === undefined && (
+				<div className="space-y-2 text-sm">
+					<p className="text-muted-foreground">Access expires after 90 days of inactivity.</p>
+					{request.loopbackRedirect && (
+						<p>Allow access only if you started this sign-in. Your answer goes to a local app.</p>
+					)}
+				</div>
 			)}
 			<div className="flex flex-wrap gap-2">
 				{passkey?.status === "add" && (
@@ -347,33 +371,33 @@ function Request({
 
 function PasskeyStep({ passkey, pending }: { passkey: McpConsentPasskey; pending: boolean }) {
 	return (
-		<div className="space-y-2">
-			<Alert>
-				<AlertTitle>A passkey is required here</AlertTitle>
-				<AlertDescription>
-					{passkey.status === "add"
-						? "Add a passkey in your settings first. Then start the client’s sign-in again and confirm with it."
-						: "Admin changes require a passkey. Use yours to allow this client."}
-				</AlertDescription>
-			</Alert>
+		<>
+			{passkey.status === "add" && (
+				<Alert>
+					<AlertTitle>Passkey required</AlertTitle>
+					<AlertDescription>
+						Add a passkey in Settings, then start sign-in again in the client.
+					</AlertDescription>
+				</Alert>
+			)}
 			{passkey.status === "unsupported" && (
 				<Alert variant="destructive">
 					<AlertTitle>This browser cannot use passkeys</AlertTitle>
 					<AlertDescription>
-						Use an up-to-date browser on a device with one of your passkeys.
+						Open this page in a supported browser on a device with your passkey.
 					</AlertDescription>
 				</Alert>
 			)}
 			{/* The one announcer of the confirmation: it exists before a message lands in it. */}
-			<div aria-live="polite" aria-atomic="true">
+			<div aria-live="polite" aria-atomic="true" className="empty:sr-only">
 				{pending && <p className="text-sm text-muted-foreground">Waiting for your passkey…</p>}
 				{!pending && passkey.status === "confirm" && passkey.error !== undefined && (
 					<Alert role="none" variant="destructive">
-						<AlertTitle>Your passkey did not confirm</AlertTitle>
+						<AlertTitle>Passkey verification failed</AlertTitle>
 						<AlertDescription>{passkey.error}</AlertDescription>
 					</Alert>
 				)}
 			</div>
-		</div>
+		</>
 	);
 }

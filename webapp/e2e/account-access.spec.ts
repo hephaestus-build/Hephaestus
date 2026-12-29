@@ -374,7 +374,7 @@ test.describe("passkey check", () => {
 function permissionControls(page: Page) {
 	const main = page.getByRole("main");
 	return [
-		main.getByRole("button", { name: "Details", exact: true }),
+		main.getByRole("button", { name: "Details about this connection", exact: true }),
 		main.getByRole("button", { name: "Details for Read practices and reviews" }),
 		main.getByRole("checkbox", { name: "Change practices" }),
 		main.getByRole("button", { name: "Details for Change practices" }),
@@ -526,7 +526,7 @@ test.describe("MCP client", () => {
 			await device.failVerification(true);
 			await tabTo(page, allow);
 			await page.keyboard.press("Enter");
-			await expect(main.getByText("Your passkey did not confirm")).toBeVisible();
+			await expect(main.getByText("Passkey verification failed")).toBeVisible();
 			await expect(allow).toBeFocused();
 			await page.setViewportSize(PHONE);
 			await expectFits(page);

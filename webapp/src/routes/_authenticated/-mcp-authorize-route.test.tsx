@@ -174,7 +174,8 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole("button", { name: "Allow" }, ROUTE_RENDER_WAIT);
 		expect(screen.getByText("New")).not.toBeNull();
-		expect(screen.getByText(/Your choices apply only to this connection/u)).not.toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Details about this connection" }));
+		await screen.findByText(/Your other connections keep their permissions/u);
 		expect(screen.queryByRole("checkbox", { name: /Read practices/u })).toBeNull();
 		expect(
 			screen
@@ -320,7 +321,7 @@ describe("the MCP consent route", () => {
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" }, ROUTE_RENDER_WAIT);
 		await within(ask).findByText(/within 5 minutes/u);
-		expect(screen.queryByText("Hephaestus could not load this request")).toBeNull();
+		expect(screen.queryByText("We could not complete this request")).toBeNull();
 		expect(assigned).toStrictEqual([]);
 	});
 	it("never sends the browser to an address that is not HTTP or HTTPS", async () => {
@@ -382,7 +383,7 @@ describe("the MCP consent route", () => {
 
 		fireEvent.click(allow);
 
-		await screen.findByText("Your passkey did not confirm", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Passkey verification failed", undefined, ROUTE_RENDER_WAIT);
 		expect(received).toStrictEqual(["verification-options"]);
 		expect(assigned).toStrictEqual([]);
 	});
@@ -400,11 +401,11 @@ describe("the MCP consent route", () => {
 		);
 		allow.focus();
 		fireEvent.click(allow);
-		await screen.findByText("Your passkey did not confirm", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Passkey verification failed", undefined, ROUTE_RENDER_WAIT);
 
 		serveRequest(true, { refusal: "NOT_ADMIN" });
 		await act(async () => queryClient.invalidateQueries());
-		await screen.findByText("You cannot allow this client", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Workspace admin access required", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("button", { name: "Allow" })).toBe(allow);
 		expect(allow.getAttribute("aria-disabled")).toBe("true");
 		expect(allow.hasAttribute("disabled")).toBe(false);
