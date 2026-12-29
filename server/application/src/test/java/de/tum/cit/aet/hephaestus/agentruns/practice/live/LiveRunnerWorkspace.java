@@ -362,13 +362,25 @@ final class LiveRunnerWorkspace {
         environment.put("LLM_PROXY_TOKEN", jobToken);
         Files.writeString(workspace.resolve("measure.mjs"), """
                 import { reviewKind } from "/opt/pi-sdk/review-kind.js";
+                import { runReview } from "/opt/practice-scripts/host/review.js";
                 const url = process.env.LLM_PROXY_URL;
+                const epoch = Number(process.env.LIVE_REVIEW_EPOCH ?? 1);
                 const runId = process.env.LIVE_REVIEW_RUN ?? "live-review";
-                const run = reviewKind({prepare: async () => {}, agentDir: "/tmp/live-review-agent"});
+                const run = reviewKind(process.env.LIVE_REVIEW_EPOCH === undefined
+                    ? {prepare: async () => {}, agentDir: "/tmp/live-review-agent"}
+                    : {runHost: (input, outside) => runReview(input, {
+                        ...outside,
+                        // The host records a call after the server acknowledges its answer, before the next save.
+                        record(call) {
+                            if (process.env.LIVE_INTERRUPT === "true" && call.kind === "AGENT" && "answer" in call.end) {
+                                process.kill(process.pid, "SIGKILL");
+                            }
+                        }
+                    })});
                 const result = await run({
-                    assignment: { runId, epoch: 1, kind: "REVIEW", deadline: null, leasedUntil: Date.now() + 3_600_000 },
+                    assignment: { runId, epoch, kind: "REVIEW", deadline: null, leasedUntil: Date.now() + 3_600_000 },
                     gateway: { url, headers: { authorization: `Bearer ${process.env.LLM_PROXY_TOKEN}`,
-                        "x-agent-run": runId, "x-agent-epoch": "1" } },
+                        "x-agent-run": runId, "x-agent-epoch": String(epoch) } },
                     signal: AbortSignal.timeout(600_000)
                 });
                 if (result.leaseLost || result.outcome !== "completed") {
@@ -464,13 +476,15 @@ final class LiveRunnerWorkspace {
         return uid + ":" + gid;
     }
 
+    static final String COMMIT_EMAIL = "developer@example.org";
+
     private static String git(Path workspace, String... arguments) throws IOException, InterruptedException {
         List<String> identity = List.of(
                 "git",
                 "-c",
                 "user.name=Example Developer",
                 "-c",
-                "user.email=developer@example.org",
+                "user.email=" + COMMIT_EMAIL,
                 "-c",
                 "commit.gpgsign=false");
         String[] command = new String[identity.size() + arguments.length];
