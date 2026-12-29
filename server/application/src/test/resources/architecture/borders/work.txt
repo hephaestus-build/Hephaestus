@@ -32,6 +32,3 @@ Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
-Reviews ReviewCompleted
-Reviews ReviewService
-Reviews ReviewSnapshot
