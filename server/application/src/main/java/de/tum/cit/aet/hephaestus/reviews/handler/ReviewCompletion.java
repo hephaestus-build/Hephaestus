@@ -212,8 +212,8 @@ public class ReviewCompletion {
     public Set<UUID> savedCopies(ReviewJob job) {
         return members(job)
                 .filter(row -> row.getState() == ReviewItemState.JUDGED || row.getState() == ReviewItemState.TRIED)
-                .map(ReviewItem::getEvidenceCopyId)
-                .filter(Objects::nonNull)
+                .map(row -> Objects.requireNonNull(
+                        row.getEvidenceCopyId(), "A judged or tried review item has no evidence copy."))
                 .collect(Collectors.toSet());
     }
 
