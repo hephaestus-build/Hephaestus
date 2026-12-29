@@ -65,8 +65,10 @@ export const FindByExport = meta.story({
 });
 
 export const CompareThemes = meta.story({
+	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.type(canvas.getByRole("searchbox", { name: "Find a primitive" }), "UI-62");
+		const search = canvas.getByRole("searchbox", { name: "Find a primitive" });
+		await userEvent.type(search, "UI-62");
 		const toggle = canvas.getByRole("button", { name: "Compare themes" });
 		await userEvent.click(toggle);
 		await expect(canvas.getByRole("group", { name: "Item, light" })).toBeVisible();
@@ -74,5 +76,17 @@ export const CompareThemes = meta.story({
 		await expect(canvas.getByRole("button", { name: "Copy UI-62" })).toBeEnabled();
 		await userEvent.click(toggle);
 		await expect(canvas.queryByRole("group", { name: "Item, dark" })).toBeNull();
+		await userEvent.clear(search);
+		await userEvent.type(search, "UI-18");
+		const pageFill = getComputedStyle(
+			canvas.getByRole("checkbox", { checked: false }),
+		).backgroundColor;
+		await userEvent.click(toggle);
+		const fill = (theme: string) => {
+			const sample = within(canvas.getByRole("group", { name: `Checkbox, ${theme}` }));
+			return getComputedStyle(sample.getByRole("checkbox", { checked: false })).backgroundColor;
+		};
+		await expect(fill("dark")).toBe(pageFill);
+		await expect(fill("light")).toBe("rgba(0, 0, 0, 0)");
 	},
 });

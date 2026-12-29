@@ -179,9 +179,11 @@ export default function ComponentDocs() {
 									{(theme) => (
 										// oxlint-disable-next-line react/iframe-missing-sandbox -- Each theme runs the same trusted preview with its own portal root.
 										<iframe
+											data-docs-example=""
+											data-review-theme={theme}
 											title={`${startCase(title)} – ${storyName(name)}, ${theme}`}
 											className="h-80 w-full"
-											src={`./iframe.html?viewMode=story&embed=true&id=${encodeURIComponent(id)}&globals=theme:${theme}`}
+											src={`./iframe.html?viewMode=story&embed=true&id=${encodeURIComponent(id)}`}
 										/>
 									)}
 								</ReviewFrame>
