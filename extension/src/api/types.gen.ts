@@ -1269,6 +1269,10 @@ export type ConnectionProblem = {
 	 */
 	projects?: Array<string>;
 	/**
+	 * What an admin can do to repair the connection
+	 */
+	repair?: string;
+	/**
 	 * When Hephaestus found the problem; absent when it has no record of the time
 	 */
 	since?: string;
@@ -11894,6 +11898,10 @@ export type WorkspaceNotice = {
 	cause: ConnectionProblemType;
 	closedAt?: string;
 	openedAt: string;
+	/**
+	 * What an admin can do about the problem. Absent for a closed notice
+	 */
+	repair?: string;
 	tool: IntegrationKind;
 };
 

@@ -2768,6 +2768,10 @@ export const ConnectionProblemSchema = {
 				type: "string",
 			},
 		},
+		repair: {
+			type: "string",
+			description: "What an admin can do to repair the connection",
+		},
 		since: {
 			type: "string",
 			format: "date-time",
@@ -25107,6 +25111,10 @@ export const WorkspaceNoticeSchema = {
 		openedAt: {
 			type: "string",
 			format: "date-time",
+		},
+		repair: {
+			type: "string",
+			description: "What an admin can do about the problem. Absent for a closed notice",
 		},
 		tool: {
 			$ref: "#/components/schemas/IntegrationKind",
