@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Resolves or reopens one thread on the work ({@link ActionKind#WORK_THREAD}). Each attempt reads the
+ * Resolves one thread on the work ({@link ActionKind#WORK_THREAD}). Each attempt reads the
  * thread back before it changes it, so an attempt whose write may have started is safe to repeat.
  */
 @Component
@@ -72,10 +72,10 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var ask = mapper.treeToValue(attempt.payload(), ThreadMessages.Payload.class);
-        var resolved = messages.pending(workspace, ask);
+        boolean pending = messages.pending(workspace, ask);
         var cancelled = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        if (resolved == null) return cancelled;
-        var destination = owner.place(workspace, ask.resolutionId(), ask.generation(), resolved, false);
+        if (!pending) return cancelled;
+        var destination = owner.place(workspace, ask.resolutionId(), ask.generation(), false);
         if (!(destination instanceof MessageOwner.ThreadPlace place)) {
             if (destination != MessageOwner.Missing.OBSOLETE)
                 messages.end(
@@ -90,17 +90,13 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
             messages.end(workspace, ask, MessageOwner.End.UNSUPPORTED, owner);
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         }
-        if (!resolved && !writer.reopensThreads()) {
-            messages.end(workspace, ask, MessageOwner.End.WITHDRAWN, owner);
-            return cancelled;
-        }
         if (!connected(place, writer)) return new ActionResult.Retry(Duration.ofMinutes(1));
         String actor = writer.actor(place);
         if (actor == null) return new ActionResult.Retry(Duration.ofMinutes(1));
         // A short lease rolls the proof back too. Only a committed owner decision can end the action.
         var refusal = new AtomicReference<ActionResult>(new ActionResult.Abandoned());
         boolean begun = attempt.fence().beginWrite(() -> {
-            var permission = messages.begin(ask, place, writer.reopensThreads(), actor, resolved, owner);
+            var permission = messages.begin(ask, place, actor, owner);
             if (permission == MessageOwner.Permission.GO) return true;
             TransactionCallbacks.afterCommit(() -> refusal.set(
                     permission == MessageOwner.Permission.REPLAN
@@ -113,7 +109,7 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         if (!(current instanceof MessageOwner.ThreadPlace now) || !connected(now, writer))
             return new ActionResult.Reread(Duration.ofSeconds(30));
         // A withdrawal after the fence cannot stop the one provider call already in flight.
-        var change = writer.resolveThread(now, now.address(), resolved, actor);
+        var change = writer.resolveThread(now, now.address(), actor);
         return switch (change.outcome()) {
             case DONE -> new ActionResult.Done(null);
             case TRANSIENT -> new ActionResult.Reread(Duration.ofSeconds(30));
@@ -163,16 +159,16 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
     public CheckResult check(ActionCheck check) {
         long workspace = Objects.requireNonNull(check.workspaceId());
         var ask = mapper.treeToValue(check.payload(), ThreadMessages.Payload.class);
-        var resolved = messages.pending(workspace, ask);
-        if (resolved == null) return new CheckResult.Absent();
-        var destination = owner.place(workspace, ask.resolutionId(), ask.generation(), resolved, true);
+        boolean pending = messages.pending(workspace, ask);
+        if (!pending) return new CheckResult.Absent();
+        var destination = owner.place(workspace, ask.resolutionId(), ask.generation(), true);
         if (destination == MessageOwner.Missing.OBSOLETE) return new CheckResult.Absent();
         if (!(destination instanceof MessageOwner.ThreadPlace place)) return new CheckResult.Unknown();
         var writer = writerFor(place);
         if (writer == null || !connected(place, writer)) return new CheckResult.Unknown();
         var state = writer.readResolved(place, place.address());
         if (state == null) return new CheckResult.Unknown();
-        return state.equals(resolved) ? new CheckResult.Found(null) : new CheckResult.Absent();
+        return state ? new CheckResult.Found(null) : new CheckResult.Absent();
     }
 
     @Override

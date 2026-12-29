@@ -92,7 +92,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PracticesPersonDataCatalog
         implements PersonDataCatalog, PersonConversationCopySource, AccountErasureContributor {
     private static final String THREAD_RESOLUTION_COLUMNS =
-            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
+            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
 
     /** Whether a problem {@code p} of the result {@code result} meets the condition. */
@@ -417,7 +417,7 @@ public class PracticesPersonDataCatalog
                                                 (SELECT r.*, coalesce(m.wanted,false) AS resolved,
                                                   CASE WHEN r.stop_reason IS NOT NULL THEN 'STOPPED'
                                                     WHEN m.wanted IS DISTINCT FROM m.seen THEN 'PENDING' ELSE 'DONE' END AS state,
-                                                  m.generation,m.actor,m.provider,m.reopens,m.resolve_written
+                                                  m.generation,m.actor,m.provider,m.resolve_written
                                                  FROM feedback_thread_resolution r
                                                  JOIN LATERAL public.thread_receipt(r.workspace_id,r.id) m ON true) t
                                                 """,
