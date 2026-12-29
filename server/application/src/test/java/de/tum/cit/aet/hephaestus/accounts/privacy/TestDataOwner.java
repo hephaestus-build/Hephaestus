@@ -116,7 +116,6 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
                                 case Rows rows -> rows.store();
                                 case Left left -> left.store();
                                 case OutsideCopies copies -> copies.store();
-                                case OutsideRemovals removals -> removals.store();
                             })
                     .find(search);
         }

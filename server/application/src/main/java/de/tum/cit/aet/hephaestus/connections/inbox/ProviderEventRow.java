@@ -76,12 +76,6 @@ public class ProviderEventRow {
     @Column(name = "about", nullable = false, columnDefinition = "text[]")
     private String[] about;
 
-    @Column(name = "author")
-    private @Nullable String author;
-
-    @Column(name = "producer", length = 16)
-    private @Nullable String producer;
-
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "trace_context", columnDefinition = "jsonb")
     private @Nullable Map<String, String> traceContext;

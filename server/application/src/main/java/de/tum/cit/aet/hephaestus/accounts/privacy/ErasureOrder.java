@@ -139,22 +139,8 @@ final class ErasureOrder {
             new Step(WORK, "outline_document"),
             new Step(MENTOR, "mentor_check_in"),
             new Step(MENTOR, "mentor_contact_settings"),
-            // Before their places, so that each step counts its own rows.
-            new Step(MENTOR, "mentor_message"),
             new Step(MENTOR, "mentoring_plan_person"),
-            new Step(MENTOR, "mentor_place"),
             new Step(MENTOR, "mentoring_plan_person_milestone"),
-            // The order of every mentor eraser: effects, events and attempts before their requests, and requests
-            // before their sources. The edges of a basis go before the basis, and the basis before its attempt.
-            new Step(MENTOR, "mentor_effect"),
-            new Step(MENTOR, "mentor_event"),
-            new Step(MENTOR, "mentor_attempt_basis_edge"),
-            new Step(MENTOR, "mentor_attempt_basis"),
-            new Step(MENTOR, "mentor_attempt"),
-            new Step(MENTOR, "mentor_request"),
-            new Step(MENTOR, "mentor_source"),
-            new Step(MENTOR, "mentor_owner"),
-            new Step(MENTOR, "reply_coverage"),
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
             new Step(AI, "agent_run"),

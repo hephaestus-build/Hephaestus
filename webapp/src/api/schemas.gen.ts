@@ -134,7 +134,6 @@ export const ActionKindSchema = {
 		"WORK_THREAD",
 		"SLACK_POST",
 		"SLACK_NOTICE",
-		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
 	],
@@ -11140,7 +11139,7 @@ export const PersonDataStoreSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT", "OPEN_WRITES"],
+	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
 } as const;
 
 export const PersonalAiModelSchema = {

@@ -67,7 +67,7 @@ For a team, make that policy restrictive and add a permissive policy for `team_i
 Two permissive policies would let either condition grant access.
 
 An authorized job binds the workspace from its stored work with `OwnerScope.ofWorkspaceJob`.
-Use `ofTeamJob` or `ofWorkPlaceJob` for a narrower audience.
+Use `ofBoardJob` to bind a board in its workspace.
 Each transaction binds one owner. The binding ends when the transaction commits or rolls back.
 The workspace policy above denies access when the transaction has no workspace.
 

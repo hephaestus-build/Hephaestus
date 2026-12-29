@@ -375,8 +375,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                     deleted.add(reply.locator());
                     return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
                 },
-                mock(PrivacyJournal.class),
-                mock(PersonDataExternalRemovals.class));
+                mock(PrivacyJournal.class));
         var replies = new Step(SlackReplyDeletion.STORE);
         var first =
                 SlackReplyDeletion.locator("T1", "D1", "1.1", UUID.randomUUID().toString());

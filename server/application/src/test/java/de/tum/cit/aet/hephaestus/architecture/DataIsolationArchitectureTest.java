@@ -152,7 +152,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Account ↔ Workspace association lives on Membership, not on these rows.
             "PersonDataRequest",
             "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
-            "PersonDataExternalRemoval", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary
@@ -172,18 +171,13 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
-            "MentorSource", // The personal mentor's intake rows: account-owned under row-level security
             "MentorEvent",
             "MentorRequest",
-            "MentorOwner",
             "MentorAttempt",
             "MentorAttemptBasis",
             "MentorAttemptBasisEdge",
             "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
             "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
-            "MentorEffect",
-            "MentorPlace", // A person's place and its messages: account-owned under row-level security
-            "MentorMessage",
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it

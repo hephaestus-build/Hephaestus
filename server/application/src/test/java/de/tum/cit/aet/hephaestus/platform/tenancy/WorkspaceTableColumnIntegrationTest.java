@@ -61,10 +61,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      */
     private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
             Map.entry(
-                    "person_data_external_removal",
-                    "a mentor post that an instance admin's erasure removes; workspace_id names the post's Slack"
-                            + " connection"),
-            Map.entry(
                     "person_data_reply_deletion",
                     "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"
                             + " deletes it"),
@@ -76,42 +72,15 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an instance-level installation request; workspace_id only names the workspace an adoption"
                             + " created"),
             Map.entry(
-                    "mentor_source",
-                    "an account-owned row under row-level security; workspace_id names the binding's workspace, so"
-                            + " its purge and its Slack disconnect erase the row"),
-            Map.entry(
-                    "mentor_place",
-                    "an account-owned row under row-level security; workspace_id names the workspace mount or the"
-                            + " binding's workspace, so its purge and its Slack disconnect erase the row, and is NULL"
-                            + " for the person's own place"),
-            Map.entry(
                     "personal_goal",
                     "an account-owned row under row-level security; workspace_id only names the workspace whose private"
                             + " answers may use the goal, and is NULL when none may"),
+            Map.entry("mentor_event", "row-level security checks the workspace and the owner of the review"),
+            Map.entry("mentor_request", "row-level security checks the workspace and the owner of the review"),
+            Map.entry("mentor_attempt", "row-level security checks the workspace and the owner of the review"),
+            Map.entry("mentor_attempt_basis", "row-level security checks the workspace and the owner of the review"),
             Map.entry(
-                    "mentor_event",
-                    "an account-owned row under row-level security; workspace_id names a sealed review's workspace,"
-                            + " and is NULL for a provider event, which its source scopes"),
-            Map.entry(
-                    "mentor_request",
-                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
-                            + " with its team, and is NULL for a person's question, which its source scopes"),
-            Map.entry(
-                    "mentor_attempt",
-                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
-                            + " with its team, and is NULL for a person's attempt, which its request scopes"),
-            Map.entry(
-                    "mentor_attempt_basis",
-                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
-                            + " with its team, and is NULL for a person's basis, which its attempt scopes"),
-            Map.entry(
-                    "mentor_attempt_basis_edge",
-                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
-                            + " with its team, and is NULL for a person's edge, which its basis scopes"),
-            Map.entry(
-                    "mentor_effect",
-                    "an account- or team-owned row under row-level security; workspace_id names the route's workspace,"
-                            + " so its purge and its Slack disconnect erase the row"),
+                    "mentor_attempt_basis_edge", "row-level security checks the workspace and the owner of the review"),
             Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"

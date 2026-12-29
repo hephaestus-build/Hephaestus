@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Why the control pass ended a request, in the same way for a person, a work place and a board. The pass knows only that
+ * Why the control pass ended a request, for a board. The pass knows only that
  * no claim or no time is left; the ledger knows whether the AI provider failed the last call.
  */
 @Component
@@ -22,7 +22,7 @@ class ExhaustedClaims {
      * call of the last claim shows an outage. A claim that made no call, or whose call the provider answered, was lost
      * for another reason, so the rule stays the reason.
      *
-     * @param workspace the workspace that pays the attempt's calls; null when the request answers no review
+     * @param workspace the workspace that pays the attempt's calls
      * @param epoch the lease epoch of the attempt's last claim, which its calls carry as their attempt number
      */
     MentorRequest.EndReason reason(

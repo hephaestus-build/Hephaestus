@@ -658,13 +658,6 @@ groups:
         annotations:
           summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusMentorAnswerTextMissing
-        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorBoardFeedbackSilent
         expr: sum(increase(mentor_review_board_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
         labels:
@@ -784,8 +777,7 @@ groups:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
-        # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
-        # its enqueue. The wait for open writes ends after 24 h too; an hour more is a stuck wait.
+        # A reply delete and the wait for open writes each have a 24-hour bound. An hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning

@@ -23229,7 +23229,6 @@ components:
       - WORK_THREAD
       - SLACK_POST
       - SLACK_NOTICE
-      - MENTOR_EFFECT
       - SLACK_JOIN
       - SLACK_CONSENT
     ActivityAction:
@@ -32561,7 +32560,6 @@ components:
       type: string
       enum:
       - SLACK_REPLY_DELETION
-      - MENTOR_RETRACT
       - OPEN_WRITES
     PersonalAiModel:
       type: object

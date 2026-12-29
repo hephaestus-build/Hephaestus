@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -657,7 +655,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @EnumSource(
             value = UsageSourceType.class,
             names = {"PERSONAL_CONVERSATION", "MENTOR_ATTEMPT"})
-    void shouldRequireTheMatchingPositiveEpochAndOpenBoundsWhenAMentorCallNamesARun(UsageSourceType source) {
+    void shouldRefuseAMentorCallThatNamesARun(UsageSourceType source) {
         boolean personal = source == UsageSourceType.PERSONAL_CONVERSATION;
         String scope = personal ? "personal" : "team";
         long reviewed = Objects.requireNonNull(createWorkspace(
@@ -684,46 +682,23 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 payer,
                 "place:" + UUID.randomUUID(),
                 personal ? "{\"account\":1}" : "{\"workspace\":1}");
-        // The table owner seeds the attempt. The application role opens the call with no owner bound, as the proxy
-        // does: row-level security hides the attempt from it, and the guard still finds the attempt's run.
-        UUID attempt = ServerAnswerFixture.mentorAttempt(
-                PostgreSQLTestContainer.ownerJdbc(), asker, reviewed, workspaceId, run);
-        jdbc.update(
-                """
+        UUID attempt = UUID.randomUUID();
+        assertThatThrownBy(() -> jdbc.update(
+                        """
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,
                     run_id, lease_epoch, model_kind, funding_source, payer_account_id, call_state, cost_bound_usd,
                     settle_after, occurred_at, started_at)
                 VALUES (?, ?, ?, ?, ?, 3, ?, 3, 'CHAT', ?, ?, 'OPEN', 1, now() + interval '1 minute', now(), now())
                 """,
-                call,
-                workspaceId,
-                source.name(),
-                source.name(),
-                attempt,
-                run,
-                personal ? "INSTANCE" : "WORKSPACE",
-                payer);
-        assertThat(row(call)).containsEntry("run_id", run).containsEntry("call_state", "OPEN");
-
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET source_attempt = 2 WHERE id = ?", call))
-                .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE llm_usage_event SET source_attempt = 0, lease_epoch = 0 WHERE id = ?", call))
-                .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET cost_bound_usd = NULL WHERE id = ?", call))
-                .hasMessageContaining("ck_mentor_open_bounds");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET settle_after = NULL WHERE id = ?", call))
-                .hasMessageContaining("ck_mentor_open_bounds");
-        if (personal) {
-            assertThatThrownBy(
-                            () -> jdbc.update("UPDATE llm_usage_event SET payer_account_id = NULL WHERE id = ?", call))
-                    .hasMessageContaining("ck_llm_usage_personal_run_payer");
-        }
-        jdbc.update("UPDATE llm_usage_event SET call_state = 'ENDED' WHERE id = ?", call);
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET lease_epoch = NULL WHERE id = ?", call))
-                .hasMessageContaining("ck_llm_usage_event_scope");
-        jdbc.update("DELETE FROM agent_run WHERE id = ?", run);
-        assertThat(row(call)).containsEntry("run_id", null).containsEntry("call_state", "ENDED");
+                        call,
+                        workspaceId,
+                        source.name(),
+                        source.name(),
+                        attempt,
+                        run,
+                        personal ? "INSTANCE" : "WORKSPACE",
+                        payer))
+                .hasMessageContaining("ck_llm_usage_mentor_call_has_no_run");
     }
 
     /**

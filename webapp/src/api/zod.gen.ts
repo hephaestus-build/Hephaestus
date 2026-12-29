@@ -3262,11 +3262,7 @@ export const zPersonDataStore = z.object({
 	state: zPersonDataAdminPersonDataStoreState,
 });
 
-export const zPersonDataWaitingFor = z.enum([
-	"SLACK_REPLY_DELETION",
-	"MENTOR_RETRACT",
-	"OPEN_WRITES",
-]);
+export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "OPEN_WRITES"]);
 
 export const zPersonalAiScopeRequest = z.object({
 	aiChoice: zAiChoice,

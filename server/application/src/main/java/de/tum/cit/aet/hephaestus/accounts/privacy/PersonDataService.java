@@ -133,7 +133,7 @@ public class PersonDataService implements AccountErasure {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null, null));
+        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null));
     }
 
     @Transactional(readOnly = true)
@@ -143,7 +143,7 @@ public class PersonDataService implements AccountErasure {
                 r,
                 r.getSelectionsJson() == null
                         ? List.of()
-                        : ListedCopies.shown(registry, replies, selections(r), r.getId(), scope(r)));
+                        : ListedCopies.shown(registry, replies, selections(r), r.getId()));
     }
 
     /**
@@ -240,11 +240,8 @@ public class PersonDataService implements AccountErasure {
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
-                // The resolution covers exactly the replies and removed copies that Hephaestus could not remove and
-                // that the page showed. Both read the record before the resume reads any removal's outcome: a copy
-                // whose removal ends only now was not shown, so the next pass lists it, also in a recovery that
-                // replays a resolution.
-                requireExternalRemoval(selections(r), id, scope(r), resolved);
+                // A resolution covers the copies that the request showed to the administrator.
+                requireExternalRemoval(selections(r), id, resolved);
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -252,17 +249,7 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) {
-                if (caller == Caller.RECOVERY) replies.resolveReplies(id);
-                else replies.resolve(id);
-            }
-            // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
-            for (var store : registry.stores())
-                if (store.policy().removesOutside() && selections(r).containsKey(store.store()))
-                    replies.settleRemovals(
-                            id,
-                            store.externalRemovals(
-                                    Objects.requireNonNull(selections(r).get(store.store())), scope(r)));
+            if (resolved) replies.resolve(id);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
@@ -286,7 +273,7 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
         @Nullable PersonDataCopyUnresolved unresolved = null;
         try {
-            requireExternalRemoval(selected, null, null, resolved);
+            requireExternalRemoval(selected, null, resolved);
         } catch (PersonDataCopyUnresolved refusal) {
             // The erasure is admitted with its hold, and waits until an administrator settles the copy and resumes.
             unresolved = refusal;
@@ -362,8 +349,7 @@ public class PersonDataService implements AccountErasure {
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {
-            waits = !PersonDataReplyDeletions.forAdministrator(
-                            ListedCopies.listed(registry, replies, selected, null, null))
+            waits = !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
                     .isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             // The member sees only that the deletion waits for an administrator. The request page names the copy.
@@ -460,11 +446,11 @@ public class PersonDataService implements AccountErasure {
      */
     List<ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
         var frozen = selections(r);
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), scope(r)));
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId()));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
-        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
+        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId()));
         var found = recorded == null
                 ? ListedCopies.added(shown, frozen, listed, rebuilt)
                 : listed.stream()
@@ -476,13 +462,9 @@ public class PersonDataService implements AccountErasure {
     }
 
     private void requireExternalRemoval(
-            Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
-            @Nullable PersonScope scope,
-            boolean resolved) {
+            Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
         if (!resolved
-                && !PersonDataReplyDeletions.forAdministrator(
-                                ListedCopies.listed(registry, replies, selected, request, scope))
+                && !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, request))
                         .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

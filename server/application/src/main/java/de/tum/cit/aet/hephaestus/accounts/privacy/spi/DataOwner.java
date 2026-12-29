@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.EnumNamingStrategies;
 import tools.jackson.databind.JsonNode;
@@ -50,9 +47,8 @@ public interface DataOwner {
      *     current matches on every pass
      * @param reapplies whether the step runs again after its receipt, over the rows that still name the person
      * @param locksWorkspaces whether the step locks workspace rows, which come before the account rows
-     * @param removesOutside whether the step first removes copies outside Hephaestus, and can wait for them
      */
-    record Policy(boolean stable, boolean reapplies, boolean locksWorkspaces, boolean removesOutside) {
+    record Policy(boolean stable, boolean reapplies, boolean locksWorkspaces) {
         /**
          * What the store's step still erases, or null when it is done. A live step and a step that repeats its
          * redaction use the whole selection, even with a receipt (#6208). For other steps a receipt covers the whole
@@ -83,9 +79,6 @@ public interface DataOwner {
     /** The copies outside Hephaestus that the selected rows name. */
     record OutsideCopies(String store, PersonDataSelection selection) implements Search {}
 
-    /** How the removals stand that a store with {@link Policy#removesOutside} asked for. */
-    record OutsideRemovals(String store, PersonDataSelection selection, PersonScope scope) implements Search {}
-
     sealed interface Found {}
 
     record Person(PersonScope scope) implements Found {}
@@ -94,34 +87,16 @@ public interface DataOwner {
 
     record Copies(List<ExternalDelivery> copies) implements Found {}
 
-    record RemovalStates(List<ExternalRemoval> removals) implements Found {}
-
     sealed interface Removal {}
 
-    /**
-     * Stops the admitted writers of a store before any step runs.
-     *
-     * @param record takes the removals of a store with {@link Policy#removesOutside}, in the transaction that asks for
-     *     them
-     */
-    record Prepare(
-            String store, PersonDataSelection selection, PersonScope scope, Consumer<List<ExternalRemoval>> record)
-            implements Removal {}
+    /** Stops the admitted writers of a store before any step runs. */
+    record Prepare(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
 
     /** Locks the workspace rows of a store with {@link Policy#locksWorkspaces}. */
     record LockWorkspaces(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
 
-    /**
-     * The step of one store.
-     *
-     * @param settled says, for a store with {@link Policy#removesOutside}, whether its removals let the step run
-     */
-    record EraseRows(
-            String store,
-            PersonDataSelection selection,
-            PersonScope scope,
-            Function<List<ExternalRemoval>, Result> settled)
-            implements Removal {}
+    /** The step of one store. */
+    record EraseRows(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
 
     /**
      * The actions of the account and the notices to it. The purge of an account takes them before every other reference.
@@ -138,10 +113,6 @@ public interface DataOwner {
 
     /** @param count the rows, for the receipt */
     record Done(long count) implements Result {}
-
-    record Waits(Duration checkAgain) implements Result {}
-
-    record NeedsAdmin() implements Result {}
 
     sealed interface ExportRequest permits Current, Frozen {}
 

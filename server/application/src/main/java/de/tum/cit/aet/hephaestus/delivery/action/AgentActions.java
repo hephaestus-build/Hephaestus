@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -50,14 +49,6 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseWorkspace(long workspaceId) {
         return store.eraseWorkspace(workspaceId);
-    }
-
-    /**
-     * Enqueues an action due after {@code delay}. Empty when its idempotency key was already enqueued.
-     */
-    @Transactional
-    public Optional<UUID> enqueueNew(ActionRequest request, Duration delay) {
-        return store.insert(request, delay);
     }
 
     /**
