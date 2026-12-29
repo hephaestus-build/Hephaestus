@@ -208,9 +208,10 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         Identity identity = new Identity();
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(github.getId()));
-        identity.setProviderUserKey("mentor-review-author-" + saved.getId());
+        long accountId = Objects.requireNonNull(saved.getId());
+        identity.setProviderUserKey(Long.toString(9_000_000_000L + accountId));
         identities.saveAndFlush(identity);
-        return Objects.requireNonNull(saved.getId());
+        return accountId;
     }
 
     record Sealed(UUID review, UUID job) {}

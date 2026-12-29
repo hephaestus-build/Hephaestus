@@ -1,83 +1,45 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsageState;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import java.net.URI;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
+import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Reads the released periods of the public usage page. Each read checks the switch and the withdrawals, and computes
- * nothing: it serves the stored rows (ADR 0153 decisions 14 to 16).
- */
+/** The totals of the public usage page. Each read asks the switch, and the count is at most 5 minutes old. */
 @Service
-@RequiredArgsConstructor
+@ConditionalOnServerRole
 class PublicUsageService {
+    /** Below this many people, a total can say something about one of them to a reader outside the instance. */
+    static final int MINIMUM_PEOPLE = 5;
 
-    private final UsageReleaseStore releases;
+    private static final String INSTANCE = "instance";
+
     private final PublicUsagePolicy policy;
+    /** Anyone can call this read, and the count goes through every result. */
+    private final LoadingCache<String, Reviews.Usage> counted;
 
-    @Transactional(readOnly = true)
-    public PublicUsageDTO periods() {
-        var state = available();
-        return new PublicUsageDTO(
-                releases.findReleased().stream().map(row -> period(row, state)).toList());
+    PublicUsageService(PublicUsagePolicy policy, Reviews reviews) {
+        this.policy = policy;
+        this.counted =
+                Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build(instance -> reviews.usage());
     }
 
-    @Transactional(readOnly = true)
-    public PublicUsagePeriodDTO period(String key) {
-        var state = available();
-        return UsagePeriod.parse(key)
-                .flatMap(period -> releases.findReleased(period.start()))
-                .map(row -> period(row, state))
-                .orElseThrow(PublicUsageService::notFound);
-    }
-
-    private PublicUsageState available() {
-        var state = policy.state();
-        if (!state.allowed()) {
-            throw notFound();
+    PublicUsageDTO read() {
+        if (!policy.allowed()) {
+            var off = new ResponseStatusException(HttpStatus.NOT_FOUND, "These figures are not available.");
+            off.getBody().setInstance(URI.create("/public/usage"));
+            throw off;
         }
-        return state;
-    }
-
-    private static PublicUsagePeriodDTO period(UsageReleaseStore.ReleasedRow row, PublicUsageState state) {
-        var period = new UsagePeriod(row.periodStart());
-        var stored = UsageFigures.read(row.schemaVersion(), row.figures());
-        // A withdrawal hides published figures. A period below the floors has none, and keeps saying so.
-        var figures = state.hides(period) && stored.status() != PublicUsageStatus.NOT_ENOUGH_ACTIVITY
-                ? UsageFigures.notPublished()
-                : stored;
-        return new PublicUsagePeriodDTO(
-                period.key(),
-                period.start(),
-                period.lastDay(),
-                LocalDate.ofInstant(row.computedAt(), ZoneOffset.UTC),
-                figures.status(),
-                new PublicUsageFiguresDTO(
-                        shown(figures, period, state, UsageFigure.WORKSPACES),
-                        shown(figures, period, state, UsageFigure.REVIEWED_PEOPLE),
-                        shown(figures, period, state, UsageFigure.REVIEWED_WORK),
-                        shown(figures, period, state, UsageFigure.PRACTICE_REVIEWS),
-                        shown(figures, period, state, UsageFigure.FEEDBACK_DELIVERED)));
-    }
-
-    private static @Nullable Long shown(
-            UsageFigures figures, UsagePeriod period, PublicUsageState state, UsageFigure figure) {
-        return state.hides(period, figure) ? null : figures.figure(figure);
-    }
-
-    private static ResponseStatusException notFound() {
-        var exception = new ResponseStatusException(HttpStatus.NOT_FOUND, "These figures are not available.");
-        exception.getBody().setInstance(URI.create("/public/usage"));
-        return exception;
+        var usage = counted.get(INSTANCE);
+        return new PublicUsageDTO(
+                usage.people() < MINIMUM_PEOPLE
+                        ? null
+                        : new PublicUsageFiguresDTO(usage.workspaces(), usage.people(), usage.work()));
     }
 }

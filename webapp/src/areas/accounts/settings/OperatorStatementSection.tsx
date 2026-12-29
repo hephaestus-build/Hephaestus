@@ -15,17 +15,13 @@ export interface OperatorStatementSectionProps {
 	state: OperatorStatementState;
 }
 
-/**
- * Who runs this server, and where a person finds human help. That the operator is not the employer is
- * the operator's own declaration, so the row says that they say it. Nothing here says what an employer
- * can see: an admin of a workspace can work for the same employer.
- */
+/** Who runs this server, in the operator's words, and where a person finds human help. */
 export function OperatorStatementSection({ state }: OperatorStatementSectionProps) {
 	return (
 		<SettingsGroup
 			id="operator"
 			title={SETTINGS.operator.label}
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			notice={
 				state.status === "error" && (
 					<QueryErrorAlert title="We could not load who runs this server" {...state} />
@@ -39,19 +35,13 @@ export function OperatorStatementSection({ state }: OperatorStatementSectionProp
 }
 
 function Statement({ statement }: { statement: OperatorStatement }) {
-	const { name, statementUrl, notEmployer, supportResources } = statement;
+	const { name, statementUrl, supportResources } = statement;
 	return (
 		<>
 			<SettingsRow
 				label="Who runs it"
 				description={
-					name === undefined ? (
-						"No operator details are available for this server."
-					) : (
-						<>
-							{name}.{notEmployer && " They say that they are not your employer."}
-						</>
-					)
+					name === undefined ? "No operator details are available for this server." : `${name}.`
 				}
 			>
 				{name !== undefined && statementUrl !== undefined && (

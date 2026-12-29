@@ -7,8 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects.At;
 import java.util.List;
@@ -27,7 +28,7 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
     private IdentityProviderLookup providers;
 
     @Mock
-    private DocumentHistory sources;
+    private Outline sources;
 
     private OutlinePersonSubjects subjects;
 
@@ -40,7 +41,7 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
     void shouldFindThePersonOnlyAtTheConnectionsOfTheirTeam() {
         outline();
         // The connection of a removed Outline counts too: its documents stay until the erasure.
-        when(sources.findAt(Set.of(ORIGIN)))
+        when(sources.at(Set.of(ORIGIN)))
                 .thenReturn(List.of(source(21L, 7L, true, "team-a"), source(22L, 8L, false, "team-a"), other()));
 
         assertThat(subjects.of(person(new PersonIdentity(OUTLINE, "ada", "team-a"))))
@@ -50,7 +51,7 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
     @Test
     void shouldFindAnIdentityWithoutATeamAtEachTeamOfItsServer() {
         outline();
-        when(sources.findAt(Set.of(ORIGIN))).thenReturn(List.of(source(21L, 7L, true, "team-a"), other()));
+        when(sources.at(Set.of(ORIGIN))).thenReturn(List.of(source(21L, 7L, true, "team-a"), other()));
 
         assertThat(subjects.of(person(new PersonIdentity(OUTLINE, "ada", null))))
                 .containsExactly(new At(7L, 21L, ORIGIN, "team-a", "ada"), new At(9L, 23L, ORIGIN, "team-b", "ada"));
@@ -61,7 +62,7 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
         when(providers.findById(GITHUB))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         GITHUB, IdentityProviderType.GITHUB, "https://github.com")));
-        when(sources.findAt(Set.of())).thenReturn(List.of());
+        when(sources.at(Set.of())).thenReturn(List.of());
 
         assertThat(subjects.of(person(new PersonIdentity(GITHUB, "42", null)))).isEmpty();
     }
@@ -72,12 +73,12 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
                         OUTLINE, IdentityProviderType.OUTLINE, "HTTPS://WIKI.example.com:443/")));
     }
 
-    private static DocumentServer other() {
+    private static Server other() {
         return source(23L, 9L, true, "team-b");
     }
 
-    private static DocumentServer source(long id, long workspaceId, boolean active, String team) {
-        return new DocumentServer(id, workspaceId, active, ORIGIN, ORIGIN, team);
+    private static Server source(long id, long workspaceId, boolean active, String team) {
+        return OutlineClientFixture.server(id, workspaceId, active, ORIGIN, ORIGIN, team);
     }
 
     private static PersonScope person(PersonIdentity identity) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
@@ -32,12 +33,6 @@ record FeedbackCopyLocationPersonDataStore(
     @Override
     public String store() {
         return STORE;
-    }
-
-    @Override
-    public int getOrder() {
-        // After every step that deletes the person's feedback.
-        return -140;
     }
 
     /**

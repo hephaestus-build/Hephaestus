@@ -36,10 +36,10 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
 A minimum count applies only where numbers leave a workspace: 5 people on the public usage page, and 20 in a research dataset.
 The product does not explain what it hides.
 
-**The code on 2026-12-28 still follows the old rule in many places.** The pages for users and admins describe that code.
+**The code on 2026-12-28 still follows the old rule in some places.** The pages for users and admins describe that code.
 For a board review, admins see only who asked for it, the status, the cost, the coverage and the day. They do not see the board, its title or its results.
 
-[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8289](https://github.com/hephaestus-build/Hephaestus/pull/8289) and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) change the other admin pages. A later pull request removes the rest. Each one changes the pages that describe its part.
+[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) changes the other admin pages. Each one changes the pages that describe its part.
 
 ## Consequences
 
@@ -51,7 +51,7 @@ For a board review, admins see only who asked for it, the status, the cost, the 
 
 ## Confirmation
 
-`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal. It still guards more than rule 2.
+`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal.
 `DataIsolationArchitectureTest` guards the separate workspaces of rule 4.
 
 Rule 3 gets one short test with the pull request that opens personal reviews to admins. It fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.

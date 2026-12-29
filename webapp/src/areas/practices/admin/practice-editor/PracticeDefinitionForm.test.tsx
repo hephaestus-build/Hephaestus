@@ -82,7 +82,7 @@ describe("the definition an edit submits", () => {
 	});
 
 	it("preserves saved scan settings after a name change without showing scan controls", async () => {
-		const scan = { ...mockScan, reads: { ...mockScan.reads, contract: "1.0.0" } };
+		const scan = mockScan;
 		const onSubmit = vi.fn<Submit>();
 		await renderEditForm(onSubmit, practiceValueOf({ scan }));
 		expect(screen.queryByRole("switch", { name: "Include in scans" })).toBeNull();

@@ -1,5 +1,6 @@
 import { CalendarCheckIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { ResearchReservedDays } from "@/api/types.gen";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -133,10 +134,9 @@ export function InstanceResearchReservedDays({
 					</p>
 				)}
 				{state.status === "loading" && (
-					<div aria-busy="true">
+					<LoadingRegion label="Loading reserved days">
 						<Skeleton className="h-24 w-full" />
-						<span className="sr-only">Loading reserved days</span>
-					</div>
+					</LoadingRegion>
 				)}
 				{state.status === "error" && (
 					<QueryErrorAlert

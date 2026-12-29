@@ -23,17 +23,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperti
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
-import de.tum.cit.aet.hephaestus.mentor.spi.Route;
-import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -48,7 +43,6 @@ import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okio.ByteString;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -613,190 +607,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
         assertThat(SlackMessageService.Matches.holdsMore(false, next)).isTrue();
         assertThat(SlackMessageService.Matches.holdsMore(false, last)).isFalse();
         assertThat(SlackMessageService.Matches.holdsMore(false, null)).isFalse();
-    }
-
-    @Test
-    void shouldRecoverTheAcceptedBoundPostWhenItsReceiptOmitsTheChannel() throws Exception {
-        try (MockWebServer api = new MockWebServer()) {
-            var posts = new AtomicInteger();
-            api.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    return switch (request.getUrl().encodedPath()) {
-                        case "/api/chat.postMessage" -> {
-                            posts.incrementAndGet();
-                            assertThat(URLDecoder.decode(bodyOf(request), StandardCharsets.UTF_8))
-                                    .contains(
-                                            "channel=D1",
-                                            "thread_ts=90.000001",
-                                            "\"event_type\":\"hephaestus_delivery\"",
-                                            "\"v\":1",
-                                            "\"kind\":\"answer\"",
-                                            "\"key\":\"opaque\"",
-                                            "\"covers\":[\"100.000001\"]")
-                                    .doesNotContain("mentor_effect");
-                            yield json("{\"ok\":true,\"ts\":\"110.000001\"}");
-                        }
-                        case "/api/conversations.replies" -> {
-                            assertThat(bodyOf(request)).contains("channel=D1", "ts=90.000001", "oldest=100.000001");
-                            yield json("""
-                                    {"ok":true,"messages":[{"ts":"110.000001","user":"UBOT","thread_ts":"90.000001",
-                                    "metadata":{"event_type":"hephaestus_delivery","event_payload":
-                                    {"v":1,"kind":"answer","key":"opaque","covers":["100.000001"]}}}]}
-                                    """);
-                        }
-                        default -> new MockResponse.Builder().code(400).build();
-                    };
-                }
-            });
-            api.start();
-            try (var local = localMessages(localConfig(api))) {
-                var route = bind(local, "90.000001");
-                assertThatThrownBy(() -> route.post(
-                                List.of(),
-                                "fixed notice",
-                                new DeliveryKeys.SlackPayload(
-                                        DeliveryKeys.SlackKind.ANSWER, "opaque", List.of("100.000001"), null),
-                                () -> true))
-                        .isInstanceOfSatisfying(
-                                SlackSendException.class,
-                                error -> assertThat(error.slackError()).isEqualTo("invalid_receipt"));
-                assertThat(route.readPost("opaque", 1).ts()).containsExactly("110.000001");
-                assertThat(posts).hasValue(1);
-                verify(grants).findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK);
-                verify(grants, never()).find(anyLong());
-            }
-        }
-    }
-
-    @Test
-    void shouldPreserveRetryAfterWhenBoundReadbackIsThrottledPastItsBudget() throws Exception {
-        try (MockWebServer api = new MockWebServer()) {
-            api.enqueue(new MockResponse.Builder()
-                    .code(429)
-                    .addHeader("Retry-After", "121")
-                    .addHeader("Content-Type", "application/json")
-                    .body("{\"ok\":false,\"error\":\"ratelimited\"}")
-                    .build());
-            api.start();
-            var config = localConfig(api);
-            try (var local = localMessages(config)) {
-                assertThatThrownBy(() -> bind(local, null).readPost("opaque", 1))
-                        .isInstanceOfSatisfying(
-                                SlackSendException.class,
-                                error -> assertThat(error.retryAfterMillis()).isEqualTo(121_000L));
-            }
-        }
-    }
-
-    @Test
-    void shouldNotTreatAMatchingMarkerWithoutATimestampAsAbsent() throws Exception {
-        try (MockWebServer api = new MockWebServer()) {
-            api.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    return json("""
-                            {"ok":true,"has_more":false,"messages":[{"user":"UBOT",
-                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
-                            """);
-                }
-            });
-            api.start();
-            try (var local = localMessages(localConfig(api))) {
-                assertThat(bind(local, null).readPost("opaque", 1))
-                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
-            }
-        }
-    }
-
-    @Test
-    void shouldFindOnlyTheDeliveryOfTheKeyAndLeaveAKeylessOneUnconfirmed() throws Exception {
-        try (MockWebServer api = new MockWebServer()) {
-            api.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    return json("""
-                            {"ok":true,"has_more":false,"messages":[
-                            {"ts":"110.000001","user":"UBOT",
-                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"other"}}},
-                            {"ts":"111.000001","user":"UBOT",
-                            "metadata":{"event_type":"mentor_effect","event_payload":{"marker":"opaque"}}},
-                            {"ts":"112.000001","user":"UBOT",
-                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt","key":"opaque"}}}]}
-                            """);
-                }
-            });
-            api.start();
-            try (var local = localMessages(localConfig(api))) {
-                assertThat(bind(local, null).readPost("opaque", 1))
-                        .isEqualTo(new SlackMessageService.Matches(List.of("112.000001"), false));
-            }
-        }
-        try (MockWebServer api = new MockWebServer()) {
-            api.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    return json("""
-                            {"ok":true,"has_more":false,"messages":[{"ts":"110.000001","user":"UBOT",
-                            "metadata":{"event_type":"hephaestus_delivery","event_payload":{"v":1,"kind":"receipt"}}}]}
-                            """);
-                }
-            });
-            api.start();
-            try (var local = localMessages(localConfig(api))) {
-                assertThat(bind(local, null).readPost("opaque", 1))
-                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
-            }
-        }
-    }
-
-    @Test
-    void shouldLeaveABotPostWithNoAuthorOrMetadataUnconfirmed() throws Exception {
-        try (MockWebServer api = new MockWebServer()) {
-            api.enqueue(json("""
-                    {"ok":true,"has_more":false,"messages":[{"bot_id":"B1","ts":"110.000001"}]}
-                    """));
-            api.start();
-            var config = localConfig(api);
-            try (var local = localMessages(config)) {
-                assertThat(bind(local, null).readPost("opaque", 1))
-                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
-            }
-        }
-    }
-
-    /** Review probe premise (passes): an unreachable Slack fails the post without asking for admission. */
-    @Test
-    void probeAPostThatCannotConnectNeverAsksForAdmission() throws Exception {
-        MockWebServer api = new MockWebServer();
-        api.start();
-        var config = localConfig(api, 1000);
-        api.close();
-        var asked = new AtomicInteger();
-        try (var local = localMessages(config)) {
-            var route = bind(local, null);
-            assertThatThrownBy(() -> route.post(
-                            List.of(),
-                            "fixed notice",
-                            new DeliveryKeys.SlackPayload(DeliveryKeys.SlackKind.RECEIPT, "opaque", List.of(), null),
-                            () -> {
-                                asked.incrementAndGet();
-                                return true;
-                            }))
-                    .isInstanceOfSatisfying(
-                            SlackSendException.class,
-                            error -> assertThat(error.slackError()).isEqualTo("transport_failure"));
-            assertThat(asked).hasValue(0);
-        }
-    }
-
-    private SlackMessageService.BoundRoute bind(SlackMessageService service, @Nullable String parent) {
-        when(grants.findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(GRANT));
-        tokenIs("xoxb-test");
-        return service.bind(
-                        new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"),
-                        ConnectionPurpose.WORK)
-                .orElseThrow();
     }
 
     @ParameterizedTest

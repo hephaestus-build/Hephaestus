@@ -3,7 +3,6 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import { getPublicUsageResponseTransformer } from "../transformers.gen.js";
 import type {
 	GetPublicUsageData,
 	GetPublicUsageErrors,
@@ -11,13 +10,12 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Read the released half-years of the Statistics page
+ * Read the totals of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
 ): RequestResult<GetPublicUsageResponses, GetPublicUsageErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetPublicUsageResponses, GetPublicUsageErrors, ThrowOnError>({
-		responseTransformer: getPublicUsageResponseTransformer,
 		url: "/public/usage",
 		...options,
 	});

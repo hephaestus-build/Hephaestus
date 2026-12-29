@@ -6,39 +6,76 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/**
- * GitLab {@link IntegrationSyncRunner}: the manual "Sync now" / "Backfill now" job bodies invoked by
- * {@code SyncJobService.run}.
- */
+/** Runs stored GitLab jobs for a connection or its newly followed projects. */
 @Component
-@ConditionalOnBean(GitLabScopeSync.class)
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabIntegrationSyncRunner.class);
 
+    private final SyncSchedulerProperties schedule;
     private final GitLabInitializationService firstRead;
     private final GitLabScopeSync scopeSync;
+    private final RecentRepositoryReads recentReads;
     private final GitLabHistoricalBackfillService backfillService;
 
     public GitLabIntegrationSyncRunner(
             GitLabInitializationService firstRead,
             GitLabScopeSync scopeSync,
-            GitLabHistoricalBackfillService backfillService) {
+            RecentRepositoryReads recentReads,
+            GitLabHistoricalBackfillService backfillService,
+            SyncSchedulerProperties schedule) {
+        this.schedule = schedule;
         this.firstRead = firstRead;
         this.scopeSync = scopeSync;
+        this.recentReads = recentReads;
         this.backfillService = backfillService;
     }
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Optional<String> schedule() {
+        return Optional.of(schedule.cron());
+    }
+
+    @Override
+    public boolean sourcesWait(long workspaceId, long connectionId) {
+        return !waitingProjects(workspaceId, connectionId, null).isEmpty();
+    }
+
+    @Override
+    public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        scopeSync.readWaiting(
+                ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), handle), handle);
+    }
+
+    private Set<Long> waitingProjects(long workspaceId, long connectionId, @Nullable SyncExecutionHandle handle) {
+        var startedAt = handle == null ? null : handle.startedAt();
+        return recentReads.waitingRepositories(workspaceId, connectionId, kind(), startedAt).stream()
+                .filter(target -> target.lastIssuesSyncedAt() == null
+                        || target.lastPullRequestsSyncedAt() == null
+                        || (handle != null && target.lastFullSyncAt() == null)
+                        || target.readSince(startedAt))
+                .map(SyncTarget::id)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /**

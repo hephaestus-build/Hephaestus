@@ -18,7 +18,7 @@ describe("SlackPersonalContextField", () => {
 			/>,
 		);
 
-		screen.getByText(/On since 2 December 2026\./u);
+		screen.getByText(/^On since 2 December 2026\./u);
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 
 		expect(onRevoke).toHaveBeenCalledOnce();

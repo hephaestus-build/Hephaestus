@@ -22,9 +22,13 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -490,8 +494,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
-                    "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
-                    // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -512,12 +514,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // waits for authorization.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
-                    "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
-                    // answer
-                    "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
-                    // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
-                    // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
                     // call
                     "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
@@ -565,17 +561,20 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The person-data boundary: accounts.privacy, the adapters each module registers through its SPI
-         * or as an account lifecycle contributor, and the callers of the copy fence's leased session. They export,
-         * absorb and erase across every module's tables, including tables without an entity, and
-         * PersonalDataMapArchTest holds their SQL to the personal-data map.
+         * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
+         * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
+         * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
                 "the person-data boundary",
                 javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".accounts.privacy")
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
-                        || javaClass.isAssignableTo(AccountErasureContributor.class)
+                        || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(PersonalReviews.class)
+                        || javaClass.isAssignableTo(ReportDrafts.class)
+                        || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
+                        || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency ->

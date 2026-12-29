@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -77,6 +78,19 @@ public class StoredCredentials {
                 began.connectionId(),
                 connection -> connection.fencingToken().equals(began),
                 purpose);
+    }
+
+    /** Check the client before reading the credential and the destination before giving it the token. */
+    public Optional<BearerToken> requireToken(
+            Grant grant,
+            IntegrationKind client,
+            ConnectionPurpose purpose,
+            Predicate<StoredConnection> sameDestination) {
+        var source = grant.connection();
+        if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
+        var stored = require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose);
+        if (!sameDestination.test(stored.connection())) throw new ConnectionEndedException(source.workspaceId());
+        return Optional.ofNullable(stored.token());
     }
 
     private StoredCredential next(

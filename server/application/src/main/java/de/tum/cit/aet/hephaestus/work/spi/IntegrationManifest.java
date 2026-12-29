@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Map;

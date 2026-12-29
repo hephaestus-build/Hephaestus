@@ -24,7 +24,6 @@ ConversationToolResultCopyPersonDataStore#documentWorkspaces ALL_ROWS AGGREGATE_
 ConversationToolResultCopyPersonDataStore#feedbackWithoutWords ALL_ROWS NEVER_SERVED erasure finds the recorded feedback that is gone or was in an erased answer; ids only
 ConversationToolResultCopyPersonDataStore#incompleteThreads ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 ConversationToolResultCopyPersonDataStore#select ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
-DeliveredFeedbackRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage total counts the delivered feedback without that of board reviews; no feedback content
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN; result and version ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
@@ -112,6 +111,7 @@ FeedbackThreadStateRepository#hold ALL_ROWS NEVER_SERVED the thread listener loc
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated results and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
+PracticesPersonDataCatalog#of ALL_ROWS NEVER_SERVED erasure and export find the reviews of the person's feedback and the turns of their conversations; ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
 PracticesPrivacyRepository#clearStepsOfOpenJobs ALL_ROWS NEVER_SERVED a deletion at the tool clears the steps of the open jobs of that work, every audience; a count only
 PracticesPrivacyRepository#hasAccountResults ALL_ROWS NEVER_SERVED account absorption checks that no result still names the absorbed account
@@ -219,6 +219,7 @@ ReviewJobRepository#findDueModels ALL_ROWS NEVER_SERVED the pool scheduler reads
 ReviewJobRepository#findQueuedModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each due job saved a result, and reads its model reference
 ReviewJobRepository#findStartingModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each job with a starting sandbox saved a result, and reads its model reference
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits only operational reviews through staffLineage or findForStaff
+ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have results about them or that copied their work; ids only
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same item
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
@@ -235,4 +236,4 @@ ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only after
 ScanReportRepository#markedCounts CHECKED_IN_JAVA the scan export reads them after requireShown
 ScanReportRepository#problemCount CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
 ScanReportRepository#reasons CHECKED_IN_JAVA reason counts of one scan, shown only when the scan's content state is SHOWN for the reader
-UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and results; no review content
+UsageRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and results; no review content

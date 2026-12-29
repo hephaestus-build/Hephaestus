@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,8 +46,6 @@ public class SyncJobService implements SmartLifecycle {
     private static final Duration ABANDON_THRESHOLD = Duration.ofMinutes(15);
 
     private static final int RETENTION_LIMIT = 50;
-
-    private static final Set<SyncJobType> FORWARD_SYNC_TYPES = Set.of(SyncJobType.INITIAL, SyncJobType.RECONCILIATION);
 
     private final SyncJobRepository syncJobRepository;
     private final SyncConnections syncConnections;
@@ -272,17 +269,6 @@ public class SyncJobService implements SmartLifecycle {
     public void run(SyncJobRequest request, Consumer<? super SyncJobHandle> body) {
         Started started = beginJob(request);
         executeBody(started, body);
-    }
-
-    /**
-     * When the connection's last successful forward sync ({@code INITIAL} or {@code RECONCILIATION}) finished. A
-     * {@code BACKFILL} reads only older history, so it does not bring the connection up to date.
-     */
-    public Optional<Instant> lastForwardSyncSucceededAt(long workspaceId, long connectionId) {
-        return syncJobRepository
-                .findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
-                        workspaceId, connectionId, FORWARD_SYNC_TYPES, SyncJobStatus.SUCCESSFUL)
-                .map(SyncJob::getFinishedAt);
     }
 
     /**

@@ -1,7 +1,7 @@
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM provider_event WHERE id = 974801 AND state = 'DEAD'
-        AND source_server_url = 'https://slack.com' AND producer = 'MENTOR' AND author = 'U1'
+        AND source_server_url = 'https://slack.com'
         AND about = ARRAY['message:D9/100.1'] AND trace_context = '{"traceparent":"parent"}'
         AND convert_from(payload, 'UTF8') = '{"event":{"ts":"100.1"}}')
     OR NOT EXISTS (SELECT FROM provider_event WHERE id = 974802 AND source_server_url IS NULL

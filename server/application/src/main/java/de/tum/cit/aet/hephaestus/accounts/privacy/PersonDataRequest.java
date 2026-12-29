@@ -105,7 +105,7 @@ public class PersonDataRequest {
     private @Nullable Instant completedAt;
 
     /**
-     * When an instance admin delivered this preview to the person's own data exports (ADR 0164). The request stores no
+     * When an instance admin delivered this preview to the person's own data exports. The request stores no
      * copy: each download renders the frozen rows then. The delivery ends when the preview ends.
      */
     @Column(name = "delivered_at")
@@ -186,8 +186,6 @@ public class PersonDataRequest {
     public enum WaitingFor {
         /** Slack has not answered every delete of Hephaestus's own replies yet. */
         SLACK_REPLY_DELETION,
-        /** The mentor has not finished removing each of the person's own Slack posts yet. */
-        MENTOR_RETRACT,
         /** A transaction that was writing when the erasure was admitted has not ended yet. */
         OPEN_WRITES
     }

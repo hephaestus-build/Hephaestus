@@ -8,13 +8,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
@@ -168,20 +169,22 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         String sanitizedEvent = event.toLowerCase(Locale.ROOT).replace('.', '~');
         assertThat(subject).isEqualTo("outline." + subscriptionId + "." + sanitizedEvent);
 
-        assertThat(PARSER.parse(subject)).isEqualTo(OutlineEventType.KEY);
+        assertThat(PARSER.parse(subject)).isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, "document"));
         return subject;
     }
 
     private void verifyHandlerRouting(
             String subject, byte[] kept, String subscriptionId, String event, JsonNode payload) {
         String payloadId = payload.path("id").asString("");
-        var grant = new DocumentGrant(
+        var grant = OutlineClientFixture.access(
                 WORKSPACE_ID,
                 "team-1",
                 "https://wiki.example.com",
                 new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
         boolean deletes = event.equals("documents.delete");
-        if (deletes) when(deliveries.forDeletion(subscriptionId, ROUTE)).thenReturn(Optional.of(grant.ref()));
+        if (deletes)
+            when(deliveries.forDeletion(subscriptionId, ROUTE))
+                    .thenReturn(Optional.of(grant.grant().connection()));
         else {
             when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
             when(deliveries.isCurrent(grant)).thenReturn(true);
@@ -194,7 +197,8 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             // The recorded deletion of a real server carries its time, so nobody asks Outline about it.
             var at = Instant.parse(payload.path("model").path("updatedAt").asString());
             verify(retention)
-                    .applyDeletion(eq(new Removal(grant.ref(), OutlineEventType.DOCUMENT, payloadId, at)), any());
+                    .applyDeletion(
+                            eq(new Removal(grant.grant().connection(), Resource.DOCUMENT, payloadId, at)), any());
             verifyNoInteractions(syncService);
         } else if (event.startsWith("documents.")) {
             var model = payload.path("model");

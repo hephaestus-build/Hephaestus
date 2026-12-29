@@ -373,36 +373,30 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
     }
 
-    /** An earlier release stored a proposal with another accepted pin than the one that publishing it now saves. */
     @Test
-    void shouldFindAndCloseAProposalThatWasStoredWithAnotherAcceptedPin() {
+    void shouldReuseAProposalAndCloseItWhenTheSameDefinitionIsInUse() {
         var practice = scenario.practice();
         var slug = practice.getSlug();
         var criteria = "Explain the risk.";
         var current = versions.definitionOf(practice.getCurrentVersion());
         var proposed = DefinitionTestFixtures.withCriteria(current, criteria);
-        var otherPin = DefinitionTestFixtures.onPredecessorContract(proposed);
-        assertThat(otherPin).isNotEqualTo(proposed);
         var stored = versionRows.saveAndFlush(
-                new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
+                new PracticeVersion(practice, 2, mapper.valueToTree(proposed), null, true, null));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
         assertThat(proposalIds()).containsExactly(storedId);
 
         assertThat(save(slug, folder(criteria)).versionId()).isEqualTo(storedId);
 
-        var published = versions.append(practice, otherPin, null);
+        var published = versions.append(practice, proposed, null);
         assertThat(versions.definitionOf(published)).isEqualTo(proposed);
         assertThat(proposalIds()).isEmpty();
     }
 
-    /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */
     @Test
     void shouldListAndDismissTheProposalsOfAStoppedPractice() {
         var practice = scenario.practice();
         var current = versions.definitionOf(practice.getCurrentVersion());
-        var otherPin = DefinitionTestFixtures.onPredecessorContract(current);
-        assertThat(otherPin).isNotEqualTo(current);
-        versionRows.saveAndFlush(new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
+        versionRows.saveAndFlush(new PracticeVersion(practice, 2, mapper.valueToTree(current), null, true, null));
         var proposed = save(practice.getSlug(), folder("Explain the risk."));
 
         jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());

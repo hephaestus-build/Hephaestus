@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.time.Clock;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SourceCatalogCoverageTest {
 
     private static final Set<SourceKind> CATALOG_KINDS = new ClasspathSourceCatalogRegistry(
-                    JsonMapper.builder().build(), Clock.systemUTC())
+                    JsonMapper.builder().build())
             .current().sources().stream().map(SourceContract::kind).collect(Collectors.toUnmodifiableSet());
 
     private static final Set<SourceKind> COLLECTED_KINDS = collectedKinds();

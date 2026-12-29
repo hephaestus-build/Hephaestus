@@ -109,16 +109,18 @@ class OutlineLimitsTest extends BaseUnitTest {
     void shouldShowTheLongestWaitOfTheServerOnly() {
         var clock = new MutableClock(NOW, ZoneOffset.UTC);
         var limits = OutlineClientFixture.limits(clock);
-        assertThat(limits.latest(SERVER)).isEmpty();
+        assertThat(limits.latestLimit(SERVER)).isEmpty();
 
-        limits.refused(SERVER, "/api/documents.export", OutlineClientFixture.refusal("29.4", "25"));
+        assertLimited(
+                () -> limits.refused(SERVER, "/api/documents.export", OutlineClientFixture.refusal("29.4", "25")));
 
-        assertThat(limits.latest(SERVER + "/")).hasValueSatisfying(last -> {
+        assertThat(limits.latestLimit(SERVER + "/")).hasValueSatisfying(last -> {
             assertThat(last.limit()).isEqualTo(25);
             assertThat(last.observedAt()).isEqualTo(NOW);
             assertThat(last.throttledUntil()).isEqualTo(NOW.plusSeconds(30));
         });
-        assertThat(limits.latest("https://wiki.example.com.other.example.org")).isEmpty();
+        assertThat(limits.latestLimit("https://wiki.example.com.other.example.org"))
+                .isEmpty();
     }
 
     private static void assertLimited(Runnable call) {

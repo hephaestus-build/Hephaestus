@@ -844,7 +844,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
-		await expect(canvas.getByText("Loading your setup…")).toBeVisible();
+		await expect(await canvas.findByText("Loading your setup…")).toBeVisible();
 	},
 });
 

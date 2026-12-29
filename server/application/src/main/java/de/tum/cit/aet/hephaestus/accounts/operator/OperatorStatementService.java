@@ -35,15 +35,13 @@ class OperatorStatementService implements OperatorStatementQuery {
     record Change(
             @Nullable String name,
             @Nullable String statementUrl,
-            boolean notEmployer,
             @Nullable String supportResources) {}
 
     @Override
     @Transactional(readOnly = true)
     public OperatorStatementDTO operatorStatement() {
         var state = read();
-        return new OperatorStatementDTO(
-                state.name(), state.statementUrl(), state.notEmployer(), state.supportResources());
+        return new OperatorStatementDTO(state.name(), state.statementUrl(), state.supportResources());
     }
 
     /** The stored statement, or the empty one that a first change starts from. Inserts no row. */
@@ -65,22 +63,18 @@ class OperatorStatementService implements OperatorStatementQuery {
             throw new InvalidInputException(
                     "Enter the statement URL as an http or https address with a host and no user name.");
         }
-        if (requested.notEmployer() && name == null) {
-            throw new InvalidInputException(
-                    "Enter who runs this server before you declare that it is not the employer.");
-        }
 
         lockActingAdmin();
         OperatorStatementState read = read();
         EntityTagPrecondition.requireExact(precondition, read.tag());
-        if (read.says(name, statementUrl, requested.notEmployer(), supportResources)) {
+        if (read.says(name, statementUrl, supportResources)) {
             return read;
         }
         int written = read.revision() == null
-                ? repository.insert(name, statementUrl, requested.notEmployer(), supportResources)
-                : repository.update(read.revision(), name, statementUrl, requested.notEmployer(), supportResources);
+                ? repository.insert(name, statementUrl, supportResources)
+                : repository.update(read.revision(), name, statementUrl, supportResources);
         if (written == 0) throw new PreconditionFailedException();
-        record(read.notEmployer(), requested.notEmployer());
+        recordChange();
         return read();
     }
 
@@ -114,9 +108,8 @@ class OperatorStatementService implements OperatorStatementQuery {
     }
 
     /** Stages the audit event in this transaction; a change that cannot be audited does not commit. */
-    private void record(boolean previousNotEmployer, boolean notEmployer) {
-        if (!audit.adminAction(new AdminAction.OperatorStatementChanged(
-                CurrentAccount.requireId(), previousNotEmployer, notEmployer))) {
+    private void recordChange() {
+        if (!audit.adminAction(new AdminAction.OperatorStatementChanged(CurrentAccount.requireId()))) {
             throw new IllegalStateException("The audit event of an operator statement change could not be recorded");
         }
     }

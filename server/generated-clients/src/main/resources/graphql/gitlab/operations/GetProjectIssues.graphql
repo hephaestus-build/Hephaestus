@@ -1,6 +1,7 @@
-query GetProjectIssues($fullPath: ID!, $first: Int!, $after: String, $updatedAfter: Time) {
+query GetProjectIssues($fullPath: ID!, $first: Int!, $after: String, $updatedAfter: Time, $iids: [String!]) {
     project(fullPath: $fullPath) {
-        issues(first: $first, after: $after, updatedAfter: $updatedAfter, sort: UPDATED_DESC) {
+        id
+        issues(iids: $iids, first: $first, after: $after, updatedAfter: $updatedAfter, sort: UPDATED_DESC) {
             count
             pageInfo {
                 hasNextPage

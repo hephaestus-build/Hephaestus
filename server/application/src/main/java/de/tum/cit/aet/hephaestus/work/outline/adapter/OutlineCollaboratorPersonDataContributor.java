@@ -31,11 +31,6 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataCatalo
     }
 
     @Override
-    public int getOrder() {
-        return 280;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         return new PersonDataSelection(jdbc.query(
                 """

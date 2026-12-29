@@ -221,8 +221,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         static Delivery after(Recheck recheck, Delivery current) {
             return switch (recheck) {
                 case CURRENT -> current;
-                // An app stamp never names a personal grant, so an ended grant is a stamp this stream cannot hold.
-                case STALE, GRANT_ENDED -> REVOKED;
+                case STALE -> REVOKED;
                 case BUSY -> BUSY;
             };
         }

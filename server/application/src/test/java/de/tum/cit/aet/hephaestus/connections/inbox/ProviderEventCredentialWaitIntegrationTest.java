@@ -413,8 +413,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 99L,
                 connection.getLifecycleGeneration());
-        var details = new ProviderEvent.Details(
-                sender.serverUrl(), sender, List.of(), null, null, Map.of("traceparent", "parent"));
+        var details = new ProviderEvent.Details(sender.serverUrl(), sender, List.of(), Map.of("traceparent", "parent"));
         var delivery = new Arrival(
                 sender.workspaceId(),
                 IntegrationKind.GITLAB,

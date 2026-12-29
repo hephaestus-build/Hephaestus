@@ -64,7 +64,7 @@ const membership = (overrides: Partial<WorkspaceMembership>): WorkspaceMembershi
 	inReviewScope: true,
 	eligibleForPracticeReview: true,
 	roleSource: "PROVIDER",
-	publicActivityAnswered: null,
+	publicActivity: null,
 	...overrides,
 });
 

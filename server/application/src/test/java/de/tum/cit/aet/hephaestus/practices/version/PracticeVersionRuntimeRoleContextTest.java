@@ -45,7 +45,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
             .withBean(PracticePublications.class, () -> mock(PracticePublications.class))
             .withBean(PracticeVersionStatuses.class, () -> mock(PracticeVersionStatuses.class))
-            .withBean(SourceContractPins.class, () -> mock(SourceContractPins.class))
+            .withBean(PracticeDefinitionValidator.class, () -> mock(PracticeDefinitionValidator.class))
             .withBean(StoredWorkflows.class, () -> mock(StoredWorkflows.class))
             .withBean(PracticeFiles.class, () -> mock(PracticeFiles.class))
             .withBean(JsonMapper.class, () -> mapper)

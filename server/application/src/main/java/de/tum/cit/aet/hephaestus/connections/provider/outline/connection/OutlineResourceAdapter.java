@@ -73,10 +73,10 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
             BearerToken bearer,
             BooleanSupplier beforeDispatch) {
         var target = client.listWebhookSubscriptions(resource.origin(), bearer.token()).stream()
-                .filter(subscription -> resource.resourceId().equals(subscription.getId()))
+                .filter(subscription -> resource.resourceId().equals(subscription.id()))
                 .findFirst();
         if (target.isEmpty()) return Removal.VERIFIED_ABSENT;
-        String url = target.get().getUrl();
+        String url = target.get().url();
         if (url == null) return Removal.NEEDS_AUTHORIZATION;
         if (!webhooks.isRemovable(url)) return Removal.ADMIN_CONFIRMATION;
         String recorded = resource.ownershipHash();
@@ -110,16 +110,16 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
             OutlineWebhookClient client, ProviderResource registration, BearerToken bearer) {
         return client.listWebhookSubscriptions(registration.origin(), bearer.token()).stream()
                 .filter(subscription -> ("Hephaestus documentation sync [" + registration.resourceId() + "]")
-                                .equals(subscription.getName())
-                        && subscription.getUrl() != null
+                                .equals(subscription.name())
+                        && subscription.url() != null
                         && registration.ownershipHash() != null
-                        && registration.ownershipHash().equals(ProviderResource.fingerprint(subscription.getUrl())))
+                        && registration.ownershipHash().equals(ProviderResource.fingerprint(subscription.url())))
                 .map(subscription -> new ProviderResource(
                         kind(),
                         registration.origin(),
                         ResourceType.SUBSCRIPTION,
                         "",
-                        Objects.requireNonNull(subscription.getId()),
+                        Objects.requireNonNull(subscription.id()),
                         registration.ownershipHash()))
                 .toList();
     }

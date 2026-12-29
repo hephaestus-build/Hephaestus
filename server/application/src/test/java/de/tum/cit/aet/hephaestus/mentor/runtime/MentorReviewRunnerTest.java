@@ -16,6 +16,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -44,8 +45,8 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorBoardAttempts boardAttempts = mock(MentorBoardAttempts.class);
     private final BoardReviewWork boardWork = mock(BoardReviewWork.class);
-    private final MentorReviewRunner runner =
-            new MentorReviewRunner(new MentorReviewProperties(true), meters, boardAttempts, boardWork);
+    private final MentorReviewRunner runner = new MentorReviewRunner(
+            new MentorReviewProperties(true), new MentorCounts(meters), boardAttempts, boardWork);
 
     @AfterEach
     void stop() {
@@ -139,7 +140,8 @@ class MentorReviewRunnerTest {
 
     @Test
     void shouldStartNothingWhileTheReviewsAreOff() {
-        var off = new MentorReviewRunner(new MentorReviewProperties(false), meters, boardAttempts, boardWork);
+        var off = new MentorReviewRunner(
+                new MentorReviewProperties(false), new MentorCounts(meters), boardAttempts, boardWork);
         try {
             off.tick();
             verifyNoInteractions(boardAttempts, boardWork);

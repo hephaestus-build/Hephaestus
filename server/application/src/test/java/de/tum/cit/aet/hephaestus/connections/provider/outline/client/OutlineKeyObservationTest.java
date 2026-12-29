@@ -9,8 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.function.Supplier;
@@ -26,7 +26,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
 
     private static final String SERVER_URL = "https://wiki.example.com";
     private static final String KEY = "ol_api_secret";
-    private static final DocumentGrant GRANT = new DocumentGrant(
+    private static final Access GRANT = OutlineClientFixture.access(
             42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
 
     private final OutlineKeys access = mock(OutlineKeys.class);

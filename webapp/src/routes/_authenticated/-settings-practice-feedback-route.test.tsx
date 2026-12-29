@@ -93,10 +93,10 @@ describe("practice feedback in the settings", () => {
 
 		await user.click(screen.getByRole("link", { name: "General" }));
 		const zone = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
-		expect(zone).toHaveProperty("disabled", true);
+		expect(zone.getAttribute("aria-readonly")).toBe("true");
 
 		response.resolve();
-		await waitFor(() => expect(zone).toHaveProperty("disabled", false));
+		await waitFor(() => expect(zone.getAttribute("aria-readonly")).not.toBe("true"));
 		await user.click(zone);
 		await user.type(await screen.findByRole("combobox", { name: "Search time zones" }), "Tokyo");
 		await user.click(await screen.findByRole("option", { name: "Asia/Tokyo (GMT+9)" }));

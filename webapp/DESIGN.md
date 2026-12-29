@@ -148,11 +148,27 @@ See [Apple's layout guidance](https://developer.apple.com/design/human-interface
 `gate:components` checks text, status badges, chart marks, the control edge and the focus ring on the page, a card and a popover in both color modes.
 It also checks `foreground`, `muted-foreground` and `highlight` on the gray fills and on the tint of the step where a reader started.
 
-### Large headings
+### Phone and touch
+
+The parts do this. A page adds none of it.
+
+- Width decides the layout. The pointer decides the size.
+- `pointer-coarse` gives a finger a target of 44 px. `pointer-fine` gives a mouse 14 px text in a field.
+- A short question stands on the bottom edge of a phone. A dialog with a `DialogForm` takes the whole screen, because the keyboard covers the bottom edge.
+- A layer at an edge of the screen adds `--safe-top`, `--safe-right`, `--safe-bottom` or `--safe-left` to its padding.
+- A control that hover reveals is always visible with `no-hover:`.
+- A list in a layer takes `overscroll-contain`. A list in a page does not, so the page scrolls on at its end.
+- Forced colors remove fills and shadows. A state that only a fill shows also needs a border there.
+- Back closes a layer that has its own address. Another layer adds no step to the history.
+
+### Headings and text
 
 Use the system font for headings and interface text. Use monospace for code.
 Only the Hephaestus wordmark uses the Funnel Display subset in `font-wordmark`.
 The `type-display` utility sets weight, tracking and line breaks in the body font.
+A text size brings its own line height, so never add `leading-snug` or `leading-relaxed`.
+A gray fill is `bg-muted` or `bg-muted/50`, and text takes no opacity.
+
 `PageHeader` uses `text-xl` below 36 rem of available header width and `text-2xl` from 36 rem.
 `DrawerTitle size="lg"` uses `text-lg` below 28 rem of header width and `text-xl` from 28 rem.
 
@@ -211,7 +227,7 @@ Three rules keep the layers apart:
   Choose the behavior that matches the task.
 
   - Use `CurrentList` to mark the record in view or the current step. The links and buttons in each item keep their tab stops.
-    Use `RadioGroup` for a choice and `Stepper` to switch between steps.
+    Use `RadioGroup` for a choice and `Tabs` to switch between views.
   - Use `Collapsible` when a button shows or hides details. Use a form to submit on Enter.
   - Use `useShellShortcut` for app shortcuts and `useFocusedShortcut` for a shortcut that belongs to a panel or form.
   - Set `finalFocus` on a menu when an action moves its trigger. Use `keepFocus` when a later update can move the same control again.
@@ -607,6 +623,10 @@ route.
 ## Loading and errors
 
 Choose by **region**, not by feel.
+
+Use `LoadingRegion` for a group of decorative placeholders. Give it a label that says what loads.
+Keep headings, captions, and controls outside it. A busy ancestor can delay the announcement until the placeholders disappear.
+The `hephaestus/no-busy-announcement` rule checks for a status or a hidden loading message directly inside a busy element.
 
 | The thing that is loading | Show |
 |---|---|

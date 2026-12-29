@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
@@ -28,8 +29,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -53,12 +52,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -723,6 +723,32 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(Account.Status.ACTIVE);
     }
 
+    @Test
+    void shouldFinishAnErasureAfterTheUpgradeRemovesItsRetiredStores() throws Exception {
+        var store = new GrowingStore();
+        store.add("still in scope", null);
+        var growing = growingService(store);
+        var stopped = stoppedErasure(growing, "ERASING", null);
+        jdbc.update("""
+                UPDATE person_data_request
+                SET selections_json = (selections_json::jsonb || '{"mentor_request":{"rows":[]}}'::jsonb)::text,
+                    counts_json = (counts_json::jsonb || '{"mentor_request":2}'::jsonb)::text,
+                    completed_json = (completed_json::jsonb || '{"mentor_request":{"count":2}}'::jsonb)::text
+                WHERE id = ?
+                """, stopped.request());
+
+        // The database migration test runs the complete change set. This test exercises its request update and resumes
+        // through the server on the migrated schema.
+        String migration = PracticeMigrationFixture.statement("-refactor-one-inbox-for-questions.xml", 1);
+        PostgreSQLTestContainer.ownerJdbc()
+                .execute(migration.substring(0, migration.indexOf("DROP FUNCTION public.mentor_effect_action_owner")));
+
+        growing.run(stopped.request());
+
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("still in scope");
+    }
+
     /**
      * Recovery resumes a stopped erasure as Resume does (#5824): it rebuilds the selection first. A row that matched the
      * person after the admission is erased too, and one that did not grow completes exactly as before.
@@ -793,7 +819,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waitingForAdministrator(events)).isEqualTo(1);
         assertThat(growing.get(stopped.request()).externalDeliveries())
                 .as("the request lists the copy for the administrator's confirmation")
-                .extracting(PersonDataContributor.ExternalDelivery::locator)
+                .extracting(ExternalDelivery::locator)
                 .containsExactly("https://chat.example.test/copy/1");
 
         recover(noFacts(), growing);
@@ -934,8 +960,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A restored erasure that is still erasing selects the person's data again before its first step, once (#6793).
-     * One that did so before the recovery point finishes on its frozen selection. One that stopped for an
-     * administrator stays as it is.
+     * One that did so before the recovery point finds the later row when it looks a second time at its end. One that
+     * stopped for an administrator stays as it is.
      */
     @ParameterizedTest
     @CsvSource({"ERASING,false", "ERASING,true", "FAILED,false"})
@@ -954,10 +980,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (erasing) {
             assertThat(store.erased())
                     .extracting(row -> row.columns().get("key"))
-                    .containsExactlyElementsOf(
-                            selectedAgain
-                                    ? List.of("before admission")
-                                    : List.of("before admission", "after admission"));
+                    .containsExactly("before admission", "after admission");
             assertStopped(stopped, "COMPLETE", null, false);
         } else {
             assertThat(store.erased()).isEmpty();
@@ -990,10 +1013,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String locator = "slack:T0RECOVERY/C0REPLIES/1700000000.000100?question=" + UUID.randomUUID();
         var store = new GrowingStore();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(store, replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(store, replies), (kind, refs) -> {});
         store.add("before admission", null);
         var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
         replies.add(workspace, locator);
@@ -1055,10 +1075,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-admitted-replies").getId());
         String locator = "slack:T0RECOVERY/C0ADMITTED/1700000000.000200?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1097,10 +1114,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-identity-replies").getId());
         String locator = "slack:T0RECOVERY/C0IDENTITY/1700000000.000300?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1152,10 +1166,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace("recovery-identity-added").getId());
         String locator = "slack:T0RECOVERY/C0ADDED/1700000000.000500?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1212,10 +1223,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String accountReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000600?question=" + UUID.randomUUID();
         String addedReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000700?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1288,10 +1296,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String retained = "slack:T0RECOVERY/C0RETAINED/1700000000.000800?question=" + UUID.randomUUID();
         String settledReply = "slack:T0RECOVERY/C0RETAINED/1700000000.000900?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
-        var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                (kind, refs) -> {});
+        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -1357,9 +1362,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String locator = "slack:T0RECOVERY/C0SETTLED/1700000000.000400?question=" + UUID.randomUUID();
         var replies = new FrozenReplies();
         var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
-                List.of(),
-                beans.getBean(PrivacyJournal.class));
+                TestDataOwner.registry(new GrowingStore(), replies), beans.getBean(PrivacyJournal.class));
         replies.add(workspace, locator);
         var stopped = stoppedErasure(service, "ERASING", null);
         service.run(stopped.request());
@@ -1385,9 +1388,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordNoSettledFactForAnErasureWithoutReplies() {
         var service = advisedService(
-                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), new FrozenReplies())))),
-                List.of(),
-                beans.getBean(PrivacyJournal.class));
+                TestDataOwner.registry(new GrowingStore(), new FrozenReplies()), beans.getBean(PrivacyJournal.class));
         var stopped = stoppedErasure(service, "ERASING", null);
 
         service.run(stopped.request());
@@ -1431,15 +1432,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "t.id=:account",
                         "id",
                         "id",
-                        "display_name='erased'",
-                        0) {
+                        "display_name='erased'") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope person) {
                         throw new IllegalStateException("store still unavailable");
                     }
                 };
-        var failingService = advisedService(
-                new PersonDataRegistry(List.of(new RecoveryStores(List.of(failing)))), List.of(), (kind, refs) -> {});
+        var failingService = advisedService(TestDataOwner.registry(failing), (kind, refs) -> {});
         UUID request = failingService
                 .preview(administratorId, personId, List.of())
                 .request()
@@ -1533,15 +1532,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Erasure interrupted at " + failingStore);
         var failures = new AtomicInteger(1);
         var named = beans.getBean(NamedParameterJdbcTemplate.class);
-        var accountStore =
-                restartStore(named, "recovery_restart_account", "status='DELETED'", 0, failingStore, failures);
-        var laterStore =
-                restartStore(named, "recovery_restart_later", "display_name='erased'", 1, failingStore, failures);
+        var accountStore = restartStore(named, "recovery_restart_account", "status='DELETED'", failingStore, failures);
+        var laterStore = restartStore(named, "recovery_restart_later", "display_name='erased'", failingStore, failures);
         var journal = new RecordingPrivacyJournal();
-        var restartService = advisedService(
-                new PersonDataRegistry(List.of(new RestartStores(List.of(accountStore, laterStore)))),
-                List.of(),
-                journal);
+        var restartService = advisedService(TestDataOwner.registry(accountStore, laterStore), journal);
         String manifest = """
                 {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -1579,10 +1573,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             NamedParameterJdbcTemplate named,
             String name,
             String redaction,
-            int order,
             String failingStore,
             AtomicInteger failures) {
-        return new JdbcPersonDataStore(named, mapper, name, "account", "t.id=:account", "id", "id", redaction, order) {
+        return new JdbcPersonDataStore(
+                named, mapper, name, "account", "t.id=:account AND NOT (" + redaction + ")", "id", "id", redaction) {
             @Override
             public long erase(PersonDataSelection selection, PersonScope person) {
                 if (name.equals(failingStore) && failures.getAndDecrement() > 0)
@@ -1889,7 +1883,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var shipping =
                 new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), beans.getBean(MeterRegistry.class));
         var journal = new DatabasePrivacyJournal(jdbc, mapper, Optional.of(resolver), shipping);
-        var recoveryService = advisedService(beans.getBean(PersonDataRegistry.class), List.of(), journal, shipping);
+        var recoveryService = advisedService(beans.getBean(PersonDataRegistry.class), journal, shipping);
         Path manifest = manifest(personFacts(
                 administratorId,
                 mapper.writeValueAsString(
@@ -1941,12 +1935,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(personId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
         Path manifest = manifest(personFacts(administratorId, recovery));
         var journal = new RecordingPrivacyJournal();
-        var recordingService = advisedService(
-                beans.getBean(PersonDataRegistry.class),
-                beans.getBeanProvider(PersonEvidenceErasure.class)
-                        .orderedStream()
-                        .toList(),
-                journal);
+        var recordingService = advisedService(beans.getBean(PersonDataRegistry.class), journal);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, recordingService)) {
             context.registerBean("erasureBeforeProcessing", Runnable.class, () -> () -> {
@@ -1966,162 +1955,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         try (var context = context(manifest, new AtomicBoolean())) {
             context.refresh();
         }
-    }
-
-    /**
-     * A restore to a backup from before an erasure writes the mentor's retract of its Slack post again. No outbox runs
-     * during recovery, so the erasure waits for the retract with its hold, and startup continues: the post must not stay
-     * in Slack with no row that lists it.
-     */
-    @Test
-    void shouldWriteTheMentorRetractOfADeliveredPostAgainBeforeProcessingStarts() throws Exception {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long personId = Objects.requireNonNull(
-                accounts.saveAndFlush(new Account("Mentor asker")).getId());
-        long workspaceId = Objects.requireNonNull(workspace("mentor-restore").getId());
-        UUID answer = deliveredMentorPost(owner, workspaceId, personId);
-        // The erasure that the backup lacks: its retract commits in its own transaction, so a restore removes it again.
-        var transactions = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
-        var recovery = Objects.requireNonNull(transactions.execute(status -> {
-            var id = service.preview(administratorId, personId, List.of())
-                    .request()
-                    .getId();
-            service.requestErasure(id, administratorId, false, false);
-            var refs = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
-                    String.class,
-                    id));
-            status.setRollbackOnly();
-            return refs;
-        }));
-        String key = "retract:" + answer;
-        owner.update("DELETE FROM mentor_effect WHERE retracts_effect_id = ?", answer);
-        owner.update("DELETE FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?", workspaceId, key);
-        assertThat(owner.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
-                        Integer.class,
-                        workspaceId,
-                        key))
-                .as("the restore holds no retract of the post")
-                .isZero();
-
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest(personFacts(administratorId, recovery)), processing)) {
-            context.registerBean(
-                    "retractBeforeProcessing",
-                    Runnable.class,
-                    () -> () -> assertThat(owner.queryForObject(
-                                    "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
-                                    Integer.class,
-                                    workspaceId,
-                                    key))
-                            .as("the replay wrote the retract before the first read, so a barrier raise marks it")
-                            .isOne());
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
-        assertThat(owner.queryForMap(
-                        "SELECT state, waiting_for FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
-                        Long.toString(personId)))
-                .as("the erasure waits for the retract after start")
-                .containsEntry("state", "ERASING")
-                .containsEntry("waiting_for", "MENTOR_RETRACT");
-        assertThat(owner.queryForObject(
-                        "SELECT count(*) FROM mentor_effect WHERE id = ? OR retracts_effect_id = ?",
-                        Integer.class,
-                        answer,
-                        answer))
-                .as("the post and its retract keep their rows until the retract ends")
-                .isEqualTo(2);
-    }
-
-    /**
-     * A restored erasure that waits for the mentor's retract keeps a retry code that an earlier failed pass left. A
-     * replayed fact names the person. Recovery counts it as waiting for the removal, and startup goes on; the code of
-     * the earlier pass is no failure of this one.
-     */
-    @Test
-    void shouldKeepStartingWhenAWaitingErasureCarriesTheRetryCodeOfAnEarlierPass() throws Exception {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long personId = Objects.requireNonNull(
-                accounts.saveAndFlush(new Account("Mentor asker")).getId());
-        long workspaceId = Objects.requireNonNull(workspace("mentor-retry-code").getId());
-        deliveredMentorPost(owner, workspaceId, personId);
-        // The erasure that the backup holds: it waits for its retract, with the retry code of an earlier failed pass.
-        UUID id =
-                service.preview(administratorId, personId, List.of()).request().getId();
-        service.requestErasure(id, administratorId, false, false);
-        service.run(id);
-        var refs = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
-                String.class,
-                id));
-        owner.update("UPDATE person_data_request SET failure_code = 'STORE_ERASURE_RETRY_PENDING' WHERE id = ?", id);
-        assertThat(owner.queryForMap("SELECT state, waiting_for FROM person_data_request WHERE id = ?", id))
-                .containsEntry("state", "ERASING")
-                .containsEntry("waiting_for", "MENTOR_RETRACT");
-
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest(personFacts(administratorId, refs)), processing)) {
-            context.refresh();
-            assertThat(processing).as("startup goes on").isTrue();
-        }
-        assertThat(owner.queryForMap("SELECT state, waiting_for FROM person_data_request WHERE id = ?", id))
-                .as("the erasure still waits for its retract")
-                .containsEntry("state", "ERASING")
-                .containsEntry("waiting_for", "MENTOR_RETRACT");
-    }
-
-    /** A mentor answer in the person's Slack direct message, delivered, with the request it answers. */
-    private static UUID deliveredMentorPost(JdbcTemplate owner, long workspaceId, long accountId) {
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, owner_kind)
-                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
-                """, source, accountId, workspaceId, UUID.randomUUID().toString());
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, workspace_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', ?)
-                """, request, accountId, source, workspaceId);
-        UUID effect = UUID.randomUUID();
-        owner.update(
-                """
-                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
-                    request_version, effect_key, kind, audience_transport, audience_container_id, transport,
-                    route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
-                    route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
-                VALUES (?, ?, 'PERSONAL', ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK',
-                    'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', 0,
-                    now())
-                """,
-                effect,
-                accountId,
-                workspaceId,
-                request,
-                "request:" + request + ":terminal",
-                accountId,
-                "f".repeat(64));
-        owner.update("""
-                UPDATE mentor_effect SET outcome = 'DELIVERED', outcome_provider_ref = '1700000001.000200',
-                    settled_at = now()
-                WHERE id = ?
-                """, effect);
-        return effect;
     }
 
     @ParameterizedTest
@@ -2339,10 +2172,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        var outlineSources = beans.getBean(DocumentServers.class);
+        var outlineSources = beans.getBean(Outline.class);
         OutlineDocument row = documents
                 .findByWorkspaceIdAndIdForProjection(
-                        workspaceId, outlineSources.findActive(workspaceId).getFirst(), documentId)
+                        workspaceId, outlineSources.active(workspaceId).getFirst(), documentId)
                 .orElseThrow();
         assertThat(row.getCreatedBySubject()).isNull();
         assertThat(row.getCreatedByName()).isNull();
@@ -2371,15 +2204,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "t.id=:account",
                         "id",
                         "id",
-                        "display_name='erased'",
-                        0) {
+                        "display_name='erased'") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope person) {
                         throw new IllegalStateException("private-display-name-canary");
                     }
                 };
-        var advisedService = advisedService(
-                new PersonDataRegistry(List.of(new RecoveryStores(List.of(failing)))), List.of(), (kind, refs) -> {});
+        var advisedService = advisedService(TestDataOwner.registry(failing), (kind, refs) -> {});
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
@@ -2401,18 +2232,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * A service with its own stores, and a suppression that records into the journal, with the production transaction
      * advice on each operation.
      */
-    private PersonDataService advisedService(
-            PersonDataRegistry registry, List<PersonEvidenceErasure> evidence, PrivacyJournal journal) {
-        return advisedService(registry, evidence, journal, beans.getBean(PrivacyJournalShipping.class));
+    private PersonDataService advisedService(PersonDataRegistry registry, PrivacyJournal journal) {
+        return advisedService(registry, journal, beans.getBean(PrivacyJournalShipping.class));
     }
 
     private PersonDataService advisedService(
-            PersonDataRegistry registry,
-            List<PersonEvidenceErasure> evidence,
-            PrivacyJournal journal,
-            PrivacyJournalShipping shipping) {
+            PersonDataRegistry registry, PrivacyJournal journal, PrivacyJournalShipping shipping) {
         var unadvised = new PersonDataService(
-                new PersonDataScopeResolver(resolver, evidence, new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, registry, new OwnerScope(jdbc)),
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(
@@ -2438,9 +2265,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);
     }
-
-    @PersonDataStores({"recovery_growing_store", SlackReplyDeletion.STORE})
-    private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
     private static final class FrozenReplies implements PersonDataCatalog.Store {
@@ -2478,6 +2302,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .toList());
         }
 
+        /** None, as in the real store. */
+        @Override
+        public PersonDataSelection left(PersonScope person) {
+            return new PersonDataSelection(List.of());
+        }
+
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return List.of();
@@ -2496,15 +2326,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             erased.addAll(selection.rows());
             return selection.rows().size();
         }
-
-        @Override
-        public int getOrder() {
-            return 1;
-        }
     }
-
-    @PersonDataStores({"recovery_growing_store"})
-    private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /**
      * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
@@ -2542,6 +2364,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
+        public PersonDataSelection left(PersonScope person) {
+            return new PersonDataSelection(
+                    rows.stream().filter(row -> !erased.contains(row)).toList());
+        }
+
+        @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return List.of();
         }
@@ -2575,8 +2403,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private record StoppedErasure(UUID request, long administrator, long person, long provider, String subject) {}
 
     private PersonDataService growingService(GrowingStore store) {
-        return advisedService(
-                new PersonDataRegistry(List.of(new GrowingStores(List.of(store)))), List.of(), (kind, refs) -> {});
+        return advisedService(TestDataOwner.registry(store), (kind, refs) -> {});
     }
 
     private StoppedErasure stoppedErasure(PersonDataService stopping, String state, @Nullable String failureCode) {
@@ -2646,12 +2473,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());
         else assertThat(holder.getFirst()).isNull();
     }
-
-    @PersonDataStores({"recovery_failing_store"})
-    private record RecoveryStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
-    @PersonDataStores({"recovery_restart_account", "recovery_restart_later"})
-    private record RestartStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** A version 6 manifest whose facts erase the given people, written as the journal writes their references. */
     private String personFacts(long administratorId, String... refs) {

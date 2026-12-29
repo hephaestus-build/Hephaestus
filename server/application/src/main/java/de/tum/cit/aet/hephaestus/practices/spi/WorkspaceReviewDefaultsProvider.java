@@ -8,10 +8,7 @@ public interface WorkspaceReviewDefaultsProvider {
 
     WorkspaceReviewDefaults forWorkspace(Long workspaceId);
 
-    /**
-     * The autonomy this workspace actually stored, or {@code null} when it has never chosen one — distinct from
-     * {@link #forWorkspace}, which answers what is in force rather than whether anybody decided it.
-     */
+    /** The stored mode, or {@code null} if absent. {@link #forWorkspace} returns the effective mode and switch. */
     @Nullable
     FeedbackMode rawDefaultFeedbackMode(Long workspaceId);
 }

@@ -7,10 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -25,14 +26,14 @@ import org.junit.jupiter.api.Test;
 class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
-    private final DocumentGrant grant = new DocumentGrant(
+    private final Access grant = OutlineClientFixture.access(
             5L, "team", "https://wiki.example.com", new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
     private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, locks);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");
 
     @Test
     void shouldSkipRecordingIfTheGrantExpiredAfterTheMirrorWrite() {
-        when(locks.share(5L, grant.connection())).thenReturn(false);
+        when(locks.share(5L, ConnectionFencingToken.from(grant.grant()))).thenReturn(false);
         assertThat(recorder.record(
                         grant, snapshot("body-hash"), "documents.update", AT, FoundBy.WEBHOOK, EventSteps.untracked()))
                 .isEmpty();
@@ -41,7 +42,7 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
 
     @Test
     void shouldReturnTheDurableEventIdentityWhenTheProviderPublishesADocument() {
-        when(locks.share(5L, grant.connection())).thenReturn(true);
+        when(locks.share(5L, ConnectionFencingToken.from(grant.grant()))).thenReturn(true);
         UUID id = UUID.randomUUID();
         when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null));
         when(items.record(any())).thenReturn(id);

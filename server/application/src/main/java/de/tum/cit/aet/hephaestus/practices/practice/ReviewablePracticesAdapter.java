@@ -95,7 +95,6 @@ class ReviewablePracticesAdapter implements ReviewablePractices {
 
     private static VersionContent.Reads reads(PracticeReads reads) {
         return new VersionContent.Reads(
-                reads.contract(),
                 reads.sources().stream().map(ReviewablePracticesAdapter::read).toList());
     }
 

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -85,7 +85,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private List<ConnectionStrategy> strategies;
 
     @Autowired
-    private DocumentRequests access;
+    private Outline access;
 
     @Autowired
     private OutlineMirrorTransactions mirror;
@@ -209,7 +209,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
-        var grant = access.require(workspaceId);
+        var grant = access.access(workspaceId).orElseThrow();
         var sync = jobs.beginJob(new SyncJobRequest(
                 workspaceId,
                 connection.getId(),

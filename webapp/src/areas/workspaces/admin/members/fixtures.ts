@@ -42,7 +42,7 @@ export function membership(
 		eligibleForPracticeReview: true,
 		inReviewScope: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 		...overrides,
 	};
 }

@@ -59,11 +59,14 @@ public class ItemCaptureProblemAdvice {
                                                 : cause.getClass().getName())
                         : log.atInfo();
         line.addKeyValue("event.name", "request.work_unreadable")
-                .addKeyValue("capture.code", code.shownToStaff().name())
+                .addKeyValue("capture.code", code.name())
                 .log("Refused a request whose work could not be read");
         if (code == ItemCaptureCode.STORED_RECORD_INVALID)
             ReviewRefusalRecorder.record(meters, "submission", code.name());
-        var label = MentoringCopy.label(MentoringCopy.code("work-unreadable.", code.shownToStaff()));
+        // A person who is not an admin can get this answer, so a consent that is not in place reads as a missing
+        // permission.
+        var told = code == ItemCaptureCode.CONSENT_WITHHELD ? ItemCaptureCode.ITEM_NOT_VISIBLE : code;
+        var label = MentoringCopy.label(MentoringCopy.code("work-unreadable.", told));
         var problem = ProblemType.WORK_UNREADABLE.labelledProblem(status, "Work unreadable", label);
         return ResponseEntity.status(status).body(problem);
     }

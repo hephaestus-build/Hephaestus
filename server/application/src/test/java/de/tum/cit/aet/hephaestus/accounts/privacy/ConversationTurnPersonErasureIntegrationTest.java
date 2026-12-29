@@ -18,11 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -825,7 +823,14 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataContributor sourceThatFails(int failures, Runnable fail) {
         var remaining = new AtomicInteger(failures);
         return new JdbcPersonDataStore(
-                namedJdbc, mapper, "source_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL", 0) {
+                namedJdbc,
+                mapper,
+                "source_step",
+                "user",
+                "t.id = ANY(:users) AND t.name IS NOT NULL",
+                "id,name",
+                "id",
+                "name=NULL") {
             @Override
             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                 long count = super.erase(selection, frozenScope);
@@ -840,8 +845,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataService serviceWith(PersonDataContributor source) {
         PersonDataContributor toolResults = conversationCatalog.contributors().getFirst();
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
-                new PersonDataRegistry(List.of(new ErasureSteps(List.of(source, toolResults)))),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                TestDataOwner.registry(source, toolResults),
                 requests,
                 new PersonDataErasureHold(suppression, removals, copyFence, mock(AdministratorWorkspaceHold.class)),
                 accountDeletion,
@@ -876,7 +881,4 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         membership.setId(new Membership.Id(workspace.getId(), accountFor(user)));
         memberships.saveAndFlush(membership);
     }
-
-    @PersonDataStores({"source_step", ConversationEntryRepository.COPIES_PERSON_DATA_STORE})
-    private record ErasureSteps(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

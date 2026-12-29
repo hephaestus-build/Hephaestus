@@ -20,9 +20,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -95,10 +95,8 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         workspaceId = connection.getWorkspaceId();
         when(client.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
-                        .map(subscription -> new OutlineWebhookSubscription()
-                                .id(subscription.getKey())
-                                .url(subscription.getValue())
-                                .enabled(true))
+                        .map(subscription ->
+                                new Subscription(subscription.getKey(), null, subscription.getValue(), true))
                         .toList());
         when(client.createWebhookSubscription(any(), any(), any(), any(), any(), any()))
                 .thenAnswer(call -> {

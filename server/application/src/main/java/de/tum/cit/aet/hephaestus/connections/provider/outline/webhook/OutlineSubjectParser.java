@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -13,13 +13,14 @@ import org.springframework.stereotype.Component;
  * <p>Input shape: {@code outline.<subscriptionId>.<event>} produced by
  * {@link OutlineSubjectKeyDeriver}. Connections checks the subscription and route
  * against the workspace of the stored event. One handler routes document and collection events off the body's event name, so the
- * parser collapses those events onto the single logical key {@link OutlineEventType#KEY} — analogous
+ * parser collapses those events onto the single logical key {@link #KEY} — analogous
  * to GitHub's parser folding domain tiers — after asserting the subject is well-formed. The specific
  * event still rides the subject/dedup key for observability.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineSubjectParser implements SubjectParser {
+    static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.OUTLINE, "document");
 
     @Override
     public IntegrationKind kind() {
@@ -41,9 +42,9 @@ public class OutlineSubjectParser implements SubjectParser {
         }
         // The deriver replaces '.' in the event with '~'.
         String event = parts[2];
-        if (OutlineEventType.of(event.replace('~', '.')).isEmpty()) {
+        if (Resource.of(event.replace('~', '.')).isEmpty()) {
             throw new IllegalArgumentException("Outline subject has no document or collection event");
         }
-        return OutlineEventType.KEY;
+        return KEY;
     }
 }

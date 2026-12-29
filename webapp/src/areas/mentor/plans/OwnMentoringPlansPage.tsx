@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
@@ -60,10 +61,12 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 		<PageLayout width="focused">
 			<PageHeader title="Mentoring plans" headingId={headingId} />
 			{state.status === "loading" && (
-				<div role="region" aria-label="Loading your plans" aria-busy="true" className="space-y-3">
-					<Skeleton className="h-8 w-64 max-w-full" />
-					<Skeleton className="h-48 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading your plans">
+					<div className="space-y-3">
+						<Skeleton className="h-8 w-64 max-w-full" />
+						<Skeleton className="h-48 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

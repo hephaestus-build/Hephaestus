@@ -138,6 +138,7 @@ public class McpAuthorizationController {
                                 found.workspaceSlug(),
                                 found.workspaceName(),
                                 found.scopes(),
+                                found.currentScopes(),
                                 found.refusal() == null
                                         ? null
                                         : McpConsentRequestDTO.McpConsentRefusal.valueOf(

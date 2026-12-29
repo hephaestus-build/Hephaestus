@@ -56,7 +56,7 @@ public final class PracticeMigrationFixture {
     }
 
     /** The practice history of {@link #migratedDatabase}, on the schema just before {@code changelog}. */
-    static TestDatabase historyBefore(String context, String changelog) throws Exception {
+    public static TestDatabase historyBefore(String context, String changelog) throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "history_before_" + UUID.randomUUID().toString().replace("-", ""));
         try (var connection = dataSource(database).getConnection();
@@ -102,7 +102,7 @@ public final class PracticeMigrationFixture {
     }
 
     /** Applies only the named changelog after {@link #upgradeBefore}, leaving every later migration pending. */
-    static void upgradeOnly(Liquibase liquibase, String context, String changelog) throws LiquibaseException {
+    public static void upgradeOnly(Liquibase liquibase, String context, String changelog) throws LiquibaseException {
         var contexts = new Contexts(context);
         var labels = new LabelExpression();
         var pending = liquibase.listUnrunChangeSets(contexts, labels);
@@ -151,15 +151,15 @@ public final class PracticeMigrationFixture {
         }
     }
 
-    private static DriverManagerDataSource dataSource(TestDatabase database) {
+    public static DriverManagerDataSource dataSource(TestDatabase database) {
         return new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
     }
 
-    static void execute(TestDatabase database, String sql) {
+    public static void execute(TestDatabase database, String sql) {
         new JdbcTemplate(dataSource(database)).execute(sql);
     }
 
-    static List<@Nullable String> column(TestDatabase database, String sql) {
+    public static List<@Nullable String> column(TestDatabase database, String sql) {
         return JdbcClient.create(dataSource(database))
                 .sql(sql)
                 .query((RowMapper<@Nullable String>) (rows, index) -> rows.getString(1))

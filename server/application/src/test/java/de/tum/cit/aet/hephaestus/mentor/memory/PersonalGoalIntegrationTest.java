@@ -273,17 +273,6 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 token(Objects.requireNonNull(accounts.save(administrator).getId()));
 
         assertThat(read(adminToken)).isEqualTo(new PersonalGoalDTO(0, null, null));
-        client.get()
-                .uri(GOAL)
-                .headers(headers -> {
-                    headers.setBearerAuth(adminToken);
-                    // The headers of the removed View as user are refused (ADR 0164).
-                    headers.set("X-User-View-Workspace", "test-project");
-                    headers.set("X-User-View-Account", Long.toString(owner));
-                })
-                .exchange()
-                .expectStatus()
-                .isBadRequest();
         assertThat(read(ownerToken)).isEqualTo(new PersonalGoalDTO(1, WORDS, null));
     }
 

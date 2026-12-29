@@ -3,6 +3,7 @@ import { FileIcon, FolderIcon, FolderOpenIcon, FolderXIcon, RefreshCwIcon } from
 import { type ComponentProps, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -170,13 +171,12 @@ export const TenThousandFiles = meta.story({
 /** While the tree loads: rows at the height and indent of real ones, hidden from screen readers. */
 export const Loading = meta.story({
 	render: () => (
-		<div aria-busy="true">
-			<span className="sr-only">Loading files…</span>
+		<LoadingRegion label="Loading files…">
 			<TreeSkeleton />
-		</div>
+		</LoadingRegion>
 	),
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading files…");
+		await canvas.findByText("Loading files…");
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
 });

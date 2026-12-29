@@ -219,8 +219,7 @@ final class ReviewJobTelemetry {
         Objects.requireNonNull(terminalCounters.get(outcome)).increment();
     }
 
-    void preparationFailed(ReviewJob job, PreparationFailure stored, String result) {
-        var failure = stored.shownToStaff();
+    void preparationFailed(ReviewJob job, PreparationFailure failure, String result) {
         var code = failure.captureCode();
         log.atWarn()
                 .addKeyValue("event.name", "agent.job.preparation_failed")

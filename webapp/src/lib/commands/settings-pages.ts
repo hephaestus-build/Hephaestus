@@ -80,17 +80,8 @@ export const SETTINGS = {
 
 export type SettingId = keyof typeof SETTINGS;
 
-/** Names that an earlier release wrote into comments, emails and bookmarks. */
-const EARLIER_FRAGMENTS: Readonly<Record<string, SettingId>> = {
-	preferences: "practice-feedback",
-	appearance: "theme",
-	"danger-zone": "delete-account",
-};
-
-/** The setting that a fragment names, also one of an earlier release. */
 export function settingOf(fragment: string): SettingId | undefined {
-	const id = EARLIER_FRAGMENTS[fragment] ?? fragment;
-	return isSetting(id) ? id : undefined;
+	return isSetting(fragment) ? fragment : undefined;
 }
 
 function isSetting(id: string): id is SettingId {

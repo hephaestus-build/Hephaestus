@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -13,8 +16,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -59,5 +64,13 @@ public class OutlineConnectionAdminController {
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<OutlineApiKeyStatusDTO> getOutlineApiKeyStatus(WorkspaceContext workspace) {
         return ResponseEntity.ok(adminService.tokenStatus(workspace.id()));
+    }
+
+    @ExceptionHandler(OutlineApiException.class)
+    ProblemDetail handleApiFailure(OutlineApiException exception) {
+        return ProblemType.OUTLINE_UNREACHABLE.problem(
+                HttpStatus.BAD_GATEWAY,
+                "Hephaestus could not reach the Outline server",
+                LoggingUtils.sanitizeForLog(exception.getMessage()));
     }
 }

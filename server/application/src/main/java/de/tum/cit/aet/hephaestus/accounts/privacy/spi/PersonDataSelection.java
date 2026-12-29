@@ -14,8 +14,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * Frozen primary keys and an optional fingerprint of external-write inspection facts. No personal content.
  *
- * <p>{@code unerased} holds the rows that a Resume added after the store's step erased the others, and
- * {@code erasedBefore} the count of that step. Each unerased row is also in {@code rows}. The next pass erases only the
+ * <p>{@code unerased} holds the rows that need erasure after the store's step ran, and
+ * {@code erasedBefore} the count of that step. Each unerased row is also in {@code rows}. The next pass counts only the
  * unerased rows, and the store's count adds to {@code erasedBefore}.
  */
 public record PersonDataSelection(

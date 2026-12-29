@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -56,17 +56,10 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final ScmItemSourceAccess scm = new ScmItemSourceAccess(
             items, mock(), repositories, reviews, mock(), people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
-    private final DocumentHistory history = mock();
+    private final Outline history = mock();
     private final GitProviderRegistry providers = mock();
     private final OutlineDocumentPermission outline = new OutlineDocumentPermission(
-            documents,
-            mock(),
-            history,
-            providers,
-            identities,
-            accounts,
-            removals,
-            new OutlineOriginPolicy(Set.of(URL)));
+            documents, history, providers, identities, accounts, removals, new OutlineOriginPolicy(Set.of(URL)));
 
     private void pullRequest() {
         when(items.parent(PULL, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
@@ -79,7 +72,7 @@ class SourceWriterReadTest extends BaseUnitTest {
     private void document() {
         when(documents.findAccess(1, 2))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, null, null)));
-        when(history.find(1, 3)).thenReturn(Optional.of(new DocumentServer(3, 1, true, URL, URL, "team")));
+        when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, URL, URL, "team")));
         when(providers.findProviderId("OUTLINE", URL)).thenReturn(Optional.of(7L));
     }
 
@@ -129,7 +122,7 @@ class SourceWriterReadTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, null, null)));
         assertThat(outline.permits(1, 2)).isFalse();
         verifyNoInteractions(history);
-        when(history.find(1, 3)).thenReturn(Optional.of(new DocumentServer(3, 1, true, " ", URL, "team")));
+        when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, " ", URL, "team")));
         assertThat(outline.permits(1, 2)).isFalse();
         verifyNoInteractions(providers, identities);
     }

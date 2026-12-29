@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedExcepti
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeSlugConflictException;
 import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
+import de.tum.cit.aet.hephaestus.practices.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
@@ -20,6 +21,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -27,6 +29,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(basePackages = "de.tum.cit.aet.hephaestus.practices")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PracticesControllerAdvice {
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail handleUnreadableRequest(HttpMessageNotReadableException exception) {
+        if (exception.getMostSpecificCause() instanceof ClosedPracticeInput.UnknownField unknown)
+            return problem(HttpStatus.BAD_REQUEST, "Invalid request", unknown.getMessage());
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", "Failed to read request");
+    }
 
     @ExceptionHandler(StalePracticeVersionException.class)
     ProblemDetail handleStaleVersion(StalePracticeVersionException exception) {

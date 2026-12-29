@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -73,7 +73,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private DocumentServers outlineSources;
+    private Outline outlineSources;
 
     @Autowired
     private PersonIdentityResolver resolver;
@@ -339,7 +339,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.isSuppressed(workspaceId, "docs.document", other.getId()))
                 .isFalse();
         assertThat(documents.searchByRelevance(
-                        workspaceId, outlineSources.findActive(workspaceId).getFirst(), "needle", 1))
+                        workspaceId, outlineSources.active(workspaceId).getFirst(), "needle", 1))
                 .extracting(OutlineDocument::getId)
                 .containsExactly(mirrored.getId());
         assertThat(documents.findById(mirrored.getId()).orElseThrow().getBodyMarkdown())

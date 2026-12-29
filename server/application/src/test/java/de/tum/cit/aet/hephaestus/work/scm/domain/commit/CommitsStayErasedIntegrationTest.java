@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -803,7 +804,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                     .filter(store -> store.store().startsWith("git_commit")
                             || List.of("commit_contributor", "commit_file_change")
                                     .contains(store.store()))
-                    .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                    .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                     .toList();
             selections = stores.stream().map(store -> store.select(scope)).toList();
         }

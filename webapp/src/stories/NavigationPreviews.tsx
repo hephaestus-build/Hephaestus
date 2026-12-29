@@ -106,7 +106,7 @@ function ShareDraft() {
 				{shared ? <Undo2Icon aria-hidden /> : <FolderIcon aria-hidden />}
 				{shared ? "Stop sharing" : "Share draft"}
 			</AlertDialogTrigger>
-			<AlertDialogContent size="sm">
+			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
 						{shared ? "Stop sharing this draft?" : "Share this draft?"}
@@ -371,7 +371,7 @@ export const navigationPreviews = {
 						<DescriptionListRow label="Previous expiry">30 days</DescriptionListRow>
 						<DescriptionListRow label="New expiry">7 days</DescriptionListRow>
 					</DescriptionList>
-					<p className="mt-4 leading-relaxed">Existing links keep their original expiry dates.</p>
+					<p className="mt-4">Existing links keep their original expiry dates.</p>
 				</SheetBody>
 				<SheetFooter>
 					<SheetClose render={<Button />}>Done</SheetClose>

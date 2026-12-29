@@ -200,8 +200,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
 	}
-	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
-	// posted on the work.
+	// An unset mode always disables the work copy, even if a stored switch is on.
 	if (!fact.defaultModeChosen) {
 		return row(
 			"feedbackMode",

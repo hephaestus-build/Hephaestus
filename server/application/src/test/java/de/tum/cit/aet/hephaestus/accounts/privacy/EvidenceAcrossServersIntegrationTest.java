@@ -298,7 +298,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldVerifyTheRetainedChangeWithoutReadingTheCheckout() {
-        var job = runningJob("oversized-retained-change");
+        var job = runningJob("pinned-change");
         var server = new Server(temporary.resolve("a"), job);
         var path = "context/change.json";
         var small = "{}".getBytes(StandardCharsets.UTF_8);
@@ -315,12 +315,20 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> server.reads.pinnedChange(recorded))
                     .as("a change with the right length must still match its digest")
                     .isInstanceOf(CheckoutUnverifiedException.class);
-            assertThat(owner.update("""
-                UPDATE review_attempt_input SET content=decode(repeat('00', ?), 'hex')
-                WHERE workspace_id=? AND job_id=? AND path=?
-                """, 32 * 1024 * 1024 + 1, job.getWorkspaceId(), job.getId(), path))
-                    .isOne();
+        }
+    }
 
+    @Test
+    void shouldLeaveAnOversizedChangeUnreadWhenPlacingFeedback() {
+        var job = runningJob("oversized-retained-change");
+        var server = new Server(temporary.resolve("a"), job);
+        var change = new byte[32 * 1024 * 1024 + 1];
+        try (var captured = server.capture(job, Map.of(), Map.of("context/change.json", change), null, () -> {})) {
+            var recorded = record(job, captured, null);
+            assertThat(server.inputs.list(recorded)).anySatisfy(file -> {
+                assertThat(file.path()).isEqualTo("context/change.json");
+                assertThat(file.sha256()).isEqualTo(ProvenanceDigest.sha256Hex(change));
+            });
             assertThat(server.reads.pinnedChange(recorded))
                     .as("feedback can continue without an inline note on an oversized change")
                     .isEmpty();

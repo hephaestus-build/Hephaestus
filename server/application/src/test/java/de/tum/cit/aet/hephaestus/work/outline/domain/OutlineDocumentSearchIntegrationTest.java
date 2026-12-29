@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -36,7 +36,7 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private DocumentServers sources;
+    private Outline sources;
 
     private long workspaceId;
     private long connectionId;
@@ -133,8 +133,8 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("doc-huge");
     }
 
-    private DocumentServer source(long workspace) {
-        return sources.findActive(workspace).getFirst();
+    private Server source(long workspace) {
+        return sources.active(workspace).getFirst();
     }
 
     private void seed(

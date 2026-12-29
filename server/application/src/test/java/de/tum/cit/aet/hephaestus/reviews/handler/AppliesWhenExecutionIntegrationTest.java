@@ -280,7 +280,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -330,7 +330,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         new SourceCaptureFacts(Instant.now(), null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 Instant.now(),
@@ -635,8 +635,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         int all = sources.size();
         sources.removeIf(read -> read.path("source").asString().equals(PullRequestContentSource.DIFF.value()));
         assertThat(sources).hasSize(all - 1);
-        ((ObjectNode) definition.path("reads"))
-                .put("contract", catalogs.current().version().value());
         return mapper.treeToValue(definition, PracticeDefinition.class);
     }
 
@@ -891,11 +889,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -981,11 +977,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -1085,11 +1079,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
-                                new PracticeReadSource(source, need))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
+                        new PracticeReadSource(source, need))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

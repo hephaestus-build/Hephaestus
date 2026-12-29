@@ -9,7 +9,6 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources: []
 reviewedBy:
   by: PEOPLE

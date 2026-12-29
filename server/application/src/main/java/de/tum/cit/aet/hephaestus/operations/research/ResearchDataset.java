@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * There is no participant-authored or model-written text, code, quote, citation, path, URL, commit
  * or source hash of a person's work, provider or database identifier, name, login or email.
  *
- * <p>ADR 0125 decisions 13 and 14 permit consented sequences, not figures about a review or a dataset.
+ * <p>It holds consented sequences, and no figures about a review or a dataset.
  * A review can describe a single person. Even a label for why its figures are absent can reveal another
  * person's choice. The file names only participants with a result or feedback in it. The configured
  * {@code minimumParticipants} says which floor the release met.
@@ -57,7 +57,7 @@ record ResearchDataset(
             // Summaries, explanations, bodies, responses' comments, decision notes, mark reasons, evidence.
             "FREE_TEXT_EXCLUDED",
             // A Disagree reads as no resolution. Feedback that an answer or a personal setting held back reads as
-            // NOT_SENT_AGAIN, as feedback that no person held back does. A practice that a personal setting held back
+            // NOT_SENT_AGAIN, as feedback that no person held back does. A practice that a missing consent held back
             // reads as ROLE_UNAVAILABLE.
             "DISAGREEMENTS_EXCLUDED",
             "REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED",
@@ -71,7 +71,7 @@ record ResearchDataset(
             "KEYS_PER_EXPORT_NOT_ANONYMOUS",
             // A piece of feedback whose support lies partly outside the export is left out whole, and not counted.
             "FEEDBACK_WITHOUT_WHOLE_SUPPORT_OMITTED",
-            // The file carries no totals for the whole dataset (ADR 0125 decision 14); count its rows.
+            // The file carries no totals for the whole dataset; count its rows.
             "NO_DATASET_TOTALS");
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

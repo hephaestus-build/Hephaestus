@@ -66,7 +66,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldAnswerNothingSetWithoutCreatingTheRow() {
-        assertThat(operator(accountWithoutWorkspace())).isEqualTo(new OperatorStatementDTO(null, null, false, null));
+        assertThat(operator(accountWithoutWorkspace())).isEqualTo(new OperatorStatementDTO(null, null, null));
         assertThat(resources(own.getWorkspaceSlug(), member(memberId))).isEqualTo(new SupportResourcesDTO(null, null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement", Long.class))
                 .isZero();
@@ -77,8 +77,8 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
         setInstanceStatement();
 
         assertThat(operator(accountWithoutWorkspace()))
-                .isEqualTo(new OperatorStatementDTO(
-                        "Example University", "https://example.org/operator", true, INSTANCE_TEXT));
+                .isEqualTo(
+                        new OperatorStatementDTO("Example University", "https://example.org/operator", INSTANCE_TEXT));
         webTestClient
                 .get()
                 .uri("/operator")
@@ -88,7 +88,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isOk()
                 .expectBody()
                 .jsonPath("$.length()")
-                .isEqualTo(4);
+                .isEqualTo(3);
     }
 
     @Test
@@ -159,9 +159,8 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 "name = ' ' | ck_operator_statement_not_blank",
                 "statement_url = '' | ck_operator_statement_not_blank",
                 "support_resources = E'\\n' | ck_operator_statement_not_blank",
-                "not_employer = TRUE | ck_operator_statement_not_employer",
             })
-    void shouldKeepAnUnsetStatementNullAndTheDeclarationNamed(String assignment, String constraint) {
+    void shouldKeepAnUnsetStatementNull(String assignment, String constraint) {
         jdbc.update("INSERT INTO operator_statement (id) VALUES (1)");
 
         assertThatThrownBy(() -> jdbc.update("UPDATE operator_statement SET " + assignment + " WHERE id = 1"))
@@ -178,8 +177,8 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void setInstanceStatement() {
         jdbc.update(
-                "INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)"
-                        + " VALUES (1, 'Example University', 'https://example.org/operator', TRUE, ?)",
+                "INSERT INTO operator_statement (id, name, statement_url, support_resources)"
+                        + " VALUES (1, 'Example University', 'https://example.org/operator', ?)",
                 INSTANCE_TEXT);
     }
 

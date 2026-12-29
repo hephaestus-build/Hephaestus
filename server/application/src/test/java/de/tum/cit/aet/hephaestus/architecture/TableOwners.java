@@ -29,9 +29,7 @@ final class TableOwners {
             "restore_barrier", "delivery",
             "review_history", "reviews",
             "review_person", "reviews",
-            "card_command", "mentor",
-            "reply_coverage", "mentor",
-            "support_share", "mentor");
+            "card_command", "mentor");
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

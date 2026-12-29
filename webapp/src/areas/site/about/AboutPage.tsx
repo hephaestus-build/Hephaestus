@@ -187,7 +187,7 @@ function Introduction() {
 						</span>{" "}
 						not just what they can get done.
 					</p>
-					<p className="text-lg leading-relaxed text-pretty">
+					<p className="text-lg text-pretty">
 						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
 					</p>
 				</div>

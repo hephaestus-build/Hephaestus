@@ -227,9 +227,7 @@ export const instanceHandlers = [
 	http.get("*/admin/settings/public-activity", () =>
 		HttpResponse.json({ allowed: true, etag: '"1"' }),
 	),
-	http.get("*/admin/settings/public-usage", () =>
-		HttpResponse.json({ allowed: true, withdrawals: [] }),
-	),
+	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
 	http.get("*/admin/configuration-readiness", () => HttpResponse.json([])),
 	http.get("*/admin/audit/count", () => HttpResponse.json({ total: 0 })),
@@ -396,6 +394,7 @@ export const accountHandlers = [
 			workspaceSlug: WORKSPACE,
 			workspaceName: "Acme",
 			scopes: ["practices:read"],
+			currentScopes: [],
 			passkeyRequired: false,
 		}),
 	),
@@ -738,6 +737,7 @@ export function workspaceHandlers() {
 			HttpResponse.json({ missingScopes: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
+		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
 			HttpResponse.json([{ slackChannelId: "C0NEW", channelName: "design", member: true }]),
 		),

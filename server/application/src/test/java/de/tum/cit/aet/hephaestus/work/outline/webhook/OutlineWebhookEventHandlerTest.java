@@ -13,13 +13,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.Deliveries.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -95,7 +96,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
                 .handle(handler, "outline.sub-1.event", body.getBytes(StandardCharsets.UTF_8), ROUTE);
     }
 
-    private static final DocumentGrant GRANT = new DocumentGrant(
+    private static final Access GRANT = OutlineClientFixture.access(
             42L,
             "team-1",
             "https://wiki.example.com",
@@ -113,7 +114,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         // The handler registers under the single collapsed document key the parser folds every event onto.
         assertThat(new EventTypeKey(
                         IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
-                .isEqualTo(OutlineEventType.KEY);
+                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, "document"));
 
         deliver(handler, message("sub-1", "documents.update", "doc-9"));
 
@@ -134,7 +135,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"documents.delete", "documents.permanent_delete"})
     void shouldApplyADatedDeletionWithoutAGrant(String event) {
-        when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
+        when(deliveries.forDeletion("sub-1", ROUTE))
+                .thenReturn(Optional.of(GRANT.grant().connection()));
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"" + event + "\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"updatedAt\":\"2026-12-23T12:00:00.123Z\","
                 + "\"deletedAt\":\"2026-12-23T12:00:00.100Z\"}}}";
@@ -144,8 +146,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         verify(retention)
                 .applyDeletion(
                         eq(new Removal(
-                                GRANT.ref(),
-                                OutlineEventType.DOCUMENT,
+                                GRANT.grant().connection(),
+                                Resource.DOCUMENT,
                                 "doc-9",
                                 Instant.parse("2026-12-23T12:00:00.123Z"))),
                         any());
@@ -167,7 +169,6 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @Test
     void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
         when(deliveries.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
-        when(deliveries.isCurrent(GRANT)).thenReturn(true);
         var limited = new ThrottleException(Instant.now().plusSeconds(600));
         doThrow(limited).when(syncService).syncWorkspace(eq(GRANT), any());
 
@@ -177,15 +178,16 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     @Test
     void shouldApplyTheDeletionOfACollectionAtTheTimeOfItsDelivery() {
-        when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
+        when(deliveries.forDeletion("sub-1", ROUTE))
+                .thenReturn(Optional.of(GRANT.grant().connection()));
 
         deliver(handler(), message("sub-1", "collections.delete", "col-3", null, "2026-12-23T12:00:00Z"));
 
         verify(retention)
                 .applyDeletion(
                         eq(new Removal(
-                                GRANT.ref(),
-                                OutlineEventType.COLLECTION,
+                                GRANT.grant().connection(),
+                                Resource.COLLECTION,
                                 "col-3",
                                 Instant.parse("2026-12-23T12:00:00Z"))),
                         any());
@@ -196,9 +198,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @ValueSource(strings = {"documents.delete", "documents.update", "collections.update"})
     void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
         admits("sub-1");
-        doThrow(new ConnectionEndedException(GRANT.workspaceId()))
-                .when(deliveries)
-                .requireCurrent(GRANT);
+        when(deliveries.isCurrent(GRANT)).thenReturn(false);
 
         assertThatThrownBy(() -> deliver(handler(), message("sub-1", event, "id-1")))
                 .isInstanceOf(ConnectionEndedException.class);

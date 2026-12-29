@@ -110,7 +110,6 @@ public class ItemTraceQueryService {
                             known,
                             modes.getOrDefault(p.id(), FeedbackMode.OFF),
                             review == null ? null : refs.get(review.getId()),
-                            review == null ? null : review.getAudience(),
                             assigned,
                             review == null
                                     ? null

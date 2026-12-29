@@ -380,7 +380,7 @@ A command whose report is already public still finishes.
 It leaves follow-up, **Make private**, withdrawal, and erasure cleanup active.
 An in-flight write finishes or reconciles under the normal rules.
 
-Erasure integrates with `PersonDataCatalog`, `AccountErasureContributor`, and `WorkspacePurgeContributor`.
+`InstanceDataOwner` erases the reports of a person, and `WorkspacePurgeContributor` those of a workspace.
 Before source rows are deleted, the same transaction turns the outbox action of each issue into its removal.
 The removal has no report text and no account identity.
 It keeps the report's ID, the marker, the repository, the issue number and node ID, and the time from which a search reads.

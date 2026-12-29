@@ -142,13 +142,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     CORE_ACTION + "SlackMessageAdapter",
                     CORE_ACTION + "MessageRule",
                     SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration"),
-            "MENTOR_EFFECT",
-            Set.of(
-                    CORE_ACTION + "ActionRequest",
-                    MENTOR + "runtime.MentorEffects",
-                    SLACK + "conversation.MentorSlackEffectAdapter",
-                    SLACK + "retention.SlackDataEraser"));
+                    SLACK + "conversation.SlackMessageConfiguration"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}

@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,7 +63,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
         assertThat(client.listWebhookSubscriptions(SERVER_URL, KEY))
                 .hasSize(101)
-                .extracting(OutlineWebhookSubscription::getId)
+                .extracting(Subscription::id)
                 .contains("sub-1");
     }
 
@@ -126,7 +127,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
                 .isInstanceOf(OutlineApiException.class);
-        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+        assertThatThrownBy(() -> client.collectionDeleted(SERVER_URL, KEY, "col-1"))
                 .isInstanceOf(OutlineApiException.class);
     }
 
@@ -134,12 +135,12 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "200 | {\"data\":{\"id\":\"col-1\"}}           | false",
-                "403 | {\"error\":\"authorization_error\"}   | false",
-                "404 | {\"ok\":false,\"error\":\"not_found\"} | true"
+                "200 | {\"data\":{\"id\":\"col-1\"}}           | NO",
+                "403 | {\"error\":\"authorization_error\"}   | UNKNOWN",
+                "404 | {\"ok\":false,\"error\":\"not_found\"} | YES"
             })
-    void shouldReportADeletedCollectionOnlyWhenOutlineSaysSo(int status, String body, boolean deleted) {
-        assertThat(answering(status, body).isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+    void shouldReportADeletedCollectionOnlyWhenOutlineSaysSo(int status, String body, Deletion deleted) {
+        assertThat(answering(status, body).collectionDeleted(SERVER_URL, KEY, "col-1"))
                 .isEqualTo(deleted);
     }
 
@@ -152,7 +153,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 .isInstanceOf(OutlineApiException.class);
         assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
                 .isInstanceOf(OutlineApiException.class);
-        assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
+        assertThatThrownBy(() -> client.collectionDeleted(SERVER_URL, KEY, "col-1"))
                 .isInstanceOf(OutlineApiException.class);
     }
 

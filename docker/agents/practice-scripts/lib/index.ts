@@ -115,13 +115,28 @@ export async function pipeline<I>(
 }
 
 export function judge(practice: Practice, person?: Person | null): string {
-	return `Decide whether the work meets this practice.${person ? ` Judge the work of person ${person.id}.` : ""}
+	return `Decide whether the work meets this practice.
 First, does the practice apply? Look for what it is about.
 DOES_NOT_APPLY: The work holds nothing of what the practice is about. Say what is not there. Something good or bad beside it does not make the practice apply.
-If it applies, judge what the practice asks for in the work as a whole.
+${
+	person
+		? `If it applies, judge what the practice asks of person ${person.id}. Use the rest of the work as context.
+The practice decides which sources count, even if someone else wrote them.
+If the practice asks for this person's own words or actions, only theirs count.
+Do not supply an explanation that the sources do not contain.`
+		: "If it applies, judge what the practice asks for in the work as a whole."
+}
 MET: The work does what the practice asks for. It does not have to be perfect.
 NOT_MET: The work lacks or contradicts what the practice asks for, and a quote shows it. A side remark does not decide, and a weakness that the practice does not ask about is no problem.
 COULD_NOT_DETERMINE: What decides is not in the work that you got, or the work leaves it open. Ask the question that settles it.
 
-${practice.text}`;
+${practice.text}
+
+## The reason field
+Use the criteria above to decide the outcome and select evidence.
+For the reason field alone, these instructions take precedence over all requests above about what to report.
+Write to the person who did the work. Use plain words and at most 20 words per sentence.
+For MET or NOT_MET, start with one specific place in the work. Say what happens there and why it matters.
+For DOES_NOT_APPLY, give only the fact that puts this work outside the practice, in one short sentence.
+Leave out how you did the review. Put quotes and source paths in the evidence fields.`;
 }

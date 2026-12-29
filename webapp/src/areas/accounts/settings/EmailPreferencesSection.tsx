@@ -68,7 +68,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 			id="email"
 			title={SETTINGS.email.label}
 			titleHidden
-			busy={state.status === "loading"}
+			aria-busy={state.status === "loading"}
 			actions={
 				<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
 					{showSpinner && state.status === "ready" && (

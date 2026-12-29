@@ -145,9 +145,6 @@ hephaestus:
             - http://localhost:4200
     webapp:
         url: http://localhost:4200
-    # Sync configuration for tests
-    sync:
-        run-on-startup: false
     fabric:
         root: ${java.io.tmpdir}/hephaestus-test-git-repos
     git:

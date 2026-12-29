@@ -96,7 +96,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -228,8 +227,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** What the practice reads: the work and its discussion, or sources that leave the work record out. */
     enum Reads {
         THE_WORK,
-        /** The same sources, saved before the current source contract. */
-        THE_WORK_ON_CONTRACT_3_0_0,
         NOT_THE_RECORD
     }
 
@@ -549,30 +546,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStillMeasureAPracticePinnedToContract300() {
-        assertMeasured(review(
-                IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.THE_WORK_ON_CONTRACT_3_0_0));
-    }
-
-    /** The practice as an earlier release saved it: a version never changes, so only this fixture sets its pin. */
-    private void pin(long practice, String contract) {
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            assertThat(jdbc.update(
-                            "UPDATE practice_version SET definition = jsonb_set(definition, '{reads,contract}',"
-                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ?",
-                            contract,
-                            practice))
-                    .isOne();
-        });
-    }
-
-    @Test
     void shouldEvaluateTheRequestedBoardVersionAndKeepItCurrentAfterTheNextCapture() {
         var board = capturedBoard();
         var first = send(board, "Return cups at the counter");
         var firstReview = request(board, first);
         var firstResultId = measure(board, firstReview, first);
+        assertThat(sandbox.calls).anySatisfy(call -> {
+            assertThat(call.path()).isEqualTo("evidence");
+            assertThat(call.status()).isEqualTo(200);
+        });
 
         var second = send(board, "Return cups at the entrance");
         assertThat(reviewFreshness.capturedCurrentness(board.workspace(), firstReview))
@@ -580,6 +562,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var firstResult =
                 results.findByIdAndWorkspaceId(firstResultId, board.workspace()).orElseThrow();
+        assertThat(firstResult.citations())
+                .extracting(citation -> citation.path("quote").asString())
+                .containsExactly("Sticky note: Return cups at the counter");
         assertThat(freshness.states(board.workspace(), List.of(firstResult)))
                 .containsEntry(firstResultId, Currentness.CURRENT);
 
@@ -1879,6 +1864,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
             assertThat(sandbox.calls)
+                    .contains(new ReviewSandboxStub.Call("feedback/evidence", 409, ""))
                     .as("calls of the measuring and feedback sandboxes")
                     .filteredOn(call -> call.path().startsWith("retired/"))
                     .hasSize(2)
@@ -3040,7 +3026,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         PullRequest pull = work.pull();
         User developer = work.developer();
         Practice practice = practice(workspace, reads);
-        if (reads == Reads.THE_WORK_ON_CONTRACT_3_0_0) pin(practice.getId(), "3.0.0");
         // A review can start while the discussion sync still runs: the mirror has not read the whole discussion yet.
         if (between == Between.THE_DISCUSSION_SYNC_FINISHES)
             jdbc.update("UPDATE issue SET discussion_read_whole=FALSE WHERE id=?", pull.getId());
@@ -3320,7 +3305,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewOn(),
                 appliesWhen,
                 about,
-                new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(), reads),
+                new PracticeReads(reads),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

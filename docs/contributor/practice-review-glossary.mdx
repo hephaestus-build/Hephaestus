@@ -194,6 +194,8 @@ The delivery gate checks the stop before the mode and refuses each piece with th
 After a resume, it still refuses a piece that was not delivered when its review was asked for before the stop.
 
 Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
+New team workspaces store Automatic with the work copy on. Existing workspaces keep their settings.
+A workspace with no stored mode uses Automatic with the work copy off.
 
 The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
 A practice or group can only narrow it.
@@ -267,7 +269,7 @@ An item event that waits has one of these reasons:
 
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
-- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires. Staff read it as `NO_ACTIVE_PRACTICE`, as they read `ITEM_NOT_VISIBLE` of an event.
+- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires.
 - `COMMIT_AUTHOR_UNKNOWN`: a commit of the pinned range names a person who is no known user of the provider. It says nothing about any person's AI choice. The event keeps this reason if it expires.
 - `COMMITS_UNREADABLE`: the server could not read the commits of the pinned range. The event keeps this reason if it expires.
 
@@ -408,8 +410,6 @@ Give it one conclusion and a fixed `work.reason.*` label in both `copy/mentoring
 `WorkReasonCatalogTest` checks the codes and both catalogs.
 A wait that has a retry time has no conclusion.
 
-Select the code that the reader may see before you look up its label.
-For example, staff see `NOT_SENT_AGAIN` for several reasons that could otherwise disclose a person's response or settings.
 The catalog grants no access to the underlying decision.
 
 | Term                           | Meaning                                                                                                   | Identifier                     |
@@ -428,11 +428,9 @@ The catalog grants no access to the underlying decision.
 | **Generation floor** | The highest generation a restored copy lane has observed on its provider target, including drafts. See [The restore barrier](./outbox.mdx#the-restore-barrier). | WorkCopyGenerations.raiseFloor |
 | **Unprovable** | A restore check ends the action as uncertain because it cannot prove the effect. The action records the reason and does not send. | CheckResult.Unprovable, RESTORE_UNPROVEN |
 | **Uncertainty resolution** | What lets later sends to the same work pass an uncertain write. Readback found the copy (`FOUND`) or proved it absent (`ABSENT`), or the feedback of the write was deleted (`ERASED`). | agent_action.uncertainty_resolution, UncertaintyResolution |
-| **Reply coverage** | The record of which Slack post answers a question, by the source key of the question. A source has at most one covering post. A failure line, a receipt and the app pointer cover nothing. | reply_coverage, ReplyCoverage |
-| **Already answered** | The end of a mentor request whose question another Slack post already answers. The request posts no answer of its own, and its attempt does not run or posts nothing. | ALREADY_ANSWERED |
 | **Provider refused** | The end of a mentor request whose model provider refused its call with a final client error. An example is a revoked key. The request fails at once, and its attempt makes no claim about the work. It is not **Provider unavailable**: there, the provider did not answer, or limited the rate. | PROVIDER_REFUSED |
 | **Model assignment**           | A workspace's choice of a model for an execution purpose and AI tier.                                     | workspace model configuration  |
-| **Source contract**            | The definition of a source's identity, meaning, capture facts and permitted uses. A version can accept the pins of earlier versions: [Compatible earlier versions](./item-source-contract.mdx#compatible-earlier-versions) owns the rule. | reads.contract                 |
+| **Source contract**            | The definition of a source's identity, meaning, capture facts and permitted uses. |                                |
 | **Source kind**                | A stable name for a logical source of captured material.                                                  | SourceKind                     |
 | **Capture**                    | The authorized collection of material and its explicit source facts for a review.                         | capture stage                  |
 | **Writer** | A person who wrote the work or a comment that an attempt captured, or a committer of the work. Before each call to the AI, a review checks the AI choice of its writers. A person whom the capture only names is not a writer. | writers of the capture's receipt |

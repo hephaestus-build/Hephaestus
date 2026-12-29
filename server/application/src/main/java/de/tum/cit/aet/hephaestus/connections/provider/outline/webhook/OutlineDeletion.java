@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
@@ -14,8 +14,7 @@ import tools.jackson.databind.JsonNode;
  * @param at when it happened: the last change of a document, or the time of the delivery for a collection. {@code null}
  *     only for a collection whose delivery has no time.
  */
-record OutlineDeletion(
-        OutlineEventType type, String id, @Nullable Instant at) {
+record OutlineDeletion(Resource type, String id, @Nullable Instant at) {
     /**
      * The deletion in a verified delivery. Empty for another event, and for a document that the delivery does not show as
      * deleted at a time. Outline describes a document as it is when it sends the delivery, so one that was restored since
@@ -26,13 +25,13 @@ record OutlineDeletion(
         JsonNode payload = delivery.path("payload");
         String id = payload.path("id").asString("");
         if (id.isBlank()) return Optional.empty();
-        if (!OutlineEventType.reportsDeletion(event)) return Optional.empty();
-        if (!OutlineEventType.deletesDocument(event))
-            return Optional.of(new OutlineDeletion(OutlineEventType.COLLECTION, id, time(delivery.path("createdAt"))));
+        if (!Resource.reportsDeletion(event)) return Optional.empty();
+        if (!Resource.deletesDocument(event))
+            return Optional.of(new OutlineDeletion(Resource.COLLECTION, id, time(delivery.path("createdAt"))));
         JsonNode document = payload.path("model");
         if (time(document.path("deletedAt")) == null) return Optional.empty();
         return Optional.ofNullable(time(document.path("updatedAt")))
-                .map(at -> new OutlineDeletion(OutlineEventType.DOCUMENT, id, at));
+                .map(at -> new OutlineDeletion(Resource.DOCUMENT, id, at));
     }
 
     private static @Nullable Instant time(JsonNode value) {

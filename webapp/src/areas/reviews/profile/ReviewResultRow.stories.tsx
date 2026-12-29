@@ -571,8 +571,8 @@ export const NotMetEvidenceHidden = meta.story({
 export const LoadingDetail = meta.story({
 	args: { result: listedResult(detailResult), details: <ObservationDetailSkeleton /> },
 	play: async ({ canvasElement }) => {
-		const loading = canvasElement.querySelector("[data-observation-loading]");
-		await expect(loading).toHaveAttribute("aria-busy", "true");
+		const loading = canvasElement.querySelector("[aria-busy='true']");
+		await expect(loading).toHaveAttribute("aria-hidden", "true");
 		await expect(loading?.querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThan(3);
 	},
 });

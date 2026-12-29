@@ -1,4 +1,4 @@
-/** The mentor runtime: intake of verified provider events into account-owned sources, events and requests. */
+/** Admits sealed board reviews and runs their feedback attempts. */
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -75,12 +76,6 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
         String getSender();
 
         String[] getAbout();
-
-        @Nullable
-        String getAuthor();
-
-        @Nullable
-        String getProducer();
 
         @Nullable
         String getTraceContext();
@@ -216,22 +211,6 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);
 
-    /** Fills a handled row that was stored without its content. */
-    @Modifying
-    @Query(value = """
-            UPDATE provider_event SET producer = :producer, author = :author,
-                about = CASE WHEN CAST(:resource AS text) IS NULL THEN about ELSE ARRAY[CAST(:resource AS text)] END,
-                payload = :payload
-            WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
-            """, nativeQuery = true)
-    int keepHandled(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") long id,
-            @Param("producer") @Nullable String producer,
-            @Param("resource") @Nullable String resource,
-            @Param("author") @Nullable String author,
-            @Param("payload") byte[] payload);
-
     /** Queues a row that was stored as handled, with the content that its handler reads. */
     @Modifying
     @Query(value = """
@@ -249,18 +228,6 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             DELETE FROM provider_event WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
             """, nativeQuery = true)
     int deleteHandled(@Param("workspaceId") long workspaceId, @Param("id") long id);
-
-    @Query(value = """
-            SELECT author FROM provider_event
-            WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'DONE'
-              AND producer = :producer AND :resource = ANY(about) AND author IS NOT NULL
-            ORDER BY id LIMIT 1
-            """, nativeQuery = true)
-    Optional<String> handledAuthor(
-            @Param("workspaceId") long workspaceId,
-            @Param("provider") String provider,
-            @Param("producer") String producer,
-            @Param("resource") String resource);
 
     /** Bounds implicit waits such as foreign keys and unique indexes for the caller's transaction. */
     @WorkspaceAgnostic("Sets a bound of the current transaction; it reads no table")
@@ -334,7 +301,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
                       e.source_server_url AS "sourceServerUrl", CAST(e.sender AS text) AS sender, e.about AS about,
-                      e.author AS author, e.producer AS producer, CAST(e.trace_context AS text) AS "traceContext", e.payload AS payload, e.received_at AS "receivedAt",
+                      CAST(e.trace_context AS text) AS "traceContext", e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """,
             nativeQuery = true)
@@ -632,6 +599,31 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("resource") String resource,
             @Param("handledEvent") long handledEvent);
 
+    interface ContentRow {
+        long getId();
+
+        byte[] getPayload();
+    }
+
+    /** The payload of an event does not change before the event ends, so this read needs no lock. */
+    @Query(value = """
+            SELECT id, payload FROM provider_event
+            WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
+              AND EXISTS (SELECT 1 FROM unnest(CAST(:names AS text[])) name
+                          WHERE strpos(convert_from(payload, 'UTF8'), name) > 0)
+            ORDER BY id
+            """, nativeQuery = true)
+    List<ContentRow> unhandledNaming(
+            @Param("workspaceId") long workspaceId, @Param("provider") String provider, @Param("names") String[] names);
+
+    /** Ends those of the events that no server handled yet. It locks them as {@link #endAbout} does. */
+    @Modifying
+    @Query(value = UNHANDLED + " AND id IN (:ids) ORDER BY id FOR UPDATE) " + END_UNHANDLED, nativeQuery = true)
+    int endUnhandled(
+            @Param("workspaceId") long workspaceId,
+            @Param("provider") String provider,
+            @Param("ids") Collection<Long> ids);
+
     // A person erasure can reach rows of any workspace. Each bulk erasure locks events in id order.
     @Query(value = """
             DELETE FROM provider_event WHERE workspace_id = :workspaceId AND id IN (
@@ -657,14 +649,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             DELETE FROM provider_event WHERE id IN (
               SELECT id FROM provider_event
               WHERE workspace_id = :workspaceId AND provider = :provider
-                AND (state <> 'DONE' OR producer = :producer)
+                AND state <> 'DONE'
               ORDER BY id FOR UPDATE)
             RETURNING id, state, lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
-    List<ErasedRow> deleteForDisconnect(
-            @Param("workspaceId") long workspaceId,
-            @Param("provider") String provider,
-            @Param("producer") String producer);
+    List<ErasedRow> deleteForDisconnect(@Param("workspaceId") long workspaceId, @Param("provider") String provider);
 
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
     @Query(value = """
