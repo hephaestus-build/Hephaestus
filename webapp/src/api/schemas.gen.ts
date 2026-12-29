@@ -851,7 +851,7 @@ export const AdminWorkspaceViewSchema = {
 		memberCount: {
 			type: "integer",
 			format: "int32",
-			description: "Members the workspace's member list shows. Absent for 1 to 4",
+			description: "Members the workspace's member list shows",
 		},
 		ownerLogin: {
 			type: "string",
@@ -866,7 +866,16 @@ export const AdminWorkspaceViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["createdAt", "displayName", "hasOwner", "id", "status", "workspaceSlug"],
+	required: [
+		"accountLogin",
+		"createdAt",
+		"displayName",
+		"hasOwner",
+		"id",
+		"memberCount",
+		"status",
+		"workspaceSlug",
+	],
 } as const;
 
 export const AiChoiceSchema = {
@@ -4261,28 +4270,6 @@ export const CreateWorkspaceRequestSchema = {
 		},
 	},
 	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
-} as const;
-
-export const CreateWorkspaceWithoutSourceRequestSchema = {
-	type: "object",
-	properties: {
-		displayName: {
-			type: "string",
-			description: "Human-readable name of the workspace",
-			example: "My Workspace",
-			maxLength: 120,
-			minLength: 0,
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "Non-reserved lowercase ASCII DNS label. Consecutive hyphens are prohibited.",
-			example: "my-workspace",
-			maxLength: 51,
-			minLength: 3,
-			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
-		},
-	},
-	required: ["displayName", "workspaceSlug"],
 } as const;
 
 export const CurrentUserViewSchema = {
@@ -8826,10 +8813,11 @@ export const LoginProviderDependentAccountsSchema = {
 	properties: {
 		count: {
 			type: "integer",
-			format: "int32",
-			description: "active accounts with no other sign-in; absent for 1 to 4",
+			format: "int64",
+			description: "active accounts with no other sign-in",
 		},
 	},
+	required: ["count"],
 } as const;
 
 export const LoginProviderProviderTypeSchema = {
@@ -10969,17 +10957,21 @@ export const PersonDataScopeSchema = {
 
 export const PersonDataStoreSchema = {
 	type: "object",
-	description:
-		"One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much\n a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).",
+	description: "One store that the erasure covers.",
 	properties: {
 		name: {
 			type: "string",
+		},
+		records: {
+			type: "integer",
+			format: "int64",
+			description: "How many records of the person the request found in this store",
 		},
 		state: {
 			$ref: "#/components/schemas/PersonDataAdminPersonDataStoreState",
 		},
 	},
-	required: ["name", "state"],
+	required: ["name", "records", "state"],
 } as const;
 
 export const PersonDataWaitingForSchema = {
@@ -12468,17 +12460,16 @@ export const PracticeProposalSchema = {
 		kind: {
 			type: "string",
 		},
-		ownTrialId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"the caller's newest trial in that state; absent when only other admins started one",
-		},
 		slug: {
 			type: "string",
 		},
 		state: {
 			$ref: "#/components/schemas/PracticeState",
+		},
+		trialId: {
+			type: "string",
+			format: "uuid",
+			description: "the newest trial in that state, whoever started it",
 		},
 		trialState: {
 			$ref: "#/components/schemas/PracticeTrialState",
@@ -13194,7 +13185,7 @@ export const PracticeVersionStatusSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"The newest test of the same check that you started; absent when you started none",
+				"The newest test of the same check, whoever started it; absent when nobody started one",
 		},
 		needsExpectation: {
 			type: "boolean",
@@ -13362,7 +13353,7 @@ export const PracticesAcrossWorkspaceSchema = {
 		includesEarlierReviews: {
 			type: "boolean",
 			description:
-				"Whether at least 5 counted developers have a standing read only from earlier reviews, which carry no current proof",
+				"Whether a counted developer has a standing read only from earlier reviews, which carry no current proof",
 		},
 		openFeedback: {
 			$ref: "#/components/schemas/WorkspaceTile",
@@ -13381,13 +13372,12 @@ export const PracticesAcrossWorkspaceTilesSchema = {
 		includesEarlierReviews: {
 			type: "boolean",
 			description:
-				"Whether at least 5 developers counted in the window have a standing read only from earlier reviews",
+				"Whether a developer counted in the window has a standing read only from earlier reviews",
 		},
 		peopleWithAStandingInWindow: {
-			type: ["null", "integer"],
+			type: "integer",
 			format: "int32",
-			description:
-				"Developers with a standing in the window, the developers the tiles compare. Null for 1 to 4",
+			description: "Developers with a standing in the window, the developers the tiles compare",
 		},
 		practicesGoingWell: {
 			$ref: "#/components/schemas/WorkspaceTile",
@@ -13700,6 +13690,10 @@ export const ProblemDetailSchema = {
 			format: "int64",
 		},
 		minPeople: {
+			type: "integer",
+			format: "int32",
+		},
+		people: {
 			type: "integer",
 			format: "int32",
 		},
@@ -14860,7 +14854,7 @@ export const PublicUsageFiguresSchema = {
 		},
 		reviewedPeople: {
 			type: "integer",
-			format: "int32",
+			format: "int64",
 			description: "distinct people with an observation recorded in the period",
 		},
 		reviewedWork: {
@@ -17002,7 +16996,7 @@ export const ReviewChangeSchema = {
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.",
 	examples: ["SHOWN", "HIDDEN"],
 } as const;
 
@@ -17247,6 +17241,20 @@ export const ReviewDetailSchema = {
 				},
 			],
 		},
+		requestedBy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/AccountRef",
+					description:
+						"Who requested the review. Null for a review that no person requested, and after the erasure of the person",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Who requested the review. Null for a review that no person requested, and after the erasure of the person",
+		},
 		results: {
 			anyOf: [
 				{
@@ -17346,6 +17354,7 @@ export const ReviewDetailSchema = {
 		"origin",
 		"practices",
 		"progress",
+		"requestedBy",
 		"results",
 		"runtime",
 		"sealedAt",
@@ -17422,14 +17431,14 @@ export const ReviewFeedbackSchema = {
 				{
 					$ref: "#/components/schemas/ReviewPerson",
 					description:
-						"The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)",
+						"The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)",
+				"The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member",
 		},
 		replacesId: {
 			type: ["string", "null"],
@@ -17611,14 +17620,14 @@ export const ReviewFeedbackDetailSchema = {
 				{
 					$ref: "#/components/schemas/ReviewPerson",
 					description:
-						"The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)",
+						"The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The developer of feedback on the work, which names them as the work does. Null for feedback on a practice page or in a conversation (ADR 0125)",
+				"The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member",
 		},
 		replacesId: {
 			type: ["string", "null"],
@@ -21011,23 +21020,12 @@ export const ScanAvailabilitySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
-		repositoryVisibility: {
-			$ref: "#/components/schemas/ScanRepositoryVisibility",
-			description:
-				"Whether the scanned repository is public, as Hephaestus last recorded it and a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).",
-		},
 		withheldProofPairs: {
 			type: "integer",
 			format: "int32",
 		},
 	},
-	required: [
-		"expired",
-		"expiredProofPairs",
-		"rawRetentionEndsAt",
-		"repositoryVisibility",
-		"withheldProofPairs",
-	],
+	required: ["expired", "expiredProofPairs", "rawRetentionEndsAt", "withheldProofPairs"],
 } as const;
 
 export const ScanCountsSchema = {
@@ -21400,11 +21398,6 @@ export const ScanReportProblemSchema = {
 		"problem",
 		"resultId",
 	],
-} as const;
-
-export const ScanRepositoryVisibilitySchema = {
-	type: "string",
-	enum: ["PUBLIC", "NOT_PUBLIC", "UNCONFIRMED"],
 } as const;
 
 export const ScopeEvidenceSchema = {
@@ -24379,6 +24372,7 @@ export const WorkspaceSchema = {
 		},
 	},
 	required: [
+		"accountLogin",
 		"boardReviewsEnabled",
 		"createdAt",
 		"displayName",
@@ -24510,45 +24504,6 @@ export const WorkspaceGroupSplitSchema = {
 	],
 } as const;
 
-export const WorkspaceJoinLinkSchema = {
-	type: "object",
-	properties: {
-		available: {
-			type: "boolean",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		token: {
-			type: "string",
-		},
-	},
-	required: ["available"],
-} as const;
-
-export const WorkspaceJoinPreviewSchema = {
-	type: "object",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["displayName", "workspaceSlug"],
-} as const;
-
-export const WorkspaceJoinRequestSchema = {
-	type: "object",
-	properties: {
-		token: {
-			type: "string",
-		},
-	},
-} as const;
-
 export const WorkspaceListItemSchema = {
 	type: "object",
 	description: "Summary information about a workspace for list views",
@@ -24632,6 +24587,7 @@ export const WorkspaceListItemSchema = {
 		},
 	},
 	required: [
+		"accountLogin",
 		"createdAt",
 		"displayName",
 		"id",
@@ -25422,13 +25378,12 @@ export const WorkspaceSlackPreferencesSchema = {
 export const WorkspaceSplitSchema = {
 	type: "object",
 	description:
-		"How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total. A split with a part of 1 to 4, or with every developer in one part, shows only its total",
+		"How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total.",
 	properties: {
 		noneYet: {
-			type: ["null", "integer"],
+			type: "integer",
 			format: "int32",
-			description:
-				"Developers the page counts who have no verdict here. Null when the split shows only its total",
+			description: "Developers the page counts who have no verdict here",
 		},
 		parts: {
 			type: "array",
@@ -25439,10 +25394,10 @@ export const WorkspaceSplitSchema = {
 			},
 		},
 		people: {
-			type: ["null", "integer"],
+			type: "integer",
 			format: "int32",
 			description:
-				"Every developer the split counts, the parts and none yet together, the reader included when counted. Null for 1 to 4",
+				"Every developer the split counts, the parts and none yet together, the reader included when counted",
 		},
 	},
 	required: ["noneYet", "parts", "people"],
@@ -25453,10 +25408,9 @@ export const WorkspaceSplitPartSchema = {
 	description: "The developers at one verdict in a split",
 	properties: {
 		people: {
-			type: ["null", "integer"],
+			type: "integer",
 			format: "int32",
-			description:
-				"Developers at the verdict, the reader included when counted. Null when the split shows only its total",
+			description: "Developers at the verdict, the reader included when counted",
 		},
 		standing: {
 			$ref: "#/components/schemas/WorkspaceSplitsVerdict",
@@ -25498,14 +25452,14 @@ export const WorkspaceTileSchema = {
 				{
 					$ref: "#/components/schemas/WorkspaceRange",
 					description:
-						"The workspace's middle half; absent while fewer than 5 other developers are counted, or when its ends meet",
+						"The middle half of the other developers counted. Null without another developer, and for a figure without a range",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The workspace's middle half; absent while fewer than 5 other developers are counted, or when its ends meet",
+				"The middle half of the other developers counted. Null without another developer, and for a figure without a range",
 		},
 		yours: {
 			type: "integer",

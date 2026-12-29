@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ItemTraceDTO;
@@ -32,7 +31,7 @@ public class ItemTraceController {
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getItemTrace", summary = "Trace reviews of an item")
     public ItemTraceDTO trace(WorkspaceContext ws, @PathVariable long itemId) {
-        return query.trace(ws.id(), itemId, SecurityUtils.getCurrentAccountId().orElseThrow());
+        return query.trace(ws.id(), itemId);
     }
 
     @GetMapping("/{itemId}/own-trace")

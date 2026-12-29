@@ -4,7 +4,7 @@ import type { FeedbackCopy } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
-import { PRIVATE_FEEDBACK_TEXT, reviewFeedbackDetail } from "./fixtures";
+import { reviewFeedbackDetail } from "./fixtures";
 import { ReviewPackage } from "./ReviewPackage";
 
 const longPath =
@@ -84,21 +84,14 @@ export const ExactSummaryAndInlinePackage = meta.story({
 	},
 });
 
-export const PrivatePlaceNeverShown = meta.story({
-	args: {
-		feedback: {
-			...feedback,
-			destination: "PRACTICE_PAGE",
-			copies: copies.map((each) => ({ ...each, body: PRIVATE_FEEDBACK_TEXT })),
-		},
-	},
+/** The words of a conversation are never drawn, also when the caller supplies them. */
+export const ForConversation = meta.story({
+	args: { feedback: { ...feedback, destination: "CONVERSATION" } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/written for the developer’s own practice pages and is withheld/u),
+			canvas.getByText("Hephaestus raises this in a conversation with the developer."),
 		).toBeVisible();
-		await expect(canvas.queryByText(PRIVATE_FEEDBACK_TEXT)).toBeNull();
-		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 		await expect(canvas.queryByText(longPath)).toBeNull();
 	},
 });

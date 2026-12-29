@@ -33,7 +33,7 @@ function scopeNotes(count: number, { timeZone, coverage }: WorkLogMarkdownOption
 	const incomplete = coverage.totalRepositories - coverage.completeRepositories;
 	return [
 		`${itemCount(count)}. Days are in ${timeZone} time.`,
-		"Only repositories that every member may read are included.",
+		"Only repositories that you may read are included.",
 		...(incomplete > 0
 			? [
 					`The history of ${incomplete} of ${coverage.totalRepositories} repositories is not complete yet, so work can be missing.`,

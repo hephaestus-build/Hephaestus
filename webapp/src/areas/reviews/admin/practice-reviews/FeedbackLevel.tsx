@@ -81,7 +81,7 @@ import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
-import { FeedbackPerson } from "./ReviewPerson";
+import { ReviewPerson } from "./ReviewPerson";
 
 type FeedbackRecord = ReviewFeedbackDetail;
 
@@ -109,7 +109,7 @@ function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
 
 /**
  * Who the feedback is for and where it goes, in the words of its row on the Feedback list. Never
- * its text: "What it says" shows that once, and the text can be private to the developer or hidden.
+ * its text: "What it says" shows that once.
  */
 function feedbackTitle(feedback: FeedbackRecord): string {
 	const where = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label;
@@ -269,7 +269,7 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Developer">
-				<FeedbackPerson person={feedback.person} />
+				<ReviewPerson person={feedback.person} />
 			</DescriptionListRow>
 			<DescriptionListRow label="Destination">
 				<FeedbackLocationLabel feedback={feedback} />

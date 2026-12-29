@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
@@ -31,9 +30,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -128,12 +125,9 @@ class ListReviewsTool implements McpTool {
                 input.sort(),
                 input.queueState());
         Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
-        // A trial is listed only for the admin who started it (ADR 0118).
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
-                SecurityUtils.getCurrentAccountId()
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)),
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
         return McpTools.result(
                 new Result(found.getContent().stream().map(ListReviewsTool::row).toList(), page, found.hasNext()));
