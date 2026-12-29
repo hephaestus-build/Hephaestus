@@ -155,7 +155,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                scenario.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+                scenario.workspace(), connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
         var pull = new PullRequest();
         pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setNativeId(scenario.item().getId());
@@ -169,8 +169,10 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefName("topic");
         pull.setHeadRefOid("a".repeat(40));
         pull = pulls.saveAndFlush(pull);
-        var parent = index.upsert(new ItemRegistration(
-                scenario.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var parent = index.importRoot(
+                new ItemRegistration(
+                        scenario.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                connection.getId());
         var item = index.upsert(new ItemRegistration(
                 parent.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
         String path = "/practices/items/" + item.itemId() + "/facts";

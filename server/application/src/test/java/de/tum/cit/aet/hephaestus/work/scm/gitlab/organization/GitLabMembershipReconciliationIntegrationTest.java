@@ -900,16 +900,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         repository.setNameWithOwner(project);
         repository.setDefaultBranch("main");
         repository = repositories.saveAndFlush(repository);
-        long repositoryItemId = itemWriter
-                .upsert(new ItemRegistration(
-                        workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null))
-                .itemId();
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNameWithOwner(project);
-        monitor.setNativeId(7002L);
-        monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, project, repository.getNativeId());
         monitors.save(monitor);
+        long repositoryItemId = itemWriter
+                .importRoot(
+                        new ItemRegistration(
+                                workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                        monitor.getConnectionId())
+                .itemId();
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),

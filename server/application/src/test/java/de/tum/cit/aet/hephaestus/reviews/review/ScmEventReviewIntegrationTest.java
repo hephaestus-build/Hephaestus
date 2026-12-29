@@ -4875,8 +4875,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
                 other.workspace(), repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
-        var holder = writer.upsert(new ItemRegistration(
-                other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var holder = writer.importRoot(
+                new ItemRegistration(
+                        other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                monitor.getConnectionId());
         var otherItem = writer.upsert(new ItemRegistration(
                 other.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
         publish(prepared);
@@ -6344,12 +6346,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefOid("b".repeat(40));
         pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
-        var holder = writer.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.REPOSITORY,
-                fixture.repository().getId(),
-                null,
-                null));
+        var holder = repositoryItem(fixture);
         var ref = writer.upsert(new ItemRegistration(
                 workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
         var context = new EventContext(
@@ -6452,12 +6449,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
-        var holder = writer.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.REPOSITORY,
-                fixture.repository().getId(),
-                null,
-                null));
+        var holder = repositoryItem(fixture);
         var ref = writer.upsert(new ItemRegistration(
                 workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
         var context = new EventContext(
@@ -8514,8 +8506,20 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         monitors.saveAndFlush(monitor);
         var author = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), slug + "-author", provider));
-        return new Fixture(workspace, provider, repository, author);
+        return new Fixture(workspace, provider, repository, author, monitor.getConnectionId());
     }
 
-    private record Fixture(Workspace workspace, IdentityProvider provider, Repository repository, User author) {}
+    private ItemRef repositoryItem(Fixture fixture) {
+        return writer.importRoot(
+                new ItemRegistration(
+                        fixture.workspace().getId(),
+                        ScmItemEvents.REPOSITORY,
+                        fixture.repository().getId(),
+                        null,
+                        null),
+                fixture.connectionId());
+    }
+
+    private record Fixture(
+            Workspace workspace, IdentityProvider provider, Repository repository, User author, long connectionId) {}
 }
