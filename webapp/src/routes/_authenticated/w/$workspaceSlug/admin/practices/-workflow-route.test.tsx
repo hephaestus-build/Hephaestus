@@ -479,10 +479,13 @@ it("hides the test badge when the current version needs no test", async () => {
 	expect(screen.queryByText("No test needed")).toBeNull();
 });
 
+const firstReview = "eb9bd961-eb92-481b-91ec-f70660d624f8";
+const secondReview = "36e1bef3-faf0-4b15-a1a6-46767c6d7588";
 const casesPath = "*/workspaces/acme/practice-trials/cases";
 const comparisons = "*/workspaces/acme/practice-trials/comparisons";
 const saved = {
-	caseRef: "case-1",
+	caseRef: "d3fc83ad-b145-4807-a2d8-cac5ad659477",
+	practiceId: practice.id,
 	itemId: "52",
 	itemVersion: "d543a2f",
 	capturedAt: "2026-01-01T00:00:00Z",
@@ -531,12 +534,12 @@ function savingWork() {
 			rows = [saved];
 			return HttpResponse.json(saved, { status: 201 });
 		}),
-		http.put(`${casesPath}/case-1/note`, async ({ request }) => {
+		http.put(`${casesPath}/${saved.caseRef}/note`, async ({ request }) => {
 			writes.push(await request.json());
 			rows = [{ ...saved, note: "Revised answer" }];
 			return HttpResponse.json(rows[0]);
 		}),
-		http.delete(`${casesPath}/case-1`, () => {
+		http.delete(`${casesPath}/${saved.caseRef}`, () => {
 			rows = [];
 			return new HttpResponse(null, { status: 204 });
 		}),
@@ -577,19 +580,19 @@ function runningTest() {
 	const starts: unknown[] = [];
 	const keys: (string | null)[] = [];
 	let cancelled = false;
-	const step = reviewStep("answer", { id: "s1" });
+	const step = reviewStep("answer", { id: "ab116621-f579-4880-9da2-b9035870587b" });
 	const denied = reviewStep("read", {
-		id: "s2",
+		id: "dad14e18-ee0c-4c7f-afb8-bc334d24ef71",
 		kind: "READ",
 		state: "FAILED",
 		reason: "READ_DENIED",
 	});
-	const steps = "*/workspaces/acme/practices/reviews/review-1/steps";
+	const steps = `*/workspaces/acme/practices/reviews/${firstReview}/steps`;
 	server.use(
 		http.get(steps, () =>
-			HttpResponse.json({ reviewId: "review-1", contentState: "SHOWN", steps: [step, denied] }),
+			HttpResponse.json({ reviewId: firstReview, contentState: "SHOWN", steps: [step, denied] }),
 		),
-		http.get(`${steps}/s1`, () =>
+		http.get(`${steps}/${step.id}`, () =>
 			HttpResponse.json({
 				step,
 				output: { answer: "A stored answer" },
@@ -614,7 +617,7 @@ function runningTest() {
 			return starts.length === 1
 				? HttpResponse.json({ status: 503, detail: "Try the same start again." }, { status: 503 })
 				: HttpResponse.json(
-						{ comparisonId: "00000000-0000-4000-8000-000000000001", reviewIds: ["review-1"] },
+						{ comparisonId: "00000000-0000-4000-8000-000000000001", reviewIds: [firstReview] },
 						{ status: 202 },
 					);
 		}),
@@ -625,7 +628,7 @@ function runningTest() {
 				startedAt: "2026-01-03T00:00:00Z",
 				tests: [
 					{
-						reviewId: "review-1",
+						reviewId: firstReview,
 						practiceVersionId: draft.id,
 						version: 2,
 						state: cancelled ? "incomplete" : "running",
@@ -634,7 +637,7 @@ function runningTest() {
 				],
 			}),
 		),
-		http.post("*/workspaces/acme/practices/reviews/review-1/cancel", () => {
+		http.post(`*/workspaces/acme/practices/reviews/${firstReview}/cancel`, () => {
 			cancelled = true;
 			return new HttpResponse(null, { status: 204 });
 		}),
@@ -665,7 +668,7 @@ it("follows an empty page, repeats a failed start with the same key, then cancel
 	expect(keys[1]).toBe(keys[0]);
 });
 const answered = {
-	reviewId: "review-1",
+	reviewId: firstReview,
 	practiceVersionId: current.id,
 	version: 1,
 	model: "Used model",
@@ -680,7 +683,7 @@ const answered = {
 };
 const stillRunning = {
 	...answered,
-	reviewId: "review-2",
+	reviewId: secondReview,
 	practiceVersionId: draft.id,
 	version: 2,
 	state: "running",
@@ -695,7 +698,7 @@ it("shows one result for each version side by side and hides the report if acces
 			HttpResponse.json(
 				{
 					comparisonId: "00000000-0000-4000-8000-000000000002",
-					reviewIds: ["review-1", "review-2"],
+					reviewIds: [firstReview, secondReview],
 				},
 				{ status: 202 },
 			),
@@ -708,7 +711,7 @@ it("shows one result for each version side by side and hides the report if acces
 				tests: [answered, stillRunning],
 			}),
 		),
-		http.post("*/workspaces/acme/practices/reviews/review-2/cancel", () => {
+		http.post(`*/workspaces/acme/practices/reviews/${secondReview}/cancel`, () => {
 			rows = [];
 			return HttpResponse.json({ status: 404, detail: "another admin" }, { status: 404 });
 		}),

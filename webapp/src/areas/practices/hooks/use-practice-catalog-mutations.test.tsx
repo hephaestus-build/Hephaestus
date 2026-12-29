@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import {
 	deletePracticeGroupMutation,
@@ -35,8 +36,14 @@ vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
 });
 
 const WORKSPACE = "acme";
-const queryKey = listAdminPracticePagesQueryKey({ path: { workspaceSlug: WORKSPACE } });
-const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug: WORKSPACE } });
+const queryKey = listAdminPracticePagesQueryKey({
+	path: { workspaceSlug: WORKSPACE },
+	...inlinePasskey,
+});
+const groupsQueryKey = listPracticeGroupsQueryKey({
+	path: { workspaceSlug: WORKSPACE },
+	...inlinePasskey,
+});
 const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({
 	path: { workspaceSlug: WORKSPACE },
 });

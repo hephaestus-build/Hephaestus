@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
+import { toast } from "@/lib/toast";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
@@ -111,6 +112,7 @@ describe("deleting from the practice catalog", () => {
 	it("requires a fresh confirmation with the new tag after a group changes", async () => {
 		const group = wireGroup("delivery", "Delivery", { etag: '"first"' });
 		const replies = [412, 204];
+		const stale = vi.spyOn(toast, "error");
 		const tags: (string | null)[] = [];
 		server.use(
 			http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json([group])),
@@ -122,10 +124,8 @@ describe("deleting from the practice catalog", () => {
 		);
 		const client = renderRouteAt(manage);
 		await confirmDeletion();
-		await screen.findByText(
-			"This group changed. Check it before you delete it.",
-			{},
-			ROUTE_RENDER_WAIT,
+		await waitFor(() =>
+			expect(stale).toHaveBeenCalledWith("This group changed. Check it before you delete it."),
 		);
 		await waitFor(() => expect(client.isFetching()).toBe(0));
 		expect(tags).toStrictEqual(['"first"']);
@@ -224,6 +224,7 @@ describe("practice catalog route", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Order practices" }, ROUTE_RENDER_WAIT),
 		);
+		const refused = vi.spyOn(toast, "error");
 		const handleName = { name: "Reorder Small changes" };
 		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
 		const deliveryPanel = handle.closest("[data-slot=accordion-panel]");
@@ -260,8 +261,10 @@ describe("practice catalog route", () => {
 			reply.resolve();
 		}
 
-		await screen.findByText("Couldn’t move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
-		const restoredHandle = inDelivery.getByRole("button", handleName);
+		await waitFor(() =>
+			expect(refused).toHaveBeenCalledWith("Couldn’t move the practice. Try again."),
+		);
+		const restoredHandle = await inDelivery.findByRole("button", handleName);
 		expect(inQuality.queryByRole("button", handleName)).toBeNull();
 		expect(restoredHandle.closest("[data-moving]")).toBeNull();
 
