@@ -21,6 +21,8 @@ erDiagram
         JSONB dependencies "NOT NULL"
         VARCHAR(4000) note
         TIMESTAMPTZ note_edited_at
+        VARCHAR(32) expected_outcome
+        TIMESTAMPTZ expected_at
     }
 
     CalibrationFile {

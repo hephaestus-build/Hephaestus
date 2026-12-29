@@ -110,6 +110,7 @@ export { checkResearchRemovals } from "./sdk/checkResearchRemovals.gen.js";
 export { claimGitHubInstallation } from "./sdk/claimGitHubInstallation.gen.js";
 export { clearConversationVote } from "./sdk/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponse } from "./sdk/clearOwnFeedbackResponse.gen.js";
+export { clearPracticeCaseExpected } from "./sdk/clearPracticeCaseExpected.gen.js";
 export { closeResearchDisclosure } from "./sdk/closeResearchDisclosure.gen.js";
 export { completeFirstLoginConsent } from "./sdk/completeFirstLoginConsent.gen.js";
 export { confirmPersonalAiScope } from "./sdk/confirmPersonalAiScope.gen.js";
@@ -426,6 +427,7 @@ export { setMentoringPlanAudience } from "./sdk/setMentoringPlanAudience.gen.js"
 export { setMentoringPlanContact } from "./sdk/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatus } from "./sdk/setMentoringPlanStatus.gen.js";
 export { setOwnMilestone } from "./sdk/setOwnMilestone.gen.js";
+export { setPracticeCaseExpected } from "./sdk/setPracticeCaseExpected.gen.js";
 export { setPracticeFeedbackMode } from "./sdk/setPracticeFeedbackMode.gen.js";
 export { setPracticeState } from "./sdk/setPracticeState.gen.js";
 export { setReviewScheduleEnabled } from "./sdk/setReviewScheduleEnabled.gen.js";

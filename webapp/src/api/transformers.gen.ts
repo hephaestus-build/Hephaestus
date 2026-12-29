@@ -46,6 +46,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	ClearPracticeCaseExpectedResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -221,6 +222,7 @@ import type {
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
 	SetOwnMilestoneResponse,
+	SetPracticeCaseExpectedResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
@@ -2669,8 +2671,16 @@ export const startPracticeTrialResponseTransformer = async (
 	return data;
 };
 
+const expectedAnswerSchemaResponseTransformer = (data: any) => {
+	data.setAt = new Date(data.setAt);
+	return data;
+};
+
 const savedCaseSchemaResponseTransformer = (data: any) => {
 	data.capturedAt = new Date(data.capturedAt);
+	if (data.expected) {
+		data.expected = expectedAnswerSchemaResponseTransformer(data.expected);
+	}
 	data.expiresAt = new Date(data.expiresAt);
 	if (data.noteEditedAt) {
 		data.noteEditedAt = new Date(data.noteEditedAt);
@@ -2693,6 +2703,20 @@ export const listPracticeCasesResponseTransformer = async (
 export const savePracticeCaseResponseTransformer = async (
 	data: any,
 ): Promise<SavePracticeCaseResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<ClearPracticeCaseExpectedResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeCaseExpectedResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };

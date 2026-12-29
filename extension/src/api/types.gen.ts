@@ -2631,6 +2631,16 @@ export type EvidencePlace = {
 	startLine: null | number;
 };
 
+export type ExpectedAnswer = {
+	outcome: ResultOutcome;
+	setAt: string;
+	setByAccountId: null | number;
+};
+
+export type ExpectedAnswerRequest = {
+	outcome: ResultOutcome;
+};
+
 /**
  * Acknowledgement returned when a data export is requested.
  */
@@ -9569,6 +9579,7 @@ export type SavePracticeDraftRequest = {
 export type SavedCase = {
 	capturedAt: string;
 	caseRef: string;
+	expected: ExpectedAnswer | null;
 	expiresAt: string;
 	itemId: string;
 	itemVersion: string;
@@ -25829,6 +25840,80 @@ export type DeletePracticeCaseResponses = {
 
 export type DeletePracticeCaseResponse =
 	DeletePracticeCaseResponses[keyof DeletePracticeCaseResponses];
+
+export type ClearPracticeCaseExpectedData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
+};
+
+export type ClearPracticeCaseExpectedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearPracticeCaseExpectedError =
+	ClearPracticeCaseExpectedErrors[keyof ClearPracticeCaseExpectedErrors];
+
+export type ClearPracticeCaseExpectedResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type ClearPracticeCaseExpectedResponse =
+	ClearPracticeCaseExpectedResponses[keyof ClearPracticeCaseExpectedResponses];
+
+export type SetPracticeCaseExpectedData = {
+	body: ExpectedAnswerRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
+};
+
+export type SetPracticeCaseExpectedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPracticeCaseExpectedError =
+	SetPracticeCaseExpectedErrors[keyof SetPracticeCaseExpectedErrors];
+
+export type SetPracticeCaseExpectedResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type SetPracticeCaseExpectedResponse =
+	SetPracticeCaseExpectedResponses[keyof SetPracticeCaseExpectedResponses];
 
 export type EditPracticeCaseNoteData = {
 	body: CaseNote;
