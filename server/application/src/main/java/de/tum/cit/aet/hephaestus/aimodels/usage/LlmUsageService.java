@@ -57,6 +57,26 @@ public class LlmUsageService {
     }
 
     @Transactional(readOnly = true)
+    public MentoringUsageDTO mentoring(long workspaceId, TimeRange range, boolean partialHistory) {
+        var rows = usageRepository.mentoringUsage(workspaceId, range.from(), range.to()).stream()
+                .map(row -> new MentoringUsageDTO.Row(
+                        row.getPerson(),
+                        row.getAfterReview(),
+                        row.getRuns(),
+                        row.getTokens(),
+                        row.getConfirmedUsd(),
+                        row.getUnmeasured(),
+                        row.getLastRun()))
+                .toList();
+        var total = new MentoringUsageDTO.Total(
+                rows.stream().mapToLong(MentoringUsageDTO.Row::runs).sum(),
+                rows.stream().mapToLong(MentoringUsageDTO.Row::tokens).sum(),
+                rows.stream().map(MentoringUsageDTO.Row::confirmedUsd).reduce(BigDecimal.ZERO, BigDecimal::add),
+                rows.stream().mapToLong(MentoringUsageDTO.Row::unmeasured).sum());
+        return new MentoringUsageDTO(partialHistory, rows, total);
+    }
+
+    @Transactional(readOnly = true)
     public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory, boolean hourly) {
         var models =
                 usageRepository.periodModels(workspaceId, range.from(), range.to(), hourly ? "hour" : "day").stream()

@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
@@ -15,6 +18,8 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -27,11 +32,13 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +51,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
 class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -154,15 +162,172 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody(Void.class);
     }
 
+    @Autowired
+    private AgentRuns runs;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SqlRequestTrace requests;
+
+    @Autowired
+    private QueryPlans plans;
+
     @Test
+    @WithAdminUser
+    void shouldGroupMentoringCallsByAccountWithoutReadingConversationContent() {
+        var workspace = setupWorkspaceWithAdmin("usage-people");
+        var turn = usageTurn(workspace, "Zoe");
+        var event = seedEvent(workspace, "CONVERSATION_TURN", "1.25", PREVIOUS, 3, turn);
+        event.setCacheReadTokens(25);
+        event.setCacheWriteTokens(15);
+        event.setReasoningTokens(7);
+        usageRepository.save(event);
+        String period = "?from=" + PREVIOUS.atDay(3) + "T00:00:00Z&to=" + PREVIOUS.atDay(4) + "T00:00:00Z";
+        String base = "/workspaces/" + workspace.getWorkspaceSlug() + "/llm/usage/";
+        String url = base + "mentoring" + period;
+        var small = requests.measure(
+                webTestClient,
+                client -> client.get()
+                        .uri(url)
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.rows.length()")
+                        .isEqualTo(1));
+        seedEvent(workspace, "CONVERSATION_TURN", "0.75", PREVIOUS, 3, turn);
+        seedEvent(workspace, "CONVERSATION_TURN", "0.50", PREVIOUS, 3, usageTurn(workspace, "Ada"));
+        seedEvent(workspace, "MENTOR_ATTEMPT", "1.00", PREVIOUS, 3);
+        seedUnpricedEvent(workspace, "CONVERSATION_TURN", PREVIOUS, 3);
+        seedEvent(workspace, "CONVERSATION_TURN", "8.00", PREVIOUS, 4);
+        seedEvent(workspace, "PRACTICE_REVIEW", "9.00", PREVIOUS, 3);
+
+        var larger = requests.measure(
+                webTestClient,
+                client -> client.get()
+                        .uri(url)
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.total.confirmedUsd")
+                        .isEqualTo(3.5)
+                        .jsonPath("$.total.runs")
+                        .isEqualTo(4)
+                        .jsonPath("$.total.unmeasured")
+                        .isEqualTo(1)
+                        .jsonPath("$.rows.length()")
+                        .isEqualTo(4)
+                        .jsonPath("$.rows[0].person")
+                        .isEqualTo("Ada")
+                        .jsonPath("$.rows[1].person")
+                        .isEqualTo("Zoe")
+                        .jsonPath("$.rows[1].runs")
+                        .isEqualTo(1)
+                        .jsonPath("$.rows[1].tokens")
+                        .isEqualTo(280)
+                        .jsonPath("$.rows[1].confirmedUsd")
+                        .isEqualTo(2)
+                        .jsonPath("$.rows[1].lastRun")
+                        .isEqualTo(PREVIOUS.atDay(3) + "T01:00:00Z")
+                        .jsonPath("$.rows[2].person")
+                        .doesNotExist()
+                        .jsonPath("$.rows[2].unmeasured")
+                        .isEqualTo(1)
+                        .jsonPath("$.rows[3].afterReview")
+                        .isEqualTo(true)
+                        .jsonPath("$.rows[3].person")
+                        .doesNotExist()
+                        .jsonPath("$.rows[3].confirmedUsd")
+                        .isEqualTo(1)
+                        .returnResult());
+        assertThat(new String(Objects.requireNonNull(larger.value().getResponseBody()), StandardCharsets.UTF_8))
+                .doesNotContain("private-question", turn.toString(), "accountId", "conversationId");
+        assertThat(larger.statements()).isEqualTo(small.statements()).isLessThanOrEqualTo(9);
+        assertThat(larger.sql())
+                .filteredOn(sql -> sql.contains("llm_usage_event"))
+                .hasSize(1);
+        assertThat(larger.sql()).noneMatch(sql -> sql.contains("conversation_entry"));
+        assertThat(plans.fullScans(larger.sql())).isEmpty();
+        webTestClient
+                .get()
+                .uri(base + "period" + period)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(PeriodUsageDTO.class)
+                .value(usage -> assertThat(usage.models().stream()
+                                .filter(row -> row.operation().equals("MENTORING"))
+                                .map(PeriodUsageDTO.Model::confirmedUsd)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add))
+                        .isEqualByComparingTo("3.50"));
+
+        jdbc.update(
+                "UPDATE account SET status = 'DELETED', deleted_at = now() WHERE id = (SELECT account_id FROM conversation_turn WHERE workspace_id = ? AND id = ?)",
+                workspace.getId(),
+                turn);
+        webTestClient
+                .get()
+                .uri(url)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.rows.length()")
+                .isEqualTo(3)
+                .jsonPath("$.rows[0].person")
+                .isEqualTo("Ada")
+                .jsonPath("$.rows[1].person")
+                .doesNotExist()
+                .jsonPath("$.rows[1].runs")
+                .isEqualTo(2)
+                .jsonPath("$.total.confirmedUsd")
+                .isEqualTo(3.5);
+    }
+
+    private UUID usageTurn(Workspace workspace, String name) {
+        var member = persistUser("usage-" + name);
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        long account = accountId(member);
+        var conversation = UUID.randomUUID();
+        var turn = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            var run = runs.enqueue(
+                    workspace.getId(),
+                    AgentRunKind.TURN,
+                    AgentRunBand.INTERACTIVE,
+                    "conversation:" + conversation,
+                    Duration.ofMinutes(3));
+            jdbc.update("UPDATE account SET display_name = ? WHERE id = ?", name, account);
+            jdbc.update(
+                    "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",
+                    conversation,
+                    workspace.getId(),
+                    account);
+            jdbc.update("""
+                INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,run_id,created_at)
+                VALUES (?,?,?,?,?,'QUEUED','APP',?,now())
+                """, turn, workspace.getId(), conversation, account, "private-question-" + turn, run.id());
+        });
+        return turn;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"period", "mentoring"})
     @WithMentorUser
-    void shouldRefuseModelUsageToMembers() {
+    void shouldRefuseModelUsageToMembers(String report) {
         var member = persistUser("mentor");
         var workspace = setupWorkspaceWithAdmin("period-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/llm/usage/period", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/llm/usage/{report}", workspace.getWorkspaceSlug(), report)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -178,12 +343,17 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private LlmUsageEvent seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
+        return seedEvent(workspace, type, cost, month, day, UUID.randomUUID());
+    }
+
+    private LlmUsageEvent seedEvent(
+            Workspace workspace, String type, String cost, YearMonth month, int day, UUID source) {
         LlmUsageEvent event = new LlmUsageEvent();
         event.setId(UUID.randomUUID());
         event.setWorkspaceId(workspace.getId());
         event.setJobType(type);
         event.setSourceType(sourceType(type));
-        event.setSourceId(UUID.randomUUID());
+        event.setSourceId(source);
         event.setModel("claude-sonnet-5");
         event.setInputTokens(100);
         event.setOutputTokens(20);
@@ -273,7 +443,11 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private UsageSourceType sourceType(String type) {
-        return "CONVERSATION_TURN".equals(type) ? UsageSourceType.CONVERSATION_TURN : UsageSourceType.REVIEW_JOB;
+        return switch (type) {
+            case "CONVERSATION_TURN" -> UsageSourceType.CONVERSATION_TURN;
+            case "MENTOR_ATTEMPT" -> UsageSourceType.MENTOR_ATTEMPT;
+            default -> UsageSourceType.REVIEW_JOB;
+        };
     }
 
     private void connectOwnProvider(Workspace workspace, boolean modelEnabled) {

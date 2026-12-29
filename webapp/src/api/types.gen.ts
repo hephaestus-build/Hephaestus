@@ -5092,6 +5092,38 @@ export type MentoringRunStatus =
 	| "AUTHORITY_CHANGED";
 
 /**
+ * Workspace mentoring charges by account. No account, turn or request identifiers.
+ */
+export type MentoringUsage = {
+	/**
+	 * Earlier ledger rows may have expired.
+	 */
+	partialHistory: boolean;
+	rows: Array<MentoringUsageRow>;
+	total: MentoringUsageTotal;
+};
+
+export type MentoringUsageRow = {
+	/**
+	 * Automatic feedback after a review.
+	 */
+	afterReview: boolean;
+	confirmedUsd: number;
+	lastRun: Date;
+	person?: string;
+	runs: number;
+	tokens: number;
+	unmeasured: number;
+};
+
+export type MentoringUsageTotal = {
+	confirmedUsd: number;
+	runs: number;
+	tokens: number;
+	unmeasured: number;
+};
+
+/**
  * A workspace's model assignment for one purpose
  */
 export type ModelAssignment = {
@@ -23778,6 +23810,51 @@ export type GetLlmUsageReportResponses = {
 
 export type GetLlmUsageReportResponse =
 	GetLlmUsageReportResponses[keyof GetLlmUsageReportResponses];
+
+export type GetMentoringUsageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		allTime?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/llm/usage/mentoring";
+};
+
+export type GetMentoringUsageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentoringUsageError = GetMentoringUsageErrors[keyof GetMentoringUsageErrors];
+
+export type GetMentoringUsageResponses = {
+	/**
+	 * OK
+	 */
+	200: MentoringUsage;
+};
+
+export type GetMentoringUsageResponse =
+	GetMentoringUsageResponses[keyof GetMentoringUsageResponses];
 
 export type GetPeriodUsageData = {
 	body?: never;

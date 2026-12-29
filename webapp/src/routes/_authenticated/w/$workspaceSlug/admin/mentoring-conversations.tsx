@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
 import { MentoringRuns } from "@/areas/reviews/admin/mentoring/MentoringRuns";
 import { MENTORING_RUN_STATUS } from "@/areas/reviews/admin/mentoring/run-status";
@@ -8,14 +9,18 @@ import {
 	REVIEW_RANGES,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isKnownValue } from "@/components/patterns/status/status-def";
 import { useNow } from "@/hooks/use-now";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import {
+	getMentoringUsageOptions,
 	listMentoringRunsInfiniteOptions,
 	getIntegrationCatalogOptions,
 	getRepositoriesToMonitorOptions,
@@ -194,6 +199,9 @@ function Runs({ workspaceSlug }: { workspaceSlug: string }) {
 	const setSearch = useSearchState();
 	const now = useNow();
 	const period = range === ALL_TIME ? { allTime: true } : { from: reviewRangeStart(now, range) };
+	const usageOptions = getMentoringUsageOptions({ path: { workspaceSlug }, query: period });
+	const usage = useQuery({ ...usageOptions, gcTime: 0, refetchInterval: BACKGROUND_POLL_MS });
+	useQueryReadRefusal(usageOptions.queryKey, usage.isError, usage.error);
 	const options = listMentoringRunsInfiniteOptions({
 		path: { workspaceSlug },
 		query: { ...period, status, source, size: 25 },
@@ -201,15 +209,28 @@ function Runs({ workspaceSlug }: { workspaceSlug: string }) {
 	const runs = useInfiniteQuery({
 		...options,
 		...offsetPageParams,
+		gcTime: 0,
 		refetchInterval: (query) =>
 			query.state.data?.pages.some((page) =>
 				page.content.some((row) => row.status === "QUEUED" || row.status === "RUNNING"),
 			) === true
 				? 15_000
-				: false,
+				: BACKGROUND_POLL_MS,
 	});
 	useQueryReadRefusal(options.queryKey, runs.isError, runs.error);
 	const paused = usePausedNextPage(options.queryKey, runs.fetchStatus);
+
+	// Both tables disclose names under the same permission. A later outage cannot undo a refusal.
+	const [refusal, setRefusal] = useState<{ error: unknown }>();
+	const refused = [runs, usage].find((read) => read.isError && !problemIsRetryable(read.error));
+	if (refused && refusal?.error !== refused.error) {
+		setRefusal({ error: refused.error });
+	} else if (refusal && runs.isSuccess && usage.isSuccess) {
+		setRefusal(undefined);
+	}
+	if (refusal) {
+		return <QueryErrorAlert title="Couldn’t load mentoring usage" error={refusal.error} />;
+	}
 	return (
 		<MentoringRuns
 			workspaceSlug={workspaceSlug}
@@ -217,6 +238,7 @@ function Runs({ workspaceSlug }: { workspaceSlug: string }) {
 			onChange={(next) => {
 				void setSearch((previous) => ({ ...previous, ...next }), { replace: true });
 			}}
+			usage={panelState(usage, (data) => ({ status: "ready" as const, ...data }))}
 			state={pagedListState(runs, (row) => row.id, paused)}
 		/>
 	);

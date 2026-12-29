@@ -87,6 +87,7 @@ import type {
 	GetMentoringDeliverySummaryResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMentoringUsageResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -2237,6 +2238,23 @@ export const getLlmUsageReportResponseTransformer = async (
 	data: any,
 ): Promise<GetLlmUsageReportResponse> => {
 	data = workspaceLlmUsageReportSchemaResponseTransformer(data);
+	return data;
+};
+
+const mentoringUsageRowSchemaResponseTransformer = (data: any) => {
+	data.lastRun = new Date(data.lastRun);
+	return data;
+};
+
+const mentoringUsageSchemaResponseTransformer = (data: any) => {
+	data.rows = data.rows.map((item: any) => mentoringUsageRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getMentoringUsageResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringUsageResponse> => {
+	data = mentoringUsageSchemaResponseTransformer(data);
 	return data;
 };
 

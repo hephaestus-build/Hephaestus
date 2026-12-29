@@ -816,6 +816,13 @@ export function workspaceHandlers() {
 			HttpResponse.json([]),
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/mentoring", () =>
+			HttpResponse.json({
+				rows: [],
+				partialHistory: false,
+				total: { runs: 0, tokens: 0, confirmedUsd: 0, unmeasured: 0 },
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/llm/usage/period", () =>
 			HttpResponse.json({
 				from: practiceReviewOverview.from,

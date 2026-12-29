@@ -557,6 +557,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMentoringUsageData,
+	GetMentoringUsageErrors,
+	GetMentoringUsageResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -8270,6 +8273,26 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 				},
 			],
 			url: "/workspaces/{workspaceSlug}/llm/usage",
+			...options,
+		},
+	);
+
+/**
+ * Read mentoring usage by person for whole UTC days
+ */
+export const getMentoringUsage = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringUsageData, ThrowOnError>,
+): RequestResult<GetMentoringUsageResponses, GetMentoringUsageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMentoringUsageResponses, GetMentoringUsageErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/llm/usage/mentoring",
 			...options,
 		},
 	);

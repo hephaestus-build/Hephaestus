@@ -9849,6 +9849,84 @@ export const MentoringRunStatusSchema = {
 	],
 } as const;
 
+export const MentoringUsageSchema = {
+	type: "object",
+	description: "Workspace mentoring charges by account. No account, turn or request identifiers.",
+	properties: {
+		partialHistory: {
+			type: "boolean",
+			description: "Earlier ledger rows may have expired.",
+		},
+		rows: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringUsageRow",
+			},
+		},
+		total: {
+			$ref: "#/components/schemas/MentoringUsageTotal",
+		},
+	},
+	required: ["partialHistory", "rows", "total"],
+} as const;
+
+export const MentoringUsageRowSchema = {
+	type: "object",
+	properties: {
+		afterReview: {
+			type: "boolean",
+			description: "Automatic feedback after a review.",
+		},
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		lastRun: {
+			type: "string",
+			format: "date-time",
+		},
+		person: {
+			type: "string",
+		},
+		runs: {
+			type: "integer",
+			format: "int64",
+		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["afterReview", "confirmedUsd", "lastRun", "runs", "tokens", "unmeasured"],
+} as const;
+
+export const MentoringUsageTotalSchema = {
+	type: "object",
+	properties: {
+		confirmedUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		runs: {
+			type: "integer",
+			format: "int64",
+		},
+		tokens: {
+			type: "integer",
+			format: "int64",
+		},
+		unmeasured: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["confirmedUsd", "runs", "tokens", "unmeasured"],
+} as const;
+
 export const ModelAssignmentSchema = {
 	type: "object",
 	description: "A workspace's model assignment for one purpose",

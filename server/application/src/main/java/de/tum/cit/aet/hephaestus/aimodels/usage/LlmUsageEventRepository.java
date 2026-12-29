@@ -723,13 +723,58 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     List<DailyAggregate> aggregateByDay(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    String OPERATION = " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'"
+            + " WHEN a.kind IN ('TURN','ANSWER','FEEDBACK')"
+            + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
+            + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END";
+
+    // A turn owns all its model calls, even when retention removed the run. Review costs have no asker.
+    @Query(
+            value = """
+        SELECT person.display_name AS person,
+               CASE WHEN a.kind='FEEDBACK' OR e.source_type='MENTOR_ATTEMPT' THEN true ELSE false END AS "afterReview",
+               COUNT(DISTINCT coalesce(e.run_id,e.source_id)) AS runs,
+               SUM(e.input_tokens + e.cache_read_tokens + e.cache_write_tokens + e.output_tokens) AS tokens,
+               MAX(CASE WHEN q.audience='BOARD' THEN date_trunc('day',e.occurred_at,'UTC') ELSE e.occurred_at END) AS "lastRun",
+               COALESCE(SUM(""" + CONFIRMED + "), 0) AS \"confirmedUsd\", COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
+                    + """
+               ) AS unmeasured
+        FROM llm_usage_event e
+        LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id
+        LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id
+        LEFT JOIN conversation_turn t ON t.workspace_id=e.workspace_id AND e.source_type='CONVERSATION_TURN'
+          AND t.id=e.source_id AND a.kind IS DISTINCT FROM 'FEEDBACK'
+        LEFT JOIN account person ON person.id=t.account_id AND person.deleted_at IS NULL
+        WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from AND e.occurred_at<:to AND
+        """ + OPERATION + """
+         = 'MENTORING'
+        GROUP BY 1, 2, person.id
+        ORDER BY lower(person.display_name) NULLS LAST, person.id, 2
+        """,
+            nativeQuery = true)
+    List<MentoringUsage> mentoringUsage(long workspaceId, Instant from, Instant to);
+
+    interface MentoringUsage {
+        @Nullable
+        String getPerson();
+
+        boolean getAfterReview();
+
+        long getRuns();
+
+        long getTokens();
+
+        Instant getLastRun();
+
+        BigDecimal getConfirmedUsd();
+
+        long getUnmeasured();
+    }
+
     @Query(
             value = "SELECT e.funding_source AS funding, e.model AS model, date_trunc("
                     + "CASE WHEN q.audience='BOARD' THEN 'day' ELSE :unit END, e.occurred_at, 'UTC') AS day,"
-                    + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'"
-                    + " WHEN a.kind IN ('TURN','ANSWER','FEEDBACK')"
-                    + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
-                    + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation, COALESCE(SUM("
+                    + OPERATION + " AS operation, COALESCE(SUM("
                     + CONFIRMED
                     + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
                     + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"

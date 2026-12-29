@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { MessageSquareIcon } from "lucide-react";
-import type { MentoringRun } from "@/api/types.gen";
+import type { MentoringRun, MentoringUsage } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	REVIEW_RANGE_OPTIONS,
@@ -32,7 +32,9 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { durationBetween, formatDayTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
+import type { PanelState } from "@/lib/panel-state";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
+import { MentoringUsageTable } from "./MentoringUsageTable";
 import { MENTORING_RUN_STATUS } from "./run-status";
 
 const sources = [
@@ -53,9 +55,26 @@ interface MentoringRunsProps {
 	filters: RunFilters;
 	onChange: (filters: RunFilters) => void;
 	state: PagedListState<MentoringRun>;
+	usage: PanelState<MentoringUsage>;
 }
 
-export function MentoringRuns({ workspaceSlug, filters, onChange, state }: MentoringRunsProps) {
+export function MentoringRuns({ usage, ...props }: MentoringRunsProps) {
+	const { filters, state, onChange } = props;
+	return (
+		<>
+			<RangeControls
+				options={REVIEW_RANGE_OPTIONS}
+				range={filters.range}
+				updating={state.status === "loading"}
+				onRangeChange={(range) => onChange({ ...filters, range })}
+			/>
+			<MentoringUsageTable key={filters.range} state={usage} />
+			<RunList {...props} />
+		</>
+	);
+}
+
+function RunList({ workspaceSlug, filters, onChange, state }: Omit<MentoringRunsProps, "usage">) {
 	const now = new Date(useNow());
 	const total = state.status === "ready" ? state.total : undefined;
 	return (
@@ -67,12 +86,6 @@ export function MentoringRuns({ workspaceSlug, filters, onChange, state }: Mento
 				</>
 			}
 		>
-			<RangeControls
-				options={REVIEW_RANGE_OPTIONS}
-				range={filters.range}
-				updating={state.status === "loading"}
-				onRangeChange={(range) => onChange({ ...filters, range })}
-			/>
 			<div className="flex flex-wrap gap-3">
 				<Field orientation="horizontal" className="w-auto flex-wrap">
 					<FieldLabel>Source</FieldLabel>

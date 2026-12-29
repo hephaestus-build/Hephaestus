@@ -5,7 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { MentoringRuns } from "./MentoringRuns";
 
-import { rows } from "./mentoring-fixtures";
+import { rows, usage, noUsage } from "./mentoring-fixtures";
 
 const ready = {
 	status: "ready" as const,
@@ -19,7 +19,7 @@ const ready = {
 const meta = preview.meta({
 	component: MentoringRuns,
 	parameters: { layout: "padded" },
-	args: { workspaceSlug: "orbit", filters: { range: "30d" }, state: ready, onChange: fn() },
+	args: { usage, workspaceSlug: "orbit", filters: { range: "30d" }, state: ready, onChange: fn() },
 });
 export const Default = meta.story({
 	play: async ({ canvas }) => {
@@ -33,7 +33,7 @@ export const Default = meta.story({
 	},
 });
 export const Empty = meta.story({
-	args: { state: { ...ready, rows: [], total: 0 } },
+	args: { usage: noUsage, state: { ...ready, rows: [], total: 0 } },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Running" }));

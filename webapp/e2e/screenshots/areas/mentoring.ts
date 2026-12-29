@@ -15,6 +15,7 @@ import type {
 	MentoringPlan,
 	MentoringPlanSummary,
 	MentoringRun,
+	MentoringUsage,
 	OwnMentoringPlan,
 	PracticeFeedbackActivity,
 	ReviewFeedback,
@@ -364,6 +365,31 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 						.reverse();
 		return [
 			personal,
+			http.get(`${ws}/llm/usage/mentoring`, ({ request }) => {
+				const query = new URL(request.url).searchParams;
+				const selected = runs.filter(
+					(row) =>
+						row.createdAt >= (query.get("from") ?? "") &&
+						row.createdAt < (query.get("to") ?? "9999"),
+				);
+				const rows = Array.from(
+					Map.groupBy(selected, (row) => row.participant),
+					([person, turns]) => ({
+						person,
+						afterReview: false,
+						runs: turns.length,
+						tokens: 0,
+						confirmedUsd: 0,
+						unmeasured: turns.length,
+						lastRun: turns[0]?.createdAt ?? NOW.toISOString(),
+					}),
+				).sort((a, b) => (a.person ?? "").localeCompare(b.person ?? ""));
+				return HttpResponse.json({
+					rows,
+					partialHistory: query.has("allTime"),
+					total: { runs: selected.length, tokens: 0, confirmedUsd: 0, unmeasured: selected.length },
+				} satisfies Wire<MentoringUsage>);
+			}),
 			http.get(`${ws}/overview/mentoring/runs`, ({ request }) => {
 				const q = new URL(request.url).searchParams;
 				return HttpResponse.json(

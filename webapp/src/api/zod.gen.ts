@@ -3005,6 +3005,32 @@ export const zMentoringRun = z.object({
 	status: zMentoringRunStatus,
 });
 
+export const zMentoringUsageRow = z.object({
+	afterReview: z.boolean(),
+	confirmedUsd: z.number(),
+	lastRun: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	person: z.string().optional(),
+	runs: z.int(),
+	tokens: z.int(),
+	unmeasured: z.int(),
+});
+
+export const zMentoringUsageTotal = z.object({
+	confirmedUsd: z.number(),
+	runs: z.int(),
+	tokens: z.int(),
+	unmeasured: z.int(),
+});
+
+/**
+ * Workspace mentoring charges by account. No account, turn or request identifiers.
+ */
+export const zMentoringUsage = z.object({
+	partialHistory: z.boolean(),
+	rows: z.array(zMentoringUsageRow),
+	total: zMentoringUsageTotal,
+});
+
 /**
  * Assign a model and execution limits to a model purpose
  */

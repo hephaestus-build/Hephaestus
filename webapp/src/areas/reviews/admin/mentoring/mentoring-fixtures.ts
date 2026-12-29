@@ -78,3 +78,34 @@ export const rows: MentoringRun[] = statuses.map((status, index) => ({
 	models: status === "QUEUED" ? undefined : "GPT-4o mini",
 	cost: status === "COMPLETED" ? 0.026 : undefined,
 }));
+
+export const noUsage = {
+	status: "ready" as const,
+	partialHistory: false,
+	rows: [],
+	total: { runs: 0, tokens: 0, confirmedUsd: 0, unmeasured: 0 },
+};
+
+export const usage = {
+	...noUsage,
+	rows: [
+		{
+			person: "Alex Rivera",
+			afterReview: false,
+			runs: 3,
+			tokens: 8230,
+			confirmedUsd: 0,
+			unmeasured: 1,
+			lastRun: hoursBefore(1),
+		},
+		{
+			afterReview: true,
+			runs: 2,
+			tokens: 5480,
+			confirmedUsd: 0.026,
+			unmeasured: 0,
+			lastRun: hoursBefore(2),
+		},
+	],
+	total: { runs: 5, tokens: 13_710, confirmedUsd: 0.026, unmeasured: 1 },
+};

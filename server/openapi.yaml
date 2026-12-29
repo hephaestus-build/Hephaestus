@@ -13269,6 +13269,62 @@ paths:
       summary: Get the workspace's LLM usage report for one month
       tags:
       - LLM Usage
+  /workspaces/{workspaceSlug}/llm/usage/mentoring:
+    get:
+      operationId: getMentoringUsage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Inclusive lower bound; defaults to seven days before to. A range
+          spans at most 400 days.
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Exclusive upper bound; defaults to now
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringUsage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read mentoring usage by person for whole UTC days
+      tags:
+      - LLM Usage
   /workspaces/{workspaceSlug}/llm/usage/period:
     get:
       operationId: getPeriodUsage
@@ -31769,6 +31825,74 @@ components:
       - NOT_STARTED
       - DEADLINE
       - AUTHORITY_CHANGED
+    MentoringUsage:
+      type: object
+      description: "Workspace mentoring charges by account. No account, turn or request\
+        \ identifiers."
+      properties:
+        partialHistory:
+          type: boolean
+          description: Earlier ledger rows may have expired.
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/MentoringUsageRow"
+        total:
+          $ref: "#/components/schemas/MentoringUsageTotal"
+      required:
+      - partialHistory
+      - rows
+      - total
+    MentoringUsageRow:
+      type: object
+      properties:
+        afterReview:
+          type: boolean
+          description: Automatic feedback after a review.
+        confirmedUsd:
+          type: number
+          format: decimal
+        lastRun:
+          type: string
+          format: date-time
+        person:
+          type: string
+        runs:
+          type: integer
+          format: int64
+        tokens:
+          type: integer
+          format: int64
+        unmeasured:
+          type: integer
+          format: int64
+      required:
+      - afterReview
+      - confirmedUsd
+      - lastRun
+      - runs
+      - tokens
+      - unmeasured
+    MentoringUsageTotal:
+      type: object
+      properties:
+        confirmedUsd:
+          type: number
+          format: decimal
+        runs:
+          type: integer
+          format: int64
+        tokens:
+          type: integer
+          format: int64
+        unmeasured:
+          type: integer
+          format: int64
+      required:
+      - confirmedUsd
+      - runs
+      - tokens
+      - unmeasured
     ModelAssignment:
       type: object
       description: A workspace's model assignment for one purpose

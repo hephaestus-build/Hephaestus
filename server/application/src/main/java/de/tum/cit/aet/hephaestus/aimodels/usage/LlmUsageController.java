@@ -40,6 +40,27 @@ public class LlmUsageController {
     private final Clock clock;
     private final LlmUsageProperties usageProperties;
 
+    @GetMapping("/mentoring")
+    @Operation(summary = "Read mentoring usage by person for whole UTC days", operationId = "getMentoringUsage")
+    @RequireAtLeastWorkspaceAdmin
+    public MentoringUsageDTO mentoring(
+            WorkspaceContext workspace,
+            @ParameterObject TimeRangeFilterParams range,
+            @RequestParam(defaultValue = "false") boolean allTime) {
+        var period = usagePeriod(range, allTime);
+        return llmUsageService.mentoring(workspace.id(), period.window(), period.partialHistory());
+    }
+
+    private record UsagePeriod(TimeRange window, boolean partialHistory) {}
+
+    private UsagePeriod usagePeriod(TimeRangeFilterParams range, boolean allTime) {
+        var now = clock.instant();
+        var retained = now.minus(usageProperties.retention());
+        var window =
+                allTime ? new TimeRange(retained, now) : range.toRange(clock).utcDays();
+        return new UsagePeriod(window, allTime || window.from().isBefore(retained));
+    }
+
     @GetMapping("/period")
     @Operation(
             summary = "Read confirmed workspace AI spend by model and payer for whole UTC days",
@@ -50,15 +71,11 @@ public class LlmUsageController {
             @ParameterObject TimeRangeFilterParams range,
             @RequestParam(defaultValue = "false") boolean allTime,
             @RequestParam(defaultValue = "false") boolean hourly) {
-        var retained = clock.instant().minus(usageProperties.retention());
-        var window = allTime
-                ? new TimeRange(retained, clock.instant())
-                : range.toRange(clock).utcDays();
+        var period = usagePeriod(range, allTime);
         if (hourly) {
-            TimeRangeFilterParams.requireSingleDay(window);
+            TimeRangeFilterParams.requireSingleDay(period.window());
         }
-        return llmUsageService.period(
-                workspace.id(), window, allTime || window.from().isBefore(retained), hourly);
+        return llmUsageService.period(workspace.id(), period.window(), period.partialHistory(), hourly);
     }
 
     @GetMapping

@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-conversations.tsx?tsr-split=component",
+			"growthBytes": 65263,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8349",
+			"reason": "Workspace admins can see usage by name and compare costs with Overview. Conversations reuses period controls and cost formatting from the review pages."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 1029,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8349",
+			"reason": "Workspace admins can see usage by name and compare costs with Overview. Conversations reuses period controls and cost formatting from the review pages."
+		}
+	]
+}
