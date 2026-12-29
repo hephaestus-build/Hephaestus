@@ -38,7 +38,7 @@ export const FeedbackStopped = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
-		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
+		await expect(canvas.getByText("Feedback outside Hephaestus is paused.")).toBeVisible();
 	},
 });
 
@@ -53,7 +53,7 @@ export const PauseDetailsUnchecked = meta.story({
 		await expect(
 			canvas.getByText("Hephaestus could not check when feedback was stopped"),
 		).toBeVisible();
-		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
+		await expect(canvas.getByText("Feedback outside Hephaestus is paused.")).toBeVisible();
 		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 	},
 });
@@ -94,7 +94,7 @@ export const ThreeFaults = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review and chat models are unavailable")).toBeVisible();
-		await expect(canvas.getByText("Feedback and Mentor replies cannot reach Slack.")).toBeVisible();
+		await expect(canvas.getByText("Cannot send feedback or replies to Slack.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
 		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 	},
@@ -113,7 +113,9 @@ export const PartUnchecked = meta.story({
 	},
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("Hephaestus could not check Integrations")).toBeVisible();
-		await expect(canvas.getByText(/Reviews are waiting/u)).toBeVisible();
+		await expect(
+			canvas.getByText("Reviews are queued. None finished in the last 2 hours."),
+		).toBeVisible();
 		await expect(canvas.queryByText("No admin action needed")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Refresh overview" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();

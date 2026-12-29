@@ -48,6 +48,11 @@ public class ReviewQueueService {
     private final OwnerScope owners;
 
     @Transactional(readOnly = true)
+    public boolean finishedInWindow(long workspaceId, Instant start, Instant now) {
+        return reviews.finishedInWindow(workspaceId, start, now);
+    }
+
+    @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
         var asOf = clock.instant();
         var all = runtime.queue(workspaceId, asOf, 0, reviews.findActiveIds(workspaceId));
@@ -175,7 +180,14 @@ public class ReviewQueueService {
                             .map(job -> rows.get(job.jobId()))
                             .filter(Objects::nonNull)
                             .toList(),
-                    flow.describe(now, oldest, waiting, running, held, rows));
+                    flow.describe(
+                            now,
+                            oldest,
+                            waiting,
+                            running,
+                            held,
+                            start -> reviews.finishedInWindow(workspaceId, start, now),
+                            rows));
         }
         return new ReviewQueueDTO(
                 snapshot.asOf(),

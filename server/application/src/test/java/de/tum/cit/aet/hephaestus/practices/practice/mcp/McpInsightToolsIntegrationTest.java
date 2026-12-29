@@ -245,7 +245,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         waiting(data.onOtherWork(foreign), now.minusSeconds(7100));
         assertThat(problemCodes(result(HEALTH, "{}"))).doesNotContain("QUEUE_STALLED");
 
-        waiting(local, now.minusSeconds(2400));
+        waiting(local, now.minusSeconds(7500));
 
         var health = result(HEALTH, "{}");
         assertThat(health.propertyNames()).containsExactly("problems");
@@ -261,9 +261,13 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .containsExactlyInAnyOrder(
                         "waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch");
         assertThat(evidence.path("waiting").asLong()).isOne();
-        assertThat(evidence.path("oldestWaitSeconds").asDouble()).isBetween(2400.0, 2500.0);
+        assertThat(evidence.path("oldestWaitSeconds").asDouble()).isBetween(7500.0, 7600.0);
         assertThat(evidence.path("finishedLastHour").asLong()).isZero();
         assertThat(health.toString()).doesNotContain("\"accountId\"", "\"person\"", "\"personId\"");
+
+        var finished = now.minus(Duration.ofMinutes(90));
+        data.result(data.onOtherWork(local), ResultOutcome.MET, finished.minusSeconds(60), finished);
+        assertThat(problemCodes(result(HEALTH, "{}"))).doesNotContain("QUEUE_STALLED");
     }
 
     @Test
