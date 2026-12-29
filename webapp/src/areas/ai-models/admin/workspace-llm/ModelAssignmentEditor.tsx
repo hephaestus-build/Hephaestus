@@ -296,7 +296,7 @@ function TierEditorHeading({ id, purpose, tier, readiness }: TierEditorHeadingPr
 		<div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
 			<div className="min-w-0 flex-1 space-y-0.5">
 				<h4 id={id} className="flex items-center gap-2 text-sm font-medium">
-					<TierIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<TierIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 					{label}
 				</h4>
 				<p className="text-sm text-muted-foreground">{bindingAudience(purpose, tier, label)}</p>

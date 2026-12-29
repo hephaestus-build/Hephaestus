@@ -4,6 +4,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getPublicActivityPersonQueryKey,
@@ -59,9 +60,13 @@ const counts = {
 function person(login: string, name: string, overrides: Partial<typeof counts> = {}) {
 	return {
 		login,
-		name,
-		avatarUrl: "",
-		profileUrl: `https://github.com/${login}`,
+		reference: exampleWireReference({
+			provider: "GITHUB",
+			kind: "person",
+			id: login,
+			title: name,
+			url: `https://github.com/${login}`,
+		}),
 		counts: { ...counts, ...overrides },
 		weeks: [{ start: "2026-09-21T00:00:00Z", contributions: counts.contributions }],
 	};
@@ -70,15 +75,31 @@ function person(login: string, name: string, overrides: Partial<typeof counts> =
 function publicActivity(overrides: Partial<Wire<PublicActivity>> = {}): Wire<PublicActivity> {
 	return {
 		workspaceName: "Acme",
-		providerType: "GITHUB",
+
 		allowSearchEngines: false,
 		from: "2026-09-01T00:00:00Z",
 		to: "2026-10-01T00:00:00Z",
 		coverage: { completeRepositories: 1, totalRepositories: 1 },
 		highlights: { firstContributors: [] },
 		repositories: [
-			{ key: "acme/api", name: "api" },
-			{ key: "acme/web", name: "web" },
+			{
+				key: "acme/api",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id: "acme/api",
+					title: "acme/api",
+				}),
+			},
+			{
+				key: "acme/web",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id: "acme/web",
+					title: "acme/web",
+				}),
+			},
 		],
 		people: [
 			person("ada", "Ada Lovelace"),
@@ -97,9 +118,13 @@ function personDetail(
 		to: "2026-10-01T00:00:00Z",
 		person: {
 			login,
-			name: login === "ada" ? "Ada Lovelace" : "Bob Brenner",
-			avatarUrl: "",
-			htmlUrl: `https://github.com/${login}`,
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: login,
+				title: login === "ada" ? "Ada Lovelace" : "Bob Brenner",
+				url: `https://github.com/${login}`,
+			}),
 		},
 		counts,
 		breakdown: { approvals: 2, changeRequests: 1, commentReviews: 0 },
@@ -110,7 +135,21 @@ function personDetail(
 				breakdown: { approvals: 2, changeRequests: 1, commentReviews: 0 },
 			},
 		],
-		repositories: [{ rowKey: "1", repository: { key: "acme/api", name: "api" }, counts }],
+		repositories: [
+			{
+				rowKey: "1",
+				repository: {
+					key: "acme/api",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "scm.repository",
+						id: "acme/api",
+						title: "acme/api",
+					}),
+				},
+				counts,
+			},
+		],
 		supportedKinds: [
 			"PULL_REQUEST_OPENED",
 			"PULL_REQUEST_MERGED",
@@ -131,12 +170,27 @@ function publicWork(title = "Public work", cursor?: string): Wire<CursorPageDtoP
 				lastOccurredAt: "2026-09-21T10:00:00Z",
 				work: {
 					type: "PULL_REQUEST",
-					number: 42,
-					title,
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "scm.pull_request",
+						id: "42",
+						nativeLabel: "#42",
+						title,
+						url: "https://github.com/acme/api/pull/42",
+						state: { code: "OPEN", name: "Open" },
+					}),
 					state: "OPEN",
 					isDraft: false,
-					htmlUrl: "https://github.com/acme/api/pull/42",
-					repository: { key: "acme/api", name: "api" },
+
+					repository: {
+						key: "acme/api",
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "scm.repository",
+							id: "acme/api",
+							title: "acme/api",
+						}),
+					},
 				},
 				actions: [{ kind: "REVIEW_APPROVED", count: 1 }],
 			},
@@ -303,7 +357,7 @@ describe("the address of a workspace", () => {
 		const address = "/w/acme?range=30d&repo=acme/api&sort=name&detail=person:ada";
 		const { router } = renderRouteAtWithRouter(address);
 		try {
-			const panel = await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
+			const panel = await screen.findByRole("dialog", { name: "Person" }, ROUTE_RENDER_WAIT);
 			await waitFor(() => expect(router.state.isLoading).toBe(false));
 			expect(parentReads).toBe(1);
 			expect(detailReads).toHaveLength(0);
@@ -317,7 +371,7 @@ describe("the address of a workspace", () => {
 			expect(detailReads).toHaveLength(0);
 			expect(workReads).toHaveLength(0);
 			parentRetry.resolve(HttpResponse.json(publicActivity()));
-			await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 			await screen.findByRole("link", { name: /Public work/u }, ROUTE_RENDER_WAIT);
 			expect(detailReads).toHaveLength(1);
 			expect(workReads).toHaveLength(1);
@@ -364,7 +418,7 @@ describe("the address of a workspace", () => {
 		publish();
 		publishPerson(detailReads, workReads);
 		const { router } = renderRouteAtWithRouter("/w/acme?detail=person:ada");
-		await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /Public work/u }, ROUTE_RENDER_WAIT);
 		const reads = [detailReads.length, workReads.length];
 
@@ -376,18 +430,18 @@ describe("the address of a workspace", () => {
 		await act(async () => {
 			await router.invalidate();
 		});
-		const refused = await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
+		const refused = await screen.findByRole("dialog", { name: "Person" }, ROUTE_RENDER_WAIT);
 		await within(refused).findAllByText("You do not have access to this person’s activity");
 		expect(within(refused).queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
-		expect(screen.queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
 		expect(screen.queryByRole("link", { name: /Public work/u })).toBeNull();
 
 		server.use(http.get("*/public/workspaces/:slug/activity", () => HttpResponse.error()));
 		await act(async () => {
 			await router.invalidate();
 		});
-		const failed = await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
+		const failed = await screen.findByRole("dialog", { name: "Person" }, ROUTE_RENDER_WAIT);
 		await within(failed).findAllByText("We could not load this person’s activity");
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
 		expect(screen.queryByRole("link", { name: /Public work/u })).toBeNull();
@@ -403,7 +457,7 @@ describe("the address of a workspace", () => {
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/login"), ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.returnTo).toBe("/w/private?detail=person:ada");
-		expect(screen.queryByRole("dialog", { name: "ada" })).toBeNull();
+		expect(screen.queryByRole("dialog")).toBeNull();
 		expect(detailReads).toHaveLength(0);
 		expect(workReads).toHaveLength(0);
 	});
@@ -454,8 +508,8 @@ describe("the address of a workspace", () => {
 		const { router } = renderRouteAtWithRouter(address);
 		await screen.findByRole("heading", { name: "Acme activity" }, ROUTE_RENDER_WAIT);
 
-		await user.click(screen.getByRole("link", { name: "Ada Lovelace" }));
-		const panel = await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("link", { name: /Ada Lovelace/u }));
+		const panel = await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(router.state.location.search.detail).toBe("person:ada"));
 		const totals = await within(panel).findByRole(
 			"list",
@@ -475,7 +529,7 @@ describe("the address of a workspace", () => {
 		expect(within(weeks).getByRole("cell", { name: "5" }).textContent).toBe("5");
 		expect(
 			within(panel)
-				.getByRole("link", { name: /ada on GitHub/u })
+				.getByRole("link", { name: /^Ada Lovelace.*GitHub/u })
 				.getAttribute("href"),
 		).toBe("https://github.com/ada");
 		expect(reads).toHaveLength(1);
@@ -504,12 +558,15 @@ describe("the address of a workspace", () => {
 		);
 		renderRouteAtWithRouter("/w/acme?detail=person:ada");
 		await waitFor(() => expect(workReads).toBe(1), ROUTE_RENDER_WAIT);
-		await screen.findByRole("dialog", { name: "ada" }, ROUTE_RENDER_WAIT);
-		const pending = screen.getByRole("dialog", { name: "ada" });
+		const pending = await screen.findByRole(
+			"dialog",
+			{ name: /Loading person/u },
+			ROUTE_RENDER_WAIT,
+		);
 		await within(pending).findByText("Loading this person’s activity…");
-		expect(within(pending).queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
+		expect(within(pending).queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
 		held.resolve(HttpResponse.json(personDetail()));
-		await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("table", { name: "Repositories" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /Independent public work/u }, ROUTE_RENDER_WAIT);
 	});
@@ -522,7 +579,7 @@ describe("the address of a workspace", () => {
 		publishPerson([], workReads);
 		const address = "/w/acme?range=30d&repo=acme/api&detail=person:ada";
 		const { router } = renderRouteAtWithRouter(address);
-		const parent = await screen.findByRole("dialog", { name: "Ada Lovelace" }, ROUTE_RENDER_WAIT);
+		const parent = await screen.findByRole("dialog", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		const totals = await within(parent).findByRole(
 			"list",
 			{ name: "Published totals" },
@@ -545,7 +602,7 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Reviews" })).toBeNull());
 		expect(router.state.location.search.detail).toBe("person:ada");
 		await user.click(
-			within(screen.getByRole("dialog", { name: "Ada Lovelace" })).getByRole("button", {
+			within(screen.getByRole("dialog", { name: /Ada Lovelace/u })).getByRole("button", {
 				name: /^Close$/u,
 			}),
 		);
@@ -623,14 +680,14 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(queryClient.getQueryData(detailKey)).toBeUndefined());
 		await waitFor(() => expect(queryClient.getQueryData(workKey)).toBeDefined());
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
-		expect(screen.queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
 		detailResponse = () => HttpResponse.error();
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
 		});
 		await screen.findByText("We could not load this person’s activity", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: /Previously published work/u })).toBeNull();
-		expect(screen.queryByRole("link", { name: /ada on GitHub/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Ada Lovelace.*GitHub/u })).toBeNull();
 		await act(async () => {
 			await router.navigate({
 				to: "/w/$workspaceSlug",
@@ -914,18 +971,33 @@ describe("a signed-in person who is not a member", () => {
 		expect(paths.filter((path) => /^\/workspaces\/[^/]+\//u.test(path))).toStrictEqual([]);
 	});
 
-	it("sees the colours of the workspace's provider, not their own", async () => {
+	it("names code changes across sources without choosing a workspace provider", async () => {
 		visit();
+		const bob = person("bob", "Bob Brenner");
 		server.use(
 			http.get("*/public/workspaces/:slug/activity", () =>
-				HttpResponse.json(publicActivity({ providerType: "GITLAB" })),
+				HttpResponse.json(
+					publicActivity({
+						people: [
+							person("ada", "Ada Lovelace"),
+							{
+								...bob,
+								reference: exampleWireReference({
+									provider: "GITLAB",
+									kind: "person",
+									id: "bob",
+									title: "Bob Brenner",
+									url: "https://gitlab.com/bob",
+								}),
+							},
+						],
+					}),
+				),
 			),
 		);
 		renderRouteAtWithRouter("/w/acme");
-
-		await screen.findByRole("heading", { name: "Acme activity" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(document.documentElement.dataset.provider).toBe("gitlab"));
-		screen.getByRole("columnheader", { name: /Merge requests/u });
+		await screen.findByRole("columnheader", { name: /Code changes/u }, ROUTE_RENDER_WAIT);
+		expect(document.documentElement.dataset.provider).toBeUndefined();
 	});
 });
 

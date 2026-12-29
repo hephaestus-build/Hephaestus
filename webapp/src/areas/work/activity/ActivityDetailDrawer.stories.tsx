@@ -56,10 +56,8 @@ const meta = preview.meta({
 		stack: [],
 		onClose: fn(),
 		pageLabel: "Work",
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		owner: {
-			login: ada.login,
 			user: ada,
 			overview: readyOverview(OVERVIEW),
 			workLog,
@@ -80,7 +78,7 @@ async function openPerson(
 	canvas: Pick<typeof screen, "getByRole">,
 	userEvent: Pick<typeof storyUserEvent, "click">,
 ) {
-	await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+	await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 	return within(await settledDrawerPanel());
 }
 
@@ -88,7 +86,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+		await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 		await expectActivityDrawerReflow(userEvent);
 	},
 });
@@ -96,7 +94,6 @@ export const Reflow = meta.story({
 export const Loading = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			overview: unread,
 			workLog: unread,
 			categoryWorkLog: unread,
@@ -114,7 +111,6 @@ export const Loading = meta.story({
 export const Failed = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			user: ada,
 			overview: failed,
 			workLog: failed,
@@ -133,7 +129,6 @@ export const Failed = meta.story({
 export const Absent = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			absent: true,
 			overview: readyOverview(OVERVIEW),
 			workLog,
@@ -144,5 +139,17 @@ export const Absent = meta.story({
 		const panel = await openPerson(canvas, userEvent);
 		await expect(panel.getByText("No activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
+	},
+});
+
+export const Unavailable = meta.story({
+	args: {
+		owner: { absent: "unavailable", overview: unread, workLog: unread, categoryWorkLog: unread },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const panel = await openPerson(canvas, userEvent);
+		await expect(panel.getByText("This person’s activity is unavailable")).toBeVisible();
+		await expect(panel.queryByText("Loading the summary…")).not.toBeInTheDocument();
+		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });

@@ -1,32 +1,33 @@
 import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { itemName } from "@/lib/item-kinds";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { mention, sentence } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 
 export type FeedbackLocation = ReviewFeedback["location"];
 
+const grammar = providerGrammar({ kinds: [] });
+function workLocation(provider: "GITHUB" | "GITLAB") {
+	const { name, mark } = grammar.source({ provider });
+	return {
+		label: `On ${name}`,
+		icon: mark ?? FEEDBACK_DESTINATION_DEFS.ON_WORK.icon,
+		badgeVariant: "outline",
+		description: `A comment on the work at ${name}.`,
+	} as const;
+}
+
 export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
-	GITHUB: {
-		label: "On GitHub",
-		icon: GitHubIcon,
-		badgeVariant: "outline",
-		description: "Posted as a comment on the pull request or issue at GitHub.",
-	},
-	GITLAB: {
-		label: "On GitLab",
-		icon: GitLabIcon,
-		badgeVariant: "outline",
-		description: "Posted as a comment on the merge request or issue at GitLab.",
-	},
+	GITHUB: workLocation("GITHUB"),
+	GITLAB: workLocation("GITLAB"),
 	OTHER_WORK: {
 		// The destination's own word and mark, so the Destination filter and the destination tag agree.
 		label: FEEDBACK_DESTINATION_DEFS.ON_WORK.label,
 		icon: FEEDBACK_DESTINATION_DEFS.ON_WORK.icon,
 		badgeVariant: "outline",
-		description:
-			"Posted on the work the feedback is about, at a provider the record does not name as GitHub or GitLab.",
+		description: "A comment on the work the feedback is about.",
 	},
 	CONVERSATION: {
 		// The destination's own word and mark, so the Destination filter and the destination tag agree.
@@ -45,37 +46,34 @@ export const FEEDBACK_LOCATION_DEFS: StatusDefs<FeedbackLocation> = {
 	},
 };
 
-/**
- * The location in words, where a reader asks where one piece of feedback went: "Comment on GitHub
- * pull request #12", "For their conversation with Hephaestus", "Card on their practice pages". The work's
- * own noun comes from the provider, so a GitLab one reads "merge request !425".
- */
-export function feedbackLocationSentence(
-	location: FeedbackLocation,
-	item: Pick<ItemRef, "kind" | "provider" | "label"> | null,
-): string {
-	const work = item === null ? undefined : itemName(item);
+/** A receipt can name a destination even when the work is unavailable. */
+export function feedbackLocationSentence(location: FeedbackLocation, item: ItemRef | null) {
 	switch (location) {
 		case "GITHUB":
-		case "GITLAB": {
-			const provider = location === "GITHUB" ? "GitHub" : "GitLab";
-			return work === undefined
-				? `Comment on ${provider}`
-				: `Comment on ${provider} ${lowerFirst(work)}`;
-		}
+		case "GITLAB":
 		case "OTHER_WORK": {
-			return work === undefined ? "Comment on the work" : `Comment on ${lowerFirst(work)}`;
+			const work = item?.reference;
+			if (
+				work &&
+				isVisibleReference(work) &&
+				(location === "OTHER_WORK" || work.origin.provider === location)
+			) {
+				return sentence("Comment on", work.noun.one, mention(work, "placed"));
+			}
+			return sentence(
+				location === "OTHER_WORK"
+					? "Comment on the work"
+					: `Comment on ${grammar.source({ provider: location }).name}`,
+			);
 		}
 		case "CONVERSATION": {
-			return "For their conversation with Hephaestus";
+			return sentence("For their conversation with Hephaestus");
 		}
 		case "PRACTICE_PAGES": {
-			return "Card on their practice pages";
+			return sentence("Card on their practice pages");
+		}
+		default: {
+			return sentence("Unknown destination");
 		}
 	}
-}
-
-/** "Pull request #12" reads "pull request #12" mid-sentence; a label after the noun keeps its case. */
-function lowerFirst(value: string): string {
-	return value.charAt(0).toLowerCase() + value.slice(1);
 }

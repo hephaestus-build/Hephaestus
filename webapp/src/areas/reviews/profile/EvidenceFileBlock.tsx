@@ -31,12 +31,9 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 	const source = evidenceSourceDef(location.sourceKind);
 	const locatedByLine = source.locator === "code" && hasText(location.path);
 	const { directory, fileName } = splitPath(location.path ?? "");
-	const { change, side, snippet } = location;
-	// Folded sides have the same recorded coordinates; the range locates both quoted versions.
+	const { side, snippet } = location;
 	const lineRange = locatedByLine ? evidenceLineRangeLabel(location) : undefined;
-	const sideLabel = change === undefined && side !== undefined ? DIFF_SIDE_LABELS[side] : undefined;
-	// Each side of a change is a passage of a different version of the file, so each is read alone.
-	const copyText = change === undefined ? snippet : undefined;
+	const sideLabel = side === undefined ? undefined : DIFF_SIDE_LABELS[side];
 	const SourceIcon = source.icon;
 
 	return (
@@ -65,58 +62,16 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 						{sideLabel}
 					</span>
 				)}
-				{copyText !== undefined && (
+				{snippet !== undefined && (
 					<CodeBlockActions>
 						<CopyButton
-							value={copyText}
+							value={snippet}
 							aria-label={locatedByLine ? `Copy passage from ${fileName}` : "Copy passage"}
 						/>
 					</CodeBlockActions>
 				)}
 			</CodeBlockHeader>
-			{change !== undefined && (
-				<>
-					<CodeBlockHeader>
-						<CodeBlockTitle>Before</CodeBlockTitle>
-						<CodeBlockActions>
-							<CopyButton
-								value={change.before}
-								aria-label={
-									locatedByLine ? `Copy before passage from ${fileName}` : "Copy before passage"
-								}
-							/>
-						</CodeBlockActions>
-					</CodeBlockHeader>
-					<CodeBlockContent
-						data-agent-hidden
-						className="max-h-36"
-						lineNumbers={locatedByLine && location.startLine !== undefined}
-						startLine={location.startLine}
-					>
-						{change.before}
-					</CodeBlockContent>
-					<CodeBlockHeader>
-						<CodeBlockTitle>After</CodeBlockTitle>
-						<CodeBlockActions>
-							<CopyButton
-								value={change.after}
-								aria-label={
-									locatedByLine ? `Copy after passage from ${fileName}` : "Copy after passage"
-								}
-							/>
-						</CodeBlockActions>
-					</CodeBlockHeader>
-					<CodeBlockContent
-						data-agent-hidden
-						className="max-h-36"
-						lineNumbers={locatedByLine && location.startLine !== undefined}
-						startLine={location.startLine}
-					>
-						{change.after}
-					</CodeBlockContent>
-				</>
-			)}
-			{change === undefined && snippet !== undefined && (
+			{snippet !== undefined && (
 				<CodeBlockContent
 					data-agent-hidden
 					className="max-h-36"

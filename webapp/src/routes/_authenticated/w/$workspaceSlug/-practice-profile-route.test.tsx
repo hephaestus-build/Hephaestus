@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { refText } from "@/integrations/items/sentence";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	PracticeGuidanceDto,
@@ -226,9 +228,13 @@ async function askForAnotherReview(label: string) {
 	);
 }
 
+const profilePeers = profileReviews.map(({ review }) => review.item.reference);
+const profileWorkName = (item: ReviewRef["item"]) =>
+	refText(item.reference, "short", undefined, profilePeers);
+
 /** The words of the button that opens this review from the list. */
 const openReviewName = ({ item, completedAt, createdAt }: ReviewRef) =>
-	`See the reviewed practices for ${item.label}, ${formatDayTime(completedAt ?? createdAt, new Date(STORY_NOW))}`;
+	`See the reviewed practices for ${profileWorkName(item)}, ${formatDayTime(completedAt ?? createdAt, new Date(STORY_NOW))}`;
 
 /** Opens the copy of the card with this name, and returns its section. */
 async function openCopyOf(name: string) {
@@ -450,7 +456,9 @@ describe("practice profile route", () => {
 
 	it("filters the reviews, asks for another one once, and opens it only from its own work", async () => {
 		holdTheDay();
-		const row = profileReviews.find((entry) => entry.review.item.label === "#890");
+		const row = profileReviews.find((entry) =>
+			refText(entry.review.item.reference, "short").endsWith("#890"),
+		);
 		assert(row, "The fixtures carry a review of #890");
 		const { item } = row.review;
 		const tracked = openProfileReview.review.item.id;
@@ -521,12 +529,12 @@ describe("practice profile route", () => {
 			}),
 		);
 
-		await askForAnotherReview(item.label);
+		await askForAnotherReview(profileWorkName(item));
 		await screen.findByText("Answer not recognized", undefined, SETTLE_WAIT);
 		expect(screen.queryByText("Review requested")).toBeNull();
 		expect(screen.queryByRole("note")).toBeNull();
 
-		await askForAnotherReview(item.label);
+		await askForAnotherReview(profileWorkName(item));
 		const note = await screen.findByRole("note", undefined, SETTLE_WAIT);
 		expect(asked).toStrictEqual([{ itemId: item.id }, { itemId: item.id }]);
 		expect(stack(router)).toStrictEqual(["reviews:all"]);
@@ -596,7 +604,7 @@ describe("practice profile route", () => {
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
 			observation: selected.id,
-			observationQuery: selected.item.label,
+			observationQuery: refText(selected.item.reference, "short"),
 			observationWork: selected.item.id,
 		});
 		expect(results).toStrictEqual([selected.id]);
@@ -856,7 +864,16 @@ describe("a feedback card", () => {
 
 	it("reads a copy only when its card is opened, and shows it without a command", async () => {
 		const COPY_ONLY = "00000000-0000-4000-8000-000000000403";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
+		const item = {
+			id: "pr-42",
+			kind: "scm.pull_request",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "pr-42",
+				nativeLabel: "#42",
+			}),
+		} as const;
 		const summary = { state: "WITHDRAWN", deadline: null, removable: false };
 		const cardReads: string[] = [];
 		server.use(
@@ -907,7 +924,16 @@ describe("a feedback card", () => {
 
 	it("answers the feedback on the work from a card that shows only its copy", async () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
+		const item = {
+			id: "pr-42",
+			kind: "scm.pull_request",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "pr-42",
+				nativeLabel: "#42",
+			}),
+		} as const;
 		const recorded = { usefulness: "HELPFUL", comment: "Said before", adminsMayRead: true };
 		const answerId = "00000000-0000-4000-8000-000000000404";
 		const written: unknown[] = [];
@@ -1122,7 +1148,13 @@ describe("Get started", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", { practicesEnabled: true }),
-					workspaceListItem("lab", { id: 2, providerType: "GITLAB", practicesEnabled: true }),
+					workspaceListItem("lab", {
+						id: 2,
+						sites: [
+							exampleReference({ provider: "GITLAB", kind: "site", id: "2", host: "gitlab.com" }),
+						],
+						practicesEnabled: true,
+					}),
 				]),
 			),
 		);
@@ -1156,7 +1188,7 @@ describe("Get started", () => {
 			});
 			await waitFor(() => expect(document.activeElement).toBe(found));
 
-			// The route stays mounted in another workspace, and the words follow that workspace's provider.
+			// The same invented example stays on screen when the workspace changes.
 			await act(async () =>
 				router.navigate({
 					to: "/w/$workspaceSlug/example",
@@ -1166,11 +1198,12 @@ describe("Get started", () => {
 			);
 			await screen.findByRole(
 				"heading",
-				{ level: 2, name: /^What the review found on !34/u },
+				{ level: 2, name: /^What the review found on #34/u },
 				ROUTE_RENDER_WAIT,
 			);
-			screen.getByText(/A made-up merge request/u);
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/lab/example"));
 			router.history.back();
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/example"));
 			await screen.findByRole(
 				"heading",
 				{ level: 2, name: /^What the review found on #34/u },
@@ -1228,6 +1261,12 @@ describe("Get started", () => {
 							displayName: "Slack",
 							linked: false,
 							providerType: "SLACK",
+							reference: exampleReference({
+								provider: "SLACK",
+								kind: "tool",
+								id: "8",
+								title: "Slack",
+							}),
 							required: true,
 						},
 					],

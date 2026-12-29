@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { capitalise } from "@/lib/text";
+import { repositoryNoun } from "./activity-options";
 
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
@@ -27,7 +28,7 @@ export function memberRepositoryState(
 				status: "ready",
 				rows: state.overview.repositories.map(({ repository, counts }) => ({
 					rowKey: String(repository.id),
-					repository: { key: repository.key, name: repository.name },
+					repository,
 					counts,
 				})),
 				stale: state.stale,
@@ -45,7 +46,6 @@ export interface PersonActivitySectionsProps {
 	/** Omitted when the summary already owns an unavailable repository read. */
 	repositories?: ActivityRepositoryState;
 	workLog: ActivityWorkLogState;
-	providerType: ProviderType;
 	subject: WorkLogSubject;
 }
 
@@ -60,10 +60,12 @@ export function PersonActivitySections({
 	summary,
 	repositories,
 	workLog,
-	providerType,
 	subject,
 }: PersonActivitySectionsProps) {
 	const stale = repositories?.status === "ready" && repositories.stale;
+	const noun = repositoryNoun(
+		repositories?.status === "ready" ? repositories.rows.map(({ repository }) => repository) : [],
+	);
 	return (
 		<>
 			<Section level={level} size="lg" title={periodLabel(period)} actions={periodActions}>
@@ -74,16 +76,13 @@ export function PersonActivitySections({
 					<Section
 						level={level}
 						size="lg"
-						title="Repositories"
-						description={stale ? "Updating repository counts…" : undefined}
+						title={capitalise(noun.many)}
+						description={stale ? `Updating ${noun.one} counts…` : undefined}
 						aria-busy={stale || undefined}
 						data-stale={stale}
 					>
 						{repositories.status === "ready" && (
-							<ActivityRepositoryTable
-								repositories={repositories.rows}
-								providerType={providerType}
-							/>
+							<ActivityRepositoryTable repositories={repositories.rows} />
 						)}
 						{repositories.status === "loading" && (
 							<LoadingRegion label="Loading repository counts…">
@@ -114,7 +113,7 @@ export function PersonActivitySections({
 					) : undefined
 				}
 			>
-				<ActivityWorkLog state={workLog} providerType={providerType} subject={subject} />
+				<ActivityWorkLog state={workLog} subject={subject} />
 			</Section>
 		</>
 	);

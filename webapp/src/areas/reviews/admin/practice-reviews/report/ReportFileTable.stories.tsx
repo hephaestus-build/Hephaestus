@@ -65,12 +65,14 @@ export const Default = meta.story({
 		await expect(
 			within(notReviewed).getByText(/Earlier evidence, not from this review/u),
 		).toBeVisible();
-		await expect(within(removed).getByText("Removed")).toBeVisible();
+		await expect(
+			within(removed).getByText("Removed", { selector: "[data-slot=badge]" }),
+		).toBeVisible();
 
 		// A row with this review's result opens it over Practice reviews; earlier evidence opens nothing.
 		await expect(
 			within(judged).getByRole("link", {
-				name: "Open observation server/src/ScanService.java, Errors are handled where they occur",
+				name: /^Open observation server\/src\/ScanService\.java.*GitHub, Errors are handled where they occur/u,
 			}),
 		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/results?detail=result:r-1");
 		await expect(within(met).getByRole("link", { name: /^Open observation /u })).toHaveAttribute(
@@ -187,10 +189,10 @@ export const RepositoryItself = meta.story({
 	args: { state: ready([REPOSITORY_ENTRY, ...ITEM_ENTRIES]) },
 	play: async ({ canvas }) => {
 		const row = within(canvas.getByRole("row", { name: /The repository states its license/u }));
-		await expect(row.getByText("Repository ls1intum/hephaestus")).toBeVisible();
+		await expect(row.getByText("ls1intum/hephaestus")).toBeVisible();
 		await expect(
 			row.getByRole("link", {
-				name: "Open observation Repository ls1intum/hephaestus, The repository states its license",
+				name: /^Open observation .*ls1intum\/hephaestus.*GitHub, The repository states its license/u,
 			}),
 		).toBeVisible();
 	},

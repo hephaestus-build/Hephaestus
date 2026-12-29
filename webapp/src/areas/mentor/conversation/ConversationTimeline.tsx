@@ -1,5 +1,6 @@
 import { ArrowDownIcon, MessageSquareWarningIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { conversationSource } from "@/integrations/items/conversation";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import { StreamAnnouncements } from "@/areas/mentor/conversation/live/StreamAnnouncements";
@@ -339,9 +340,7 @@ function deleteDescription(entry: ConversationEntry): string {
 	return [
 		"Hephaestus deletes this message and any later answers that used it. It cancels any pending answer to this message.",
 		(entry.thread?.replyCount ?? 0) > 0 ? "Your replies stay in the thread." : undefined,
-		entry.surface === "SLACK"
-			? "Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old."
-			: undefined,
+		conversationSource(entry.surface)?.deleteMessage,
 		"You cannot undo this.",
 	]
 		.filter(hasText)

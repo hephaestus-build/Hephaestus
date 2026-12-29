@@ -6,18 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
-import { type DisconnectTool, TOOL_WORDS } from "./disconnect-words";
+import { DISCONNECT_WORDS, type DisconnectTool } from "@/areas/connections/lib/settings";
 import { DisconnectDialog } from "./DisconnectDialog";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 type ScmTool = Extract<DisconnectTool, "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB">;
-
-const INSTEAD: Readonly<Record<ScmTool, string>> = {
-	GITHUB_APP:
-		"To change which repositories Hephaestus can read, change the app installation on GitHub instead.",
-	GITHUB_TOKEN: "To use a new token instead, replace the token above.",
-	GITLAB: "To use a new token instead, replace the token above.",
-};
 
 interface WorkspaceScmDisconnectProps {
 	/** What the workspace is connected with, which decides what a disconnect leaves to do. */
@@ -37,7 +30,7 @@ export function WorkspaceScmDisconnect({
 	pending,
 }: WorkspaceScmDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	const { name } = TOOL_WORDS[tool];
+	const { name, alternative } = DISCONNECT_WORDS[tool];
 	// Once the tool is disconnected, this card leaves with its button.
 	const keepFocusOnPage = useFocusOnLeave(SCM_CONNECTION_HEADING_ID);
 
@@ -47,7 +40,7 @@ export function WorkspaceScmDisconnect({
 				<CardTitle render={<h2>Disconnect {name}</h2>} />
 				<CardDescription>
 					Stop syncing this workspace with {name} and erase the work that Hephaestus synced from it.
-					The workspace and its members stay. {INSTEAD[tool]}
+					The workspace and its members stay. {alternative}
 				</CardDescription>
 			</CardHeader>
 			<CardFooter className="justify-end">

@@ -18,7 +18,7 @@ import {
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { LoadState } from "@/lib/panel-state";
 

@@ -14,7 +14,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceName: "Hephaestus",
-		providerType: "GITHUB",
 		address: "https://hephaestus.build/w/hephaestus",
 		state: {
 			status: "ready",
@@ -64,7 +63,8 @@ export const Off = meta.story({
 		await expect(
 			dialog.getByText(/^When the page is public, anyone can see it without signing in\./u),
 		).toBeVisible();
-		await expect(dialog.getByText(/pull requests each person opened and reviewed/u)).toBeVisible();
+		await expect(dialog.getByText(/the public repositories of this workspace/u)).toBeVisible();
+		await expect(dialog.getByText(/code changes each person opened and reviewed/u)).toBeVisible();
 		await expect(
 			dialog.getByText(/People without an account are counted, not named, until you choose/u),
 		).toBeVisible();
@@ -285,17 +285,6 @@ export const Failed = meta.story({
 		await expect(
 			args.state.status === "error" ? args.state.onRetry : undefined,
 		).toHaveBeenCalledOnce();
-	},
-});
-
-/** A GitLab workspace reads merge requests and projects. */
-export const GitLab = meta.story({
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: PAGE }));
-		const dialog = await confirmation();
-		await expect(dialog.getByText(/the public projects of this workspace/u)).toBeVisible();
-		await expect(dialog.getByText(/merge requests each person opened/u)).toBeVisible();
 	},
 });
 

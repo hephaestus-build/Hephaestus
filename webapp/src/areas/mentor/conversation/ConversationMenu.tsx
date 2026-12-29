@@ -1,5 +1,6 @@
 import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { conversationDeletion } from "@/integrations/items/conversation";
 
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -65,7 +66,7 @@ export function ConversationMenu({ status, onDelete }: ConversationMenuProps) {
 			<ConfirmDialog
 				subject={confirming}
 				title={() => "Delete this conversation?"}
-				description="Hephaestus deletes this conversation and any answers that used its messages. Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You cannot undo this."
+				description={`Hephaestus deletes this conversation and any answers that used its messages. ${conversationDeletion} You cannot undo this.`}
 				confirmLabel="Delete conversation"
 				onConfirm={onDelete}
 				onClose={() => setConfirming(null)}

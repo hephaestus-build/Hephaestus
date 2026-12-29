@@ -1,16 +1,33 @@
 import { describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
 
 import {
-	repositoriesFact,
+	syncFact,
+	setupSources,
+	progressConnection,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
 	workspaceSetupRows,
 } from "./workspace-setup";
 
+const source = {
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "tool",
+		id: "3",
+		sourceKey: "3",
+		title: "GitHub",
+	}),
+	active: true,
+	usable: true,
+	selected: true,
+	ready: true,
+	failed: false,
+};
 const ready: WorkspaceSetupFacts = {
-	repositories: { status: "synced", repositories: 1 },
+	sources: [{ ...source, progress: { status: "synced", total: 1 } }],
 	practiceReviews: { status: "on", automatic: true, onRequest: false },
 	practices: { status: "known", chosen: 3 },
 	reviewModel: { status: "known", serves: true },
@@ -49,7 +66,7 @@ const automaticAllOffRow = (defaultWorkCopyEnabled: boolean) =>
 describe("workspace setup summary", () => {
 	it("marks every row done once members can get reviews, except the first review still to do", () => {
 		expect(statusOf(ready)).toStrictEqual({
-			repositories: "done",
+			sources: "done",
 			practiceReviews: "done",
 			practices: "done",
 			reviewModel: "done",
@@ -60,9 +77,21 @@ describe("workspace setup summary", () => {
 
 	it.each([
 		["sources", "to-do", { sources: [] }],
-		["repositories", "to-do", { repositories: { status: "empty" } }],
-		["repositories", "in-progress", { repositories: { status: "syncing", percent: 40 } }],
-		["repositories", "in-progress", { repositories: { status: "waiting" } }],
+		[
+			"sources",
+			"to-do",
+			{ sources: [{ ...source, ready: false, selected: false, progress: { status: "empty" } }] },
+		],
+		[
+			"sources",
+			"in-progress",
+			{ sources: [{ ...source, ready: false, progress: { status: "syncing", percent: 40 } }] },
+		],
+		[
+			"sources",
+			"in-progress",
+			{ sources: [{ ...source, ready: false, progress: { status: "waiting" } }] },
+		],
 		["practiceReviews", "to-do", { practiceReviews: { status: "off" } }],
 		[
 			"practiceReviews",
@@ -87,14 +116,13 @@ describe("workspace setup summary", () => {
 	});
 
 	it("never reads an unknown fact as set up", () => {
-		const unknown: WorkspaceSetupFacts = { ...ready, repositories: { status: "unknown" } };
-		expect(statusOf(unknown).repositories).toBe("unknown");
+		const unknown: WorkspaceSetupFacts = { ...ready, sources: undefined };
+		expect(statusOf(unknown).sources).toBe("unknown");
 		expect(setupUnreadable(unknown)).toBe(false);
 	});
 
 	it("is unreadable only when no fact could be read", () => {
 		const nothing: WorkspaceSetupFacts = {
-			repositories: { status: "unknown" },
 			practiceReviews: { status: "unknown" },
 			practices: { status: "unknown" },
 			reviewModel: { status: "unknown" },
@@ -233,6 +261,7 @@ const job = (status: SyncJob["status"]): SyncJob => ({
 });
 const sync = (overrides: Partial<ConnectionSyncStatus>): ConnectionSyncStatus => ({
 	connectionId: 3,
+	reference: source.reference,
 	kind: "GITHUB",
 	connectionState: "ACTIVE",
 	health: "HEALTHY",
@@ -245,33 +274,33 @@ const synced = new Date("2026-10-01T00:00:00Z");
 
 describe("the repositories fact from the server's sync status", () => {
 	it("says synced only when every repository has synced and none fails", () => {
-		expect(repositoriesFact(sync({ lastSuccessfulSyncAt: synced }))).toStrictEqual({
+		expect(syncFact(sync({ lastSuccessfulSyncAt: synced }))).toStrictEqual({
 			status: "synced",
-			repositories: 4,
+			total: 4,
 		});
 		// A reconciliation running over synced repositories does not reopen the row.
 		expect(
-			repositoriesFact(sync({ lastSuccessfulSyncAt: synced, activeJob: job("RUNNING") })),
-		).toStrictEqual({ status: "synced", repositories: 4 });
+			syncFact(sync({ lastSuccessfulSyncAt: synced, activeJob: job("RUNNING") })),
+		).toStrictEqual({ status: "synced", total: 4 });
 	});
 
 	it("says waiting for a queued job, and for a connection that never synced", () => {
 		const neverSynced = { total: 4, pending: 4, errored: 0, stale: 0 };
 		expect(
-			repositoriesFact(sync({ resourceCounts: neverSynced, activeJob: job("PENDING") })),
+			syncFact(sync({ resourceCounts: neverSynced, activeJob: job("PENDING") })),
 		).toStrictEqual({ status: "waiting" });
-		expect(repositoriesFact(sync({ resourceCounts: neverSynced }))).toStrictEqual({
+		expect(syncFact(sync({ resourceCounts: neverSynced }))).toStrictEqual({
 			status: "waiting",
 		});
 		// No repository discovered before the first sync is not "none added".
 		expect(
-			repositoriesFact(sync({ resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 } })),
+			syncFact(sync({ resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 } })),
 		).toStrictEqual({ status: "waiting" });
 	});
 
 	it("says syncing only while a job runs, with the backfill percent the server gives", () => {
 		expect(
-			repositoriesFact(
+			syncFact(
 				sync({
 					resourceCounts: { total: 4, pending: 3, errored: 0, stale: 0 },
 					activeJob: job("RUNNING"),
@@ -283,7 +312,7 @@ describe("the repositories fact from the server's sync status", () => {
 
 	it("says empty only once a finished sync found no repository", () => {
 		expect(
-			repositoriesFact(
+			syncFact(
 				sync({
 					lastSuccessfulSyncAt: synced,
 					resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 },
@@ -300,7 +329,7 @@ describe("the repositories fact from the server's sync status", () => {
 		],
 	])("cannot establish completion with %s", (_, resourceCounts) => {
 		expect(
-			repositoriesFact(
+			syncFact(
 				sync({
 					lastSuccessfulSyncAt: synced,
 					lastJob: job("SUCCEEDED_WITH_WARNINGS"),
@@ -311,7 +340,7 @@ describe("the repositories fact from the server's sync status", () => {
 	});
 
 	it("keeps the repository status unknown without a sync read", () => {
-		expect(repositoriesFact(undefined)).toStrictEqual({ status: "unknown" });
+		expect(syncFact(undefined)).toStrictEqual({ status: "unknown" });
 	});
 });
 
@@ -319,7 +348,7 @@ it("shows ready channels and collections without asking for a repository", () =>
 	const rows = workspaceSetupRows({
 		...ready,
 		sources: ["SLACK", "OUTLINE"].map((provider) => ({
-			provider,
+			reference: exampleReference({ provider, kind: "tool", id: provider, title: provider }),
 			active: true,
 			usable: true,
 			selected: true,
@@ -328,7 +357,48 @@ it("shows ready channels and collections without asking for a repository", () =>
 		})),
 	});
 	expect(rows.filter((row) => row.status === "done").map((row) => row.title)).toStrictEqual(
-		expect.arrayContaining(["Slack channels", "Outline collections"]),
+		expect.arrayContaining(["channels", "collections"]),
 	);
-	expect(rows.some((row) => row.title === "Repositories")).toBe(false);
+	expect(rows.some((row) => row.title === "repositories")).toBe(false);
+});
+
+it("keeps progress on its own connection and never selects a server by order", () => {
+	const second = {
+		...source,
+		reference: exampleReference({
+			provider: "GITLAB",
+			kind: "tool",
+			id: "8",
+			sourceKey: "8",
+			host: "git.example.org",
+			title: "GitLab",
+		}),
+	};
+	const catalog = [source, second].map(
+		({ reference }) =>
+			({
+				reference,
+				connectionId: Number(reference.id),
+				connectionState: "ACTIVE",
+				credentialsStored: true,
+				displayName: reference.origin.name,
+				kind: reference.origin.provider,
+				managedAtProvider: false,
+				nextAction: "SYNC",
+			}) satisfies IntegrationCatalogEntry,
+	);
+	expect(progressConnection([source, second], catalog)).toBeUndefined();
+	expect(progressConnection([second], catalog)).toBe(8);
+	const sources = setupSources([second, source], catalog, sync({}));
+	expect(sources?.map((each) => each.progress)).toStrictEqual([
+		undefined,
+		{ status: "synced", total: 4 },
+	]);
+	expect(
+		setupSources([source], catalog, sync({ reference: second.reference }))?.[0]?.progress,
+	).toBeUndefined();
+	expect(
+		setupSources([source], catalog, sync({ reference: { availability: "UNAVAILABLE" } }))?.[0]
+			?.progress,
+	).toBeUndefined();
 });

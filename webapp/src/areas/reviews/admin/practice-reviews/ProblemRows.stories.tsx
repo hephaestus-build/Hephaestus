@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -112,7 +113,7 @@ export const EvidenceHidden = meta.story({
 				{
 					...hiddenRow(first, "dddddddd-dddd-dddd-dddd-dddddddddddd"),
 					resultId: "eeeeeeee-0000-0000-0000-000000000000",
-					item: { ...first.item, container: "platform/billing-service" },
+					item: gitlabMergeRequest,
 				},
 			],
 		},

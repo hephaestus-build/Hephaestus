@@ -1,15 +1,14 @@
 import { useId } from "react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { buttonVariants } from "@/components/ui/button";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { adapters } from "@/integrations/registry";
 import styles from "./LandingIllustration.module.css";
 
-const PROVIDERS = [
-	{ name: "GitHub", Icon: GitHubIcon },
-	{ name: "GitLab", Icon: GitLabIcon },
-];
+const grammar = providerGrammar({ kinds: [] });
 
 export function LandingConversation() {
 	return (
@@ -106,10 +105,9 @@ export function LandingHeroSection() {
 								aria-labelledby={providersId}
 								className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium text-foreground"
 							>
-								{PROVIDERS.map(({ name, Icon }) => (
-									<li key={name} className="inline-flex items-center gap-1.5">
-										<Icon className="size-4" />
-										{name}
+								{adapters.map(({ provider }) => (
+									<li key={provider}>
+										<SourceLabel source={grammar.source({ provider })} />
 									</li>
 								))}
 							</ul>

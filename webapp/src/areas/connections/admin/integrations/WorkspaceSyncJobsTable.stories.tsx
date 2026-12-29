@@ -130,7 +130,7 @@ const allStatuses: SyncJob[] = [
 
 const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
-	args: { state: { status: "ready" } },
+	args: { entry: { kind: "GITHUB" }, state: { status: "ready" } },
 	parameters: { layout: "padded" },
 });
 
@@ -226,6 +226,7 @@ export const ExpandProgressDetail = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /show details for sync 3/iu }));
 		await expectSettledVisible(await canvas.findByText(/backfilling ls1intum\/artemis/iu));
 		canvas.getByText("Pull requests");
+		canvas.getByText("Repository");
 		await expect(canvas.getByText("Units in phase")).toBeVisible();
 		await expect(canvas.getByText(/1,612 \/ 4,812/u)).toBeVisible();
 	},

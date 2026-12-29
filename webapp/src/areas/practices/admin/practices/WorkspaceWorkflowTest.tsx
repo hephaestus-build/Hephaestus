@@ -50,8 +50,8 @@ export function WorkspaceWorkflowTest({
 			<Field>
 				<FieldLabel>Work URL</FieldLabel>
 				<FieldDescription>
-					Use a pull request, merge request or issue. A test uses the workspace’s AI budget and
-					sends no feedback.
+					Use a code change or an issue. A test uses the workspace’s AI budget and sends no
+					feedback.
 				</FieldDescription>
 				<Input
 					type="url"

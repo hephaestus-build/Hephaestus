@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getOutlineApiKeyStatusQueryKey,
@@ -63,11 +64,7 @@ function OutlineIntegrationTestContainer() {
 				/>
 			)}
 			{outline.hasConnection && (
-				<WorkspaceConnectionStateNotice
-					problem={outline.problem}
-					kind="OUTLINE"
-					displayName="Outline"
-				/>
+				<WorkspaceConnectionStateNotice problem={outline.problem} entry={outline.entry} />
 			)}
 			{outline.hasConnection && (
 				<WorkspaceSyncStatusHeader label="Outline" {...outline.syncStatusHeaderProps} />
@@ -78,7 +75,18 @@ function OutlineIntegrationTestContainer() {
 	);
 }
 
+const outlineRef = exampleReference({
+	provider: "OUTLINE",
+	kind: "tool",
+	id: "7",
+	title: "Outline",
+	host: "wiki.acme.dev",
+});
+function collectionRef(id: string, title: string) {
+	return exampleWireReference({ provider: "OUTLINE", kind: "docs.collection", id, title });
+}
 const activeOutlineConnection = {
+	reference: outlineRef,
 	id: 7,
 	kind: "OUTLINE",
 	state: "ACTIVE",
@@ -90,7 +98,7 @@ const activeOutlineConnection = {
 const engineering = {
 	id: 1,
 	collectionId: "col-eng",
-	name: "Engineering",
+	reference: collectionRef("col-eng", "Engineering"),
 	urlId: "engineering-4nZ3x",
 	color: "#4E5C6E",
 	state: "ENABLED",
@@ -109,7 +117,7 @@ const engineeringResource = [
 	{
 		id: 1,
 		externalId: "col-eng",
-		name: "Engineering",
+		reference: collectionRef("col-eng", "Engineering"),
 		type: "COLLECTION",
 		state: "COMPLETE",
 		lastSyncedAt: "2026-07-01T00:00:00Z",
@@ -130,6 +138,7 @@ const healthyStatus = {
 	connectionId: 7,
 	connectionState: "ACTIVE",
 	kind: "OUTLINE",
+	reference: outlineRef,
 	health: "HEALTHY",
 	webhookRegistered: true,
 	lastSuccessfulSyncAt: "2026-07-01T00:00:00Z",
@@ -160,6 +169,8 @@ function serveCatalog(
 		HttpResponse.json([
 			{
 				kind: "OUTLINE",
+				reference: outlineRef,
+				scope: { one: "collection", many: "collections" },
 				displayName: "Outline",
 				managedAtProvider: false,
 				credentialsStored: next.nextAction === "SYNC",
@@ -251,6 +262,7 @@ describe("Outline integration — connect", () => {
 					connectionId: 7,
 					connectionState: "ACTIVE",
 					kind: "OUTLINE",
+					reference: outlineRef,
 					health: "HEALTHY",
 					webhookRegistered: true,
 					resourceCounts: { total: 0, errored: 0 },
@@ -304,7 +316,7 @@ describe("Outline integration — add-collection round trip", () => {
 			...engineering,
 			id: 2,
 			collectionId: "col-arch",
-			name: "Architecture Decisions",
+			reference: collectionRef("col-arch", "Architecture Decisions"),
 			urlId: "adr-9kQ2p",
 			syncStatus: "PENDING",
 			documentCount: 0,
@@ -803,7 +815,7 @@ describe("Outline integration — managed collections read and Remove", () => {
 		...engineering,
 		id: 2,
 		collectionId: "col-arch",
-		name: "Architecture Decisions",
+		reference: collectionRef("col-arch", "Architecture Decisions"),
 		urlId: "adr-9kQ2p",
 		documentCount: 4,
 	};
@@ -885,7 +897,13 @@ describe("Outline integration — managed collections read and Remove", () => {
 			const reopened = await openRemove(user, "Engineering");
 			expect(reopened.textContent).toMatch(/all 30 mirrored documents/u);
 
-			collections.rows = [{ ...engineering, name: "Engineering Handbook", documentCount: 1 }];
+			collections.rows = [
+				{
+					...engineering,
+					reference: collectionRef("col-eng", "Engineering Handbook"),
+					documentCount: 1,
+				},
+			];
 			await rereadCollections(queryClient);
 			const renamed = await screen.findByRole("alertdialog", {
 				name: "Remove “Engineering Handbook” and erase its mirror?",

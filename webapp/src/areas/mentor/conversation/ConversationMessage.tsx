@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
-import { SlackIcon } from "@/components/icons/brand";
 import {
 	MessageAttribution,
 	MessageText,
@@ -12,6 +11,9 @@ import {
 } from "@/components/patterns/conversation/MessageAttribution";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { conversationSource } from "@/integrations/items/conversation";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -29,19 +31,6 @@ type ShownMessage = Pick<
 	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links" | "turnId"
 > &
 	Partial<Pick<ConversationEntry, "used">>;
-
-/** Marks a message written in Slack, so the reader knows where the conversation happened. */
-function SurfaceMarker({ surface }: Pick<ConversationEntry, "surface">) {
-	if (surface !== "SLACK") {
-		return null;
-	}
-	return (
-		<span className="inline-flex items-center gap-1 font-normal">
-			<SlackIcon className="size-3" />
-			Slack
-		</span>
-	);
-}
 
 function speakerOf(kind: ShownMessage["kind"], developer: MessageAuthor, ai: boolean): Speaker {
 	switch (kind) {
@@ -78,6 +67,9 @@ function LinkBody({
 	return (
 		<>
 			<MessageText>{text}</MessageText>
+			{workspaceSlug !== undefined && link.kind === "RESULT" && (
+				<ResultEvidence resultId={link.id} locator={{ piece: "HEADER" }} />
+			)}
 			{link.itemId !== undefined && workspaceSlug !== undefined && (
 				<p className="text-sm">
 					<InlineLink
@@ -127,6 +119,7 @@ export function ConversationMessage({
 	actions,
 	workspaceSlug,
 }: ConversationMessageProps) {
+	const origin = conversationSource(message.surface);
 	// A link that the reader can no longer read carries only its kind and id, so it shows one line that names none of it.
 	const links = message.links.flatMap((link): { link: ConversationLink; text?: string }[] => {
 		if (!link.available) {
@@ -141,7 +134,7 @@ export function ConversationMessage({
 				speaker={speakerOf(message.kind, developer, isModelAnswer(message))}
 				grouped={grouped}
 			>
-				<SurfaceMarker surface={message.surface} />
+				{origin && <SourceLabel source={origin.source} />}
 				{message.editedAt && <span className="font-normal">(edited)</span>}
 			</MessageAttribution>
 			<MessageContent>

@@ -31,6 +31,7 @@ const workspace: WorkspaceListItem = {
 	publishesPublicActivity: false,
 	onlyOwner: false,
 	linkHosts: [],
+	sites: [],
 	status: "ACTIVE",
 	workspaceSlug: "acme",
 	workspaceAddress: "https://hephaestus.build/w/acme",
@@ -38,6 +39,8 @@ const workspace: WorkspaceListItem = {
 
 const detail: Workspace = {
 	...workspace,
+	hasRoster: true,
+	hasScmIdentity: true,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,

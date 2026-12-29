@@ -1,8 +1,9 @@
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
+import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
-import { WorkOptionsContext } from "@/lib/work-provider-context";
+import { WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -20,7 +21,6 @@ import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-o
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import {
 	isAppAdmin,
 	memberOnboardingGateOptions,
@@ -193,12 +193,15 @@ function WorkspaceLayout() {
 					{...notice}
 					{...onboarding}
 					workspaceName={workspace.displayName}
-					providerType={toScmProviderType(workspace.providerType)}
 					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
 				/>
 			)}
 			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
-				<Outlet />
+				<EvidenceReaderContext
+					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
+				>
+					<Outlet />
+				</EvidenceReaderContext>
 			</WorkOptionsContext>
 		</ModelLinkHostsContext>
 	);

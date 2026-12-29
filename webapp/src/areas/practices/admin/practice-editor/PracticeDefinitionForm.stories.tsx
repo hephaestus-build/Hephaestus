@@ -6,7 +6,13 @@ import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
-import { mockDefinitionOptions, mockScan, practiceValueOf } from "./fixtures";
+import {
+	mockDocumentItemType,
+	mockPullRequestItemType,
+	mockDefinitionOptions,
+	mockScan,
+	practiceValueOf,
+} from "./fixtures";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
@@ -66,6 +72,19 @@ export const Create = meta.story({
 			"data-agent-confirm",
 			"Creates this practice.",
 		);
+	},
+});
+
+export const DocumentsFirst = meta.story({
+	args: {
+		mode: "create",
+		definitionOptions: {
+			...mockDefinitionOptions,
+			itemTypes: [mockDocumentItemType, mockPullRequestItemType],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radio", { name: /^Document/u })).toBeChecked();
 	},
 });
 

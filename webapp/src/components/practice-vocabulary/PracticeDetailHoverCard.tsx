@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { currentDefinition } from "@/lib/practice-definition";
+import { useWorkOptions } from "@/lib/work-options";
 
 import type { Practice } from "@/api/types.gen";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -22,6 +23,7 @@ export interface PracticeDetailHoverCardProps {
  * Keyboard readers do get it: UI SDK's hover card opens on keyboard focus as well as on hover.
  */
 export function PracticeDetailHoverCard({ practice, children }: PracticeDetailHoverCardProps) {
+	const options = useWorkOptions();
 	const definition = currentDefinition(practice);
 	const why = definition.guidance.whyItMatters?.trim();
 	const good = definition.guidance.whatGoodLooksLike?.trim();
@@ -43,7 +45,9 @@ export function PracticeDetailHoverCard({ practice, children }: PracticeDetailHo
 						{good}
 					</p>
 				)}
-				<p className="text-xs text-muted-foreground">Reviews: {itemKindLabel(practice.kind)}</p>
+				<p className="text-xs text-muted-foreground">
+					Reviews: {itemKindLabel(practice.kind, 1, options)}
+				</p>
 			</HoverCardContent>
 		</HoverCard>
 	);

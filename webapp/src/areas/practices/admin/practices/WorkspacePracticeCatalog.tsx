@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { useWorkOptions } from "@/lib/work-options";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
-import { ITEM_KIND_TOGGLE_OPTIONS } from "@/areas/practices/admin/practice-editor/constants";
+import { practiceKindFilters } from "@/areas/practices/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/areas/practices/admin/practice-editor/GroupVisualPicker";
 import {
 	type CatalogEntryMoveActions,
@@ -49,7 +50,7 @@ import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
+import { itemKindNoun } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 import { currentDefinition } from "@/lib/practice-definition";
 import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/lib/practice-feedback-mode";
@@ -57,7 +58,7 @@ import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
 
-export type FocusFilter = "ALL" | KnownItemKind;
+export type FocusFilter = string;
 
 interface PracticeRow {
 	slug: string;
@@ -140,6 +141,12 @@ export function WorkspacePracticeCatalog({
 	onMovePractice,
 	library,
 }: WorkspacePracticeCatalogProps) {
+	const options = useWorkOptions();
+	const filters = practiceKindFilters(
+		library?.state.status === "ready" ? [...practices, ...library.state.practices] : practices,
+		focusFilter,
+		options,
+	);
 	const [namingGroup, setNamingGroup] = useState<PracticeGroup | null | undefined>(undefined);
 	const rows: PracticeRow[] = practices.map((practice) => ({
 		slug: practice.slug,
@@ -196,6 +203,7 @@ export function WorkspacePracticeCatalog({
 	return (
 		<div className="space-y-4">
 			<CatalogToolbar
+				filters={filters}
 				focusFilter={focusFilter}
 				onFocusFilterChange={onFocusFilterChange}
 				onCreateGroup={() => setNamingGroup(null)}
@@ -323,7 +331,7 @@ export function WorkspacePracticeCatalog({
 						className="min-h-56"
 						icon={<ListChecks aria-hidden />}
 						title="No practices match this filter"
-						description={`Nothing in this workspace reviews ${itemKindNoun(focusFilter, 2)}.`}
+						description={`Nothing in this workspace reviews ${itemKindNoun(focusFilter, 2, options)}.`}
 						action={
 							<Button variant="outline" onClick={() => onFocusFilterChange("ALL")}>
 								Clear the filter
@@ -351,6 +359,7 @@ export function WorkspacePracticeCatalog({
 }
 
 function CatalogToolbar({
+	filters,
 	focusFilter,
 	onFocusFilterChange,
 	onCreateGroup,
@@ -358,6 +367,7 @@ function CatalogToolbar({
 	groupStructurePending,
 	library,
 }: {
+	filters: ReturnType<typeof practiceKindFilters>;
 	focusFilter: FocusFilter;
 	onFocusFilterChange: (filter: FocusFilter) => void;
 	onCreateGroup: () => void;
@@ -370,7 +380,7 @@ function CatalogToolbar({
 			<FilterToggle
 				className="sm:shrink-0"
 				label="Filter by kind of work"
-				options={ITEM_KIND_TOGGLE_OPTIONS}
+				options={filters}
 				value={focusFilter}
 				onChange={(filter) => onFocusFilterChange(filter)}
 			/>

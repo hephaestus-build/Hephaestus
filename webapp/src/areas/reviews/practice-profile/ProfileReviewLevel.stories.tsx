@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { FeedbackAfterReview } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
@@ -11,7 +12,11 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { groups } from "@/stories/practice-profile-story-mock-data";
-import { openProfileReviewDetail, reviewsLevel } from "@/stories/profile-reviews-story-mock-data";
+import {
+	openProfileReviewDetail,
+	reviewsLevel,
+	tracedMergeRequest,
+} from "@/stories/profile-reviews-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
 import { type ProfileReviewDetailState, ProfileReviewLevel } from "./ProfileReviewLevel";
@@ -113,9 +118,10 @@ export const Default = meta.story({
 	play: async ({ args }) => {
 		const panel = await settledReviewPanel();
 		// The work line is the link to the original; asking for another review is the list's.
-		await expect(
-			screen.getByRole("link", { name: new RegExp(review.item.label, "u") }),
-		).toHaveAttribute("href", review.item.url ?? "");
+		await expect(screen.getByRole("link", { name: /!1423/u })).toHaveAttribute(
+			"href",
+			tracedMergeRequest.reference.url ?? "",
+		);
 		await expect(screen.queryByRole("link", { name: /^Open the original/u })).toBeNull();
 		await expect(screen.queryByRole("button", { name: /Request review/u })).toBeNull();
 		within(panel).getByRole("separator");
@@ -213,14 +219,24 @@ export const TitleWithNumber = meta.story({
 		state: readyWith({
 			review: {
 				...review,
-				item: { ...review.item, provider: "GITHUB", label: "#19", title: "Add rate limiting" },
+				item: {
+					...review.item,
+					reference: exampleReference({
+						id: "19",
+						kind: "scm.pull_request",
+						provider: "GITHUB",
+						nativeLabel: "#19",
+						title: "Add rate limiting",
+						url: "https://github.com/acme/api/pull/19",
+					}),
+				},
 			},
 		}),
 	},
 	play: async () => {
 		await settledReviewPanel();
 		const heading = screen.getByRole("heading", {
-			name: "Add rate limiting, pull request #19",
+			name: /Add rate limiting #19.*GitHub/u,
 		});
 		await expect(
 			within(heading).getByRole("link", { name: /opens in a new tab/u }),
@@ -232,26 +248,30 @@ export const TitleWithNumber = meta.story({
 export const MergeRequestNumber = meta.story({
 	args: {
 		state: readyWith({
-			review: { ...review, item: { ...review.item, title: "Add rate limiting" } },
+			review: {
+				...review,
+				item: {
+					...review.item,
+					reference: { ...tracedMergeRequest.reference, title: "Add rate limiting" },
+				},
+			},
 		}),
 	},
 	play: async () => {
 		await settledReviewPanel();
 		await expect(
 			screen.getByRole("heading", {
-				name: `Add rate limiting, merge request ${review.item.label}`,
+				name: /Add rate limiting !1423.*GitLab/u,
 			}),
 		).toBeVisible();
 	},
 });
 
 export const UntitledItem = meta.story({
-	args: { state: readyWith({ review: { ...review, item: { ...review.item, title: undefined } } }) },
+	args: { state: readyWith({ review: { ...review, item: tracedMergeRequest } }) },
 	play: async () => {
 		await settledReviewPanel();
-		await expect(
-			screen.getByRole("heading", { name: new RegExp(`^Merge request ${review.item.label}`, "u") }),
-		).toBeVisible();
+		await expect(screen.getByRole("heading", { name: /^!1423.*GitLab/u })).toBeVisible();
 	},
 });
 
@@ -306,11 +326,13 @@ export const DocumentLink = meta.story({
 				item: {
 					...review.item,
 					kind: "docs.document",
-					provider: "OUTLINE",
-					label: "Architecture notes",
-					title: "Architecture notes",
-					url: "https://example.com/documents/architecture",
-					container: undefined,
+					reference: exampleReference({
+						id: "architecture",
+						kind: "docs.document",
+						provider: "OUTLINE",
+						title: "Architecture notes",
+						url: "https://example.com/documents/architecture",
+					}),
 				},
 			},
 		}),

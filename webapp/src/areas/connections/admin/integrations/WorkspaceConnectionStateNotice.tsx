@@ -1,7 +1,7 @@
 import { CircleAlertIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
 import type * as React from "react";
 
-import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
+import type { ConnectionProblem, IntegrationCatalogEntry } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -24,9 +24,7 @@ const PROBLEM_ICON = {
 export interface WorkspaceConnectionStateNoticeProps {
 	/** What the server reports as wrong with an ACTIVE connection. The server sends none for any other state. */
 	problem?: ConnectionProblem;
-	kind: IntegrationKind;
-	/** The integration as the admin knows it — "Slack", "GitHub", "Outline". */
-	displayName: string;
+	entry: Pick<IntegrationCatalogEntry, "kind" | "displayName"> | undefined;
 	/**
 	 * This instance has turned the integration off, so no repair is possible yet. The caller shows who can
 	 * enable it.
@@ -45,12 +43,12 @@ export interface WorkspaceConnectionStateNoticeProps {
  */
 export function WorkspaceConnectionStateNotice({
 	problem,
-	kind,
-	displayName,
+	entry,
 	notEnabled,
 	className,
 }: WorkspaceConnectionStateNoticeProps) {
-	const problemCopy = problem && connectionProblemCopy(problem, kind, displayName, notEnabled);
+	const problemCopy =
+		problem && entry && connectionProblemCopy(problem, entry.kind, entry.displayName, notEnabled);
 	return (
 		<AlertRegion className={className}>
 			{problem && problemCopy && (

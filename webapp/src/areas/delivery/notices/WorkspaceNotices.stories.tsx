@@ -44,6 +44,8 @@ export const Open = meta.story({
 					cause: "CREDENTIAL_REFUSED",
 					action: "RECONNECT",
 					openedAt: hoursBefore(4),
+					repair:
+						"If Slack ended access, check the deletion date in Integrations. To keep the data, connect the same Slack workspace before that date.",
 				},
 			],
 		},
@@ -58,6 +60,27 @@ export const Open = meta.story({
 		);
 		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
 		await expect(canvas.queryByText(/disconnect Slack/iu)).toBeNull();
+	},
+});
+
+/** A stored notice can outlive the repair instructions for the connection. */
+export const RepairUnavailable = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			notices: [
+				{
+					tool: "SLACK",
+					cause: "CREDENTIAL_REFUSED",
+					action: "RECONNECT",
+					openedAt: hoursBefore(2),
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Slack refused access" })).toBeVisible();
+		await expect(canvas.queryByText(/If Slack ended access/u)).toBeNull();
 	},
 });
 

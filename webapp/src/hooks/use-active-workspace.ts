@@ -4,7 +4,6 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { readInFlight } from "@/lib/panel-state";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
@@ -56,7 +55,6 @@ export function useActiveWorkspaceSlug() {
 		chromeWorkspaceSlug,
 		chromeWorkspace,
 		workspaces,
-		providerType: toScmProviderType(chromeWorkspace?.providerType),
 		isLoading: authLoading || query.isLoading,
 		error: query.error,
 		retryPending: readInFlight(query),

@@ -16,7 +16,6 @@ import { InstitutionalAttribution } from "@/areas/site/landing/InstitutionalAttr
 import type { SiteReader } from "@/areas/site/OperatorText";
 import { SiteDocument } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
-import { GitHubIcon } from "@/components/icons/brand";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
@@ -25,6 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
 import {
@@ -115,8 +116,7 @@ export function AboutPage({
 				title="Help and contributions"
 				actions={
 					<InlineLink tone="muted" size="sm" external href={REPOSITORY_URL}>
-						<GitHubIcon className="me-1.5 inline size-4 align-text-bottom" />
-						GitHub
+						<SourceLabel source={providerGrammar({ kinds: [] }).source({ provider: "GITHUB" })} />
 					</InlineLink>
 				}
 			>

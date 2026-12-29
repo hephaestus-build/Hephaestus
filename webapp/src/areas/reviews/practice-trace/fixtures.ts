@@ -9,6 +9,7 @@ import type {
 	ReviewRef,
 } from "@/api/types.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 /**
  * Typed as the generated views rather than as `Wire<…>` of them, with real `Date`s: these fixtures
@@ -31,12 +32,18 @@ export function eventLabel(name: string): string {
 
 const NO_RESULTS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
 
-export function itemRef(
-	fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>,
-): ItemRef {
+export function itemRef({
+	parentId,
+	removedAt,
+	...work
+}: Parameters<typeof exampleReference>[0] & Pick<ItemRef, "parentId" | "removedAt">) {
 	return {
-		...fields,
-	};
+		id: work.id,
+		kind: work.kind,
+		parentId,
+		removedAt,
+		reference: exampleReference(work),
+	} satisfies ItemRef;
 }
 
 // Every list row and every detail header draws its glyph from the provider and its words from the
@@ -46,9 +53,14 @@ export const reviewItem = itemRef({
 	id: "42",
 	kind: ITEM_KIND.pullRequest,
 	provider: "GITHUB",
-	label: "#1423",
+	nativeLabel: "#1423",
 	title: "Cache the workspace member lookup on the review path",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
 });
 
@@ -56,9 +68,14 @@ export const gitlabMergeRequest = itemRef({
 	id: "43",
 	kind: ITEM_KIND.pullRequest,
 	provider: "GITLAB",
-	label: "!88",
+	nativeLabel: "!88",
 	title: "Move invoice numbering behind the billing boundary",
-	container: "platform/billing-service",
+	place: exampleReference({
+		provider: "GITLAB",
+		kind: "scm.repository",
+		id: "platform/billing-service",
+		path: "platform/billing-service",
+	}),
 	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/88",
 });
 
@@ -66,7 +83,7 @@ export const slackConversation = itemRef({
 	id: "81",
 	kind: ITEM_KIND.thread,
 	provider: "SLACK",
-	label: "#engineering",
+	nativeLabel: "#engineering",
 	title: "How should we roll back the pricing migration?",
 	url: "https://example.slack.com/archives/C01/p1721400000",
 });
@@ -75,7 +92,7 @@ export const outlineDocument = itemRef({
 	id: "96",
 	kind: ITEM_KIND.document,
 	provider: "OUTLINE",
-	label: "Runbook: restoring a workspace from backup",
+	nativeLabel: "Runbook: restoring a workspace from backup",
 	url: "https://docs.example.com/doc/runbook-restore",
 });
 
@@ -83,9 +100,14 @@ export const trackerIssue = itemRef({
 	id: "204",
 	kind: ITEM_KIND.issue,
 	provider: "GITHUB",
-	label: "#204",
+	nativeLabel: "#204",
 	title: "Reviews of documents do not record which version they read",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 	url: "https://github.com/ls1intum/Hephaestus/issues/204",
 });
 
@@ -93,20 +115,30 @@ const PULL_REQUEST_1423 = itemRef({
 	id: "1423",
 	kind: "scm.pull_request",
 	provider: "GITHUB",
-	label: "#1423",
+	nativeLabel: "#1423",
 	title: "Member-facing review activity: say why a practice stayed quiet",
 	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 });
 
 const ISSUE_1430 = itemRef({
 	id: "1430",
 	kind: "scm.issue",
 	provider: "GITHUB",
-	label: "#1430",
+	nativeLabel: "#1430",
 	title: "Define the practice-binding contract",
 	url: "https://github.com/ls1intum/Hephaestus/issues/1430",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 });
 
 export const tracedItems: ItemRef[] = [
@@ -115,24 +147,36 @@ export const tracedItems: ItemRef[] = [
 		id: "1418",
 		kind: "scm.pull_request",
 		provider: "GITHUB",
-		label: "#1418",
+		nativeLabel: "#1418",
 		title: "Scope review to the branches and repositories a workspace picks",
 		url: "https://github.com/ls1intum/Hephaestus/pull/1418",
-		container: "ls1intum/Hephaestus",
+		place: exampleReference({
+			provider: "GITHUB",
+			kind: "scm.repository",
+			id: "ls1intum/Hephaestus",
+			path: "ls1intum/Hephaestus",
+		}),
 	}),
 	ISSUE_1430,
 	itemRef({
 		id: "88",
 		kind: "chat.thread",
-		label: "Conversation",
+		provider: "SLACK",
+		availability: "REMOVED",
+		nativeLabel: "Conversation",
 		removedAt: new Date("2026-08-05T08:30:00Z"),
 	}),
 	itemRef({
 		id: "512",
 		kind: "docs.document",
 		provider: "OUTLINE",
-		label: "Onboarding: your first week",
-		container: "Engineering handbook",
+		nativeLabel: "Onboarding: your first week",
+		place: exampleReference({
+			provider: "OUTLINE",
+			kind: "docs.collection",
+			id: "Engineering handbook",
+			path: "Engineering handbook",
+		}),
 		url: "https://outline.example.com/doc/onboarding-your-first-week",
 	}),
 ];

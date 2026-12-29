@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
@@ -33,7 +34,12 @@ const pending: SlackMonitoredChannel = {
 	id: "1",
 	slackChannelId: "C01PENDING01",
 	slackTeamId: "T0000000000",
-	channelName: "team-intro",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C01PENDING01",
+		nativeLabel: "#team-intro",
+	}),
 	consentState: "PENDING",
 	consentAnnouncedAt: null,
 	createdAt: daysBefore(3),
@@ -43,7 +49,12 @@ const active: SlackMonitoredChannel = {
 	id: "2",
 	slackChannelId: "C02ACTIVE002",
 	slackTeamId: "T0000000000",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C02ACTIVE002",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: daysBefore(2),
 	createdAt: daysBefore(5),
@@ -53,7 +64,12 @@ const paused: SlackMonitoredChannel = {
 	id: "3",
 	slackChannelId: "C03PAUSED003",
 	slackTeamId: "T0000000000",
-	channelName: "team-random",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C03PAUSED003",
+		nativeLabel: "#team-random",
+	}),
 	consentState: "PAUSED",
 	consentAnnouncedAt: daysBefore(4),
 	createdAt: daysBefore(6),
@@ -63,7 +79,12 @@ const revoked: SlackMonitoredChannel = {
 	id: "4",
 	slackChannelId: "C04REVOKED04",
 	slackTeamId: "T0000000000",
-	channelName: "team-legacy",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C04REVOKED04",
+		nativeLabel: "#team-legacy",
+	}),
 	consentState: "REVOKED",
 	consentAnnouncedAt: daysBefore(9),
 	createdAt: daysBefore(10),
@@ -73,7 +94,12 @@ const activating: SlackMonitoredChannel = {
 	id: "5",
 	slackChannelId: "C05ACTIVAT05",
 	slackTeamId: "T0000000000",
-	channelName: "team-announcements",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C05ACTIVAT05",
+		nativeLabel: "#team-announcements",
+	}),
 	consentState: "ACTIVATING",
 	consentAnnouncedAt: null,
 	createdAt: daysBefore(1),
@@ -83,7 +109,12 @@ const failed: SlackMonitoredChannel = {
 	id: "6",
 	slackChannelId: "C06FAILED006",
 	slackTeamId: "T0000000000",
-	channelName: "team-alerts",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C06FAILED006",
+		nativeLabel: "#team-alerts",
+	}),
 	consentState: "FAILED",
 	consentAnnouncedAt: null,
 	createdAt: daysBefore(1),
@@ -130,7 +161,9 @@ export const ActivatingChannel = meta.story({
 		canvas.getByText("Activating");
 		// The row waits for Slack to confirm the announcement. Its menu offers no consent change,
 		// only the history and the removal that every started channel has.
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-announcements/iu }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: /actions for #team-announcements/iu }),
+		);
 		await screen.findByRole("menuitem", { name: /view history/iu });
 		// `getByRole` fails on its own when the item is missing.
 		screen.getByRole("menuitem", { name: /remove and erase/iu });
@@ -156,7 +189,7 @@ export const ActivationFailedChannel = meta.story({
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Activation failed");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-alerts/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-alerts/iu }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /retry activation/iu }));
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByText(/retry activation for/iu);
@@ -183,7 +216,7 @@ export const NoOptOutCount = meta.story({
 	},
 });
 
-/** No channelName — the row falls back to the raw channel id. */
+/** Slack supplied the channel ID without a name. */
 export const NoChannelName = meta.story({
 	args: {
 		channels: [
@@ -191,7 +224,12 @@ export const NoChannelName = meta.story({
 				id: "9",
 				slackChannelId: "C09NONAMED09",
 				slackTeamId: "T0000000000",
-				channelName: null,
+				reference: exampleReference({
+					kind: "chat.channel",
+					provider: "SLACK",
+					id: "C09NONAMED09",
+					nativeLabel: "C09NONAMED09",
+				}),
 				consentState: "ACTIVE",
 				consentAnnouncedAt: daysBefore(1),
 				createdAt: daysBefore(2),
@@ -215,7 +253,7 @@ export const NotConnected = meta.story({
 		canvas.getByText(/connect slack to monitor channels/iu);
 		// The passed-in channel must not render while disconnected: the inert section shows only the
 		// discovery copy, never a monitored-channel row the admin cannot act on.
-		await expect(canvas.queryByText("team-intro")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("#team-intro")).not.toBeInTheDocument();
 	},
 });
 
@@ -223,7 +261,7 @@ export const NotConnected = meta.story({
 export const ActivateConfirm = meta.story({
 	args: { channels: [pending] },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-intro/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-intro/iu }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /activate monitoring/iu }));
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByText(/post a visible announcement/iu);
@@ -243,7 +281,7 @@ export const ActivateConfirm = meta.story({
 export const RevokeTypeToConfirm = meta.story({
 	args: { channels: [active] },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-standup/iu }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /remove and erase/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 
@@ -320,7 +358,7 @@ export const RefreshFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("The monitored channels may be out of date");
 		await expect(canvas.getByRole("button", { name: /^retry$/iu })).toBeEnabled();
-		canvas.getByRole("button", { name: /actions for team-standup/iu });
+		canvas.getByRole("button", { name: /actions for #team-standup/iu });
 	},
 });
 
@@ -337,7 +375,7 @@ export const RefreshRetrying = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		canvas.getByRole("button", { name: /actions for team-standup/iu });
+		canvas.getByRole("button", { name: /actions for #team-standup/iu });
 	},
 });
 
@@ -352,7 +390,7 @@ export const CandidatesFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
-		canvas.getByRole("button", { name: /actions for team-standup/iu });
+		canvas.getByRole("button", { name: /actions for #team-standup/iu });
 
 		await userEvent.click(canvas.getByRole("button", { name: /add channel/iu }));
 		const dialog = await screen.findByRole("dialog");
@@ -365,7 +403,7 @@ export const CandidatesFailed = meta.story({
 export const RemovePendingNothingCollected = meta.story({
 	args: { channels: [pending] },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-intro/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-intro/iu }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /remove and erase/iu }));
 		const dialog = await screen.findByRole("alertdialog");
 		within(dialog).getByText(/nothing has been collected/iu);
@@ -417,7 +455,7 @@ export const AddChannelPicker = meta.story({
 		await userEvent.click(within(dialog).getByRole("combobox", { name: /^channel$/iu }));
 
 		// The archived channel is a disabled option with a reason, not silently missing.
-		await expect(await screen.findByRole("option", { name: /#team-standup/iu })).toHaveAttribute(
+		await expect(await screen.findByRole("option", { name: /team-standup/iu })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -428,11 +466,11 @@ export const AddChannelPicker = meta.story({
 			screen.getByRole("combobox", { name: /search available slack channels/iu }),
 			"general",
 		);
-		screen.getByRole("option", { name: /#general/iu });
-		await expect(screen.queryByRole("option", { name: /#team-standup/iu })).not.toBeInTheDocument();
+		screen.getByRole("option", { name: /general/iu });
+		await expect(screen.queryByRole("option", { name: /team-standup/iu })).not.toBeInTheDocument();
 
 		// Picking an option and submitting registers the channel — the admin never handles a raw id.
-		await userEvent.click(screen.getByRole("option", { name: /#general/iu }));
+		await userEvent.click(screen.getByRole("option", { name: /general/iu }));
 		await userEvent.click(within(dialog).getByRole("button", { name: /^add channel$/iu }));
 		await expect(args.onRegisterChannel).toHaveBeenCalledWith({
 			slackChannelId: "C05GENERAL5",
@@ -492,7 +530,7 @@ export const RemoveByKeyboard = meta.story({
 		</Stateful>
 	),
 	play: async ({ args, canvas }) => {
-		const label = active.channelName ?? active.slackChannelId;
+		const label = "#team-standup";
 		const actions = canvas.getByRole("button", { name: `Actions for ${label}` });
 		const openRemove = async () => {
 			actions.focus();

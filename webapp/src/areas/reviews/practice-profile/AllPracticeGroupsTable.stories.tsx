@@ -17,11 +17,9 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { DEFAULT_PRACTICE_GROUP_SORT } from "@/areas/reviews/vocabulary/practice-group-list-order";
-import { withProvider } from "@/stories/decorators";
 import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
 
 const meta = preview.meta({
-	decorators: [withProvider("GITHUB")],
 	component: AllPracticeGroupsTable,
 	args: {
 		groups,

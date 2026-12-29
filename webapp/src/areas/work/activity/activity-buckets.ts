@@ -1,7 +1,9 @@
 import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import type { PanelState } from "@/lib/panel-state";
 
-import type { Noun } from "./activity-kind-defs";
+import type { WorkNoun } from "@/api/types.gen";
+import { count } from "@/integrations/items/phrasing";
+import { formatNumber } from "@/lib/numbers";
 import type { ActivityOverview, ActivityTally, ActivityWeek } from "./activity-tally";
 
 /** The period before the range, of the same length, that a figure is set against. */
@@ -49,18 +51,18 @@ export function busiestWeek(
 }
 
 /**
- * A chart's words for a reader who does not see it, in actual values and no adjectives: "3 pull
- * requests merged. Busiest week 21–27 September 2026, 2".
+ * A chart's words for a reader who does not see it, in actual values and no adjectives: "3 code
+ * changes merged. Busiest week 21–27 September 2026, 2".
  */
 export function weeksSummary(
 	overview: Pick<ActivityOverview, "tally" | "weeks">,
 	span: DateSpan | undefined,
-	count: (tally: ActivityTally) => number,
-	unit: Noun,
+	total: (tally: ActivityTally) => number,
+	unit: WorkNoun,
 ): string {
 	return countedWeeksSummary(
-		count(overview.tally),
-		overview.weeks.map((week) => ({ start: week.start, count: count(week.tally) })),
+		total(overview.tally),
+		overview.weeks.map((week) => ({ start: week.start, count: total(week.tally) })),
 		span,
 		unit,
 	);
@@ -71,20 +73,20 @@ export function countedWeeksSummary(
 	total: number,
 	weeks: readonly { start: Date; count: number }[],
 	span: DateSpan | undefined,
-	unit: Noun,
+	unit: WorkNoun,
 ): string {
-	const headline = `${total} ${total === 1 ? unit.one : unit.many}`;
+	const headline = count(total, unit);
 	const busiest = busiestWeek(weeks);
 	if (busiest === undefined) {
 		return headline;
 	}
-	return `${headline}. Busiest week ${utcBucketLabel(busiest.week.start, "WEEK", span)}, ${busiest.count}`;
+	return `${headline}. Busiest week ${utcBucketLabel(busiest.week.start, "WEEK", span)}, ${formatNumber(busiest.count)}`;
 }
 
 /** One chart row per week: its start, and its count. */
 export function weekRows(
 	weeks: readonly ActivityWeek[],
-	count: (tally: ActivityTally) => number,
+	total: (tally: ActivityTally) => number,
 ): { start: number; count: number }[] {
-	return weeks.map(({ start, tally }) => ({ start: start.getTime(), count: count(tally) }));
+	return weeks.map(({ start, tally }) => ({ start: start.getTime(), count: total(tally) }));
 }

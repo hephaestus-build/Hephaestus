@@ -19,6 +19,8 @@ import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
+import { linkedCopies } from "./own-copy-on-the-work";
+
 /**
  * Where a piece of feedback that lives in Hephaestus itself opens, as a link to render: the
  * practice's Feedback tab for feedback on the practice page, the conversation with Hephaestus for feedback
@@ -97,17 +99,17 @@ function FeedbackWhere({
 		return null;
 	}
 	if (feedback.destination === "ON_WORK") {
-		const urls = feedback.copies.flatMap((copy) =>
-			hasText(copy.externalUrl) ? [copy.externalUrl] : [],
-		);
-		if (urls.length === 0) {
+		const linksToCopies = linkedCopies(feedback.copies);
+		if (linksToCopies.length === 0) {
 			return null;
 		}
 		return (
 			<p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-				{urls.map((url, index) => (
-					<InlineLink key={url} href={url} external tone="prose">
-						{urls.length === 1 ? "Read the comment on the work" : `Read comment ${index + 1}`}
+				{linksToCopies.map(({ id, url }, index) => (
+					<InlineLink key={id} href={url} external tone="prose">
+						{linksToCopies.length === 1
+							? "Read the comment on the work"
+							: `Read comment ${index + 1}`}
 					</InlineLink>
 				))}
 			</p>

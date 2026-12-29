@@ -36,7 +36,6 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
@@ -211,7 +210,6 @@ function ActiveSettings() {
 				}))}
 				publicActivity={{
 					workspaceName: workspace.displayName,
-					providerType: toScmProviderType(workspace.providerType),
 					address: workspace.workspaceAddress,
 					...publicActivity,
 				}}

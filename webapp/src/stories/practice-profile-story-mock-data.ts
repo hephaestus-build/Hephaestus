@@ -11,55 +11,77 @@ import type {
 } from "@/api/types.gen";
 import { isSettledStanding } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { inStoryYear } from "./story-clock";
 
-const PULL_REQUESTS = "https://github.com/HephaestusTest/practice-validation/pull/";
-const ISSUES = "https://github.com/HephaestusTest/MaxTestRepo/issues/";
+const validation = "HephaestusTest/practice-validation";
+const tracker = "HephaestusTest/MaxTestRepo";
 
-const item = (fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>): ItemRef => ({
-	...fields,
-});
-
-export const pullRequest = (number: number): ItemRef =>
-	item({
+export const pullRequest = (number: number) =>
+	({
 		id: String(1000 + number),
 		kind: ITEM_KIND.pullRequest,
-		provider: "GITHUB",
-		label: `#${number}`,
-		url: `${PULL_REQUESTS}${number}`,
-		container: "HephaestusTest/practice-validation",
-	});
+		reference: exampleReference({
+			id: String(number),
+			provider: "GITHUB",
+			kind: ITEM_KIND.pullRequest,
+			nativeLabel: `#${number}`,
+			url: `https://github.com/${validation}/pull/${number}`,
+			place: exampleReference({
+				provider: "GITHUB",
+				kind: ITEM_KIND.repository,
+				id: "1",
+				path: validation,
+			}),
+		}),
+	}) satisfies ItemRef;
 
-export const issue = (number: number): ItemRef =>
-	item({
+export const issue = (number: number) =>
+	({
 		id: String(2000 + number),
 		kind: ITEM_KIND.issue,
-		provider: "GITHUB",
-		label: `#${number}`,
-		url: `${ISSUES}${number}`,
-		container: "HephaestusTest/MaxTestRepo",
-	});
+		reference: exampleReference({
+			id: String(number),
+			provider: "GITHUB",
+			kind: ITEM_KIND.issue,
+			nativeLabel: `#${number}`,
+			url: `https://github.com/${tracker}/issues/${number}`,
+			place: exampleReference({
+				provider: "GITHUB",
+				kind: ITEM_KIND.repository,
+				id: "2",
+				path: tracker,
+			}),
+		}),
+	}) satisfies ItemRef;
 
 const CHANNELS = ["#releases", "#incidents", "#backend-review"];
 
-export const conversation = (label: string): ItemRef =>
-	item({
+export const conversation = (label: string) =>
+	({
 		id: String(3000 + CHANNELS.indexOf(label) + 1),
 		kind: ITEM_KIND.thread,
-		provider: "SLACK",
-		label,
-	});
+		reference: exampleReference({
+			id: label,
+			kind: ITEM_KIND.thread,
+			provider: "SLACK",
+			nativeLabel: label,
+		}),
+	}) satisfies ItemRef;
 
-export const document = (id: number, title: string): ItemRef =>
-	item({
+export const document = (id: number, title: string) =>
+	({
 		id: String(4000 + id),
 		kind: ITEM_KIND.document,
-		provider: "OUTLINE",
-		label: title,
-		title,
-		url: `https://outline.example.com/doc/${id}`,
-	});
+		reference: exampleReference({
+			id: String(id),
+			kind: ITEM_KIND.document,
+			provider: "OUTLINE",
+			title,
+			url: `https://outline.example.com/doc/${id}`,
+		}),
+	}) satisfies ItemRef;
 
 /** Enough work on both sides of the comparison for a trend to be read. */
 export const wellSupported: TrendSupport = {

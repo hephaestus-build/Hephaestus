@@ -4,13 +4,15 @@ import preview from "#.storybook/preview";
 import {
 	AUTOMATION,
 	PEOPLE,
+	GITLAB_WORK_LOG,
+	pipelinesProject,
 	peopleOf,
 	readyPeople,
 	REPOSITORIES,
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
@@ -35,7 +37,6 @@ const meta = preview.meta({
 		headingId: "workspace-activity-heading",
 		view: "people",
 		onViewChange: fn(),
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
 		team: undefined,
@@ -211,11 +212,30 @@ export const Empty = meta.story({
 	},
 });
 
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+export const MixedSources = meta.story({
+	args: {
+		facets: {
+			teams: TEAMS,
+			repositories: [
+				...REPOSITORIES,
+				{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
+			],
+		},
+		timeline: {
+			status: "ready",
+			stale: false,
+			items: [...WORKSPACE_WORK_LOG.slice(0, 2), ...GITLAB_WORK_LOG.slice(3, 5)],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Code changes/u })).toBeVisible();
+		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
+		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
+		await expect(latest.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
 	},
 });
 
@@ -254,8 +274,10 @@ export const Failed = meta.story({
 		await expect(alert).toHaveTextContent("We could not load people");
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
-		// The team still says what the page asked for, so the reader can pick another.
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("gone");
+		// The filter stays available so the reader can switch back to Everyone.
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Unavailable team",
+		);
 	},
 });
 
@@ -324,7 +346,9 @@ export const TimelineFiltersFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Unavailable team",
+		);
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 	},
 });

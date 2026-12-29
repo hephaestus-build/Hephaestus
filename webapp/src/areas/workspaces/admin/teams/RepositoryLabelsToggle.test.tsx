@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { pageBridge } from "@/lib/page-tools/bridge";
@@ -8,15 +9,19 @@ import { RepositoryLabelsToggle } from "./RepositoryLabelsToggle";
 
 const repository: RepositoryInfo = {
 	id: 100,
-	name: "app",
-	nameWithOwner: "acme/app",
-	htmlUrl: "https://github.com/acme/app",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "100",
+		title: "acme/app",
+		url: "https://github.com/acme/app",
+	}),
 	hiddenFromContributions: false,
 };
 
 const team: TeamInfo = {
 	id: 7,
-	name: "Platform",
+	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "7", title: "Platform" }),
 	slug: "platform",
 	hidden: false,
 	membershipCount: 0,
@@ -34,7 +39,19 @@ describe("RepositoryLabelsToggle", () => {
 			<RepositoryLabelsToggle
 				team={team}
 				repository={repository}
-				catalogLabels={[{ id: 9, name: "bug", color: "d73a4a", repository }]}
+				catalogLabels={[
+					{
+						id: 9,
+						reference: exampleReference({
+							provider: "GITHUB",
+							kind: "scm.label",
+							id: "9",
+							title: "bug",
+						}),
+						color: "d73a4a",
+						repository,
+					},
+				]}
 				onAddLabel={onAddLabel}
 			/>,
 		);
@@ -54,7 +71,19 @@ describe("RepositoryLabelsToggle", () => {
 			<RepositoryLabelsToggle
 				team={team}
 				repository={repository}
-				catalogLabels={[{ id: 9, name: "bug", color: "d73a4a", repository }]}
+				catalogLabels={[
+					{
+						id: 9,
+						reference: exampleReference({
+							provider: "GITHUB",
+							kind: "scm.label",
+							id: "9",
+							title: "bug",
+						}),
+						color: "d73a4a",
+						repository,
+					},
+				]}
 				onAddLabel={vi.fn<(teamId: number, labelId: number) => Promise<void>>()}
 				isLabelPending={() => true}
 			/>,

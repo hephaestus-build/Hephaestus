@@ -7,7 +7,7 @@ import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/pattern
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
@@ -20,19 +20,16 @@ import {
 	weeksSummary,
 } from "./activity-buckets";
 import {
-	ACTIVITY_CATEGORIES,
 	ACTIVITY_CATEGORY_DEFS,
-	type ActivityCategory,
 	type ActivityCategoryDef,
 	tallyActions,
 } from "./activity-kind-defs";
-import { categoryLevel } from "./activity-search";
+import { ACTIVITY_CATEGORIES, type ActivityCategory, categoryLevel } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
-	providerType: ProviderType;
 }
 
 /**
@@ -41,7 +38,7 @@ export interface ActivityTilesProps {
  * rest. Kinds of different units never share a number or an axis. A tile opens its category's
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
-export function ActivityTiles({ state, providerType }: ActivityTilesProps) {
+export function ActivityTiles({ state }: ActivityTilesProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -67,7 +64,6 @@ export function ActivityTiles({ state, providerType }: ActivityTilesProps) {
 								overview={state.overview}
 								span={readSpan(state)}
 								previous={state.stale ? undefined : state.previous}
-								providerType={providerType}
 							/>
 						) : (
 							<TileSkeleton />
@@ -89,7 +85,6 @@ function ActivityTile({
 	overview,
 	span,
 	previous,
-	providerType,
 }: {
 	category: ActivityCategory;
 	overview: ActivityOverview;
@@ -97,11 +92,10 @@ function ActivityTile({
 	span: DateSpan | undefined;
 	/** The period before, once it is in; without it the tile makes no comparison. */
 	previous: PreviousPeriod | undefined;
-	providerType: ProviderType;
 }) {
 	const descriptionId = useId();
 	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
-	const Icon = def.icon(providerType);
+	const Icon = def.icon;
 	const headline = def.headline.count(overview.tally);
 	const chips = tallyActions(overview.tally, def.chips);
 	const opens = headline > 0 || chips.length > 0;
@@ -113,28 +107,18 @@ function ActivityTile({
 			icon={
 				<Icon
 					size={16}
-					className={cn(
-						"shrink-0",
-						opens ? ACTIVITY_TONES[def.tone].text : "text-muted-foreground",
-					)}
+					className={cn("shrink-0", opens ? ACTIVITY_TONES[def.tone] : "text-muted-foreground")}
 				/>
 			}
-			title={def.label(providerType)}
-			value={headline}
+			title={def.label}
+			value={formatNumber(headline)}
 			qualifier={def.headline.qualifier}
 			detail={delta !== undefined && <p className="text-xs text-muted-foreground">{delta}</p>}
 		>
 			{opens && overview.weeks.length > 0 && (
-				<TileChart
-					category={category}
-					overview={overview}
-					span={span}
-					providerType={providerType}
-				/>
+				<TileChart category={category} overview={overview} span={span} />
 			)}
-			{chips.length > 0 && (
-				<ActionChips actions={chips} providerType={providerType} display="labelled" />
-			)}
+			{chips.length > 0 && <ActionChips actions={chips} display="labelled" />}
 		</StatTile>
 	);
 	if (!opens) {
@@ -150,7 +134,7 @@ function ActivityTile({
 				{card}
 			</DetailStackLink>
 			<span id={descriptionId} hidden>
-				{[weeksSummary(overview, span, def.headline.count, def.headline.noun(providerType)), delta]
+				{[weeksSummary(overview, span, def.headline.count, def.headline.noun), delta]
 					.filter((part) => part !== undefined)
 					.join(". ")}
 			</span>
@@ -159,18 +143,16 @@ function ActivityTile({
 }
 
 /**
- * The headline alone, in the category's tone. The breakdown by kind is the category level's.
+ * The category level holds the breakdown by kind.
  */
 function TileChart({
 	category,
 	overview,
 	span,
-	providerType,
 }: {
 	category: ActivityCategory;
 	overview: ActivityOverview;
 	span: DateSpan | undefined;
-	providerType: ProviderType;
 }) {
 	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
 	return (
@@ -178,8 +160,8 @@ function TileChart({
 			rows={weekRows(overview.weeks, def.headline.count)}
 			bucket="WEEK"
 			span={span}
-			name={capitalise(def.headline.qualifier ?? def.label(providerType))}
-			fill={ACTIVITY_TONES[def.tone].fill}
+			name={capitalise(def.headline.qualifier ?? def.label)}
+			fill={def.fill}
 		/>
 	);
 }

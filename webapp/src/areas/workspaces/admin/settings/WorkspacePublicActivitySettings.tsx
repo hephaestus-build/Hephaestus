@@ -24,8 +24,6 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 /** A switch on the page's settings, named by the change it saves. */
@@ -52,7 +50,6 @@ type ReadySettings = Extract<WorkspacePublicActivityState, { status: "ready" }>;
 
 export interface WorkspacePublicActivitySettingsProps {
 	workspaceName: string;
-	providerType: ProviderType;
 	/** Where the workspace is found, which is where a signed-out visitor finds the page. */
 	address: string;
 	state: WorkspacePublicActivityState;
@@ -67,7 +64,6 @@ export interface WorkspacePublicActivitySettingsProps {
  */
 export function WorkspacePublicActivitySettings({
 	workspaceName,
-	providerType,
 	address,
 	state,
 	onEnabledChange,
@@ -92,7 +88,6 @@ export function WorkspacePublicActivitySettings({
 			{state.status === "ready" && (
 				<ReadySettingsBody
 					workspaceName={workspaceName}
-					providerType={providerType}
 					address={address}
 					state={state}
 					onEnabledChange={onEnabledChange}
@@ -110,7 +105,6 @@ export function WorkspacePublicActivitySettings({
  */
 function ReadySettingsBody({
 	workspaceName,
-	providerType,
 	address,
 	state,
 	onEnabledChange,
@@ -196,7 +190,6 @@ function ReadySettingsBody({
 				open={confirmation === "page"}
 				onOpenChange={(open) => setConfirmation(open ? "page" : null)}
 				workspaceName={workspaceName}
-				providerType={providerType}
 				onConfirm={() => {
 					setConfirmation(null);
 					onEnabledChange(true);
@@ -270,17 +263,13 @@ function PublishDialog({
 	open,
 	onOpenChange,
 	workspaceName,
-	providerType,
 	onConfirm,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	workspaceName: string;
-	providerType: ProviderType;
 	onConfirm: () => void;
 }) {
-	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
-	const repositories = getProviderTerms(providerType).repositories.toLowerCase();
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			{/* Focus starts on the dialog itself, which is announced with its title and text; Cancel is not the default either. */}
@@ -292,12 +281,12 @@ function PublishDialog({
 						<div className="space-y-3">
 							<p>
 								When the page is public, anyone can see it without signing in. For the public{" "}
-								{repositories} of this workspace, it lists:
+								repositories of this workspace, it lists:
 							</p>
 							<ul className="list-disc space-y-1 pl-5">
 								<li>people who chose to show, by name, picture and a link to their profile</li>
 								<li>
-									counts of the {pullRequests} each person opened and reviewed and the issues they
+									counts of the code changes each person opened and reviewed and the issues they
 									opened
 								</li>
 								<li>
@@ -305,7 +294,7 @@ function PublishDialog({
 								</li>
 							</ul>
 							<p>
-								The page shows nothing from private {repositories}, practices, feedback, AI content,
+								The page shows nothing from private repositories, practices, feedback, AI content,
 								Slack, Outline or automation accounts. Members and people who signed in are hidden
 								until they choose to show. People without an account are counted, not named, until
 								you choose to show them. Anyone on it can hide in their settings. Search engines are

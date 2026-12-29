@@ -1,6 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -20,8 +21,25 @@ const meta = preview.meta({
 		repositories: {
 			status: "ready",
 			options: [
-				{ itemId: "300", name: "ls1intum/hephaestus" },
-				{ itemId: "301", name: "ls1intum/artemis" },
+				{
+					itemId: "300",
+					reference: exampleReference({
+						id: "300",
+						provider: "GITHUB",
+						kind: "scm.repository",
+						path: "ls1intum/hephaestus",
+					}),
+				},
+				{
+					itemId: "301",
+					reference: exampleReference({
+						id: "301",
+						provider: "GITLAB",
+						kind: "scm.repository",
+						path: "ls1intum/artemis",
+						host: "git.example.com",
+					}),
+				},
 			],
 		},
 		pending: false,
@@ -47,7 +65,9 @@ export const Default = meta.story({
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 
 		await userEvent.click(dialog.getByRole("combobox", { name: /^Repository/u }));
-		await userEvent.click(await screen.findByRole("option", { name: "ls1intum/artemis" }));
+		await userEvent.click(
+			await screen.findByRole("option", { name: /ls1intum\/artemis.*git\.example\.com/u }),
+		);
 		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
 		await expect(
 			dialog.getByText(
@@ -78,6 +98,23 @@ export const NoRepositories = meta.story({
 		const dialog = await openDialog();
 		await expect(dialog.getByRole("link", { name: "Integrations" })).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+	},
+});
+
+export const RepositoriesUnavailable = meta.story({
+	args: {
+		repositories: {
+			status: "ready",
+			options: [{ itemId: "300", reference: { availability: "UNAVAILABLE" } }],
+		},
+	},
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(
+			dialog.getByText("No monitored repository is available for review."),
+		).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+		await expect(dialog.queryByRole("link", { name: "Integrations" })).toBeNull();
 	},
 });
 

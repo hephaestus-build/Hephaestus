@@ -1,19 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PaletteIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import type {
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { syncStatusOf } from "@/areas/connections/lib/live-connection";
+import { connectionScope } from "@/areas/connections/lib/settings";
 import { ConnectionIcon } from "@/components/icons/concept-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	definitionFor,
-	isKnownValue,
-	UNKNOWN_STATUS_DEF,
-} from "@/components/patterns/status/status-def";
+import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -26,6 +23,10 @@ import {
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { count, refText } from "@/integrations/items/sentence";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
@@ -38,36 +39,38 @@ import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
-export const KIND_ICON = {
-	GITHUB: <GitHubIcon className="size-5" />,
-	GITLAB: <GitLabIcon className="size-5" />,
-	SLACK: <SlackIcon className="size-5" />,
-	OUTLINE: <OutlineIcon className="size-5" />,
-	FIGMA: <PaletteIcon className="size-5" />,
-} satisfies Record<string, React.ReactNode>;
-
-/** An integration kind that this build does not know has no page here and a neutral mark. */
-const UnknownKindIcon = UNKNOWN_STATUS_DEF.icon;
-
-/**
- * The two ways a connection can read healthy overall and still be failing its job: errored resources,
- * and the quieter, more common stale ones — a connection whose scheduler has stopped reports HEALTHY
- * forever. Plain tinted text rather than badges: the health badge is the one badge a card gets, and
- * two more would out-shout it.
- */
-function ResourceHealthLine({ counts }: { counts: ConnectionSyncStatus["resourceCounts"] }) {
-	if (counts.errored === 0 && counts.stale === 0) {
-		return null;
-	}
+/** A healthy connection can still have stale or errored resources. */
+function ResourceHealthLine({
+	counts,
+	entry,
+}: {
+	counts: ConnectionSyncStatus["resourceCounts"];
+	entry: IntegrationCatalogEntry;
+}) {
+	const total = count(counts.total, connectionScope(entry));
+	const hasDetails = counts.errored > 0 || counts.stale > 0 || counts.pending > 0;
 
 	return (
 		<p className="flex flex-wrap items-center gap-x-1.5">
-			{counts.errored > 0 && <span className="text-destructive">{counts.errored} errored</span>}
+			{counts.errored > 0 && (
+				<span className="text-destructive">{formatNumber(counts.errored)} errored</span>
+			)}
 			{counts.errored > 0 && counts.stale > 0 && <DotSeparator muted />}
-			{counts.stale > 0 && <span className="text-warning">{counts.stale} stale</span>}
-			<span className="text-muted-foreground">of {counts.total} resources</span>
+			{counts.stale > 0 && <span className="text-warning">{formatNumber(counts.stale)} stale</span>}
+			{counts.pending > 0 && <span>{formatNumber(counts.pending)} pending</span>}
+			<span className="text-muted-foreground">
+				{hasDetails && "of "}
+				{total}
+			</span>
 		</p>
 	);
+}
+
+function connectionLabel(entry: IntegrationCatalogEntry) {
+	return isVisibleReference(entry.reference) &&
+		(entry.reference.origin.host !== undefined || isAvailableReference(entry.reference.place))
+		? refText(entry.reference, "placed")
+		: entry.displayName;
 }
 
 export interface WorkspaceIntegrationOverviewCardProps {
@@ -82,18 +85,23 @@ export interface WorkspaceIntegrationOverviewCardProps {
 export function WorkspaceIntegrationOverviewCard({
 	workspaceSlug,
 	entry,
-	status,
+	status: reading,
 	statusState,
 	pending = false,
 	onSync,
 }: WorkspaceIntegrationOverviewCardProps) {
 	const detailTo = isKnownValue(DETAIL_ROUTE, entry.kind) ? DETAIL_ROUTE[entry.kind] : undefined;
-	const isConnectionActive = entry.connectionState === "ACTIVE";
-	const offersSync = entry.nextAction === "SYNC";
+	const isConnectionActive = entry.connectionState === "ACTIVE" && entry.connectionId !== undefined;
+	const status = isConnectionActive ? syncStatusOf(entry, reading) : undefined;
+	const offersSync =
+		entry.noActionReason === undefined &&
+		entry.nextAction === "SYNC" &&
+		status?.connectionState === "ACTIVE";
 	const notEnabled = entry.noActionReason === "NOT_ENABLED";
 	// The page has no control for a repair while the integration is off.
 	const repairable = notEnabled ? undefined : entry.problem;
 	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
+	const source = connectionLabel(entry);
 
 	return (
 		// `h-full` so a grid of these stretches to one row height and the footer controls line up
@@ -101,18 +109,17 @@ export function WorkspaceIntegrationOverviewCard({
 		<Card className="h-full">
 			<CardHeader>
 				<CardTitle
-					className="flex items-center gap-2"
+					className="min-w-0 wrap-anywhere"
 					render={
 						<h2>
-							{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
-							{entry.displayName}
+							<ItemReference to={entry.reference} level="placed" interactive={false} />
 						</h2>
 					}
 				/>
 				{status && !notEnabled && (
 					<CardAction>
 						<WorkspaceConnectionHealthBadge
-							health={status.activeJob == null ? status.health : "SYNCING"}
+							health={status.activeJob?.status === "RUNNING" ? "SYNCING" : status.health}
 							synced={status.lastSuccessfulSyncAt != null}
 						/>
 					</CardAction>
@@ -121,8 +128,7 @@ export function WorkspaceIntegrationOverviewCard({
 			<CardContent className="flex flex-col gap-3">
 				<WorkspaceConnectionStateNotice
 					problem={entry.problem}
-					kind={entry.kind}
-					displayName={entry.displayName}
+					entry={entry}
 					notEnabled={notEnabled}
 				/>
 				<OverviewBody
@@ -139,10 +145,14 @@ export function WorkspaceIntegrationOverviewCard({
 			</CardContent>
 			{isConnectionActive && (
 				<CardFooter
-					className={offersSync ? "mt-auto justify-between gap-2" : "mt-auto justify-end gap-2"}
+					className={
+						offersSync
+							? "mt-auto flex-wrap justify-between gap-2"
+							: "mt-auto flex-wrap justify-end gap-2"
+					}
 				>
 					{/* This card's trigger only ever enqueues a reconciliation, so that is what it announces. */}
-					{offersSync && status && statusState.status === "ready" && (
+					{offersSync && statusState.status === "ready" && (
 						<WorkspaceSyncNowButton
 							onClick={onSync}
 							triggeringType={pending ? "RECONCILIATION" : null}
@@ -161,14 +171,17 @@ export function WorkspaceIntegrationOverviewCard({
 						<Link
 							to={detailTo}
 							params={{ workspaceSlug }}
+							search={{ connectionId: entry.connectionId }}
 							className={buttonVariants({
 								size: "sm",
 								variant: repairLabel === undefined ? "ghost" : "default",
 							})}
 						>
 							{repairLabel ?? "View details"}
-							{repairable?.action !== "RECONNECT" && (
-								<span className="sr-only"> for {entry.displayName}</span>
+							{repairable?.action === "RECONNECT" ? (
+								source !== entry.displayName && <span className="sr-only"> · {source}</span>
+							) : (
+								<span className="sr-only"> for {source}</span>
 							)}
 							<ArrowRightIcon className="size-3.5" />
 						</Link>
@@ -192,7 +205,7 @@ interface OverviewBodyProps {
 const NO_ACTION_COPY = {
 	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
-	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
+	CHOSEN_WITH_WORKSPACE: "Choose this tool when you create a workspace.",
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
@@ -220,18 +233,27 @@ function NextStep({
 			)
 		);
 	}
+	const source = connectionLabel(entry);
 	const reconnects = entry.nextAction === "RECONNECT";
 	// A kind that this build does not know has no page to connect it on.
 	if (detailTo === undefined || (entry.nextAction !== "CONNECT" && !reconnects)) {
 		return null;
 	}
 	return (
-		<Link to={detailTo} params={{ workspaceSlug }} className={buttonVariants({ size: "sm" })}>
+		<Link
+			to={detailTo}
+			params={{ workspaceSlug }}
+			search={{ connectionId: entry.connectionId }}
+			className={buttonVariants({ size: "sm" })}
+		>
 			{reconnects ? (
-				`Reconnect ${entry.displayName}`
+				<>
+					Reconnect {entry.displayName}
+					{source !== entry.displayName && <span className="sr-only"> · {source}</span>}
+				</>
 			) : (
 				<>
-					Connect <span className="sr-only">{entry.displayName}</span>
+					Connect <span className="sr-only">{source}</span>
 				</>
 			)}
 			<ArrowRightIcon className="size-3.5" />
@@ -248,12 +270,21 @@ function OverviewBody({
 	statusState,
 }: OverviewBodyProps) {
 	if (!isConnectionActive) {
+		const unknown =
+			entry.connectionId === undefined && entry.connectionState === undefined
+				? "Not connected"
+				: "Status unknown";
 		return (
 			<div className="space-y-3">
 				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
 					<ConnectionIcon className="size-4" />
-					Not connected
+					{entry.connectionState === "DISCONNECTED" ? "Disconnected" : unknown}
 				</p>
+				{entry.eraseAfter && (
+					<p className="text-sm text-muted-foreground">
+						Data scheduled for erasure <RelativeTime value={entry.eraseAfter} upcoming />.
+					</p>
+				)}
 				<NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />
 			</div>
 		);
@@ -279,7 +310,7 @@ function OverviewBody({
 		);
 	}
 	if (!status) {
-		return null;
+		return <p className="text-sm text-muted-foreground">Sync status unavailable</p>;
 	}
 	return (
 		<div className="space-y-2 text-sm">
@@ -305,12 +336,12 @@ function OverviewBody({
 							Last event <RelativeTime value={status.lastEventProcessedAt} />
 						</>
 					) : (
-						"No events received yet"
+						"No events processed yet"
 					)}
 				</span>
 			</div>
-			<ResourceHealthLine counts={status.resourceCounts} />
-			<WorkspaceActiveJobProgress job={status.activeJob} />
+			<ResourceHealthLine entry={entry} counts={status.resourceCounts} />
+			<WorkspaceActiveJobProgress entry={entry} job={status.activeJob} />
 		</div>
 	);
 }

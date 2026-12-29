@@ -6,10 +6,11 @@ import {
 	Trash2Icon,
 	TriangleAlertIcon,
 } from "lucide-react";
+import { refText } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ReactNode } from "react";
 import type { OutlineCollection } from "@/api/types.gen";
-import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { hasText } from "@/lib/text";
 
 export interface OutlineCollectionRowProps {
@@ -63,18 +65,20 @@ export function OutlineCollectionRow({
 	onRemove,
 	removalDialog,
 }: OutlineCollectionRowProps) {
-	const label = collection.name ?? collection.collectionId;
+	const label = refText(collection.reference);
 	const deleted = collection.state === "DELETED";
 
 	return (
 		<TableRow>
 			<TableCell>
 				<div className="flex items-center gap-2">
-					<OutlineCollectionIcon icon={collection.icon} color={collection.color} />
+					{isVisibleReference(collection.reference) && (
+						<OutlineCollectionIcon icon={collection.icon} color={collection.color} name={label} />
+					)}
 					<span className="font-medium">{label}</span>
 				</div>
 				{/* Only the human-facing Outline urlId is worth a subtitle — the raw UUID is noise. */}
-				{hasText(collection.urlId) && (
+				{isVisibleReference(collection.reference) && hasText(collection.urlId) && (
 					<div className="font-mono text-xs text-muted-foreground">{collection.urlId}</div>
 				)}
 			</TableCell>

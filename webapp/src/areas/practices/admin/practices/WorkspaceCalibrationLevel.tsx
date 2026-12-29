@@ -284,8 +284,8 @@ function VersionResult({ test }: { test: VersionTest }) {
 					/>
 					<p>{outcome.explanation}</p>
 					<Citations citations={outcome.citations} />
-					{outcome.problems.map((problem) => (
-						<div key={problem.summary}>
+					{outcome.problems.map((problem, index) => (
+						<div key={`${index}:${problem.summary}`}>
 							<p className="font-medium">{problem.summary}</p>
 							<p>{problem.explanation}</p>
 							<p>{problem.nextStep}</p>
@@ -300,12 +300,18 @@ function VersionResult({ test }: { test: VersionTest }) {
 }
 
 function Citations({ citations }: { citations: TrialCitation[] }) {
-	return citations.map((citation) => (
-		<blockquote key={codeCitationLocator(citation)} className="space-y-1">
-			<p className="font-medium">
-				{citation.source} · {codeCitationLocator(citation)}
-			</p>
-			<p className="whitespace-pre-wrap">{citation.quote}</p>
-		</blockquote>
+	// A trial has no observation ID. Two excerpts can quote different text on the same line.
+	return citations.map((citation, index) => (
+		<figure
+			key={`${index}:${citation.source}:${codeCitationLocator(citation)}`}
+			className="min-w-0 space-y-1 border-s-2 ps-3 wrap-anywhere"
+		>
+			<figcaption className="font-medium">
+				<bdi>{citation.source}</bdi> · <bdi dir="ltr">{codeCitationLocator(citation)}</bdi>
+			</figcaption>
+			<blockquote dir="auto" className="whitespace-pre-wrap">
+				{citation.quote}
+			</blockquote>
+		</figure>
 	));
 }

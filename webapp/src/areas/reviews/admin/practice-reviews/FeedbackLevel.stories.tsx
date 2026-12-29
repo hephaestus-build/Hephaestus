@@ -189,7 +189,7 @@ export const Delivered = meta.story({
 		await expect(events.queryByText("Addressed")).toBeNull();
 		await expect(events.queryByText("Helpful")).toBeNull();
 		// Where it went, by provider: once, among What it is.
-		panel.getByText(/^Comment on GitHub pull request/u);
+		await expect(panel.getByText(/^Comment on/u)).toHaveTextContent(/GitHub/u);
 		await expect(panel.queryByRole("button", { name: "Reject feedback" })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: /Withdraw/u })).toBeNull();
 	},

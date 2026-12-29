@@ -1,5 +1,5 @@
 import type { TrendSupport } from "@/api/types.gen";
-import { itemKindNoun, type ItemProvider } from "@/lib/item-kinds";
+import { itemKindNoun } from "@/lib/item-kinds";
 
 import { count as counted, spell } from "@/components/practice-vocabulary/feedback-text";
 import {
@@ -95,7 +95,6 @@ export function explainStanding(
 	standing: PracticeGroupStandingValue,
 	scope: StandingScope,
 	support: TrendSupport | undefined,
-	provider?: ItemProvider,
 ): string {
 	const { description } = standingDefs(scope)[standing];
 	const work = isSettledStanding(standing) ? standingWork(support) : undefined;
@@ -106,7 +105,7 @@ export function explainStanding(
 	const kind = support.reviewedWorkKind;
 	const noun = (n: number) => {
 		if (kind !== null) {
-			return itemKindNoun(kind, n, provider);
+			return itemKindNoun(kind, n);
 		}
 		return n === 1 ? ANY_WORK.one : ANY_WORK.many;
 	};

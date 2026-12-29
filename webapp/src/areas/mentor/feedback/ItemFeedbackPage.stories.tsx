@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
+import { document as reviewedDocument } from "@/stories/practice-profile-story-mock-data";
 
 import {
 	expectNoPageOverflow,
@@ -56,10 +57,11 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
 		).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: /^#902\b/u })[0]).toHaveAttribute(
-			"href",
-			detailReviews[0]?.review.item.url ?? "",
-		);
+		await expect(
+			canvas.getAllByRole("link", {
+				name: /Move the practice loader into the catalogue package.*#902/u,
+			})[0],
+		).toHaveAttribute("href", "https://github.com/HephaestusTest/practice-validation/pull/902");
 		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(help);
@@ -87,6 +89,37 @@ export const WithProfileLink = meta.story({
 		await expect(back.getBoundingClientRect().bottom).toBeLessThan(
 			canvas.getByRole("heading", { level: 1 }).getBoundingClientRect().top,
 		);
+	},
+});
+
+export const Document = meta.story({
+	args: {
+		item: reviewedDocument(20, "How to walk through a release"),
+		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} />,
+		answerable: false,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "Your feedback on this document" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: /How to walk through a release/u }),
+		).toHaveAttribute("href", "https://outline.example.com/doc/20");
+	},
+});
+
+export const UnavailableWork = meta.story({
+	args: {
+		item: { id: "45", kind: "design.board", reference: { availability: "UNAVAILABLE" } },
+		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} />,
+		answerable: false,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "Your feedback on this work" }),
+		).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByText(/board/iu)).toBeNull();
 	},
 });
 
@@ -150,7 +183,7 @@ export const Reflow = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "What happens if I disagree?" }));
 		await expectNoPageOverflow();
 		for (const number of ["#898", "#884"]) {
-			const identity = canvas.getByText(number);
+			const identity = canvas.getByText((text) => text.endsWith(number));
 			await expect(identity.scrollWidth).toBeLessThanOrEqual(identity.clientWidth);
 		}
 		await expectReachableControls([canvas.getByRole("link", { name: "See all your feedback" })]);

@@ -29,6 +29,8 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { group, writeSentence, sentence } from "@/integrations/items/sentence";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { nameOrder } from "@/lib/text";
 
@@ -38,10 +40,21 @@ type Audience = MentoringPlan["audience"];
 export interface PlanMember {
 	accountId: string;
 	name: string;
-	/** Tells two members with the same name apart. */
-	login?: string;
+	identities: readonly ProviderReference[];
 	/** Has signed in to Hephaestus. A plan can be for somebody who has not. */
 	signedIn: boolean;
+}
+
+/** Facet search and selected names must include every disclosed identity. */
+export function memberIdentities(member: Pick<PlanMember, "identities">) {
+	return writeSentence(
+		sentence(
+			group(
+				member.identities.filter((ref) => isVisibleReference(ref)),
+				{ level: "placed" },
+			),
+		),
+	);
 }
 
 export interface PlanAudienceDialogProps {
@@ -106,11 +119,15 @@ function AudienceContent({
 		...plan.people.map((person): [string, string] => [person.accountId, person.name]),
 		...known.map((member): [string, string] => [member.accountId, member.name]),
 	]);
+	const identities = new Map(known.map((member) => [member.accountId, memberIdentities(member)]));
 	function labelOf(accountId: string): string {
 		const name = names.get(accountId) ?? "Unknown member";
-		const login = known.find((member) => member.accountId === accountId)?.login;
 		const shared = chosen.some((other) => other !== accountId && names.get(other) === name);
-		return shared && login !== undefined ? `${name} (${login})` : name;
+		if (!shared) {
+			return name;
+		}
+		const details = identities.get(accountId);
+		return `${name} (${details ?? `Member ${accountId}`})`;
 	}
 	const named = audience === "NAMED_PEOPLE";
 	const tooMany = named && chosen.length > MOST_PEOPLE;
@@ -177,18 +194,14 @@ function AudienceContent({
 										.map((member) => ({
 											value: member.accountId,
 											label: member.name,
-											description: member.login,
+											description: identities.get(member.accountId) ?? `Member ${member.accountId}`,
 										}))}
 									// People who are not in the list keep their place beside a new choice.
 									selected={chosen}
 									onChange={(values) =>
 										setChosen((current) => [
-											...current.filter(
-												(accountId) => !known.some((member) => member.accountId === accountId),
-											),
-											...values.filter((accountId) =>
-												known.some((member) => member.accountId === accountId),
-											),
+											...current.filter((accountId) => !identities.has(accountId)),
+											...values.filter((accountId) => identities.has(accountId)),
 										])
 									}
 									disabled={pending}

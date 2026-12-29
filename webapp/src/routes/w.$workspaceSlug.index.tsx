@@ -29,7 +29,6 @@ import {
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { pageTitle } from "@/lib/page-title";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
@@ -180,7 +179,6 @@ function PublicActivityRoute() {
 			? query.data
 			: undefined;
 	const page = load.status === "ready" ? load.page : retained;
-	const providerType = toScmProviderType(page?.providerType);
 	const setView = (view: Partial<PublicActivitySearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
 	};
@@ -228,7 +226,6 @@ function PublicActivityRoute() {
 	return (
 		<PublicActivityPage
 			workspaceName={page?.workspaceName}
-			providerType={providerType}
 			viewer={
 				isAuthenticated ? { status: "signed-in" } : { status: "signed-out", onSignIn: openLogin }
 			}

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { loginProvider } from "@/integrations/login";
 
 import {
 	getAccountAiChoiceOptions,
@@ -24,10 +25,10 @@ export function useAvailableSettings() {
 	const hasSlack =
 		identityProvidersQuery.data?.some(
 			({ providerType, registrationId }) =>
-				providerType?.toUpperCase() === "SLACK" && hasText(registrationId),
+				loginProvider(providerType).slackSettings && hasText(registrationId),
 		) === true ||
 		linkedIdentitiesQuery.data?.some(
-			({ providerType }) => providerType.toUpperCase() === "SLACK",
+			({ providerType }) => loginProvider(providerType).slackSettings,
 		) === true;
 	// No configured organisation means no research on this server. Setup owns the question until it is
 	// answered for the organisation named now. A failed read still shows the setting, because its Retry

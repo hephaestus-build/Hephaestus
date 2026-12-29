@@ -52,7 +52,7 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
 
 		await userEvent.type(await screen.findByPlaceholderText(/search channels/iu), "general");
-		await userEvent.click(await screen.findByRole("option", { name: /#general/iu }));
+		await userEvent.click(await screen.findByRole("option", { name: /general/iu }));
 
 		await expect(args.onSelect).toHaveBeenCalledWith(
 			expect.objectContaining({ slackChannelId: "C05GENERAL5" }),
@@ -66,15 +66,15 @@ export const Searching = meta.story({
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 
 		await userEvent.type(search, "team");
-		await expectSettledVisible(await screen.findByRole("option", { name: /#team-standup/iu }));
-		screen.getByRole("option", { name: /#team-listed/iu });
-		screen.getByRole("option", { name: /#team-archive/iu });
-		await expect(screen.queryByRole("option", { name: /#general/iu })).not.toBeInTheDocument();
+		await expectSettledVisible(await screen.findByRole("option", { name: /team-standup/iu }));
+		screen.getByRole("option", { name: /team-listed/iu });
+		screen.getByRole("option", { name: /team-archive/iu });
+		await expect(screen.queryByRole("option", { name: /general/iu })).not.toBeInTheDocument();
 
 		await userEvent.clear(search);
 		await userEvent.type(search, "C05GENERAL5");
-		await expectSettledVisible(await screen.findByRole("option", { name: /#general/iu }));
-		await expect(screen.queryByRole("option", { name: /#team-standup/iu })).not.toBeInTheDocument();
+		await expectSettledVisible(await screen.findByRole("option", { name: /general/iu }));
+		await expect(screen.queryByRole("option", { name: /team-standup/iu })).not.toBeInTheDocument();
 	},
 });
 
@@ -87,11 +87,11 @@ export const KeyboardNavigation = meta.story({
 		await waitFor(async () => expect(search).toHaveFocus());
 
 		// Opening highlights the first channel, so a reader can press Enter at once.
-		const first = await screen.findByRole("option", { name: /#general/iu });
+		const first = await screen.findByRole("option", { name: /general/iu });
 		await waitFor(async () => expect(search).toHaveAttribute("aria-activedescendant", first.id));
 
 		await userEvent.keyboard("{ArrowDown}");
-		const second = screen.getByRole("option", { name: /#team-standup/iu });
+		const second = screen.getByRole("option", { name: /team-standup/iu });
 		await waitFor(async () => expect(search).toHaveAttribute("aria-activedescendant", second.id));
 
 		await userEvent.keyboard("{ArrowUp}");
@@ -115,11 +115,11 @@ export const AccessibleStructure = meta.story({
 		await expectSettledVisible(await screen.findByRole("listbox"));
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
 		await expect(trigger).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
-		await expect(screen.getByRole("option", { name: /#general/iu })).toHaveAttribute(
+		await expect(screen.getByRole("option", { name: /general/iu })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		await expect(screen.getByRole("option", { name: /#team-standup/iu })).toHaveAttribute(
+		await expect(screen.getByRole("option", { name: /team-standup/iu })).toHaveAttribute(
 			"aria-selected",
 			"false",
 		);
@@ -133,7 +133,7 @@ export const Selected = meta.story({
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Slack channel" })).toHaveTextContent(
-			"#general",
+			"general",
 		);
 	},
 });
@@ -158,7 +158,7 @@ export const WithDisabledReasons = meta.story({
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 		await waitFor(async () => expect(search).toHaveFocus());
 
-		const archived = await screen.findByRole("option", { name: /#team-archive/iu });
+		const archived = await screen.findByRole("option", { name: /team-archive/iu });
 		await expect(archived).toHaveTextContent("Archived");
 		await expect(archived).toHaveAttribute("aria-disabled", "true");
 		await expect(getComputedStyle(archived).pointerEvents).toBe("none");
@@ -176,7 +176,9 @@ export const PrivateChannel = meta.story({
 	args: { selectedChannelId: "C06STANDUP6" },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Slack channel" }));
-		await expectSettledVisible(await screen.findByRole("img", { name: /private/iu }));
+		await expectSettledVisible(
+			await screen.findByRole("option", { name: /Private channel.*team-standup/iu }),
+		);
 	},
 });
 

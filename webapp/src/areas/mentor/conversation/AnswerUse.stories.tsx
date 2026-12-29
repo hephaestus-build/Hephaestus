@@ -89,6 +89,24 @@ export const Sources = meta.story({
 	},
 });
 
+export const CodeChanges = meta.story({
+	args: {
+		used: {
+			recorded: true,
+			cited: false,
+			askedFromPage: false,
+			refs: [],
+			read: [{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 }],
+			couldNotCheck: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
+		},
+	},
+	play: async ({ canvas, userEvent: interaction }) => {
+		await interaction.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		await expect(canvas.getByText("Your recent code changes and issues")).toBeVisible();
+		await expect(canvas.getByText("Your open code changes in detail")).toBeVisible();
+	},
+});
+
 /** A forgotten goal and a source the person can no longer see keep their fixed words, never the name they had. */
 export const SourcesNoLongerAvailable = meta.story({
 	args: {
@@ -260,6 +278,7 @@ export const ManySources = meta.story({
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "PREPARED_CONVERSATION_FEEDBACK", count: 1 },
+				{ kind: "CONTEXT_DOCUMENT", document: "SLACK_CONVERSATIONS", count: 1 },
 				{ kind: "REPOSITORY", count: 3 },
 				{ kind: "FILES", count: 12 },
 				{ kind: "COMMAND", count: 1 },
@@ -272,6 +291,8 @@ export const ManySources = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(canvas.getByText("3 repositories")).toBeVisible();
 		await expect(canvas.getByText("One command")).toBeVisible();
+		await expect(canvas.getByText("Slack threads you took part in")).toBeVisible();
+		await expect(canvas.getByText("Team documentation")).toBeVisible();
 	},
 });
 

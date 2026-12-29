@@ -1,11 +1,9 @@
-import type { ItemRef, ReviewStatus, ScanCounts } from "@/api/types.gen";
+import type { ReviewStatus, ScanCounts } from "@/api/types.gen";
 import { NOT_REVIEWED_SENTENCE } from "@/areas/reviews/vocabulary/scan-entry-defs";
 import {
 	isActiveReview,
 	reviewReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { itemName } from "@/lib/item-kinds";
-import { hasText } from "@/lib/text";
 
 /** Where a repository review stands: still going, through every file, or stopped before it was. */
 export type ReportProgress = "active" | "complete" | "stopped";
@@ -21,10 +19,6 @@ export function reportProgress(status: ReviewStatus): ReportProgress {
 export function countedNothing(status: ReviewStatus, counts: ScanCounts): boolean {
 	const { reviewed, withheld, notReviewed } = counts;
 	return reportProgress(status) === "stopped" && reviewed + withheld + notReviewed === 0;
-}
-
-export function repositoryName(repository: Pick<ItemRef, "kind" | "provider" | "label">): string {
-	return hasText(repository.label) ? repository.label : itemName(repository);
 }
 
 export function shortVersion(version: string): string {

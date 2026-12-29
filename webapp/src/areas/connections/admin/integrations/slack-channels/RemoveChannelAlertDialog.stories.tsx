@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 
@@ -10,7 +11,12 @@ const active: SlackMonitoredChannel = {
 	id: "1",
 	slackTeamId: "T0000000000",
 	slackChannelId: "C02ACTIVE002",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C02ACTIVE002",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: new Date("2026-02-01T00:00:00Z"),
 	createdAt: new Date("2026-01-01T00:00:00Z"),

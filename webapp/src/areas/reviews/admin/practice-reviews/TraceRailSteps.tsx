@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DotSeparator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { TermSentence } from "./GlossaryTerm";
 import { countOf, lineageRecords, stageCounts } from "./lineage-chain";
 import {
@@ -21,7 +22,6 @@ import {
 } from "./lineage-story";
 import { StageIcon, Step, StepTag, StepTime, ToneIcon } from "./LineageStep";
 import { chainReview, ownResults } from "./review-trace";
-import { ReviewItemLabel } from "./ReviewItem";
 import { type TraceBottleneck, traceSpans } from "./trace-bottleneck";
 import { hiddenByFilter, type TraceFilter } from "./trace-filter";
 import { STAGE_HEADERS, STAGE_MARKS, type StageKey } from "./trace-stage-headers";
@@ -38,10 +38,7 @@ function WorkStep({ item, here }: { item: ItemRef | undefined; here: boolean }) 
 					// Every review has its work, so a trace without it leaves the work out.
 					<span className="text-muted-foreground">Work not listed</span>
 				) : (
-					<ReviewItemLabel item={item} className="font-medium" />
-				)}
-				{hasText(item?.title) && (
-					<span className="block break-words text-muted-foreground">{item.title}</span>
+					<ItemReference to={item.reference} level="placed" interactive={false} />
 				)}
 			</StoryNode>
 		</Step>

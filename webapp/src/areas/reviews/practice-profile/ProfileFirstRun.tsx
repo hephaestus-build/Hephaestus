@@ -2,7 +2,7 @@ import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
 import {
 	firstReviewContent,
 	type FirstReviewInput,
-} from "@/components/practice-vocabulary/first-review";
+} from "@/integrations/items/first-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	Empty,
@@ -12,7 +12,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { useWorkProvider } from "@/lib/work-provider-context";
+import { useWorkOptions } from "@/lib/work-options";
 
 /**
  * Whether the first-run state speaks for an empty feedback list: a reason no review can run always
@@ -29,7 +29,7 @@ export function firstRunApplies(
 
 /** The first-run state as the empty feedback list shows it. */
 export function ProfileFirstRun(props: FirstReviewInput) {
-	const content = firstReviewContent(props, useWorkProvider());
+	const content = firstReviewContent(props, useWorkOptions());
 	if (content === undefined) {
 		return null;
 	}
@@ -58,7 +58,7 @@ export function ProfileFirstRun(props: FirstReviewInput) {
  * for any other reason, and nothing while a first review runs.
  */
 export function AiChoiceStopsReviews(props: FirstReviewInput) {
-	const content = firstReviewContent(props, useWorkProvider());
+	const content = firstReviewContent(props, useWorkOptions());
 	if (content?.blocker !== "NO_AI" && content?.blocker !== "NO_IN_HOUSE_MODEL") {
 		return null;
 	}

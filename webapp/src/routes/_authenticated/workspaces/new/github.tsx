@@ -3,8 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId } from "react";
 
 import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { setupSource } from "@/areas/connections/lib/settings";
 import { InstallActionSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
-import { GitHubIcon } from "@/components/icons/brand";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -22,6 +22,8 @@ export const Route = createFileRoute("/_authenticated/workspaces/new/github")({
 	head: pageHead("Connect GitHub"),
 	component: GitHubSetupPage,
 });
+
+const GitHubIcon = setupSource("GITHUB").mark;
 
 function GitHubSetupPage() {
 	const headingId = useId();
@@ -74,7 +76,7 @@ function GitHubSetupPage() {
 							className="self-start"
 							render={<a href={appUrl} target="_blank" rel="noopener noreferrer" />}
 						>
-							<GitHubIcon aria-hidden data-icon="inline-start" />
+							{GitHubIcon && <GitHubIcon aria-hidden data-icon="inline-start" />}
 							Install GitHub App
 							<OutboundMark />
 						</Button>

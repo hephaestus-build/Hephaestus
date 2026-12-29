@@ -4,7 +4,7 @@ import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.ge
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
 import { expectGenuinelyDisabled } from "@/test/controls";
-import { reviewSettings } from "./review/fixtures";
+import { repository, reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
 
 const settings = reviewSettings();
@@ -41,8 +41,8 @@ const scope = {
 	repositories: {
 		status: "ready" as const,
 		options: [
-			{ itemId: "101", name: "acme/widgets" },
-			{ itemId: "102", name: "acme/gadgets" },
+			repository("101", "acme/widgets", "GITHUB"),
+			repository("102", "acme/gadgets", "GITHUB"),
 		],
 	},
 	people: {
@@ -124,6 +124,37 @@ export const SelectedScope = meta.story({
 	},
 });
 
+export const SelectedNamesakes = meta.story({
+	args: {
+		policy: {
+			...policy,
+			settings: {
+				...selectedSettings,
+				reviewScope: { ...selectedSettings.reviewScope, accountIds: ["7", "8"] },
+				scopeSummary: { ...selectedSettings.scopeSummary, selectedPeople: 2 },
+			},
+		},
+		scope: {
+			...scope,
+			people: {
+				status: "ready",
+				options: [
+					{ value: "7", label: "Robin Ward", description: "robin · GitLab · east.example.org" },
+					{ value: "8", label: "Robin Ward", description: "robin · GitLab · west.example.org" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas, userEvent: interaction }) => {
+		const east = canvas.getByRole("button", { name: /Remove Robin Ward .*east\.example\.org/u });
+		await interaction.click(
+			canvas.getByRole("button", { name: /Remove Robin Ward .*west\.example\.org/u }),
+		);
+		await expect(east).toBeVisible();
+		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
+	},
+});
+
 export const SelectedNobody = meta.story({
 	args: {
 		policy: {
@@ -168,7 +199,7 @@ export const LongRepositoryAndBranchAtReflow = meta.story({
 			...scope,
 			repositories: {
 				status: "ready",
-				options: [{ itemId: "103", name: longRepository }],
+				options: [repository("103", longRepository, "GITLAB")],
 			},
 		},
 	},

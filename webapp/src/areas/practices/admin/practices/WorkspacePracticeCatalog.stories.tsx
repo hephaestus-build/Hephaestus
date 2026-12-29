@@ -381,9 +381,7 @@ export const At640 = meta.story({
 		const group = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await expectNoPageOverflow();
 		// The labels wrap to fit, and the highlight still covers the chosen option exactly.
-		await userEvent.click(
-			within(group).getByRole("radio", { name: /Pull or merge request reviews/u }),
-		);
+		await userEvent.click(within(group).getByRole("radio", { name: /^Issues/u }));
 		const chosen = within(group).getByRole("radio", { checked: true }).getBoundingClientRect();
 		await waitFor(async () => {
 			const highlight = group

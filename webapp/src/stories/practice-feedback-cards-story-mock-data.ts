@@ -1,7 +1,7 @@
 import { EyeIcon, MessageCircleIcon, MessageSquareReplyIcon, PackageIcon } from "lucide-react";
 
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
 
 import { conversation, pullRequest } from "./practice-profile-story-mock-data";
 import { inStoryYear } from "./story-clock";

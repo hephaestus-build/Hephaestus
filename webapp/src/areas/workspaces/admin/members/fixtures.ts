@@ -1,9 +1,10 @@
 import type { AccountRef, TeamInfo, WorkspaceMembership } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 function team(id: number, name: string, logins: string[]): TeamInfo {
 	return {
 		id,
-		name,
+		reference: exampleReference({ kind: "team", provider: "GITHUB", id: String(id), title: name }),
 		slug: `team-${id}`,
 		hidden: false,
 		membershipCount: logins.length,
@@ -13,9 +14,12 @@ function team(id: number, name: string, logins: string[]): TeamInfo {
 		members: logins.map((login, index) => ({
 			id: id * 100 + index,
 			login,
-			name: login,
-			avatarUrl: "",
-			htmlUrl: `https://github.com/${login}`,
+			reference: exampleReference({
+				kind: "person",
+				provider: "GITHUB",
+				id: String(id * 100 + index),
+				nativeLabel: login,
+			}),
 		})),
 	};
 }
@@ -51,8 +55,24 @@ export const multiProviderMember = membership(
 	memberAccount("11", {
 		displayName: "Alice Johnson",
 		identities: [
-			{ provider: "GITHUB", login: "alice", displayName: "Alice Johnson" },
-			{ provider: "GITLAB", login: "ajohnson", displayName: "Alice J." },
+			{
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "account",
+					id: "alice",
+					nativeLabel: "alice",
+					title: "Alice Johnson",
+				}),
+			},
+			{
+				reference: exampleReference({
+					provider: "GITLAB",
+					kind: "account",
+					id: "ajohnson",
+					nativeLabel: "ajohnson",
+					title: "Alice J.",
+				}),
+			},
 		],
 	}),
 	{ role: "ADMIN", roleSource: "PERSON" },
@@ -61,14 +81,34 @@ export const multiProviderMember = membership(
 export const unclaimedMember = membership(
 	memberAccount("12", {
 		status: "UNCLAIMED",
-		identities: [{ provider: "GITHUB", login: "bob", displayName: "Bob Smith" }],
+		identities: [
+			{
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "account",
+					id: "bob",
+					nativeLabel: "bob",
+					title: "Bob Smith",
+				}),
+			},
+		],
 	}),
 );
 
 export const ownerMember = membership(
 	memberAccount("13", {
 		displayName: "Charlie Brown",
-		identities: [{ provider: "GITHUB", login: "charlie", displayName: "Charlie Brown" }],
+		identities: [
+			{
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "account",
+					id: "charlie",
+					nativeLabel: "charlie",
+					title: "Charlie Brown",
+				}),
+			},
+		],
 	}),
 	{ role: "OWNER", roleSource: "PERSON", joinedAt: new Date("2025-11-20T09:00:00Z") },
 );
@@ -76,7 +116,16 @@ export const ownerMember = membership(
 export const hiddenMember = membership(
 	memberAccount("14", {
 		displayName: "Diana Prince",
-		identities: [{ provider: "GITHUB", login: "diana" }],
+		identities: [
+			{
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "account",
+					id: "diana",
+					nativeLabel: "diana",
+				}),
+			},
+		],
 	}),
 	{ hidden: true, eligibleForPracticeReview: false, inReviewScope: false },
 );

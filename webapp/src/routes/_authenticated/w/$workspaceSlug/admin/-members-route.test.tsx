@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type {
 	AssignRoleRequest,
@@ -63,14 +64,40 @@ function member(
 const ADA = member("7", {
 	displayName: "Ada Lovelace",
 	identities: [
-		{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" },
-		{ provider: "GITLAB", login: "ada-lrz", displayName: "Ada (LRZ)" },
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "ada",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+		{
+			reference: exampleWireReference({
+				provider: "GITLAB",
+				kind: "identity",
+				id: "ada-lrz",
+				nativeLabel: "ada-lrz",
+				title: "Ada (LRZ)",
+			}),
+		},
 	],
 });
 
 const SAM = member("8", {
 	status: "UNCLAIMED",
-	identities: [{ provider: "GITHUB", login: "sam", displayName: "Sam Unclaimed" }],
+	identities: [
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "sam",
+				nativeLabel: "sam",
+				title: "Sam Unclaimed",
+			}),
+		},
+	],
 });
 
 function membershipPage(
@@ -97,7 +124,9 @@ function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces", () => HttpResponse.json([WORKSPACE])),
-		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(WORKSPACE)),
+		http.get("*/workspaces/:workspaceSlug", () =>
+			HttpResponse.json({ ...WORKSPACE, hasRoster: true }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/members", () =>
 			HttpResponse.json(membershipPage(members)),
@@ -108,7 +137,12 @@ function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 
 const REVIEWERS = {
 	id: 3,
-	name: "Reviewers",
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "team",
+		id: "3",
+		title: "Reviewers",
+	}),
 	slug: "reviewers",
 	hidden: false,
 	membershipCount: 1,
@@ -307,9 +341,13 @@ describe("workspace members route", () => {
 					...ADA.account,
 					identities: [
 						{
-							provider: "GITHUB" as const,
-							login: "ada",
-							displayName: `${query} match`,
+							reference: exampleWireReference({
+								provider: "GITHUB",
+								kind: "identity",
+								id: "ada",
+								nativeLabel: "ada",
+								title: `${query} match`,
+							}),
 						},
 					],
 				},
@@ -343,7 +381,16 @@ describe("workspace members route", () => {
 			...ADA,
 			account: {
 				...ADA.account,
-				identities: [{ provider: "GITHUB" as const, login: "zzz" }],
+				identities: [
+					{
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "identity",
+							id: "zzz",
+							nativeLabel: "zzz",
+						}),
+					},
+				],
 			},
 		};
 		const sam = {
@@ -352,9 +399,13 @@ describe("workspace members route", () => {
 				...SAM.account,
 				identities: [
 					{
-						provider: "GITHUB" as const,
-						login: "aaa",
-						displayName: "Sam Unclaimed",
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "identity",
+							id: "aaa",
+							nativeLabel: "aaa",
+							title: "Sam Unclaimed",
+						}),
 					},
 				],
 			},
@@ -457,7 +508,7 @@ describe("workspace members route", () => {
 			const user = userEvent.setup();
 
 			await user.click(screen.getByRole("combobox", { name: "Filter members by team" }));
-			await user.click(await screen.findByRole("option", { name: "Reviewers" }));
+			await user.click(await screen.findByRole("option", { name: /Reviewers/u }));
 
 			await waitFor(() =>
 				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull(),
@@ -532,7 +583,21 @@ describe("workspace members route", () => {
 		await waitFor(() => expect(hidden).toStrictEqual({ accountId: "8", body: { hidden: true } }));
 	});
 
-	it("lets GitHub set a role again that someone set in Hephaestus", async () => {
+	it("offers no roster role when the workspace has identities but no roster", async () => {
+		mockMembersRoute([ADA, { ...SAM, roleSource: "PERSON" }]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...WORKSPACE, hasRoster: false }),
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/members");
+		await screen.findByRole("combobox", { name: "Role of Sam Unclaimed" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(screen.queryByRole("button", { name: /^Use roster role/u })).toBeNull();
+		expect(screen.queryByText("From the connected roster")).toBeNull();
+	});
+
+	it("lets the roster set a role again that someone set in Hephaestus", async () => {
 		let followed: string | undefined;
 		let members = [ADA, { ...SAM, roleSource: "PERSON" as const }];
 		mockMembersRoute();
@@ -552,7 +617,7 @@ describe("workspace members route", () => {
 		await user.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Use GitHub role for Sam Unclaimed" },
+				{ name: "Use roster role for Sam Unclaimed" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
@@ -560,7 +625,7 @@ describe("workspace members route", () => {
 		await waitFor(() => expect(followed).toBe("8"));
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("button", { name: "Use GitHub role for Sam Unclaimed" }),
+				screen.queryByRole("button", { name: "Use roster role for Sam Unclaimed" }),
 			).toBeNull(),
 		);
 	});
@@ -919,9 +984,9 @@ describe("removing a member", () => {
 		await screen.findByRole("button", { name: "Copy link" }, ROUTE_RENDER_WAIT);
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
 		within(dialog).getByText(/loses access to this workspace/u);
-		// The workspace has a GitHub connection, whose next sync adds back a person it still lists.
+		// The roster can add a person back at the next sync.
 		within(dialog).getByText(
-			/If they are still a member in GitHub, the next sync adds them back\./u,
+			/If a connected roster includes this person, the next sync can add them again\./u,
 		);
 		expect(removed).toStrictEqual([]);
 

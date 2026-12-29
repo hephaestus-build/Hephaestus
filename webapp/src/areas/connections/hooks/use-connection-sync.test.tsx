@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	listConnectionSyncJobsQueryKey,
@@ -63,6 +64,12 @@ it.each([
 					connectionId: 1,
 					connectionState: "ACTIVE",
 					kind: "GITLAB",
+					reference: exampleWireReference({
+						provider: "GITLAB",
+						kind: "tool",
+						id: "1",
+						title: "GitLab",
+					}),
 					health: "HEALTHY",
 					resourceCounts: { total: 1, errored: 0, pending: 0, stale: 0 },
 					backfillSupported: true,
@@ -90,8 +97,17 @@ it.each([
 					isConnectionActive: true,
 					nextAction: "SYNC",
 					connectionReads: [],
-					resourceNoun: "project",
-					resourceNounPlural: "projects",
+					entry: {
+						kind: "GITLAB",
+						connectionId: 1,
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "tool",
+							id: "1",
+							title: "GitLab",
+						}),
+						scope: { one: "project", many: "projects" },
+					},
 					expectedClassKeys: ["issues"],
 				}),
 			{
@@ -121,6 +137,12 @@ function installSyncHandlers(requests: string[], replacement: Promise<void>) {
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
 				kind: "OUTLINE",
+				reference: exampleWireReference({
+					provider: "OUTLINE",
+					kind: "tool",
+					id: String(params.connectionId),
+					title: "Outline",
+				}),
 				health: "HEALTHY",
 				resourceCounts: { total: 1, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: false,
@@ -170,8 +192,7 @@ it("starts replacement connections on the first page without showing the old con
 				isConnectionActive: connectionId !== undefined,
 				nextAction: "SYNC",
 				connectionReads: [],
-				resourceNoun: "collection",
-				resourceNounPlural: "collections",
+				entry: syncEntry(connectionId),
 				expectedClassKeys: ["documents"],
 			}),
 		{
@@ -211,7 +232,12 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 				{
 					id: 1,
 					externalId: "handbook",
-					name: "Handbook",
+					reference: exampleWireReference({
+						provider: "OUTLINE",
+						kind: "docs.collection",
+						id: "handbook",
+						title: "Handbook",
+					}),
 					type: "COLLECTION",
 					counts: [],
 					state: "SYNCED",
@@ -229,8 +255,17 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 				isConnectionActive: true,
 				nextAction: "SYNC",
 				connectionReads: [],
-				resourceNoun: "collection",
-				resourceNounPlural: "collections",
+				entry: {
+					connectionId: 1,
+					kind: "OUTLINE",
+					reference: exampleReference({
+						provider: "OUTLINE",
+						kind: "tool",
+						id: "1",
+						title: "Outline",
+					}),
+					scope: { one: "collection", many: "collections" },
+				},
 				expectedClassKeys: ["documents"],
 			}),
 		{
@@ -294,14 +329,21 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 		/** What the answer to a status read waits for. */
 		statusGate: Promise.resolve(),
 	};
-	const connection = { id: 7, kind, state: "ACTIVE", displayName: kind };
+	const reference = exampleWireReference({
+		kind: "tool",
+		provider: kind,
+		id: "7",
+		title: kind,
+	});
+	const connection = { id: 7, reference, kind, state: "ACTIVE", displayName: kind };
 	const answers: Record<string, () => unknown> = {
-		"": () => ({ workspaceSlug: "acme", kind }),
+		"": () => ({ workspaceSlug: "acme" }),
 		"/connections": () => [connection],
 		"/connections/7": () => connection,
 		[CATALOG]: () => [
 			{
 				kind,
+				reference: exampleReference({ kind: "tool", provider: kind, id: "7", title: kind }),
 				displayName: kind,
 				nextAction: "SYNC",
 				managedAtProvider: false,
@@ -313,13 +355,24 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 		"/connections/outline/api-key": () => ({ accepted: true }),
 		// No sync reads a paused collection, so it must not keep the page at 5 seconds.
 		"/outline/collections": () => [
-			{ collectionId: "handbook", state: "PAUSED", syncStatus: "PENDING" },
+			{
+				collectionId: "handbook",
+				reference: exampleWireReference({
+					kind: "docs.collection",
+					provider: "OUTLINE",
+					id: "handbook",
+					title: "Handbook",
+				}),
+				state: "PAUSED",
+				syncStatus: "PENDING",
+			},
 		],
 		[STATUS]: () =>
 			({
 				connectionId: 7,
 				connectionState: "ACTIVE",
 				kind,
+				reference,
 				health: "HEALTHY",
 				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
@@ -470,3 +523,19 @@ it.each([
 		);
 	},
 );
+
+function syncEntry(connectionId: number | undefined) {
+	return connectionId === undefined
+		? undefined
+		: {
+				connectionId,
+				kind: "OUTLINE",
+				reference: exampleReference({
+					provider: "OUTLINE",
+					kind: "tool",
+					id: String(connectionId),
+					title: "Outline",
+				}),
+				scope: { one: "collection", many: "collections" },
+			};
+}

@@ -71,7 +71,10 @@ import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts"
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
+import { refText } from "@/integrations/items/sentence";
+import { accountName } from "@/lib/account-name";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { isVisibleReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { combineReadFailures, queryLoadState, readRetry } from "@/lib/panel-state";
@@ -292,23 +295,17 @@ function FeedbackModeSection({
 	);
 }
 
-function accountLabel(account: AccountRef): string {
-	return (
-		[
-			account.displayName,
-			...account.identities.flatMap((identity) => [identity.displayName, identity.login]),
-		].find((name): name is string => hasText(name)) ?? `Member ${account.id}`
-	);
-}
-
 function accountDescription(account: AccountRef): string | undefined {
-	const logins = account.identities.flatMap((identity) =>
-		hasText(identity.login) ? [`@${identity.login}`] : [],
+	const identities = account.identities
+		.map(({ reference }) => reference)
+		.filter((reference) => isVisibleReference(reference));
+	const descriptions = identities.map((reference) =>
+		refText(reference, "placed", undefined, identities),
 	);
 	if (account.status === "UNCLAIMED") {
-		logins.push("not signed in yet");
+		descriptions.push("not signed in yet");
 	}
-	return logins.length === 0 ? undefined : logins.join(", ");
+	return descriptions.length === 0 ? undefined : descriptions.join(", ");
 }
 
 /** A schedule's version, as the strong entity tag the server compares an If-Match against. */
@@ -428,13 +425,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		const { status, rows, total, ...more } = repositoryRows;
 		repositoryOptions = {
 			status,
-			// A repository with no record behind it carries only the kind's word and no provider.
-			options: rows.map((repository) => ({
-				itemId: repository.id,
-				name: repository.label,
-				removedAt: repository.removedAt,
-				nameKnown: repository.provider !== undefined,
-			})),
+			options: rows,
 			total,
 			more,
 		};
@@ -460,7 +451,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 				.filter((member) => member.eligibleForPracticeReview)
 				.map((member) => ({
 					value: member.account.id,
-					label: accountLabel(member.account),
+					label: accountName(member.account),
 					description: accountDescription(member.account),
 				})),
 		};

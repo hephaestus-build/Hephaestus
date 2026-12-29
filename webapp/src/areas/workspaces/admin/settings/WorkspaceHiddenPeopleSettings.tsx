@@ -1,26 +1,22 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import type { UserInfo } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PersonAvatar } from "@/components/ui/avatar";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { describeText, referenceScope } from "@/integrations/items/ladder";
+
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	ItemGroup,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
-} from "@/components/ui/item";
+import { ItemGroup, Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type WorkspaceHiddenPeopleState = PanelState<{
-	people: readonly Pick<UserInfo, "id" | "login" | "name" | "avatarUrl">[];
+	people: readonly Pick<UserInfo, "id" | "reference">[];
 	/** Set when the latest read failed, so `people` are the last known ones. */
 	refreshFailure?: RefreshFailure;
 }>;
@@ -44,6 +40,8 @@ export function WorkspaceHiddenPeopleSettings({
 	restoring,
 	onShowAgain,
 }: WorkspaceHiddenPeopleSettingsProps) {
+	const references = state.status === "ready" ? state.people.map(({ reference }) => reference) : [];
+	const scope = referenceScope(references);
 	return (
 		<Section
 			size="lg"
@@ -57,7 +55,7 @@ export function WorkspaceHiddenPeopleSettings({
 					>
 						Members
 					</InlineLink>{" "}
-					and teams or repositories in{" "}
+					and teams, groups, repositories and projects in{" "}
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
 					>
@@ -98,29 +96,34 @@ export function WorkspaceHiddenPeopleSettings({
 				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
 			)}
 			{state.status === "ready" && state.people.length > 0 && (
-				<ItemGroup variant="outline" render={<ul />}>
-					{state.people.map((person) => (
-						<Item key={person.id} render={<li />} variant="row">
-							<PersonAvatar person={person} />
-							<ItemContent>
-								<ItemTitle>{person.name}</ItemTitle>
-								<ItemDescription>{person.login}</ItemDescription>
-							</ItemContent>
-							<ItemActions>
-								<Button
-									pending={restoring === person.id}
-									variant="outline"
-									size="sm"
-									disabled={restoring !== undefined}
-									focusableWhenDisabled
-									onClick={() => onShowAgain(person.id)}
-								>
-									Show again
-								</Button>
-							</ItemActions>
-						</Item>
-					))}
-				</ItemGroup>
+				<ItemScope items={references}>
+					<ItemGroup variant="outline" render={<ul />}>
+						{state.people.map((person) => (
+							<Item key={person.id} render={<li />} variant="row">
+								<ItemContent>
+									<ItemTitle>
+										<ItemReference to={person.reference} level="placed" />
+									</ItemTitle>
+								</ItemContent>
+								{isAvailableReference(person.reference) && (
+									<ItemActions>
+										<Button
+											aria-label={`Show again ${describeText(person.reference, "placed", undefined, scope)}`}
+											pending={restoring === person.id}
+											variant="outline"
+											size="sm"
+											disabled={restoring !== undefined}
+											focusableWhenDisabled
+											onClick={() => onShowAgain(person.id)}
+										>
+											Show again
+										</Button>
+									</ItemActions>
+								)}
+							</Item>
+						))}
+					</ItemGroup>
+				</ItemScope>
 			)}
 		</Section>
 	);

@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { authClient } from "@/runtime/auth/auth-client";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 import { serve, signInAgain } from "@/test/serve";
+import { toWire } from "@/test/to-wire";
 
 import {
 	getConnectionSyncStatusQueryKey,
@@ -69,11 +71,13 @@ const runningJob = { ...queuedJob, status: "RUNNING" } satisfies Wire<SyncJob>;
 
 /** Serves one active connection to acme and to the other workspace. A test changes what comes next on the returned objects. */
 function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
-	const listed = workspaceListItem("acme", { providerType: kind });
+	const listed = workspaceListItem("acme");
 	const workspace: Workspace = {
 		...listed,
 		accountLogin: "acme-org",
 		kind,
+		hasRoster: true,
+		hasScmIdentity: true,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -81,9 +85,26 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		updatedAt: listed.createdAt,
 	};
 	const gitHubTool = installationId == null ? "GITHUB_TOKEN" : "GITHUB_APP";
+	const displayName = kind === "GITLAB" ? "GitLab" : "GitHub";
 	const entry: IntegrationCatalogEntry = {
 		kind,
-		displayName: kind === "GITLAB" ? "GitLab" : "GitHub",
+		displayName,
+		reference: exampleReference({
+			provider: kind,
+			kind: "tool",
+			id: "7",
+			title: displayName,
+			url:
+				installationId === undefined
+					? undefined
+					: `https://github.com/settings/installations/${installationId}`,
+			place: exampleReference({
+				provider: kind,
+				kind: "account",
+				id: "acme-org",
+				title: "acme-org",
+			}),
+		}),
 		nextAction: "SYNC",
 		managedAtProvider: installationId != null,
 		credentialsStored: installationId == null,
@@ -93,6 +114,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		disconnectEffects: DISCONNECT_EFFECTS[kind === "GITLAB" ? kind : gitHubTool],
 	};
 	const detail: Wire<ConnectionDetail> = {
+		reference: toWire(entry.reference),
 		id: 7,
 		kind,
 		family: "SCM",
@@ -102,6 +124,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		etag: '"4"',
 	};
 	const status = {
+		reference: toWire(entry.reference),
 		connectionId: 7,
 		connectionState: "ACTIVE",
 		kind,
@@ -111,9 +134,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		freshness: "NEVER",
 	} satisfies Wire<ConnectionSyncStatus>;
 	server.use(
-		http.get("*/workspaces", () =>
-			HttpResponse.json([listed, workspaceListItem("other", { providerType: kind })]),
-		),
+		http.get("*/workspaces", () => HttpResponse.json([listed, workspaceListItem("other")])),
 		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspace)),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
@@ -121,7 +142,12 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([entry])),
 		http.get("*/workspaces/:workspaceSlug/connections/7", () => HttpResponse.json(detail)),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", () =>
-			HttpResponse.json(status),
+			HttpResponse.json({
+				...status,
+				connectionId: entry.connectionId,
+				kind: entry.kind,
+				reference: entry.reference,
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
 			HttpResponse.json([]),
@@ -191,7 +217,7 @@ async function storesChoice(choice: { name: string }) {
 function showsNothingToManage() {
 	expect(screen.queryByRole("alertdialog")).toBeNull();
 	expect(screen.queryByText("acme/api")).toBeNull();
-	expect(screen.queryByLabelText("Add a repository")).toBeNull();
+	expect(screen.queryByLabelText("Add a project")).toBeNull();
 	expect(screen.queryByLabelText("New access token")).toBeNull();
 }
 
@@ -204,6 +230,44 @@ async function openInOtherWorkspace(
 ) {
 	await act(async () => router.navigate({ to: `/w/other/admin/integrations/${integration}` }));
 }
+
+describe("selecting a source control connection", () => {
+	it("reads the connection in the address and clears its draft on switching", async () => {
+		const reads = serveTwoConnections();
+		const { router } = renderRouteAtWithRouter(`${scmUrl}?connectionId=8`);
+		const user = userEvent.setup();
+		const input = await screen.findByLabelText(
+			"New personal access token",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		await user.type(input, "draft");
+		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["8"])));
+		await act(async () =>
+			router.navigate({
+				to: "/w/$workspaceSlug/admin/integrations/scm",
+				params: { workspaceSlug: "acme" },
+				search: { connectionId: 7 },
+			}),
+		);
+		await waitFor(() => expect(reads.at(-1)).toBe("7"));
+		await expect(screen.findByLabelText("New personal access token")).resolves.toHaveProperty(
+			"value",
+			"",
+		);
+	});
+	it.each(["", "?connectionId=99"])(
+		"returns to the catalog when the address selects no unique connection (%s)",
+		async (search) => {
+			serveTwoConnections();
+			const { router } = renderRouteAtWithRouter(scmUrl + search);
+			await waitFor(
+				() => expect(router.state.location.pathname).toBe(overviewUrl),
+				ROUTE_RENDER_WAIT,
+			);
+		},
+	);
+});
 
 describe("Confirm access", () => {
 	it.each([
@@ -247,6 +311,7 @@ describe("Confirm access", () => {
 		const { entry } = mockConnection("GITHUB");
 		Object.assign(entry, {
 			kind: "OUTLINE",
+			reference: exampleReference({ provider: "OUTLINE", kind: "tool", id: "7", title: "Outline" }),
 			displayName: "Outline",
 			connectionState: "DISCONNECTED",
 			nextAction: "CONNECT",
@@ -377,33 +442,29 @@ describe("GitLab", () => {
 			requests.push(`${request.method} ${apiPathOf(request.url)}`);
 		};
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		const outage = "We could not load the GitLab connection";
+		const outage = "We could not load the Source control connection";
 		await screen.findByText(outage, undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
 		try {
-			catalog.answer([]);
+			expect(statusReads).toStrictEqual([]);
+			catalog.answer([entry]);
 			const user = userEvent.setup();
 			await press(user, "Retry");
-			await screen.findByText("No GitLab connection found for this workspace.");
-			expect(statusReads).toStrictEqual([]);
-
-			catalog.answer([entry]);
-			await reread(queryClient, catalogKey);
-			await user.type(await screen.findByLabelText("Add a repository"), "acme/web");
+			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
 			await user.type(screen.getByLabelText("New access token"), "draft");
 			await press(user, "Stop monitoring acme/api");
 			await screen.findByRole("alertdialog", { name: "Stop monitoring acme/api?" });
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
-			await screen.findByText(outage);
+			await screen.findByText("We could not load the GitLab connection");
 			screen.getByRole("alertdialog", { name: "Stop monitoring acme/api?" });
-			expect(screen.getByLabelText("Add a repository")).toHaveProperty("value", "acme/web");
+			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "acme/web");
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft");
 
 			catalog.fail(403);
 			await reread(queryClient, catalogKey);
-			await screen.findByText("You do not have access to the GitLab connection");
+			await screen.findByText("You do not have access to the Source control connection");
 			showsNothingToManage();
 			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 
@@ -416,7 +477,7 @@ describe("GitLab", () => {
 			await reread(queryClient, catalogKey);
 			await screen.findByRole("button", { name: "Stop monitoring acme/api" });
 			expect(screen.queryByRole("alertdialog")).toBeNull();
-			expect(screen.getByLabelText("Add a repository")).toHaveProperty("value", "");
+			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "");
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "");
 			expect(requests.filter((request) => !request.startsWith("GET "))).toStrictEqual([]);
 		} finally {
@@ -481,7 +542,7 @@ describe("GitLab", () => {
 		const user = userEvent.setup();
 		await press(user, `Stop monitoring ${project}`);
 		await press(user, "Stop monitoring");
-		await screen.findByText("No repositories monitored yet");
+		await screen.findByText("No projects monitored yet");
 		const stopped = `DELETE /workspaces/acme/repositories ${project}`;
 		expect(writes).toStrictEqual([stopped]);
 
@@ -512,12 +573,12 @@ describe("GitLab", () => {
 		await press(user, "Remove synced work");
 		await screen.findByText("No stopped projects");
 
-		const input = screen.getByLabelText("Add a repository");
+		const input = screen.getByLabelText("Add a project");
 		await user.type(input, project);
-		await press(user, "Add repository");
-		await screen.findByText("We could not add the repository");
+		await press(user, "Add project");
+		await screen.findByText("We could not add the project");
 		expect(input).toHaveProperty("value", project);
-		await press(user, "Add repository");
+		await press(user, "Add project");
 		await screen.findByRole("button", { name: `Stop monitoring ${project}` });
 		await waitFor(() => expect(input).toHaveProperty("value", ""));
 		const added = `POST /workspaces/acme/repositories ${project}`;
@@ -635,7 +696,13 @@ describe("GitLab", () => {
 				workspace.kind = "GITLAB";
 				detail.tokenExpiresAt = "2031-01-02";
 				return HttpResponse.json({
-					connection: { id: 7, kind: "GITLAB", family: "SCM", state: "ACTIVE" },
+					connection: {
+						id: 7,
+						reference: entry.reference,
+						kind: "GITLAB",
+						family: "SCM",
+						state: "ACTIVE",
+					},
 				});
 			}),
 		);
@@ -711,7 +778,7 @@ describe("GitHub", () => {
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		workspaceRead.resolve();
 		const link = await screen.findByRole("link", manage);
-		expect(link.getAttribute("href")).toBe("https://github.com/settings/installations");
+		expect(link.getAttribute("href")).toBe("https://github.com/settings/installations/42");
 		expect(screen.queryByLabelText("New personal access token")).toBeNull();
 
 		const user = userEvent.setup();
@@ -720,7 +787,8 @@ describe("GitHub", () => {
 		dialog.getByText(/removes its app installation from GitHub/u);
 		expect(requests).toStrictEqual([]);
 		await press(user, "Disconnect GitHub");
-		await screen.findByText(/on the GitHub account acme-org again/u);
+		await screen.findByText(/on the GitHub account/u);
+		screen.getByText("acme-org");
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		try {
 			await press(user, "Reconnect GitHub");
@@ -761,7 +829,13 @@ describe("GitHub", () => {
 				Object.assign(entry, SYNCS);
 				workspace.kind = "GITHUB";
 				return HttpResponse.json({
-					connection: { id: 7, kind: "GITHUB", family: "SCM", state: "ACTIVE" },
+					connection: {
+						id: 7,
+						reference: entry.reference,
+						kind: "GITHUB",
+						family: "SCM",
+						state: "ACTIVE",
+					},
 				});
 			}),
 			http.put("*/workspaces/acme/connections/7/token", async () => {
@@ -966,6 +1040,12 @@ describe("a sync", () => {
 		}
 
 		entry.connectionId = 8;
+		entry.reference = exampleReference({
+			provider: entry.kind,
+			kind: "tool",
+			id: "8",
+			title: entry.displayName,
+		});
 		await reread(queryClient, catalogKey);
 		await screen.findByText("No syncs yet");
 		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
@@ -1012,6 +1092,7 @@ function mockSlackConnection() {
 	const { entry } = mockConnection("GITHUB");
 	Object.assign(entry, {
 		kind: "SLACK",
+		reference: exampleReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 		displayName: "Slack",
 		disconnectEffects: DISCONNECT_EFFECTS.SLACK,
 	});
@@ -1030,7 +1111,12 @@ const standupChannel: Wire<SlackMonitoredChannel> = {
 	id: "00000000-0000-4000-8000-000000000002",
 	slackChannelId: "C02ACTIVE002",
 	slackTeamId: "T0000000000",
-	channelName: "team-standup",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C02ACTIVE002",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: "2026-10-01T09:00:00Z",
 	createdAt: "2026-09-30T09:00:00Z",
@@ -1039,7 +1125,12 @@ const designChannel: Wire<SlackMonitoredChannel> = {
 	...standupChannel,
 	id: "00000000-0000-4000-8000-000000000003",
 	slackChannelId: "C03DESIGN03",
-	channelName: "team-design",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C03DESIGN03",
+		nativeLabel: "#team-design",
+	}),
 };
 
 function showsNoChannel() {
@@ -1147,7 +1238,7 @@ describe("Slack", () => {
 		const { queryClient, router } = renderRouteAtWithRouter(slackUrl);
 		const user = userEvent.setup();
 		const openRemove = async (name: string) => {
-			await press(user, `Actions for ${name}`);
+			await press(user, `Actions for #${name}`);
 			await user.click(await screen.findByRole("menuitem", { name: "Remove and erase…" }));
 			const title = { name: `Remove #${name} and erase its data?` };
 			return within(await screen.findByRole("alertdialog", title)).getByLabelText(/to confirm/u);
@@ -1221,7 +1312,12 @@ describe("Outline", () => {
 			nextAction: "CONNECT",
 			disconnectEffects: undefined,
 		} as const;
-		Object.assign(entry, { kind: "OUTLINE", displayName: "Outline", ...disconnected });
+		Object.assign(entry, {
+			kind: "OUTLINE",
+			reference: exampleReference({ provider: "OUTLINE", kind: "tool", id: "7", title: "Outline" }),
+			displayName: "Outline",
+			...disconnected,
+		});
 		const connects: unknown[] = [];
 		const versions: (string | null)[] = [];
 		server.use(
@@ -1231,6 +1327,7 @@ describe("Outline", () => {
 						id: 7,
 						kind: "OUTLINE",
 						family: "DOCUMENTATION",
+						reference: entry.reference,
 						state: entry.connectionState,
 						displayName: "Acme Wiki",
 						createdAt: "2026-07-01T00:00:00Z",
@@ -1245,7 +1342,9 @@ describe("Outline", () => {
 			http.post("*/workspaces/acme/connections", async ({ request }) => {
 				connects.push(await request.json());
 				Object.assign(entry, SYNCS, { disconnectEffects: DISCONNECT_EFFECTS.OUTLINE });
-				return HttpResponse.json({ connection: { id: 7, kind: "OUTLINE", state: "ACTIVE" } });
+				return HttpResponse.json({
+					connection: { id: 7, reference: entry.reference, kind: "OUTLINE", state: "ACTIVE" },
+				});
 			}),
 			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 				versions.push(request.headers.get("If-Match"));
@@ -1294,3 +1393,33 @@ describe("Outline", () => {
 		});
 	});
 });
+
+function serveTwoConnections() {
+	const { entry, status } = mockConnection("GITHUB");
+	const second = {
+		...entry,
+		connectionId: 8,
+		displayName: "Second GitHub",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "tool",
+			id: "8",
+			title: "Second GitHub",
+			sourceKey: "GitHub/8",
+		}),
+	};
+	const reads: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry, second])),
+		http.get("*/workspaces/acme/connections/:connectionId/sync", ({ params }) => {
+			reads.push(String(params.connectionId));
+			const selected = params.connectionId === "8" ? second : entry;
+			return HttpResponse.json({
+				...status,
+				connectionId: selected.connectionId,
+				reference: selected.reference,
+			});
+		}),
+	);
+	return reads;
+}

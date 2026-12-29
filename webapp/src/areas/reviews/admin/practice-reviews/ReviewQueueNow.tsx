@@ -4,7 +4,6 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -23,6 +22,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -312,11 +313,13 @@ function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly Review
 					</TableHead>
 				</TableRow>
 			</TableHeader>
-			<TableBody>
-				{rows.map((item) => (
-					<QueueRow key={item.jobId} queue={queue} item={item} />
-				))}
-			</TableBody>
+			<ItemScope items={rows.map(({ item }) => item.reference)}>
+				<TableBody>
+					{rows.map((item) => (
+						<QueueRow key={item.jobId} queue={queue} item={item} />
+					))}
+				</TableBody>
+			</ItemScope>
 		</Table>
 	);
 }
@@ -329,7 +332,7 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
 			: QUEUE_ITEM_DEFS[state];
 	const progress = reviewProgressWords(item.progress);
-	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
+
 	const StateIcon = def.icon;
 	return (
 		<TableRow variant="static" divider="none">
@@ -338,11 +341,10 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 				<InlineLink
 					tone="action"
 					className="max-w-full"
-					title={item.item.title ?? undefined}
+					title={refText(item.item.reference, "placed")}
 					render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
 				>
-					<Icon className="size-3.5 shrink-0" />
-					<span className="truncate">{item.item.label}</span>
+					<ItemReference to={item.item.reference} level="short" interactive={false} />
 				</InlineLink>
 			</TableCell>
 			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>

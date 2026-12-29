@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import { getAllTeamsQueryKey, getWorkspaceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
@@ -24,13 +25,26 @@ beforeAll(async () => loadRouteCode("/w/acme/admin/teams"), ROUTE_RENDER_WAIT.ti
 
 const SETTLE = { timeout: 5000 };
 
-const BUG = { id: 31, name: "bug", color: "d73a4a" };
+const BUG = {
+	id: 31,
+	reference: exampleWireReference({
+		kind: "scm.label",
+		provider: "GITHUB",
+		id: "31",
+		title: "bug",
+	}),
+	color: "d73a4a",
+};
 
 const WEB = {
 	id: 21,
-	name: "web",
-	nameWithOwner: "acme/web",
-	htmlUrl: "https://github.com/acme/web",
+	reference: exampleWireReference({
+		kind: "scm.repository",
+		provider: "GITHUB",
+		id: "21",
+		title: "acme/web",
+		url: "https://github.com/acme/web",
+	}),
 	hiddenFromContributions: false,
 	labels: [BUG],
 } satisfies Wire<RepositoryInfo>;
@@ -45,7 +59,12 @@ interface AcmeState {
 function team(id: number, name: string, overrides: Partial<Wire<TeamInfo>> = {}): Wire<TeamInfo> {
 	return {
 		id,
-		name,
+		reference: exampleWireReference({
+			kind: "team",
+			provider: "GITHUB",
+			id: String(id),
+			title: name,
+		}),
 		slug: name.toLowerCase().replaceAll(" ", "-"),
 		hidden: false,
 		labels: [],
@@ -133,7 +152,7 @@ const failed = () =>
 type User = ReturnType<typeof userEvent.setup>;
 
 async function openLabels(user: User) {
-	await user.click(screen.getByRole("button", { name: "Configure labels for acme/web" }));
+	await user.click(screen.getByRole("button", { name: "Configure labels for acme/web · GitHub" }));
 }
 
 describe("a team change belongs to its workspace", () => {
@@ -161,7 +180,7 @@ describe("a team change belongs to its workspace", () => {
 				}),
 			);
 			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
-			await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 			await openLabels(user);
 			const toggle = await screen.findByRole("button", { name: "Add bug label" });
 			try {
@@ -190,15 +209,15 @@ describe("a team change belongs to its workspace", () => {
 		{
 			field: "teamHidden",
 			path: "*/workspaces/acme/teams/1/visibility",
-			hide: "Hide Frontend Team from workspace activity",
-			show: "Show Frontend Team in workspace activity",
+			hide: "Hide Frontend Team · GitHub from workspace activity",
+			show: "Show Frontend Team · GitHub in workspace activity",
 			error: "We could not update team visibility",
 		},
 		{
 			field: "repositoryHidden",
 			path: "*/workspaces/acme/teams/1/repositories/21/visibility",
-			hide: "Hide acme/web from contributions",
-			show: "Show acme/web in contributions",
+			hide: "Hide acme/web · GitHub from contributions",
+			show: "Show acme/web · GitHub in contributions",
 			error: "We could not update repository visibility",
 		},
 	] as const)("$field visibility", ({ field, path, hide, show, error }) => {
@@ -247,14 +266,16 @@ describe("a team change belongs to its workspace", () => {
 				http.patch("*/workspaces/acme/teams/1/visibility", resolver),
 			start: async (user: User) => {
 				await user.click(
-					screen.getByRole("button", { name: "Hide Frontend Team from workspace activity" }),
+					screen.getByRole("button", {
+						name: "Hide Frontend Team · GitHub from workspace activity",
+					}),
 				);
 			},
 			notice: "We could not update team visibility",
 			unchanged: async () => {
 				await screen.findByRole(
 					"button",
-					{ name: "Hide Frontend Team from workspace activity" },
+					{ name: "Hide Frontend Team · GitHub from workspace activity" },
 					SETTLE,
 				);
 				expect(screen.queryByText("Hidden")).toBeNull();
@@ -265,11 +286,17 @@ describe("a team change belongs to its workspace", () => {
 			serve: (resolver: HttpResponseResolver) =>
 				http.patch("*/workspaces/acme/teams/1/repositories/21/visibility", resolver),
 			start: async (user: User) => {
-				await user.click(screen.getByRole("button", { name: "Hide acme/web from contributions" }));
+				await user.click(
+					screen.getByRole("button", { name: "Hide acme/web · GitHub from contributions" }),
+				);
 			},
 			notice: "We could not update repository visibility",
 			unchanged: async () => {
-				await screen.findByRole("button", { name: "Hide acme/web from contributions" }, SETTLE);
+				await screen.findByRole(
+					"button",
+					{ name: "Hide acme/web · GitHub from contributions" },
+					SETTLE,
+				);
 				expect(screen.queryByText("Hidden in contributions")).toBeNull();
 			},
 		},
@@ -283,7 +310,11 @@ describe("a team change belongs to its workspace", () => {
 			},
 			notice: "We could not update the team’s labels",
 			unchanged: async () => {
-				await screen.findByRole("button", { name: "Configure labels for acme/web" }, SETTLE);
+				await screen.findByRole(
+					"button",
+					{ name: "Configure labels for acme/web · GitHub" },
+					SETTLE,
+				);
 				expect(screen.queryByText("bug")).toBeNull();
 			},
 		},
@@ -305,22 +336,20 @@ describe("a team change belongs to its workspace", () => {
 				productionClient(),
 			);
 			try {
-				await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 				await start(user);
 				await waitFor(() => expect(changes).toHaveLength(1));
 				await openWorkspace(router, "beta");
-				await screen.findByRole("heading", { name: "Platform Team" }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("heading", { name: /Platform Team/u }, ROUTE_RENDER_WAIT);
 
 				await act(async () => {
 					response.resolve(failed());
 				});
 				await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 				// Beta keeps its own team: acme's rows never stand in for it, and it is not read again.
-				screen.getByRole("heading", { name: "Platform Team" });
-				expect(screen.queryByRole("heading", { name: "Frontend Team" })).toBeNull();
-				expect(
-					queryClient.getQueryData<TeamInfo[]>(BETA_TEAMS_KEY)?.map(({ name }) => name),
-				).toStrictEqual(["Platform Team"]);
+				screen.getByRole("heading", { name: /Platform Team/u });
+				expect(screen.queryByRole("heading", { name: /Frontend Team/u })).toBeNull();
+				expect(queryClient.getQueryData<TeamInfo[]>(BETA_TEAMS_KEY)).toMatchObject(BETA_TEAMS);
 				expect(queryClient.getQueryState(BETA_TEAMS_KEY)).toMatchObject({
 					fetchStatus: "idle",
 					isInvalidated: false,
@@ -378,12 +407,12 @@ describe("a team change belongs to its workspace", () => {
 				productionClient(),
 			);
 			try {
-				await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 				await openLabels(user);
 				await user.click(await screen.findByRole("button", { name: toggle }));
 				await waitFor(() => expect(changes).toHaveLength(1));
 				await openWorkspace(router, "beta");
-				await screen.findByRole("heading", { name: "Platform Team" }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("heading", { name: /Platform Team/u }, ROUTE_RENDER_WAIT);
 
 				state.labelled = !labelled;
 				await act(async () => {
@@ -397,7 +426,7 @@ describe("a team change belongs to its workspace", () => {
 
 				// Back within the freshness window, acme shows the label as the server now has it.
 				await openWorkspace(router, "acme");
-				await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 				await settled();
 			} finally {
 				response.resolve(failed());
@@ -423,11 +452,13 @@ describe("a team change belongs to its workspace", () => {
 			await user.click(
 				await screen.findByRole(
 					"button",
-					{ name: "Hide Frontend Team from workspace activity" },
+					{ name: "Hide Frontend Team · GitHub from workspace activity" },
 					ROUTE_RENDER_WAIT,
 				),
 			);
-			await user.click(screen.getByRole("button", { name: "Hide acme/web from contributions" }));
+			await user.click(
+				screen.getByRole("button", { name: "Hide acme/web · GitHub from contributions" }),
+			);
 			await waitFor(() => expect(queryClient.isMutating()).toBe(2));
 			expect(screen.queryByText("Hidden in contributions")).toBeNull();
 
@@ -444,7 +475,7 @@ describe("a team change belongs to its workspace", () => {
 			refetch.resolve();
 			await screen.findByRole(
 				"button",
-				{ name: "Hide Frontend Team from workspace activity" },
+				{ name: "Hide Frontend Team · GitHub from workspace activity" },
 				SETTLE,
 			);
 			expect(screen.queryByText("Hidden in contributions")).toBeNull();
@@ -455,7 +486,7 @@ describe("a team change belongs to its workspace", () => {
 			});
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			screen.getByText("Hidden in contributions");
-			screen.getByRole("button", { name: "Hide Frontend Team from workspace activity" });
+			screen.getByRole("button", { name: "Hide Frontend Team · GitHub from workspace activity" });
 		} finally {
 			teamReply.resolve(failed());
 			repositoryReply.resolve(new HttpResponse(null, { status: 200 }));
@@ -507,11 +538,13 @@ async function rereadAcme(queryClient: QueryClient) {
 
 /** Nothing the refused read said, and no control that acts on it, stays on screen. */
 function expectTeamsWithdrawn() {
-	expect(screen.queryByRole("heading", { name: "Frontend Team" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: /Frontend Team/u })).toBeNull();
 	expect(screen.queryByRole("button", { name: "Add bug label" })).toBeNull();
-	expect(screen.queryByRole("button", { name: "Configure labels for acme/web" })).toBeNull();
 	expect(
-		screen.queryByRole("button", { name: "Hide Frontend Team from workspace activity" }),
+		screen.queryByRole("button", { name: "Configure labels for acme/web · GitHub" }),
+	).toBeNull();
+	expect(
+		screen.queryByRole("button", { name: "Hide Frontend Team · GitHub from workspace activity" }),
 	).toBeNull();
 	expect(screen.queryByText("We could not refresh teams")).toBeNull();
 	expect(screen.queryByText("No teams found")).toBeNull();
@@ -526,14 +559,14 @@ describe("a read of a workspace's teams", () => {
 			"/w/acme/admin/teams?q=Frontend",
 			productionClient(),
 		);
-		await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 		await openLabels(user);
 		await screen.findByRole("button", { name: "Add bug label" });
 
 		read.status = 503;
 		await rereadAcme(queryClient);
 		await screen.findByText("We could not refresh teams", undefined, SETTLE);
-		screen.getByRole("heading", { name: "Frontend Team" });
+		screen.getByRole("heading", { name: /Frontend Team/u });
 		screen.getByRole("button", { name: "Add bug label" });
 		expect(screen.getByLabelText<HTMLInputElement>("Search teams").value).toBe("Frontend");
 		screen.getByRole("button", { name: "Retry" });
@@ -549,7 +582,7 @@ describe("a read of a workspace's teams", () => {
 		});
 		const retrying = await screen.findByRole("button", { name: "Retrying…" }, SETTLE);
 		expect(retrying.getAttribute("aria-disabled")).toBe("true");
-		screen.getByRole("heading", { name: "Frontend Team" });
+		screen.getByRole("heading", { name: /Frontend Team/u });
 		screen.getByRole("button", { name: "Add bug label" });
 		expect(screen.getByLabelText<HTMLInputElement>("Search teams").value).toBe("Frontend");
 
@@ -558,7 +591,7 @@ describe("a read of a workspace's teams", () => {
 		});
 		await screen.findByRole("button", { name: "Remove bug label" }, SETTLE);
 		expect(screen.queryByText("We could not refresh teams")).toBeNull();
-		screen.getByRole("heading", { name: "Frontend Team" });
+		screen.getByRole("heading", { name: /Frontend Team/u });
 		expect(read.count).toBe(readsBeforeRefresh + 1);
 		expect(changes).toStrictEqual([]);
 	});
@@ -568,7 +601,7 @@ describe("a read of a workspace's teams", () => {
 		const state = { teamHidden: false, repositoryHidden: false, labelled: false };
 		const { read, changes } = serveAcmeRead(state);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
-		await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 		await openLabels(user);
 		await screen.findByRole("button", { name: "Add bug label" });
 
@@ -586,7 +619,7 @@ describe("a read of a workspace's teams", () => {
 		read.status = 200;
 		state.repositoryHidden = true;
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { name: "Frontend Team" }, SETTLE);
+		await screen.findByRole("heading", { name: /Frontend Team/u }, SETTLE);
 		screen.getByText("Hidden in contributions");
 		expect(screen.queryByRole("button", { name: "Add bug label" })).toBeNull();
 		expect(read.count).toBe(4);
@@ -601,11 +634,11 @@ describe("a read of a workspace's teams", () => {
 
 		await screen.findByText("We could not load teams", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No teams found")).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Frontend Team" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: /Frontend Team/u })).toBeNull();
 
 		read.status = 200;
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { name: "Frontend Team" }, SETTLE);
+		await screen.findByRole("heading", { name: /Frontend Team/u }, SETTLE);
 		expect(screen.queryByText("We could not load teams")).toBeNull();
 	});
 });
@@ -671,5 +704,5 @@ it("keeps Retry pending while the teams list loads again", async () => {
 	// Retry reads again only the list that failed, not the workspace access that loaded.
 	expect(requested).not.toContain("/api/workspaces");
 	expect(requested).not.toContain("/api/workspaces/acme/members/me");
-	await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: /Frontend Team/u }, ROUTE_RENDER_WAIT);
 });

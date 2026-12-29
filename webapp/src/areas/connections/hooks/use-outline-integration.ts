@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { isVisibleReference } from "@/lib/item-reference";
 import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -22,12 +23,17 @@ import type { UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+import { selectedConnection, liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { refText } from "@/integrations/items/sentence";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const API_KEY_STATUS_STALE_MS = 5 * 60_000;
 
-export function useOutlineIntegration(workspaceSlug: string) {
+export function useOutlineIntegration(
+	workspaceSlug: string,
+	{ connectionId: selectedId }: { connectionId?: number } = {},
+) {
 	const queryClient = useQueryClient();
 
 	const connectionsQueryOptions = listOptions({ path: { workspaceSlug } });
@@ -36,7 +42,12 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		enabled: Boolean(workspaceSlug),
 		refetchInterval: syncPollInterval(false),
 	});
-	const connections = connectionsQuery.data;
+	useQueryReadRefusal(
+		connectionsQueryOptions.queryKey,
+		connectionsQuery.isError,
+		connectionsQuery.error,
+	);
+	const connections = retainedRead(connectionsQuery).data;
 	// The catalog says what an admin can do next with Outline; the sidebar reads the same key.
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const catalogQuery = useQuery({
@@ -44,19 +55,26 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		enabled: Boolean(workspaceSlug),
 	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
-	const catalogEntry = catalogQuery.data?.find((entry) => entry.kind === "OUTLINE");
+	const catalog = retainedRead(catalogQuery).data;
+	const catalogEntry = selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
+	const liveId = liveConnectionId(catalogEntry);
 
 	const outlineConnection = connections?.find(
-		(connection) => connection.kind === "OUTLINE" && connection.state !== "DISCONNECTED",
+		(connection) =>
+			connection.id === liveId &&
+			connection.kind === "OUTLINE" &&
+			connection.state !== "DISCONNECTED",
 	);
 	const hasConnection = outlineConnection != null;
 	// The server refuses each action on Outline while the instance has it turned off.
 	const isConnectionActive =
-		outlineConnection?.state === "ACTIVE" && catalogEntry?.noActionReason !== "NOT_ENABLED";
+		outlineConnection?.state === "ACTIVE" &&
+		catalogEntry?.connectionState === "ACTIVE" &&
+		catalogEntry.noActionReason !== "NOT_ENABLED";
 	const connectionId = outlineConnection?.id;
 
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.
-	const failedRead = catalogQuery.isLoadingError ? catalogQuery : connectionsQuery;
+	const failedRead = catalogQuery.isError && !catalog ? catalogQuery : connectionsQuery;
 
 	const collectionsQueryOptions = listOutlineCollectionsOptions({ path: { workspaceSlug } });
 	const apiKeyStatusQueryOptions = getOutlineApiKeyStatusOptions({ path: { workspaceSlug } });
@@ -66,9 +84,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		connectionId,
 		isConnectionActive,
 		nextAction: catalogEntry?.nextAction,
-		connectionReads: [connectionsQuery],
-		resourceNoun: "collection",
-		resourceNounPlural: "collections",
+		connectionReads: [catalogQuery, connectionsQuery],
+		entry: catalogEntry,
 		expectedClassKeys: ["documents"],
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
@@ -169,7 +186,11 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const registerCollection = useMutation({
 		...registerOutlineCollectionMutation(),
 		onSuccess: (collection) => {
-			toast.success(`Collection “${collection.name ?? collection.collectionId}” added`);
+			toast.success(
+				isVisibleReference(collection.reference)
+					? `Collection “${refText(collection.reference)}” added`
+					: "Collection added",
+			);
 			sync.invalidateSyncActivity();
 		},
 		onError: (e) => {
@@ -245,10 +266,12 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// Exposed also while the connection is not active: reading job history is safe, and an admin then
 		// needs to see what the last run did. Sync controls stay gated (isConnectionActive).
 		connectionId,
+		entry: catalogEntry,
+		selectionMissing: catalogQuery.isSuccess && catalogEntry === undefined,
 		cleanupConnectionId: catalogEntry?.connectionId,
 		hasConnection,
 		isConnectionActive,
-		problem: outlineConnection?.problem,
+		problem: outlineConnection?.problem ?? catalogEntry?.problem,
 		// Until the catalog answers, the page cannot tell what to offer.
 		isLoading: connectionsQuery.isLoading || catalogQuery.isLoading,
 		connectionsError: failedRead.error,
@@ -270,13 +293,13 @@ export function useOutlineIntegration(workspaceSlug: string) {
 							: undefined,
 				},
 		connectCardProps: {
-			connected: hasConnection,
-			connectionState: outlineConnection?.state,
-			connectionLabel: outlineConnection?.displayName,
+			connection: outlineConnection,
 			// The query keeps its last answer after a failed check, but only a check says the key works now.
 			// A refusal that the server recorded is in the notice above the card already.
 			apiKeyStatus:
-				tokenQuery.isError || outlineConnection?.problem?.type === "CREDENTIAL_REFUSED"
+				!isConnectionActive ||
+				tokenQuery.isError ||
+				(outlineConnection.problem ?? catalogEntry.problem)?.type === "CREDENTIAL_REFUSED"
 					? undefined
 					: tokenQuery.data,
 			tokenState: isConnectionActive ? tokenState : undefined,
@@ -287,17 +310,20 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			nextAction: catalogEntry?.nextAction,
 			noActionReason: catalogEntry?.noActionReason,
 			onConnect: handleConnect,
-			disconnectTarget: outlineConnection && {
-				connectionId: outlineConnection.id,
-				etag: outlineConnection.etag,
-			},
+			disconnectTarget: isConnectionActive
+				? {
+						connectionId: outlineConnection.id,
+						reference: outlineConnection.reference,
+						etag: outlineConnection.etag,
+					}
+				: undefined,
 			disconnectEffects: catalogEntry?.disconnectEffects,
 			onDisconnect: handleDisconnect,
 			replaceTokenPending: replaceToken.isPending,
 			replaceTokenError:
 				replaceToken.error == null ? undefined : problemDetailOf(replaceToken.error),
 			onReplaceToken: async (token: string) => {
-				if (connectionId == null) {
+				if (connectionId == null || !isConnectionActive) {
 					return false;
 				}
 				try {

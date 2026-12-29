@@ -11,7 +11,6 @@ import { workLogMarkdown } from "./work-log-markdown";
 const copyOf = (completeRepositories: number) =>
 	workLogMarkdown(WORK_LOG, {
 		title: "Activity, 26 September – 24 December 2026",
-		provider: "GITHUB",
 		people: false,
 		timeZone: "Europe/Berlin",
 		coverage: { since: daysBefore(400), completeRepositories, totalRepositories: 4 },

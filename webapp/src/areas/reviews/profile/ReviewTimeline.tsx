@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { OwnFeedbackRef, ResultList } from "@/api/types.gen";
+import { ItemScope } from "@/integrations/items/ItemReference";
 
 import { Timeline } from "@/components/ui/timeline";
 
@@ -8,6 +9,8 @@ import type { ReviewEntry } from "./reviews";
 import { TimelineItemSkeleton } from "./TimelineItem";
 
 export interface ReviewTimelineProps {
+	/** Only the signed-in reader's own results may offer native context. */
+	ownEvidence?: boolean;
 	reviews: ReviewEntry[];
 	/** The reader's feedback under each review's observations; see `ReviewCard`. */
 	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
@@ -38,6 +41,7 @@ export interface ReviewTimelineProps {
  */
 export function ReviewTimeline({
 	reviews,
+	ownEvidence,
 	renderFeedback,
 	renderObservation,
 	showPracticeName = true,
@@ -48,28 +52,31 @@ export function ReviewTimeline({
 	loadingMore = 0,
 }: ReviewTimelineProps) {
 	return (
-		<Timeline
-			loop={false}
-			className="w-full"
-			aria-label="Reviews"
-			aria-busy={loadingMore > 0 || undefined}
-		>
-			{reviews.map((review, index) => (
-				<ReviewCard
-					key={review.review.id}
-					review={review}
-					renderFeedback={renderFeedback}
-					renderObservation={renderObservation}
-					showPracticeName={showPracticeName}
-					openOnArrival={openOnArrival}
-					selectedResultId={selectedResultId}
-					marksSearchMatches={marksSearchMatches}
-					tailContinues={continues && index === reviews.length - 1}
-				/>
-			))}
-			{Array.from({ length: loadingMore }, (_, index) => (
-				<TimelineItemSkeleton key={index} />
-			))}
-		</Timeline>
+		<ItemScope items={reviews.map(({ review }) => review.item.reference)}>
+			<Timeline
+				loop={false}
+				className="w-full"
+				aria-label="Reviews"
+				aria-busy={loadingMore > 0 || undefined}
+			>
+				{reviews.map((review, index) => (
+					<ReviewCard
+						key={review.review.id}
+						review={review}
+						ownEvidence={ownEvidence}
+						renderFeedback={renderFeedback}
+						renderObservation={renderObservation}
+						showPracticeName={showPracticeName}
+						openOnArrival={openOnArrival}
+						selectedResultId={selectedResultId}
+						marksSearchMatches={marksSearchMatches}
+						tailContinues={continues && index === reviews.length - 1}
+					/>
+				))}
+				{Array.from({ length: loadingMore }, (_, index) => (
+					<TimelineItemSkeleton key={index} />
+				))}
+			</Timeline>
+		</ItemScope>
 	);
 }

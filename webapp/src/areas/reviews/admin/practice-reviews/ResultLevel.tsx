@@ -41,6 +41,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
@@ -56,7 +57,6 @@ import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, problemLevel, reviewLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkflowFacts } from "./WorkflowFacts";
 
@@ -123,7 +123,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 				result &&
 				observationSummaryText({ summary: result.summary, withheld: result.evidenceHidden })
 			}
-			description={result && <ReviewItemLink item={result.item} />}
+			description={result && <ItemReference to={result.item.reference} level="placed" />}
 		/>
 	);
 
@@ -163,11 +163,6 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 							<DescriptionListRow label="Practice">
 								<span className="break-words">{record.practiceName}</span>
 							</DescriptionListRow>
-							{hasText(record.item.title) && (
-								<DescriptionListRow label="Reviewed work">
-									<span className="break-words">{record.item.title}</span>
-								</DescriptionListRow>
-							)}
 							<DescriptionListRow label="Review">
 								<InlineLink
 									render={<DetailStackLink entry={reviewLevel(record.reviewId)} single />}

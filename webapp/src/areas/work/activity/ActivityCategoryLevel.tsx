@@ -2,11 +2,14 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { DrawerBody } from "@/components/ui/drawer";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import type { ActivityPersonIdentity } from "./activity-people-rows";
+import { type ActivityPeriod, periodLabel } from "./activity-period";
+import type { ActivityCategory } from "./activity-search";
 
 import type { ActivityCategoryChartState } from "./activity-category-chart";
-import { ACTIVITY_CATEGORY_DEFS, type ActivityCategory } from "./activity-kind-defs";
-import { ActivityEmpty } from "./ActivityEmpty";
+import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
+import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import { ActivityTrendChart } from "./ActivityTrendChart";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
@@ -16,15 +19,15 @@ export interface ActivityCategoryLevelProps {
 	path: LevelPath;
 	category: ActivityCategory;
 	/** The period and whose activity it is: "Last 30 days · Ada Lovelace". */
-	description: string;
-	providerType: ProviderType;
+	period: ActivityPeriod;
+	person?: ActivityPersonIdentity;
 	/** The actual supported series and distinct-work headline for this category. */
 	chart: ActivityCategoryChartState;
 	/** The owner's timeline, filtered to the category's kinds. */
 	workLog: ActivityWorkLogState;
 	subject: WorkLogSubject;
-	/** Nobody by the owner's login contributed in the period and scope, so there is nothing to count. */
-	absent?: boolean;
+	/** The period has no matching person, or the route cannot identify them. */
+	absent?: ActivityAbsence;
 }
 
 /** One category of activity grown out of its tile: the same bars with a date axis, then its timeline. */
@@ -32,23 +35,36 @@ export function ActivityCategoryLevel({
 	nested,
 	path,
 	category,
-	description,
-	providerType,
+	period,
+	person,
 	chart,
 	workLog,
 	subject,
 	absent = false,
 }: ActivityCategoryLevelProps) {
-	const title = ACTIVITY_CATEGORY_DEFS[category].label(providerType);
+	const title = ACTIVITY_CATEGORY_DEFS[category].label;
 	return (
 		<>
-			<LevelHeader nested={nested} path={path} current={title} description={description} />
+			<LevelHeader
+				nested={nested}
+				path={path}
+				current={title}
+				description={
+					<span>
+						{periodLabel(period)}
+						{person && (
+							<>
+								{" "}
+								· <ItemReference to={person.reference} level="named" />
+							</>
+						)}
+					</span>
+				}
+			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
-				{absent ? (
-					<ActivityEmpty providerType={providerType} />
-				) : (
+				{absent === false ? (
 					<>
-						<ActivityTrendChart state={chart} providerType={providerType} />
+						<ActivityTrendChart state={chart} />
 						<Section
 							level={3}
 							size="lg"
@@ -61,9 +77,11 @@ export function ActivityCategoryLevel({
 								) : undefined
 							}
 						>
-							<ActivityWorkLog state={workLog} providerType={providerType} subject={subject} />
+							<ActivityWorkLog state={workLog} subject={subject} />
 						</Section>
 					</>
+				) : (
+					<ActivityEmpty absent={absent} />
 				)}
 			</DrawerBody>
 		</>

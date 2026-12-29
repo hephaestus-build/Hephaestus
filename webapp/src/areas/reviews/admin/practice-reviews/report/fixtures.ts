@@ -9,24 +9,39 @@ import type {
 	ScanReportProblem,
 } from "@/api/types.gen";
 import { reviewDetailScanManyJobs } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 export const ADA: AccountRef = {
 	id: "7",
 	displayName: "Ada Lovelace",
 	status: "ACTIVE",
-	identities: [{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" }],
+	identities: [
+		{
+			reference: exampleReference({
+				kind: "account",
+				id: "7",
+				provider: "GITHUB",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+	],
 };
 
 export function repositoryRef(id = "300", name = "hephaestus"): ItemRef {
 	return {
 		id,
 		kind: "scm.repository",
-		label: `ls1intum/${name}`,
-		container: "ls1intum",
-		provider: "GITHUB",
-		title: name,
-		url: `https://github.com/ls1intum/${name}`,
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id,
+			path: `ls1intum/${name}`,
+			nativeLabel: `ls1intum/${name}`,
+			title: name,
+			url: `https://github.com/ls1intum/${name}`,
+		}),
 	};
 }
 
@@ -34,14 +49,23 @@ export function fileRef(id: string, path: string, removedAt?: Date): ItemRef {
 	return {
 		id,
 		kind: "scm.file",
-		label: path,
-		container: "ls1intum/hephaestus",
 		parentId: "300",
-		path,
-		provider: "GITHUB",
 		removedAt,
-		title: path,
-		url: `https://github.com/ls1intum/hephaestus/blob/main/${path}`,
+		reference: exampleReference({
+			id,
+			kind: "scm.file",
+			path,
+			nativeLabel: path,
+			provider: "GITHUB",
+			place: exampleReference({
+				id: "300",
+				kind: "scm.repository",
+				provider: "GITHUB",
+				path: "ls1intum/hephaestus",
+			}),
+			availability: removedAt ? "REMOVED" : "AVAILABLE",
+			url: removedAt ? undefined : `https://github.com/ls1intum/hephaestus/blob/main/${path}`,
+		}),
 	};
 }
 

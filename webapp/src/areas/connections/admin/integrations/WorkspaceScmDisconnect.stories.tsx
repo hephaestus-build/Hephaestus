@@ -9,11 +9,11 @@ import {
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
-import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
+import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import { WorkspaceScmDisconnect } from "./WorkspaceScmDisconnect";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
-const target = { connectionId: 7, etag: '"3"' };
+const target = exampleDisconnectTarget("GITLAB", "GitLab");
 
 const meta = preview.meta({
 	component: WorkspaceScmDisconnect,
@@ -42,7 +42,11 @@ export const GitLab = meta.story({
 
 /** A disconnect removes the app installation, and the card says how to change only the repositories. */
 export const GitHubApp = meta.story({
-	args: { tool: "GITHUB_APP", disconnectEffects: DISCONNECT_EFFECTS.GITHUB_APP },
+	args: {
+		tool: "GITHUB_APP",
+		target: exampleDisconnectTarget("GITHUB", "GitHub"),
+		disconnectEffects: DISCONNECT_EFFECTS.GITHUB_APP,
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/change the app installation on GitHub instead/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitHub…" }));
@@ -50,13 +54,17 @@ export const GitHubApp = meta.story({
 		await expectSettledVisible(dialog);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitHub" }));
 		await expect(args.onDisconnect).toHaveBeenCalledOnce();
-		await expect(args.onDisconnect).toHaveBeenCalledWith(target);
+		await expect(args.onDisconnect).toHaveBeenCalledWith(args.target);
 		await expectDismissed("alertdialog");
 	},
 });
 
 export const GitHubToken = meta.story({
-	args: { tool: "GITHUB_TOKEN", disconnectEffects: DISCONNECT_EFFECTS.GITHUB_TOKEN },
+	args: {
+		tool: "GITHUB_TOKEN",
+		target: exampleDisconnectTarget("GITHUB", "GitHub"),
+		disconnectEffects: DISCONNECT_EFFECTS.GITHUB_TOKEN,
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/replace the token above/u)).toBeVisible();
 	},

@@ -11,7 +11,7 @@ import type {
 	CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import { formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 

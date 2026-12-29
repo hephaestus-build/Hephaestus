@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -73,7 +74,7 @@ export const MultiProviderAccount = meta.story({
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("alice")).toBeVisible();
 		await expect(row.getByText("ajohnson")).toBeVisible();
-		await expect(row.getByText("(GitLab)")).toBeVisible();
+		await expect(row.getByText("GitLab")).toBeVisible();
 		await expect(canvas.getByText("Showing 1 of 1 member")).toBeVisible();
 	},
 });
@@ -90,7 +91,16 @@ export const UnclaimedAccount = meta.story({
 const erinWhoLeft = membership(
 	memberAccount("21", {
 		displayName: "Erin Former",
-		identities: [{ provider: "GITHUB", login: "erin" }],
+		identities: [
+			{
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "account",
+					id: "erin",
+					nativeLabel: "erin",
+				}),
+			},
+		],
 	}),
 	{ leftAt: new Date("2026-06-30T12:00:00Z") },
 );
@@ -153,7 +163,19 @@ function answered(
 	publicActivity: WorkspaceMembership["publicActivity"],
 ) {
 	return membership(
-		memberAccount(id, { displayName, identities: [{ provider: "GITHUB", login: `login-${id}` }] }),
+		memberAccount(id, {
+			displayName,
+			identities: [
+				{
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "account",
+						id,
+						nativeLabel: `login-${id}`,
+					}),
+				},
+			],
+		}),
 		{ publicActivity },
 	);
 }
@@ -276,13 +298,13 @@ export const RoleFromTheProvider = meta.story({
 	args: {
 		members: workspaceMemberRows([unclaimedMember]),
 		rowCount: 1,
-		providerLabel: "GitHub",
+		hasRoster: true,
 		onFollowProvider: fn(),
 	},
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Bob Smith"));
-		await expect(row.getByText("From GitHub")).toBeVisible();
-		await expect(row.queryByRole("button", { name: /^Use GitHub role/u })).toBeNull();
+		await expect(row.getByText("From the connected roster")).toBeVisible();
+		await expect(row.queryByRole("button", { name: /^Use roster role/u })).toBeNull();
 	},
 });
 
@@ -290,16 +312,16 @@ export const RoleSetInHephaestus = meta.story({
 	args: {
 		members: workspaceMemberRows([multiProviderMember]),
 		rowCount: 1,
-		providerLabel: "GitHub",
+		hasRoster: true,
 		onFollowProvider: fn(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("Set in Hephaestus")).toBeVisible();
 		await expect(
-			row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }),
+			row.getByRole("button", { name: "Use roster role for Alice Johnson" }),
 		).toHaveAttribute("data-agent-hidden");
-		await userEvent.click(row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }));
+		await userEvent.click(row.getByRole("button", { name: "Use roster role for Alice Johnson" }));
 		await expect(args.onFollowProvider).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "Alice Johnson" }),
 		);
@@ -310,14 +332,14 @@ export const OwnerRoleSetInHephaestus = meta.story({
 	args: {
 		members: workspaceMemberRows([ownerMember]),
 		rowCount: 1,
-		providerLabel: "GitLab",
+		hasRoster: true,
 		onFollowProvider: fn(),
 	},
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Charlie Brown"));
 		await expect(row.getByText("Set in Hephaestus")).toBeVisible();
 		// An owner's role is always set by a person, so it never follows the provider.
-		await expect(row.queryByRole("button", { name: /^Use GitLab role/u })).toBeNull();
+		await expect(row.queryByRole("button", { name: /^Use roster role/u })).toBeNull();
 	},
 });
 
@@ -325,19 +347,19 @@ export const FollowProviderPending = meta.story({
 	args: {
 		members: workspaceMemberRows([multiProviderMember]),
 		rowCount: 1,
-		providerLabel: "GitHub",
+		hasRoster: true,
 		onFollowProvider: fn(),
 		pendingFollowAccountId: multiProviderMember.account.id,
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: "Use GitHub role for Alice Johnson" }),
+			canvas.getByRole("button", { name: "Use roster role for Alice Johnson" }),
 		).toHaveAttribute("aria-disabled", "true");
 	},
 });
 
 export const NoProviderSetsRoles = meta.story({
-	args: { providerLabel: undefined, onFollowProvider: fn() },
+	args: { hasRoster: false, onFollowProvider: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Set in Hephaestus")).toBeNull();
 		await expect(canvas.queryByText(/^From /u)).toBeNull();
@@ -351,7 +373,7 @@ export const FilteredByTeam = meta.story({
 		view: { q: "", team: "3", sort: "name", desc: false, page: 0, size: 10 },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
+		await expect(canvas.getByText("Alice Johnson", { selector: "div" })).toBeVisible();
 		await expect(canvas.queryByText("Charlie Brown")).not.toBeInTheDocument();
 	},
 });
@@ -430,7 +452,16 @@ export const ManyMembers = meta.story({
 				membership(
 					memberAccount(String(i + 100), {
 						displayName: `User ${String(i + 1).padStart(2, "0")}`,
-						identities: [{ provider: "GITHUB", login: `user${i + 1}` }],
+						identities: [
+							{
+								reference: exampleReference({
+									provider: "GITHUB",
+									kind: "account",
+									id: `user${i + 1}`,
+									nativeLabel: `user${i + 1}`,
+								}),
+							},
+						],
 					}),
 				),
 			),

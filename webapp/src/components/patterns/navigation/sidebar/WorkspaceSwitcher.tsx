@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getWorkspaceAvatarUrl } from "@/lib/provider/avatar";
+import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 
 function WorkspaceIdentity({
@@ -33,10 +33,8 @@ function WorkspaceIdentity({
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
 	const login = workspace?.accountLogin?.trim();
-	const image =
-		workspace?.providerType !== undefined && login !== undefined && login !== ""
-			? getWorkspaceAvatarUrl(workspace.providerType, login)
-			: undefined;
+	const site = workspace?.sites.length === 1 ? workspace.sites[0] : undefined;
+	const image = isAvailableReference(site) ? site.avatarUrl : undefined;
 	const suspended = workspace?.status === "SUSPENDED";
 	return (
 		<>

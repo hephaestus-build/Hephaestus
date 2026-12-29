@@ -27,6 +27,7 @@ import {
 	AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -175,7 +176,15 @@ export function MyReviewsPage({
 			/>
 			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			{outside && (
-				<Section title={detail.status === "ready" ? detail.data.item.label : "Linked review"}>
+				<Section
+					title={
+						detail.status === "ready" ? (
+							<ItemReference to={detail.data.item.reference} level="placed" />
+						) : (
+							"Linked review"
+						)
+					}
+				>
 					{progress({ detail, calls, callDetail, profile })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
@@ -196,38 +205,40 @@ export function MyReviewsPage({
 					{!outside && reviews.data.content.length === 0 && (
 						<EmptyState icon={<ClipboardList />} title="No reviews yet" headingLevel={2} />
 					)}
-					<Accordion
-						value={selected === undefined ? [] : [selected]}
-						onValueChange={(values) => onSelect(values[0])}
-					>
-						{reviews.data.content.map((row) => {
-							const key = `${row.reviewId}/${row.itemId}`;
-							const open = key === selected;
-							const status =
-								open && detail.status === "ready" ? detail.data.live.status : row.status;
-							return (
-								<AccordionItem key={key} value={key}>
-									<AccordionTrigger headingLevel={2}>
-										<span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-											<span className="grid gap-1">
-												{row.label}
-												<time
-													className="font-normal text-muted-foreground"
-													dateTime={row.createdAt.toISOString()}
-												>
-													{formatDateTime(row.createdAt)}
-												</time>
+					<ItemScope items={reviews.data.content.map((row) => row.reference)}>
+						<Accordion
+							value={selected === undefined ? [] : [selected]}
+							onValueChange={(values) => onSelect(values[0])}
+						>
+							{reviews.data.content.map((row) => {
+								const key = `${row.reviewId}/${row.itemId}`;
+								const open = key === selected;
+								const status =
+									open && detail.status === "ready" ? detail.data.live.status : row.status;
+								return (
+									<AccordionItem key={key} value={key}>
+										<AccordionTrigger headingLevel={2}>
+											<span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+												<span className="grid gap-1">
+													<ItemReference to={row.reference} level="placed" interactive={false} />
+													<time
+														className="font-normal text-muted-foreground"
+														dateTime={row.createdAt.toISOString()}
+													>
+														{formatDateTime(row.createdAt)}
+													</time>
+												</span>
+												<StatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, status)} />
 											</span>
-											<StatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, status)} />
-										</span>
-									</AccordionTrigger>
-									<AccordionContent>
-										{open && progress({ detail, calls, callDetail, profile })}
-									</AccordionContent>
-								</AccordionItem>
-							);
-						})}
-					</Accordion>
+										</AccordionTrigger>
+										<AccordionContent>
+											{open && progress({ detail, calls, callDetail, profile })}
+										</AccordionContent>
+									</AccordionItem>
+								);
+							})}
+						</Accordion>
+					</ItemScope>
 					{(earlierPage || reviews.data.nextCursor !== undefined) && (
 						<nav aria-label="Review pages" className="flex justify-between gap-2">
 							<Button variant="outline" disabled={!earlierPage} onClick={() => onPage(undefined)}>

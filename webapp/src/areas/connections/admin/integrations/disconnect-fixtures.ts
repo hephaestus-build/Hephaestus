@@ -1,6 +1,14 @@
 import type { DisconnectEffects } from "@/api/types.gen";
-import type { DisconnectTool } from "./disconnect-words";
+import type { DisconnectTool } from "@/areas/connections/lib/settings";
+import { exampleReference } from "@/stories/integrations/test-data";
 
+export function exampleDisconnectTarget(provider: string, title: string) {
+	return {
+		connectionId: 7,
+		etag: '"3"',
+		reference: exampleReference({ kind: "tool", id: "7", provider, title }),
+	};
+}
 const SCM_EFFECTS = {
 	erased: ["WORK", "REPOSITORIES", "TEAMS", "ACTIVITY", "PRACTICE_RESULTS", "FEEDBACK", "ANSWERS"],
 	kept: [

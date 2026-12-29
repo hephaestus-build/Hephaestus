@@ -3,13 +3,7 @@ import preview from "#.storybook/preview";
 
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
 
-/**
- * The single rendering of a connection's derived health. Word + colour (never colour alone), with
- * `role="status"`/`aria-live` so a transition is announced. A running job supersedes a stale
- * last-failed health, so the badge reads "Syncing" rather than a misleading "Failed".
- * The wire enum (`HEALTHY`/`DEGRADED`/…) is never shown — only the humanised label, and "Healthy"
- * only once a sync has succeeded.
- */
+/** Health includes a distinct icon and text for each state. Only a running job supersedes the last result. */
 const meta = preview.meta({
 	component: WorkspaceConnectionHealthBadge,
 	parameters: { layout: "centered" },

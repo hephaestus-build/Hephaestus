@@ -3,6 +3,7 @@ import { differenceInCalendarDays, isSameDay } from "date-fns";
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import type { PendingMessage } from "@/areas/mentor/lib/conversation-entry";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { incompleteDelivery } from "@/integrations/items/conversation";
 import { formatWeekdayDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -30,8 +31,8 @@ export type TimelineRow =
 			queued?: { turn: ConversationTurn; next: boolean };
 			/** How the turn this message belongs to ended, shown under its last message. */
 			outcome?: TurnOutcome;
-			/** Hephaestus's answer, to a question asked in Slack, that did not fully reach Slack; on the turn's last answer. */
-			notFullyInSlack?: boolean;
+			/** The tool that did not receive the full answer. Only the last answer shows it. */
+			incompleteDestination?: string;
 	  })
 	| (RowIdentity & { kind: "pending"; day?: Date; message: PendingMessage; grouped: boolean })
 	| (RowIdentity & { kind: "live"; turn: ConversationTurn });
@@ -130,7 +131,7 @@ export function timelineRows({ entries, pending, turns }: TimelineInput): Timeli
 	const firstAnswer = new Map<string, string>();
 	const lastOfTurn = new Map<string, string>();
 	const lastAnswer = new Map<string, string>();
-	const notFullyInSlack = new Set<string>();
+	const incomplete = new Map<string, string>();
 	for (const entry of entries) {
 		if (entry.turnId === undefined) {
 			continue;
@@ -142,10 +143,10 @@ export function timelineRows({ entries, pending, turns }: TimelineInput): Timeli
 				firstAnswer.set(entry.turnId, entry.id);
 			}
 		}
-		// The server marks the question asked in Slack; the answer is what did not fully get there. A stream
-		// that Slack refused to finish is FAILED too, after Slack showed part of it.
-		if (entry.kind === "USER" && entry.slackDelivery === "FAILED") {
-			notFullyInSlack.add(entry.turnId);
+		// The question carries delivery status for the answer to that question.
+		const destination = incompleteDelivery(entry);
+		if (destination !== undefined) {
+			incomplete.set(entry.turnId, destination);
 		}
 	}
 	// A turn stores its answer as it ends, so a stored answer ends it here before its end arrives.
@@ -175,6 +176,10 @@ export function timelineRows({ entries, pending, turns }: TimelineInput): Timeli
 			entry.turnId !== undefined && lastOfTurn.get(entry.turnId) === entry.id
 				? outcomes.get(entry.turnId)
 				: undefined;
+		const incompleteDestination =
+			entry.turnId !== undefined && lastAnswer.get(entry.turnId) === entry.id
+				? incomplete.get(entry.turnId)
+				: undefined;
 		rows.push({
 			kind: "entry",
 			key: keyOf(entry, firstAnswer),
@@ -186,11 +191,7 @@ export function timelineRows({ entries, pending, turns }: TimelineInput): Timeli
 				? { queued: { turn: queuedTurn, next: queued === 0 } }
 				: {}),
 			...(outcome ? { outcome } : {}),
-			...(entry.turnId !== undefined &&
-			notFullyInSlack.has(entry.turnId) &&
-			lastAnswer.get(entry.turnId) === entry.id
-				? { notFullyInSlack: true }
-				: {}),
+			...(incompleteDestination === undefined ? {} : { incompleteDestination }),
 		});
 		previous = speaker;
 	}

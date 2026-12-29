@@ -392,7 +392,19 @@ const membership = (role: WorkspaceMembership["role"]) =>
 			id: String(alex.id),
 			status: "ACTIVE",
 			displayName: alex.name,
-			identities: [{ provider: "GITHUB", login: alex.login, displayName: alex.name }],
+			identities: [
+				{
+					reference: {
+						availability: "AVAILABLE",
+						kind: "account",
+						id: "alex",
+						origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+						noun: { one: "account", many: "accounts" },
+						title: alex.name,
+						nativeLabel: alex.login,
+					},
+				},
+			],
 		},
 		joinedAt: daysAgo(120),
 	});
@@ -438,6 +450,8 @@ const consent: ConsentStatus = {
 	participateInResearch: false,
 };
 const workspaceDetail: Wire<Workspace> = {
+	hasScmIdentity: true,
+	hasRoster: true,
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
@@ -463,6 +477,9 @@ export const thesisWorkOptions: WorkOptions = {
 			part: { one: "section", many: "sections" },
 			roles: ["AUTHOR"],
 			onWork: [],
+			peopleRoles: [],
+			sources: [],
+			group: "Work",
 			events: [
 				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
 				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
@@ -480,6 +497,9 @@ export const orbitWorkOptions: WorkOptions = {
 			name: { one: "pull request", many: "pull requests" },
 			part: { one: "file", many: "files" },
 			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+			group: "Code",
+			sources: [],
+			peopleRoles: [],
 			onWork: ["SUMMARY", "LINE_NOTE"],
 			events: mockPracticeDefinitionOptions.itemTypes
 				.filter((item) => item.kind === "scm.pull_request")
@@ -498,6 +518,9 @@ export const orbitWorkOptions: WorkOptions = {
 			part: { one: "message", many: "messages" },
 			roles: ["AUTHOR"],
 			onWork: [],
+			peopleRoles: [],
+			sources: [],
+			group: "Work",
 			events: [
 				{
 					key: "chat.thread.settled",
@@ -519,6 +542,13 @@ const integrations: IntegrationCatalogEntry[] = [
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		scope: { one: "repository", many: "repositories" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "connection",
+			id: "GITHUB",
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "connection", many: "connections" },
+		},
 		kind: "GITHUB",
 	},
 	{
@@ -527,6 +557,13 @@ const integrations: IntegrationCatalogEntry[] = [
 		credentialsStored: false,
 		displayName: "Slack",
 		scope: { one: "channel", many: "channels" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "connection",
+			id: "SLACK",
+			origin: { provider: "SLACK", name: "Slack", sourceKey: "SLACK/cloud" },
+			noun: { one: "connection", many: "connections" },
+		},
 		kind: "SLACK",
 	},
 	{
@@ -535,11 +572,25 @@ const integrations: IntegrationCatalogEntry[] = [
 		credentialsStored: false,
 		displayName: "Outline",
 		scope: { one: "collection", many: "collections" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "connection",
+			id: "OUTLINE",
+			origin: { provider: "OUTLINE", name: "Outline", sourceKey: "OUTLINE/cloud" },
+			noun: { one: "connection", many: "connections" },
+		},
 		kind: "OUTLINE",
 	},
 ];
 
 const githubSync: Wire<ConnectionSyncStatus> = {
+	reference: {
+		availability: "AVAILABLE",
+		kind: "connection",
+		id: "GITHUB",
+		origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+		noun: { one: "connection", many: "connections" },
+	},
 	connectionId: 1,
 	connectionState: "ACTIVE",
 	kind: "GITHUB",

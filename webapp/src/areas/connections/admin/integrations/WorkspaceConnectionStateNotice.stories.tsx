@@ -14,10 +14,10 @@ import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice
 const meta = preview.meta({
 	component: WorkspaceConnectionStateNotice,
 	parameters: { layout: "padded" },
-	args: { displayName: "Slack", kind: "SLACK" },
+	args: { entry: { displayName: "Slack", kind: "SLACK" } },
 });
 
-const GITLAB = { displayName: "GitLab", kind: "GITLAB" };
+const GITLAB = { entry: { displayName: "GitLab", kind: "GITLAB" } };
 
 /** No webhook of the connection is confirmed, so it is live but changes wait for a sync. */
 export const WebhookUnavailable = meta.story({
@@ -75,8 +75,7 @@ export const WebhookUnavailableForOneProject = meta.story({
 /** Outline has no groups and no projects, so the repair names the key. */
 export const OutlineWebhookUnavailable = meta.story({
 	args: {
-		displayName: "Outline",
-		kind: "OUTLINE",
+		entry: { displayName: "Outline", kind: "OUTLINE" },
 		problem: { type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
 	},
 	globals: { viewport: { value: "reflow" } },
@@ -123,8 +122,7 @@ export const WebhookHttpError = meta.story({
 /** The hook of a copied or moved server. A move needs a confirmation, and only an unused webhook is deleted. */
 export const WebhookAtOtherAddress = meta.story({
 	args: {
-		displayName: "Outline",
-		kind: "OUTLINE",
+		entry: { displayName: "Outline", kind: "OUTLINE" },
 		problem: {
 			type: "WEBHOOK_AT_OTHER_ADDRESS",
 			action: "ASK_OPERATOR",
@@ -161,8 +159,7 @@ export const DeliveryRecovers = meta.story({
 /** The app is suspended at GitHub while the connection is still ACTIVE here. */
 export const ProviderSuspended = meta.story({
 	args: {
-		displayName: "GitHub",
-		kind: "GITHUB",
+		entry: { displayName: "GitHub", kind: "GITHUB" },
 		problem: { type: "PROVIDER_SUSPENDED", action: "RESTORE_AT_PROVIDER", since: daysBefore(1) },
 	},
 	globals: { viewport: { value: "reflow" } },
@@ -175,8 +172,7 @@ export const ProviderSuspended = meta.story({
 /** GitHub gives the app no token, although nobody suspended it. */
 export const ProviderRefused = meta.story({
 	args: {
-		displayName: "GitHub",
-		kind: "GITHUB",
+		entry: { displayName: "GitHub", kind: "GITHUB" },
 		problem: { type: "PROVIDER_REFUSED", action: "ASK_OPERATOR", since: daysBefore(1) },
 	},
 	globals: { viewport: { value: "reflow" } },
@@ -205,8 +201,7 @@ export const CredentialRefused = meta.story({
 /** Outline calls its credential an API key, and its page has another field for it. */
 export const OutlineKeyRefused = meta.story({
 	args: {
-		displayName: "Outline",
-		kind: "OUTLINE",
+		entry: { displayName: "Outline", kind: "OUTLINE" },
 		problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" },
 	},
 	play: async ({ canvas }) => {
@@ -283,8 +278,7 @@ export const CredentialUnreadable = meta.story({
 /** For an action that is the operator's, or that this build does not know: the notice sends the admin to the operator once. */
 export const CredentialUnreadableForOperator = meta.story({
 	args: {
-		displayName: "GitHub",
-		kind: "GITHUB",
+		entry: { displayName: "GitHub", kind: "GITHUB" },
 		problem: { type: "CREDENTIAL_UNREADABLE", action: "ASK_OPERATOR", since: daysBefore(2) },
 	},
 	globals: { viewport: { value: "reflow" } },

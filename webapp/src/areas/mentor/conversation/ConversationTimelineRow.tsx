@@ -156,7 +156,7 @@ export function ConversationTimelineRow({
 	const { developer, actions, threadActions, workspaceSlug } = props;
 	switch (row.kind) {
 		case "entry": {
-			const { entry, queued, outcome, notFullyInSlack } = row;
+			const { entry, queued, outcome, incompleteDestination } = row;
 			const summary = entry.thread;
 			const thread = entry.parentEntryId === undefined ? threadActions?.(entry.id) : undefined;
 			return (
@@ -182,8 +182,11 @@ export function ConversationTimelineRow({
 								}}
 							/>
 						)}
-						{notFullyInSlack === true && (
-							<MessageStatus subject={subject} state={{ kind: "notFullyInSlack" }} />
+						{incompleteDestination !== undefined && (
+							<MessageStatus
+								subject={subject}
+								state={{ kind: "incompleteDelivery", destination: incompleteDestination }}
+							/>
 						)}
 						{outcome && (
 							<MessageStatus subject={subject} state={stateOfOutcome(outcome, actions)} />

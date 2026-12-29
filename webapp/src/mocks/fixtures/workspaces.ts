@@ -1,5 +1,6 @@
 import type { WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 /**
  * One entry of `GET /workspaces`. `createdAt` is a real `Date` — the shape the generated response
@@ -16,7 +17,7 @@ export function workspaceListItem(
 		workspaceAddress: `https://hephaestus.build/w/${workspaceSlug}`,
 		displayName: workspaceSlug,
 		accountLogin: workspaceSlug,
-		providerType: "GITHUB",
+		sites: [],
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		status: "ACTIVE",
 		practicesEnabled: false,
@@ -37,7 +38,17 @@ export function ownMembership(
 			id: "42",
 			status: "ACTIVE",
 			displayName: "The Octocat",
-			identities: [{ provider: "GITHUB", login: "octocat", displayName: "The Octocat" }],
+			identities: [
+				{
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "person",
+						id: "octocat",
+						nativeLabel: "octocat",
+						title: "The Octocat",
+					}),
+				},
+			],
 		},
 		role,
 		joinedAt: "2026-01-01T00:00:00Z",

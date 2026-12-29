@@ -18,7 +18,7 @@ import type {
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
 	WorkObservation,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

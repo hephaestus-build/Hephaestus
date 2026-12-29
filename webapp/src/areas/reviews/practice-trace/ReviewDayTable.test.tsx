@@ -7,8 +7,6 @@ import { outlineDocument, reviewItem, trackerIssue } from "./fixtures";
 
 import { ReviewItemCell } from "./ReviewDayTable";
 
-const PULL_REQUEST_TITLE = reviewItem.title ?? "";
-
 /** The cell's text: the name, then the line under it. */
 function workCell(item: ItemRef): string | null {
 	render(
@@ -23,24 +21,25 @@ function workCell(item: ItemRef): string | null {
 	return screen.getByRole("cell").textContent;
 }
 
+function workTitle(reference: typeof reviewItem.reference) {
+	return reference.title ?? reference.nativeLabel;
+}
 describe("ReviewItemCell", () => {
-	it("names the kind with the number, and the title without repeating it", () => {
-		expect(workCell({ ...trackerIssue, title: "Make checkout retries safe #204" })).toBe(
-			"Issue #204Make checkout retries safe",
+	it.each([trackerIssue, reviewItem, outlineDocument])(
+		"names $kind without nesting another control in the row",
+		(item) => {
+			const cell = workCell(item);
+			expect(cell).toContain(item.reference.nativeLabel);
+			expect(cell).toContain(item.reference.origin.name);
+			expect(cell).toContain(workTitle(item.reference));
+			expect(screen.queryByRole("link")).toBeNull();
+			expect(screen.queryByRole("button")).toBeNull();
+		},
+	);
+	it("shows neither a previous title nor a destination for unavailable work", () => {
+		expect(workCell({ ...reviewItem, reference: { availability: "UNAVAILABLE" } })).toBe(
+			"Work unavailable",
 		);
-	});
-
-	it("tells a pull request from an issue", () => {
-		expect(workCell(reviewItem)).toBe(`Pull request #1423${PULL_REQUEST_TITLE}`);
-	});
-
-	it("names a document by its kind and then its title, once", () => {
-		expect(workCell({ ...outlineDocument, title: outlineDocument.label })).toBe(
-			"DocumentRunbook: restoring a workspace from backup",
-		);
-	});
-
-	it("shows no second line when the title says nothing the name does not", () => {
-		expect(workCell({ ...trackerIssue, title: trackerIssue.label })).toBe("Issue #204");
+		expect(screen.queryByRole("link")).toBeNull();
 	});
 });

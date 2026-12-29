@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
+import { toWire } from "@/test/to-wire";
 
 import type {
 	ConnectionDetail,
@@ -56,18 +58,29 @@ function mockWorkspace({
 	role = "MEMBER",
 	onboarding = ANSWERS,
 	practicesEnabled = false,
-	providerType = "GITHUB",
+	provider = "GITHUB",
 }: {
 	role?: "MEMBER" | "ADMIN";
 	onboarding?: WorkspaceOnboarding;
 	practicesEnabled?: boolean;
-	providerType?: "GITHUB" | "GITLAB";
+	provider?: "GITHUB" | "GITLAB";
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
-				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),
+				workspaceListItem("acme", {
+					displayName: "Acme",
+					practicesEnabled,
+					sites: [
+						exampleReference({
+							provider,
+							kind: "site",
+							id: "7",
+							host: provider === "GITHUB" ? "github.com" : "gitlab.com",
+						}),
+					],
+				}),
 			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
@@ -152,11 +165,13 @@ describe("practices by name", () => {
 });
 
 function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
-	const listed = workspaceListItem("acme", { displayName: "Acme", providerType: kind });
+	const listed = workspaceListItem("acme", { displayName: "Acme" });
 	const workspace: Workspace = {
 		...listed,
 		kind,
 		updatedAt: listed.createdAt,
+		hasRoster: true,
+		hasScmIdentity: true,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -165,6 +180,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: label,
+		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: label }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -173,7 +189,12 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 	};
 	const resources = ["acme/api", "acme/web"].map((name, index): SyncResourceState => ({
 		id: index + 1,
-		name,
+		reference: exampleReference({
+			provider: kind,
+			kind: "scm.repository",
+			id: String(index + 1),
+			title: name,
+		}),
 		externalId: name,
 		type: "REPOSITORY",
 		state: "SYNCED",
@@ -184,7 +205,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/repositories", () =>
-			HttpResponse.json(resources.map(({ name }) => name)),
+			HttpResponse.json(resources.map(({ externalId }) => externalId)),
 		),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry])),
 		http.get("*/workspaces/acme/connections/7", () =>
@@ -192,6 +213,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 				id: 7,
 				kind,
 				family: "SCM",
+				reference: toWire(entry.reference),
 				state: "ACTIVE",
 				createdAt: listed.createdAt.toISOString(),
 				updatedAt: listed.createdAt.toISOString(),
@@ -204,6 +226,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 				connectionId: 7,
 				connectionState: "ACTIVE",
 				health: "HEALTHY",
+				reference: entry.reference,
 				resourceCounts: { total: 2, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
 				freshness: "NEVER",
@@ -222,12 +245,12 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 
 describe("repositories by name", () => {
 	it.each([
-		["GitHub", "GITHUB"],
-		["GitLab", "GITLAB"],
+		["GitHub", "GITHUB", "Search repositories"],
+		["GitLab", "GITLAB", "Search projects"],
 	] as const)(
 		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind) => {
-			mockWorkspace({ role: "ADMIN", providerType: kind });
+		async (label, kind, searchLabel) => {
+			mockWorkspace({ role: "ADMIN", provider: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
 			const { router } = renderRouteAtWithRouter("/product-feedback");
@@ -250,26 +273,32 @@ describe("repositories by name", () => {
 				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
 				const search = await screen.findByRole(
 					"searchbox",
-					{ name: "Search repositories" },
+					{ name: searchLabel },
 					ROUTE_RENDER_WAIT,
 				);
 				expect(search).toHaveProperty("value", repository);
-				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
-				expect(screen.queryByRole("cell", { name: other })).toBeNull();
+				expect(
+					screen.getByRole("cell", { name: (name: string) => name.includes(repository) }),
+				).not.toBeNull();
+				expect(
+					screen.queryByRole("cell", { name: (name: string) => name.includes(other) }),
+				).toBeNull();
 			}
 
 			await act(async () => router.history.back());
 			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
-			const search = screen.getByRole("searchbox", { name: "Search repositories" });
+			const search = screen.getByRole("searchbox", {
+				name: searchLabel,
+			});
 			expect(search).toHaveProperty("value", "acme/api");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
+			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
+			expect(screen.queryByRole("cell", { name: /acme\/web/u })).toBeNull();
 
 			await user.clear(search);
 			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
 			expect(search).toHaveProperty("value", "");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
+			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
+			expect(screen.getByRole("cell", { name: /acme\/web/u })).not.toBeNull();
 		},
 	);
 });

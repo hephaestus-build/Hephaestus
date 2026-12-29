@@ -263,7 +263,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
 		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: COMPLETE_REVIEW.item.label,
+		heading: "ls1intum/hephaestus",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

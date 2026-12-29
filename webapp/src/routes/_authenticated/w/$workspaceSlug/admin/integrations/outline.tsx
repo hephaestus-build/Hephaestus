@@ -5,7 +5,11 @@ import {
 	credentialConfirmation,
 	useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
-import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import {
+	MissingConnection,
+	WorkspaceProviderResourceCleanups,
+} from "@/routes/_authenticated/-provider-resource-cleanup";
+import { connectionSearch } from "./-connect-result-search";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
 import {
@@ -28,10 +32,10 @@ import { workspaceAdminHead } from "@/lib/page-title";
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/outline")(
 	{
 		validateSearch: z.object({
-			cleanupConnection: z.number().int().positive().optional().catch(undefined),
+			...connectionSearch,
 		}),
 		head: workspaceAdminHead("Outline"),
-		remountDeps: ({ params }) => params.workspaceSlug,
+		remountDeps: ({ params, search }) => [params.workspaceSlug, search.connectionId],
 		// A route's loader is in the entry, so the code that reads the draft loads with the form.
 		loader: async (options) => {
 			const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
@@ -45,7 +49,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const outline = useOutlineIntegration(slug);
+	const search = Route.useSearch();
+	const outline = useOutlineIntegration(slug, { connectionId: search.connectionId });
 	const draft = useCredentialDraft(Route.useLoaderData());
 	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
 	const { error, reset, serverUrl } = outline.credentialWrite;
@@ -60,9 +65,13 @@ function OutlineIntegrationPage() {
 		OUTLINE_HEADING_ID,
 		serverUrl === undefined ? undefined : { address: serverUrl },
 	);
-	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
+	const cleanupId = search.cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
+
+	if (outline.selectionMissing) {
+		return <MissingConnection workspaceSlug={slug} cleanupConnection={search.cleanupConnection} />;
+	}
 
 	return (
 		<PageLayout>
@@ -93,11 +102,10 @@ function OutlineIntegrationPage() {
 						/>
 					)}
 
-					{hasConnection && (
+					{hasConnection && outline.entry && (
 						<WorkspaceConnectionStateNotice
 							problem={outline.problem}
-							kind="OUTLINE"
-							displayName="Outline"
+							entry={outline.entry}
 							notEnabled={notEnabled}
 						/>
 					)}

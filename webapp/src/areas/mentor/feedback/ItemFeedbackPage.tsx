@@ -1,13 +1,13 @@
 import type { ReactElement, ReactNode } from "react";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ItemRef } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { InlineLink } from "@/components/ui/inline-link";
-import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
-import { hasText } from "@/lib/text";
+import { ItemReference, isNumbered } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 
 export interface ItemFeedbackPageProps {
 	/** The work the feedback is on: absent while its reviews load, or when none can be read. */
@@ -57,17 +57,14 @@ function DisagreementGuide() {
 	);
 }
 
-/**
- * "Your feedback on pull request #16", so a reader who arrives from a comment on the work can tell
- * it is the right one. A document or conversation has no number, so it is "this document".
- */
-function feedbackTitle(item: ItemRef | undefined): string {
-	if (item === undefined) {
+function feedbackTitle(item: ItemRef | undefined) {
+	const to = item?.reference;
+	if (!to || !isVisibleReference(to)) {
 		return "Your feedback on this work";
 	}
-	const noun = itemKindNoun(item.kind, 1, item.provider);
-	const numbered = itemName(item) !== itemKindLabel(item.kind, 1, item.provider);
-	return numbered ? `Your feedback on ${noun} ${item.label}` : `Your feedback on this ${noun}`;
+	return isNumbered(to)
+		? `Your feedback on ${to.noun.one} ${refText(to, "number")}`
+		: `Your feedback on this ${to.noun.one}`;
 }
 
 /** Links a review to the original work. Show response guidance only when there is feedback to answer. */
@@ -77,19 +74,12 @@ export function ItemFeedbackPage({
 	reviews,
 	profileLink,
 }: ItemFeedbackPageProps) {
-	const name = item && (hasText(item.title) ? item.title : item.label);
 	return (
 		<PageLayout width="focused">
 			<div className="space-y-2">
 				<PageHeader
 					title={feedbackTitle(item)}
-					description={
-						item !== undefined && hasText(name) ? (
-							<InlineLink href={item.url} external>
-								{name}
-							</InlineLink>
-						) : undefined
-					}
+					description={item && <ItemReference to={item.reference} level="rich" />}
 					back={
 						profileLink && <PageBackLink render={profileLink}>See all your feedback</PageBackLink>
 					}

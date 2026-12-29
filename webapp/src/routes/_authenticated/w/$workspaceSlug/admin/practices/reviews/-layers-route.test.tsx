@@ -248,7 +248,7 @@ describe("a row's own record, Track and Trace", () => {
 		const { router } = renderRouteAtWithRouter(REVIEWS);
 		const [open] = await screen.findAllByRole(
 			"link",
-			{ name: /^Open review of #/u },
+			{ name: /^Open review of Hephaestus#/u },
 			ROUTE_RENDER_WAIT,
 		);
 		assert(open);

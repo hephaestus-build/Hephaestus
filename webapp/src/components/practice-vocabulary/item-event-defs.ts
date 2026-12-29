@@ -88,7 +88,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 		"The work’s evidence for this event is larger than a review can hold, so no review started.",
 	CONSENT_WITHHELD: "Consent to read this work was missing at the last attempt.",
 	COMMIT_AUTHOR_UNKNOWN:
-		"Hephaestus cannot match an email address in the commits of this work to a GitHub or GitLab account. The person can add the address to their account, or the commit can use an address of that account.",
+		"Hephaestus cannot match an email address in the commits of this work to an account on the tool that hosts the code. The person can add the address to their account, or the commit can use an address of that account.",
 	SOURCE_UNAVAILABLE: "Hephaestus could not read the work. It will try again.",
 	COMMITS_UNREADABLE: "Hephaestus could not read the commits of this work.",
 	QUIET_WINDOW:

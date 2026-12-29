@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -73,7 +74,16 @@ const unclaimed = membership({
 	account: {
 		id: "9",
 		status: "UNCLAIMED",
-		identities: [{ provider: "GITLAB", login: "grace" }],
+		identities: [
+			{
+				reference: exampleReference({
+					kind: "identity",
+					provider: "GITLAB",
+					id: "2",
+					nativeLabel: "grace",
+				}),
+			},
+		],
 	},
 });
 
@@ -111,8 +121,12 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 					{
 						id: "101",
 						kind: "scm.repository",
-						label: "owner/repo",
-						provider: "GITHUB",
+						reference: exampleWireReference({
+							kind: "scm.repository",
+							provider: "GITHUB",
+							id: "101",
+							title: "owner/repo",
+						}),
 					},
 				],
 			}),
@@ -228,7 +242,6 @@ describe("review route", () => {
 		let target = {
 			workspaceSlug: "tutors",
 			displayName: "Tutors",
-			providerType: "GITLAB",
 			practicesEnabled: true,
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
@@ -1009,16 +1022,12 @@ describe("review route", () => {
 		renderRouteAt("/w/acme/admin/practices/review?section=automated-review");
 
 		await userEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Pause checking pull or merge requests" },
-				ROUTE_RENDER_WAIT,
-			),
+			await screen.findByRole("button", { name: "Pause checking code changes" }, ROUTE_RENDER_WAIT),
 		);
 		await userEvent.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Resume checking pull or merge requests" },
+				{ name: "Resume checking code changes" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
@@ -1053,12 +1062,12 @@ describe("review route", () => {
 		await user.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Delete the recurring check on pull or merge requests" },
+				{ name: "Delete the recurring check on code changes" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
 		const dialog = await screen.findByRole("alertdialog", {
-			name: "Delete the recurring check on pull or merge requests?",
+			name: "Delete the recurring check on code changes?",
 		});
 		expect(deletes).toStrictEqual([]);
 
@@ -1181,12 +1190,12 @@ describe("review route", () => {
 
 		await screen.findByRole(
 			"button",
-			{ name: "Generated paths for owner/retired" },
+			{ name: /Generated paths for owner\/retired.*Removed/u },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(pages).toStrictEqual(["0", "1"]);
 		screen.getByRole("button", { name: "Generated paths for owner/current" });
-		screen.getByText("Removed");
+		screen.getByText(/Removed/u);
 		expect(screen.queryByRole("button", { name: "Show more repositories" })).toBeNull();
 	});
 });
@@ -1195,8 +1204,15 @@ function repositoryItem(id: string, fields: { label: string; unnamed?: true; rem
 	return {
 		id,
 		kind: "scm.repository",
-		label: fields.label,
-		provider: fields.unnamed === true ? undefined : "GITHUB",
+		reference: fields.unnamed
+			? { availability: "UNAVAILABLE" }
+			: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id,
+					title: fields.label,
+					availability: fields.removedAt == null ? "AVAILABLE" : "REMOVED",
+				}),
 		removedAt: fields.removedAt,
 	};
 }

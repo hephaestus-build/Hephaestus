@@ -15,7 +15,7 @@ const counts = {
 };
 const breakdown = { approvals: 1, changeRequests: 0, commentReviews: 0 };
 const detail: PublicActivityPersonDetail = {
-	person: { login: "ada", name: "Ada", avatarUrl: "", htmlUrl: "" },
+	person: { login: "ada", reference: { availability: "UNAVAILABLE" } },
 	from: new Date("2026-09-14T00:00:00Z"),
 	to: new Date("2026-10-05T00:00:00Z"),
 	counts,
@@ -40,6 +40,19 @@ describe("published category counts", () => {
 		expect(state.chart.kinds).toStrictEqual([{ kind: "REVIEW_APPROVED", count: 2 }]);
 		expect(state.chart.weeks.map(({ count }) => count)).toStrictEqual([1, 0, 1]);
 		expect(state.chart.weeks[1]?.kinds).toStrictEqual([{ kind: "REVIEW_APPROVED", count: 0 }]);
+	});
+
+	it("does not invent a series of zeroes for a kind missing from the public counts", () => {
+		const state = publicCategoryChartState(
+			{
+				status: "ready",
+				stale: false,
+				person: { ...detail, supportedKinds: ["ISSUE_OPENED", "ISSUE_CLOSED"] },
+			},
+			"issues",
+		);
+		assert(state.status === "ready");
+		expect(state.chart.weeks[1]?.kinds).toStrictEqual([{ kind: "ISSUE_OPENED", count: 0 }]);
 	});
 
 	it("retains a legitimate first-hour bucket from the preceding UTC week", () => {

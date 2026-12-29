@@ -3,14 +3,13 @@ import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import {
-	ada,
 	GITLAB_OPEN_WORK,
 	MANY_REVIEW_REQUESTS,
 	NOTHING_OPEN,
 	ONLY_WAITING,
 	OPEN_WORK,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { OpenWorkSections } from "./OpenWorkSections";
@@ -33,8 +32,7 @@ const meta = preview.meta({
 		withStandardPage,
 	],
 	args: {
-		state: { status: "ready", openWork: OPEN_WORK, login: ada.login },
-		providerType: "GITHUB",
+		state: { status: "ready", openWork: OPEN_WORK },
 	},
 });
 
@@ -51,7 +49,9 @@ export const Default = meta.story({
 		// Approved and requested on one pull request of six reviewers: four faces, then the rest.
 		const reviewers = canvas.getAllByRole("list", { name: "Reviewers" });
 		await expect(reviewers.some((list) => list.textContent.includes("+2"))).toBe(true);
-		await expect(canvas.getByRole("img", { name: "Bob Brenner requested changes" })).toBeVisible();
+		await expect(
+			canvas.getByRole("img", { name: /Bob Brenner.*requested changes/u }),
+		).toBeVisible();
 		// What waits on others is folded, with its count, until asked for.
 		const waiting = canvas.getByRole("button", { name: /Waiting on others/u });
 		await expect(waiting).toHaveAccessibleName("Waiting on others · 7");
@@ -70,19 +70,19 @@ export const Default = meta.story({
 const onReviewNow = fn();
 
 /**
- * In a workspace that reviews practices, Ada can ask for a review of her own pull requests and
+ * In a workspace that reviews practices, Ada can ask for a review of her own code changes and
  * the issues assigned to her; a request to review someone else's work offers none.
  */
 export const ReviewNow = meta.story({
 	args: { reviewNow: { onReviewNow, requesting: new Set([104]) } },
 	play: async ({ canvas, userEvent }) => {
-		// Her three own pull requests returned or approved and her other assigned issue; the two
+		// Her three own code changes returned or approved and her other assigned issue; the two
 		// review requests shown above them offer none, and the issue being asked about waits.
 		await expect(canvas.getAllByRole("button", { name: /^Request review/u })).toHaveLength(4);
 		await expect(
-			canvas.getByRole("button", { name: "Requesting review…: Hephaestus #1374" }),
+			canvas.getByRole("button", { name: /^Requesting review… .*#1374/u }),
 		).toHaveAttribute("aria-disabled", "true");
-		await userEvent.click(canvas.getByRole("button", { name: "Request review: Hephaestus #2301" }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Request review .*#2301/u }));
 		await expect(onReviewNow).toHaveBeenCalledWith(expect.objectContaining({ id: 102 }));
 	},
 });
@@ -96,7 +96,6 @@ export const MoreTeamRequestsThanListed = meta.story({
 				...OPEN_WORK,
 				teamReviewRequests: { ...OPEN_WORK.teamReviewRequests, hasMore: true },
 			},
-			login: ada.login,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -111,7 +110,7 @@ export const MoreTeamRequestsThanListed = meta.story({
  * server can leave out a repository that it cannot confirm, so the line below says what is listed.
  */
 export const NothingNeedsYou = meta.story({
-	args: { state: { status: "ready", openWork: ONLY_WAITING, login: ada.login } },
+	args: { state: { status: "ready", openWork: ONLY_WAITING } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 		await expect(
@@ -125,7 +124,7 @@ export const NothingNeedsYou = meta.story({
 });
 
 export const NothingOpen = meta.story({
-	args: { state: { status: "ready", openWork: NOTHING_OPEN, login: ada.login } },
+	args: { state: { status: "ready", openWork: NOTHING_OPEN } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 		await expect(
@@ -136,7 +135,7 @@ export const NothingOpen = meta.story({
 
 /** The server lists the most recently updated requests and says there are more; one line says so. */
 export const MoreThanListed = meta.story({
-	args: { state: { status: "ready", openWork: MANY_REVIEW_REQUESTS, login: ada.login } },
+	args: { state: { status: "ready", openWork: MANY_REVIEW_REQUESTS } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Review requested 8" })).toBeVisible();
 		await expect(
@@ -146,13 +145,13 @@ export const MoreThanListed = meta.story({
 });
 
 export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
 	args: {
-		providerType: "GITLAB",
-		state: { status: "ready", openWork: GITLAB_OPEN_WORK, login: ada.login },
+		state: { status: "ready", openWork: GITLAB_OPEN_WORK },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText(/^pipelines !\d+$/u).length).toBeGreaterThan(0);
+		await expect(canvas.getAllByRole("link", { name: /!\d+.*pipelines/u }).length).toBeGreaterThan(
+			0,
+		);
 	},
 });
 

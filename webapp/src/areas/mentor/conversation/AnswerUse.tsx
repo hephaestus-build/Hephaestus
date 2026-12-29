@@ -6,6 +6,7 @@ import type {
 	ConversationUsedSource,
 } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { conversationDocuments } from "@/integrations/items/conversation";
 
 import {
 	AnswerUseDisclosure,
@@ -16,17 +17,16 @@ import {
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	USER: "Counts of your work this week and last week",
 	WORKSPACE: "Issues assigned to you and reviews you owe",
-	RECENT_AUTHORED_WORK: "Your recent pull requests and issues",
+	RECENT_AUTHORED_WORK: "Your recent code changes and issues",
 	ACTIVITY: "What you did in the last 14 days",
-	MERGE_READINESS: "Your open pull requests in detail",
+	MERGE_READINESS: "Your open code changes in detail",
 	REVIEW_ATTEMPTS: "Practice review runs on your work",
 	RESULTS_HISTORY: "Observations of your work",
 	DELIVERED_FEEDBACK: "Practice feedback delivered to you",
 	PREPARED_CONVERSATION_FEEDBACK: "Practice feedback prepared for this conversation",
 	PRACTICE_PROFILE: "Your Practices page",
 	PRACTICE_CATALOG: "The workspace’s practices and their guidance",
-	SLACK_CONVERSATIONS: "Slack threads you took part in",
-	OUTLINE_DOCS: "Team documentation",
+	...conversationDocuments,
 };
 
 function times(count: number, one: string, many: string): string {

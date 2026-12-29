@@ -40,13 +40,13 @@ const meta = preview.meta({
  */
 export const InARow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Request review of pull request #1423" });
+		const button = canvas.getByRole("button", { name: "Request review of Pull request #1423" });
 		button.focus();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.request.onRequest).toHaveBeenCalledOnce();
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 		await expect(button).toHaveFocus();
-		await expect(button).toHaveAccessibleName("Requesting review of pull request #1423");
+		await expect(button).toHaveAccessibleName("Requesting review of Pull request #1423");
 		await expect(button).toHaveAttribute("aria-disabled", "true");
 		await userEvent.keyboard("{Enter}");
 		await expect(args.request.onRequest).toHaveBeenCalledOnce();
@@ -87,7 +87,7 @@ export const BlockedWhileActive = meta.story({
 export const KindNobodyCanAskAbout = meta.story({
 	args: { request: { work: "Commit 3f2a9c1" } },
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Request review of commit 3f2a9c1" });
+		const button = canvas.getByRole("button", { name: "Request review of Commit 3f2a9c1" });
 		await expect(button).toHaveAttribute("aria-disabled", "true");
 		await userEvent.hover(button);
 		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.kind)).toBeVisible());

@@ -34,9 +34,7 @@ import { REMOVAL_REASON_LABELS } from "@/areas/operations/admin/research/researc
 import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage-story";
 import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
-import { PROVIDER_NAMES } from "@/areas/reviews/admin/practice-reviews/TraceStepFacts";
 import { WORKSPACE_STATUS_DEFS } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
-import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import {
@@ -54,6 +52,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	REVIEW_STOP_REASON_SENTENCES,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { adapters } from "@/integrations/registry";
 
 /**
  * The API types an open enum as a plain string, so the compiler no longer holds a registry to every
@@ -78,7 +77,7 @@ const REGISTRIES: [
 	["feedback destination", Object.keys(FEEDBACK_DESTINATION_DEFS), FeedbackDestinationSchema],
 	["feedback resolution", Object.keys(FEEDBACK_RESOLUTION_DEFS), FeedbackResolutionSchema],
 	["feedback usefulness", Object.keys(FEEDBACK_USEFULNESS_DEFS), FeedbackUsefulnessSchema],
-	["integration kind", Object.keys(PROVIDER_ICONS), IntegrationKindSchema],
+	["integration kind", adapters.map(({ provider }) => provider), IntegrationKindSchema],
 	["release check failure", Object.keys(RELEASE_CHECK_FAILURE_LABELS), ReleaseCheckFailureSchema],
 	["release check status", Object.keys(RELEASE_CHECK_STATUS_DEFS), ReleaseCheckStatusSchema],
 	[
@@ -94,7 +93,6 @@ const REGISTRIES: [
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
 	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
 	["ready feedback destination", Object.keys(READY_FOR), FeedbackDestinationSchema],
-	["integration name", Object.keys(PROVIDER_NAMES), IntegrationKindSchema],
 	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],
 	["review count", Object.keys(REVIEW_COUNT), ReviewStatusSchema],
 	["conversation author", Object.keys(AUTHORS), ConversationEntryKindSchema],
@@ -103,7 +101,7 @@ const REGISTRIES: [
 
 describe("open enum registries", () => {
 	it("names Figma", () => {
-		expect(PROVIDER_NAMES.FIGMA).toBe("Figma");
+		expect(adapters.find(({ provider }) => provider === "FIGMA")?.name).toBe("Figma");
 	});
 
 	it.each(REGISTRIES)("the %s words name every value that the API lists", (_name, keys, schema) => {

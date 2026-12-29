@@ -1,7 +1,11 @@
 import { format } from "date-fns";
 import { DatabaseIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { connectionScope, type SyncSource } from "@/areas/connections/lib/settings";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
 import type { SyncResourceCount, SyncResourceState } from "@/api/types.gen";
@@ -32,7 +36,7 @@ import { andList, hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 import { SyncErrorTip } from "./SyncErrorTip";
 
-import { freshnessTone, stateLabel } from "./sync-format";
+import { freshnessTone, stateLabel, phaseLabel } from "./sync-format";
 
 type ClassKey = SyncResourceCount["key"];
 
@@ -45,7 +49,7 @@ type ClassKey = SyncResourceCount["key"];
  */
 const CLASS_COLUMNS = [
 	{ key: "issues", label: "Issues", sourceKeys: ["issues"] },
-	{ key: "pullRequests", label: "PRs", sourceKeys: ["pullRequests"] },
+	{ key: "pullRequests", label: "Code changes", sourceKeys: ["pullRequests"] },
 	{ key: "reviews", label: "Reviews", sourceKeys: ["reviews"] },
 	{ key: "comments", label: "Comments", sourceKeys: ["issueComments", "reviewComments"] },
 	{ key: "commits", label: "Commits", sourceKeys: ["commits"] },
@@ -53,7 +57,7 @@ const CLASS_COLUMNS = [
 	{ key: "documents", label: "Documents", sourceKeys: ["documents"] },
 ] as const satisfies readonly { key: string; label: string; sourceKeys: readonly ClassKey[] }[];
 
-type ClassColumn = (typeof CLASS_COLUMNS)[number];
+type ClassColumn = Omit<(typeof CLASS_COLUMNS)[number], "label"> & { label: string };
 
 /** The classes an SCM repository mirrors — see {@link WorkspaceSyncResourcesTableProps.expectedClassKeys}. */
 export const SCM_CLASS_KEYS: ClassKey[] = [
@@ -68,9 +72,12 @@ export const SCM_CLASS_KEYS: ClassKey[] = [
 /** The sibling volume above which a class summing to 0 reads as a silently broken pipeline, not an empty one. */
 const PIPELINE_BREAK_SIBLING_MIN = 50;
 
-function columnsFor(classKeys: Iterable<ClassKey>): ClassColumn[] {
+function columnsFor(classKeys: Iterable<ClassKey>, entry?: SyncSource): ClassColumn[] {
 	const present = new Set(classKeys);
-	return CLASS_COLUMNS.filter((column) => column.sourceKeys.some((key) => present.has(key)));
+	return CLASS_COLUMNS.filter((column) => column.sourceKeys.some((key) => present.has(key))).map(
+		(column) =>
+			column.key === "pullRequests" ? { ...column, label: phaseLabel(column.key, entry) } : column,
+	);
 }
 
 function classKeysOf(resources: SyncResourceState[]): ClassKey[] {
@@ -91,19 +98,26 @@ function absolute(date: Date): string {
 	return format(date, "d MMM yyyy, HH:mm:ss");
 }
 
+function countLabel(count: SyncResourceCount, entry?: SyncSource) {
+	return count.key === "pullRequests" ? phaseLabel(count.key, entry) : count.label;
+}
+
 /** The per-class watermarks a resource actually carries — for SCM, only issues and pull requests. */
-function watermarksOf(resource: SyncResourceState): { label: string; date: Date }[] {
+function watermarksOf(
+	resource: SyncResourceState,
+	entry?: SyncSource,
+): { label: string; date: Date }[] {
 	return resource.counts.flatMap((count) => {
 		const date = asDate(count.lastSyncedAt);
-		return date ? [{ label: count.label, date }] : [];
+		return date ? [{ label: countLabel(count, entry), date }] : [];
 	});
 }
 
 /** The classes present in the breakdown that carry no per-class watermark of their own. */
-function untrackedLabelsOf(resource: SyncResourceState): string[] {
+function untrackedLabelsOf(resource: SyncResourceState, entry?: SyncSource): string[] {
 	return resource.counts
 		.filter((count) => asDate(count.lastSyncedAt) == null)
-		.map((count) => count.label.toLowerCase());
+		.map((count) => countLabel(count, entry).toLowerCase());
 }
 
 /**
@@ -182,11 +196,11 @@ function compareResources(
 ): number {
 	if (!sortState) {
 		const rankDelta = triageRank(a) - triageRank(b);
-		return rankDelta === 0 ? a.name.localeCompare(b.name) : rankDelta;
+		return rankDelta === 0 ? refText(a.reference).localeCompare(refText(b.reference)) : rankDelta;
 	}
 	let delta: number;
 	if (sortState.key === "name") {
-		delta = a.name.localeCompare(b.name);
+		delta = refText(a.reference).localeCompare(refText(b.reference));
 	} else if (sortState.key === "lastSynced") {
 		// A never-synced resource is the oldest reading there is, so it sorts first ascending.
 		const da = asDate(a.lastSyncedAt)?.getTime() ?? Number.NEGATIVE_INFINITY;
@@ -197,7 +211,7 @@ function compareResources(
 		delta = column ? columnTotal(a, column) - columnTotal(b, column) : 0;
 	}
 	if (delta === 0) {
-		delta = a.name.localeCompare(b.name);
+		delta = refText(a.reference).localeCompare(refText(b.reference));
 	}
 	return sortState.dir === "asc" ? delta : -delta;
 }
@@ -240,13 +254,7 @@ function ResourcesTableHeader({
 	);
 }
 
-/**
- * Name, external id and — while one is running — the backfill.
- *
- * SCM providers set `name` and `externalId` to the same `nameWithOwner`, so the secondary line and the
- * popover's mono line are printed only when they genuinely differ (Slack's `#channel` vs its id, Outline's
- * title vs its collection id). The id is never lost — the popover still carries it — only not repeated.
- */
+/** A Slack ID can distinguish two channels with the same name. An SCM path often repeats the label. */
 function ResourceNameCell({
 	resource,
 	resourceNoun,
@@ -257,7 +265,8 @@ function ResourceNameCell({
 	const percent = resource.backfillPercent;
 	const isBackfillingRow = percent != null && percent < 100;
 	const completedThrough = asDate(resource.backfillCompletedThrough);
-	const showExternalId = resource.externalId !== resource.name;
+	const name = refText(resource.reference);
+	const showExternalId = isVisibleReference(resource.reference) && resource.externalId !== name;
 
 	return (
 		<TableCell>
@@ -270,7 +279,7 @@ function ResourceNameCell({
 				}
 				content={
 					<div className="space-y-1.5 tabular-nums">
-						<PopoverTitle>{resource.name}</PopoverTitle>
+						<PopoverTitle>{name}</PopoverTitle>
 						{showExternalId && (
 							<p className="font-mono text-xs wrap-anywhere text-muted-foreground">
 								{resource.externalId}
@@ -288,15 +297,18 @@ function ResourceNameCell({
 									{formatNumber(resource.upstreamCount)} records
 								</DescriptionListRow>
 							)}
+							{percent != null && (
+								<DescriptionListRow label="Backfill">{formatNumber(percent)}%</DescriptionListRow>
+							)}
 							{completedThrough && (
 								<DescriptionListRow label="Backfilled to">
 									{absolute(completedThrough)}
 								</DescriptionListRow>
 							)}
 						</DescriptionList>
-						{!completedThrough && !isBackfillingRow && (
+						{!completedThrough && percent === undefined && (
 							<p className="text-xs text-muted-foreground">
-								No backfill has run for this {resourceNoun}.
+								No backfill date is available for this {resourceNoun}.
 							</p>
 						)}
 					</div>
@@ -304,7 +316,9 @@ function ResourceNameCell({
 			>
 				<span className="flex items-center gap-1.5">
 					<StatusDot state={resource.state} />
-					<span className="max-w-[26ch] truncate font-medium">{resource.name}</span>
+					<span className="max-w-[26ch] truncate font-medium">
+						<ItemReference to={resource.reference} level="short" interactive={false} />
+					</span>
 				</span>
 				{showExternalId && (
 					<span className="block max-w-[26ch] truncate font-mono text-xs text-muted-foreground">
@@ -317,7 +331,7 @@ function ResourceNameCell({
 					<Progress
 						value={percent}
 						className="h-1 w-24"
-						aria-label={`Backfill progress for ${resource.name}`}
+						aria-label={`Backfill progress for ${name}`}
 					/>
 					<span className="text-xs text-muted-foreground tabular-nums">
 						Backfilling · {percent}%
@@ -359,14 +373,21 @@ function StatusDot({ state }: { state: string }) {
  * headline reading is newer than one of the classes behind it.
  */
 function LastSyncedCell({
+	entry,
 	resource,
 	resourceNoun,
 }: {
 	resource: SyncResourceState;
 	resourceNoun: string;
+	entry?: SyncSource;
 }) {
-	const watermarks = watermarksOf(resource);
-	const untracked = untrackedLabelsOf(resource);
+	const lastSynced = asDate(resource.lastSyncedAt);
+	const missingTime =
+		resource.freshness === "NEVER"
+			? `This ${resourceNoun} has not synced yet.`
+			: "Last sync time unavailable.";
+	const watermarks = watermarksOf(resource, entry);
+	const untracked = untrackedLabelsOf(resource, entry);
 	const divergent = hasWatermarkDivergence(resource);
 
 	return (
@@ -385,7 +406,9 @@ function LastSyncedCell({
 					<div className="space-y-1.5 tabular-nums">
 						<PopoverTitle>Last synced</PopoverTitle>
 						{watermarks.length === 0 ? (
-							<p className="text-muted-foreground">This {resourceNoun} has not synced yet.</p>
+							<p className="text-muted-foreground">
+								{lastSynced ? absolute(lastSynced) : missingTime}
+							</p>
 						) : (
 							<DescriptionList variant="compact">
 								{watermarks.map((watermark) => (
@@ -397,8 +420,7 @@ function LastSyncedCell({
 						)}
 						{untracked.length > 0 && (
 							<p className="text-xs text-muted-foreground">
-								No separate watermark is kept for {andList.format(untracked)}. The same sync pass
-								writes them.
+								No separate sync time is available for {andList.format(untracked)}.
 							</p>
 						)}
 					</div>
@@ -408,7 +430,7 @@ function LastSyncedCell({
 					value={resource.lastSyncedAt}
 					tone={freshnessTone(resource.freshness)}
 					tooltip={false}
-					fallback="Never"
+					fallback={resource.freshness === "NEVER" ? "Never" : "Unknown"}
 				/>
 				{divergent && (
 					<TriangleAlertIcon
@@ -437,6 +459,14 @@ function ClassCountCell({
 	const members = membersOf(resource, column);
 	const total = members.reduce((sum, member) => sum + member.count, 0);
 
+	if (members.length === 0) {
+		return (
+			<TableCell className="text-end text-muted-foreground">
+				<span aria-hidden>–</span>
+				<span className="sr-only">{column.label} count unavailable</span>
+			</TableCell>
+		);
+	}
 	if (total === 0) {
 		return (
 			<TableCell className="text-end">
@@ -481,7 +511,10 @@ function ResourceErrorCell({ resource }: { resource: SyncResourceState }) {
 	return (
 		<TableCell className="text-end">
 			{hasText(resource.lastError) && (
-				<SyncErrorTip label={`Error for ${resource.name}`} message={resource.lastError} />
+				<SyncErrorTip
+					label={`Error for ${refText(resource.reference)}`}
+					message={resource.lastError}
+				/>
 			)}
 		</TableCell>
 	);
@@ -505,6 +538,7 @@ function TotalsFooter({
 }) {
 	const sums = columns.map((column) => ({
 		column,
+		complete: resources.every((resource) => membersOf(resource, column).length > 0),
 		sum: resources.reduce((total, resource) => total + columnTotal(resource, column), 0),
 	}));
 	const canWarn = columns.length > 1;
@@ -517,7 +551,14 @@ function TotalsFooter({
 			<TableRow variant="static">
 				<TableCell className="font-medium capitalize">All {resourceNounPlural}</TableCell>
 				<TableCell />
-				{sums.map(({ column, sum }) => {
+				{sums.map(({ column, sum, complete }) => {
+					if (!complete) {
+						return (
+							<TableCell key={column.key} numeric>
+								–
+							</TableCell>
+						);
+					}
 					const broken =
 						canWarn &&
 						sum === 0 &&
@@ -569,8 +610,7 @@ export interface WorkspaceSyncResourcesTableProps {
 	state: RetainedReadState;
 	/** Controls the search when the caller owns it. Other callers search locally. */
 	search?: { query: string; onChange: (query: string) => void };
-	resourceNoun: string;
-	resourceNounPlural: string;
+	entry?: SyncSource;
 	/**
 	 * The classes this connection mirrors, as the caller knows them. The columns are the union of this
 	 * and what the data reports, so a header that promises five columns while the rows are skeletons does
@@ -589,10 +629,10 @@ export function WorkspaceSyncResourcesTable({
 	resources,
 	state,
 	search,
-	resourceNoun,
-	resourceNounPlural,
+	entry,
 	expectedClassKeys,
 }: WorkspaceSyncResourcesTableProps) {
+	const { one: resourceNoun, many: resourceNounPlural } = connectionScope(entry);
 	const [localQuery, setLocalQuery] = useState("");
 	const query = search?.query ?? localQuery;
 	const setQuery = search?.onChange ?? setLocalQuery;
@@ -612,7 +652,7 @@ export function WorkspaceSyncResourcesTable({
 	}
 
 	if (state.status === "loading") {
-		const columns = columnsFor(expectedClassKeys ?? []);
+		const columns = columnsFor(expectedClassKeys ?? [], entry);
 		return (
 			<Table aria-busy aria-label={resourceNounPlural}>
 				<ResourcesTableHeader columns={columns} resourceNoun={resourceNoun} />
@@ -645,14 +685,16 @@ export function WorkspaceSyncResourcesTable({
 		);
 	}
 
-	const columns = columnsFor([...(expectedClassKeys ?? []), ...classKeysOf(resources)]);
+	const columns = columnsFor([...(expectedClassKeys ?? []), ...classKeysOf(resources)], entry);
 	const colSpan = columns.length + 3;
 
 	const attentionCount = resources.filter(isAttention).length;
-	const freshCount = resources.length - attentionCount;
+	const isFresh = (resource: SyncResourceState) =>
+		resource.freshness === "FRESH" && !isAttention(resource);
+	const freshCount = resources.filter(isFresh).length;
 	const totalItems = resources.reduce((sum, r) => sum + (r.itemCount ?? 0), 0);
 	// An integration that withholds its counts sends none, which is not zero records.
-	const reportsRecords = resources.some((r) => r.itemCount !== undefined);
+	const reportsRecords = resources.every((r) => r.itemCount != null);
 
 	// The facet control only mounts while there is something to attend to, but `facet` state is
 	// independent: a sync that clears the last attention row unmounts the toggle without resetting
@@ -663,15 +705,15 @@ export function WorkspaceSyncResourcesTable({
 	const searched = normalizedQuery
 		? resources.filter(
 				(r) =>
-					r.name.toLowerCase().includes(normalizedQuery) ||
-					r.externalId.toLowerCase().includes(normalizedQuery),
+					refText(r.reference).toLowerCase().includes(normalizedQuery) ||
+					(isVisibleReference(r.reference) && r.externalId.toLowerCase().includes(normalizedQuery)),
 			)
 		: resources;
 	let faceted = searched;
 	if (effectiveFacet === "attention") {
 		faceted = searched.filter(isAttention);
 	} else if (effectiveFacet === "fresh") {
-		faceted = searched.filter((r) => !isAttention(r));
+		faceted = searched.filter(isFresh);
 	}
 	const visible = [...faceted].sort((a, b) => compareResources(a, b, sortState, columns));
 
@@ -752,49 +794,51 @@ export function WorkspaceSyncResourcesTable({
 
 			{/* The cap and vertical scroll go on the table's own scroll container (see Table's
 			    containerClassName), so the sticky header and totals footer clip and stick against it. */}
-			<Table
-				bordered
-				aria-label={resourceNounPlural}
-				containerClassName="max-h-[70vh] overflow-y-auto"
-			>
-				<ResourcesTableHeader
-					columns={columns}
-					resourceNoun={resourceNoun}
-					sortState={sortState}
-					onSort={onSort}
-				/>
-				<TableBody>
-					{visible.length === 0 ? (
-						<TableRow variant="static">
-							<TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
-								{missMessage}{" "}
-								<Button variant="ghost" size="sm" onClick={clearFilters}>
-									Clear filters
-								</Button>
-							</TableCell>
-						</TableRow>
-					) : (
-						visible.map((resource) => (
-							<TableRow key={resource.id}>
-								<ResourceNameCell resource={resource} resourceNoun={resourceNoun} />
-								<LastSyncedCell resource={resource} resourceNoun={resourceNoun} />
-								{columns.map((column) => (
-									<ClassCountCell key={column.key} resource={resource} column={column} />
-								))}
-								<ResourceErrorCell resource={resource} />
-							</TableRow>
-						))
-					)}
-				</TableBody>
-				{resources.length > 1 && (
-					<TotalsFooter
-						resources={resources}
+			<ItemScope items={resources.map((resource) => resource.reference)}>
+				<Table
+					bordered
+					aria-label={resourceNounPlural}
+					containerClassName="max-h-[70vh] overflow-y-auto"
+				>
+					<ResourcesTableHeader
 						columns={columns}
 						resourceNoun={resourceNoun}
-						resourceNounPlural={resourceNounPlural}
+						sortState={sortState}
+						onSort={onSort}
 					/>
-				)}
-			</Table>
+					<TableBody>
+						{visible.length === 0 ? (
+							<TableRow variant="static">
+								<TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
+									{missMessage}{" "}
+									<Button variant="ghost" size="sm" onClick={clearFilters}>
+										Clear filters
+									</Button>
+								</TableCell>
+							</TableRow>
+						) : (
+							visible.map((resource) => (
+								<TableRow key={resource.id}>
+									<ResourceNameCell resource={resource} resourceNoun={resourceNoun} />
+									<LastSyncedCell entry={entry} resource={resource} resourceNoun={resourceNoun} />
+									{columns.map((column) => (
+										<ClassCountCell key={column.key} resource={resource} column={column} />
+									))}
+									<ResourceErrorCell resource={resource} />
+								</TableRow>
+							))
+						)}
+					</TableBody>
+					{resources.length > 1 && (
+						<TotalsFooter
+							resources={resources}
+							columns={columns}
+							resourceNoun={resourceNoun}
+							resourceNounPlural={resourceNounPlural}
+						/>
+					)}
+				</Table>
+			</ItemScope>
 		</div>
 	);
 }

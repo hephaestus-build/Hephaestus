@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 
@@ -7,9 +8,13 @@ import { TeamsPage } from "./TeamsPage";
 
 const team: TeamInfo = {
 	id: 7,
-	name: "Platform",
-	description: "",
-	htmlUrl: "https://github.com/orgs/example/teams/platform",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "team",
+		id: "7",
+		title: "Platform",
+		url: "https://github.com/orgs/example/teams/platform",
+	}),
 	organization: "example",
 	privacy: "VISIBLE",
 	membershipCount: 0,

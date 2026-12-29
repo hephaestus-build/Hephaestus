@@ -85,132 +85,36 @@ describe("toEvidenceLocations", () => {
 		expect(locations.map((location) => location.path)).toStrictEqual(["b.java", "a.java"]);
 	});
 
-	it("folds the two sides of one changed line into one location", () => {
+	it("keeps each cited side at its own index and commit even when the coordinates match", () => {
 		const locations = toEvidenceLocations([
-			citation({
-				path: "src/pagination.ts",
-				side: "OLD",
-				startLine: 4,
-				endLine: 4,
-				quote: "-export const PAGE_SIZE = 25;",
-			}),
-			citation({
-				path: "src/pagination.ts",
-				side: "NEW",
-				startLine: 4,
-				endLine: 4,
-				quote: "+export const PAGE_SIZE = 20;",
-			}),
-		]);
-
-		expect(locations).toStrictEqual([
-			{
-				path: "src/pagination.ts",
-				startLine: 4,
-				endLine: 4,
-				sourceKind: "scm.pull-request.diff",
-				change: {
-					before: "-export const PAGE_SIZE = 25;",
-					after: "+export const PAGE_SIZE = 20;",
-				},
-			},
-		]);
-	});
-
-	it("never folds two citations of different sources, whose line numbers say nothing about each other", () => {
-		const locations = toEvidenceLocations([
-			citation({ sourcePath: "owner/repo#1", side: "OLD", quote: "-a();" }),
-			citation({ sourcePath: "owner/repo#2", side: "NEW", quote: "+a();" }),
-		]);
-
-		expect(locations).toHaveLength(2);
-		expect(locations.every((location) => location.change === undefined)).toBe(true);
-	});
-
-	it("keeps neither side's commit on a folded block: each side was read at its own", () => {
-		const [location] = toEvidenceLocations([
-			citation({ side: "OLD", commit: "a".repeat(40), quote: "-a();" }),
-			citation({ side: "NEW", commit: "b".repeat(40), quote: "+a();" }),
-		]);
-
-		expect(location?.change).toStrictEqual({ before: "-a();", after: "+a();" });
-		expect(location?.commit).toBeUndefined();
-		expect(location?.side).toBeUndefined();
-	});
-
-	it("folds a pair cited new side first, and keeps before before after", () => {
-		const [location] = toEvidenceLocations([
-			citation({ quote: "after();" }),
-			citation({ side: "OLD", quote: "before();" }),
-		]);
-
-		expect(location?.change).toStrictEqual({ before: "before();", after: "after();" });
-	});
-
-	it("leaves two sides of different lines as two locations", () => {
-		const locations = toEvidenceLocations([
-			citation({ side: "OLD", startLine: 4, endLine: 4 }),
-			citation({ side: "NEW", startLine: 9, endLine: 9 }),
-		]);
-
-		expect(locations).toHaveLength(2);
-		expect(locations.every((location) => location.change === undefined)).toBe(true);
-	});
-
-	it("never folds a side that recorded no quote, so its place keeps its own block", () => {
-		const locations = toEvidenceLocations([
+			citation({ side: "NEW", quote: "after();", commit: "b".repeat(40) }),
+			citation({ side: "OLD", quote: "before();", commit: "a".repeat(40) }),
 			citation({ side: "OLD", quote: null }),
-			citation({ side: "NEW", quote: "b();" }),
 		]);
-
-		expect(locations).toHaveLength(2);
-		expect(locations[0]?.snippet).toBeUndefined();
+		expect(locations).toMatchObject([
+			{ side: "NEW", snippet: "after();", commit: "b".repeat(40) },
+			{ side: "OLD", snippet: "before();", commit: "a".repeat(40) },
+			{ side: "OLD", snippet: undefined },
+		]);
 	});
-
-	it("folds every quote of one object source into the block that first named it", () => {
-		const core = { sourceKind: "scm.pull-request.core", side: null } as const;
+	it("keeps repeated quotes and withheld passages in source order", () => {
+		const message = citation({
+			sourceKind: "slack.conversation.thread",
+			side: null,
+			quote: "Thanks",
+		});
 		const locations = toEvidenceLocations([
-			citation({
-				...core,
-				path: "inputs/context/metadata.json",
-				startLine: 4,
-				endLine: 4,
-				quote: '"title" : "Page size"',
-			}),
-			citation({
-				...core,
-				path: "inputs/context/metadata.json",
-				startLine: 9,
-				endLine: 9,
-				quote: '"body" : ""',
-			}),
+			message,
+			{ ...message, quote: null },
+			message,
+			{ ...message, sourcePath: "another", quote: "Later" },
 		]);
-
-		expect(locations).toHaveLength(1);
-		expect(locations[0]?.snippet).toBe('"title" : "Page size"\n"body" : ""');
-		expect(locations[0]?.startLine).toBe(4);
-	});
-
-	it("leaves two object sources apart, and never folds a code citation by its file", () => {
-		const locations = toEvidenceLocations([
-			citation({ sourceKind: "scm.pull-request.core", side: null, quote: "a" }),
-			citation({ sourceKind: "slack.conversation.thread", side: null, quote: "b" }),
-			citation({ path: "src/Main.java", startLine: 1, endLine: 1, quote: "c" }),
-			citation({ path: "src/Main.java", startLine: 9, endLine: 9, quote: "d" }),
+		expect(locations.map((location) => location.snippet)).toStrictEqual([
+			"Thanks",
+			undefined,
+			"Thanks",
+			"Later",
 		]);
-
-		expect(locations.map((location) => location.snippet)).toStrictEqual(["a", "b", "c", "d"]);
-	});
-
-	it("never folds a citation that recorded no quote into a source's block", () => {
-		const core = { sourceKind: "scm.pull-request.core", side: null } as const;
-		const locations = toEvidenceLocations([
-			citation({ ...core, quote: null }),
-			citation({ ...core, quote: '"body" : ""' }),
-		]);
-
-		expect(locations).toHaveLength(2);
-		expect(locations[0]?.snippet).toBeUndefined();
 	});
 
 	it("treats no citations as no locations", () => {

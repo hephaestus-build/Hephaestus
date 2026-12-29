@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,7 +13,12 @@ const channel: SlackMonitoredChannel = {
 	id: "1",
 	slackTeamId: "T0000000000",
 	slackChannelId: "C01ACTIVE001",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C01ACTIVE001",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: daysBefore(2),
 	createdAt: daysBefore(5),
@@ -62,7 +68,12 @@ export const NotStarted = meta.story({
 		channel: {
 			...channel,
 			slackChannelId: "C02PENDING02",
-			channelName: "team-intro",
+			reference: exampleReference({
+				kind: "chat.channel",
+				provider: "SLACK",
+				id: "C02PENDING02",
+				nativeLabel: "#team-intro",
+			}),
 			consentState: "PENDING",
 			consentAnnouncedAt: null,
 		},
@@ -73,7 +84,7 @@ export const NotStarted = meta.story({
 		// aria-hidden em-dash that vanishes for assistive tech.
 		canvas.getByText("Never");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-intro/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-intro/iu }));
 		await expectSettledVisible(
 			await screen.findByRole("menuitem", { name: /activate monitoring/iu }),
 		);
@@ -90,7 +101,7 @@ export const Monitoring = meta.story({
 		const announced = canvas.getByRole("button", { name: /ago$/iu });
 		await expect(announced.tagName).toBe("BUTTON");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-standup/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /^pause$/iu }));
 		await expect(
 			screen.queryByRole("menuitem", { name: /activate monitoring/iu }),
@@ -104,7 +115,7 @@ export const Paused = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Paused");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-standup/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /^resume$/iu }));
 	},
 });
@@ -115,7 +126,7 @@ export const Revoked = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Revoked");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-standup/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /set up again/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /view history/iu }));
 
@@ -156,7 +167,7 @@ export const ActivationFailed = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Activation failed");
 
-		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /actions for #team-standup/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /retry activation/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /view history/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /remove and erase/iu }));
@@ -166,10 +177,28 @@ export const ActivationFailed = meta.story({
 	},
 });
 
-/** No name from Slack — the row falls back to the stable id rather than rendering "#undefined". */
+/** Slack supplied the channel ID without a name. */
 export const NoChannelName = meta.story({
-	args: { channel: { ...channel, channelName: null } },
+	args: {
+		channel: {
+			...channel,
+			reference: exampleReference({
+				kind: "chat.channel",
+				provider: "SLACK",
+				id: "C02PENDING02",
+				nativeLabel: "C02PENDING02",
+			}),
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText(/C01ACTIVE001/u).length).toBeGreaterThan(0);
+	},
+});
+
+export const Unavailable = meta.story({
+	args: { channel: { ...channel, reference: { availability: "UNAVAILABLE" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(channel.slackChannelId)).toBeNull();
+		await expect(canvas.queryByText("#team-standup")).toBeNull();
 	},
 });

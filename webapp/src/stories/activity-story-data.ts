@@ -1,4 +1,5 @@
 import { addMinutes, startOfDay, subDays } from "date-fns";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	ActivityAction,
@@ -36,14 +37,26 @@ import type {
 } from "@/areas/work/activity/ActivityPeopleTable";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
+import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore, STORY_NOW } from "./story-clock";
 
 // The reader is Ada. Her pull requests are open or merged, never both; and her open work, her tiles
 // and her timeline describe the same weeks.
 
 /** No avatar address, so a story never waits on the network and shows the initials. */
-function user(id: number, login: string, name: string): UserInfo {
-	return { id, login, name, avatarUrl: "", htmlUrl: `https://github.com/${login}` };
+function user(id: number, login: string, name: string) {
+	return {
+		id,
+		login,
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "person",
+			id: String(id),
+			title: name,
+			nativeLabel: login,
+			url: `https://github.com/${login}`,
+		}),
+	} satisfies UserInfo;
 }
 
 export const ada = user(1, "ada", "Ada Lovelace");
@@ -55,26 +68,62 @@ export const fay = user(6, "fay", "Fay Iyer");
 export const gus = user(7, "gus", "Gus Lindqvist");
 export const elodie = user(8, "elodie", "Élodie Brière");
 
-export const hephaestusRepo: RepositoryInfo = {
+export const hephaestusRepo = {
 	id: 10,
-	name: "Hephaestus",
-	nameWithOwner: "hephaestus-build/Hephaestus",
-	htmlUrl: "https://github.com/hephaestus-build/Hephaestus",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "10",
+		nativeLabel: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
+		url: "https://github.com/hephaestus-build/Hephaestus",
+	}),
 	hiddenFromContributions: false,
-};
+} satisfies RepositoryInfo;
 
-export const artemisRepo: RepositoryInfo = {
+export const artemisRepo = {
 	id: 11,
-	name: "Artemis",
-	nameWithOwner: "hephaestus-build/Artemis",
-	htmlUrl: "https://github.com/hephaestus-build/Artemis",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "11",
+		nativeLabel: "hephaestus-build/Artemis",
+		path: "hephaestus-build/Artemis",
+		url: "https://github.com/hephaestus-build/Artemis",
+	}),
 	hiddenFromContributions: false,
-};
+} satisfies RepositoryInfo;
 
 const reviewer = (person: UserInfo, state: Reviewer["state"]): Reviewer => ({
 	user: person,
 	state,
 });
+
+function githubWorkReference(
+	id: number,
+	number: number,
+	title: string,
+	repository: RepositoryInfo,
+	kind: "scm.pull_request" | "scm.issue",
+	overrides: Partial<WorkItem>,
+) {
+	const place = repository.reference;
+	if (!isVisibleReference(place) || place.url === undefined) {
+		throw new Error("Missing story repository");
+	}
+	const code = overrides.state ?? "OPEN";
+	return exampleReference({
+		provider: "GITHUB",
+		kind,
+		id: String(id),
+		nativeLabel: `#${number}`,
+		title,
+		place,
+		url: `${place.url}/${kind === "scm.issue" ? "issues" : "pull"}/${number}`,
+		state: { code, name: code.charAt(0) + code.slice(1).toLowerCase() },
+		traits: overrides.isDraft === true ? [{ code: "DRAFT", name: "Draft" }] : [],
+	});
+}
 
 function pullRequest(
 	id: number,
@@ -86,11 +135,9 @@ function pullRequest(
 	return {
 		id,
 		type: "PULL_REQUEST",
-		number,
-		title,
+		reference: githubWorkReference(id, number, title, repository, "scm.pull_request", overrides),
 		state: "OPEN",
 		isDraft: false,
-		htmlUrl: `${repository.htmlUrl}/pull/${number}`,
 		repository,
 		author: ada,
 		createdAt: daysBefore(3),
@@ -105,15 +152,14 @@ function issue(
 	title: string,
 	overrides: Partial<WorkItem> = {},
 ): WorkItem {
+	const repository = overrides.repository ?? hephaestusRepo;
 	return {
 		id,
 		type: "ISSUE",
-		number,
-		title,
+		reference: githubWorkReference(id, number, title, repository, "scm.issue", overrides),
 		state: "OPEN",
 		isDraft: false,
-		htmlUrl: `https://github.com/hephaestus-build/Hephaestus/issues/${number}`,
-		repository: hephaestusRepo,
+		repository,
 		author: chen,
 		createdAt: daysBefore(20),
 		updatedAt: daysBefore(2),
@@ -246,9 +292,28 @@ export const longTitlePullRequest = pullRequest(112, 2325, LONG_TITLE, {
  * Ada's teams as the server names them: each team's own name, as its provider shows it, with no
  * parent team or organization before it.
  */
-const paymentsTeam = { id: 21, name: "payments" };
-const billingTeam = { id: 22, name: "Billing Reliability" };
-const developerExperienceTeam = { id: 23, name: "Developer Experience and Tooling" };
+const paymentsTeam = {
+	id: 21,
+	reference: exampleReference({ kind: "team", provider: "GITHUB", id: "21", title: "payments" }),
+};
+const billingTeam = {
+	id: 22,
+	reference: exampleReference({
+		kind: "team",
+		provider: "GITHUB",
+		id: "22",
+		title: "Billing Reliability",
+	}),
+};
+const developerExperienceTeam = {
+	id: 23,
+	reference: exampleReference({
+		kind: "team",
+		provider: "GITHUB",
+		id: "23",
+		title: "Developer Experience and Tooling",
+	}),
+};
 
 const teamReviewRequest = pullRequest(115, 2327, "Retire the old sync scheduler", {
 	author: eli,
@@ -268,6 +333,7 @@ function list(content: WorkItem[], hasMore = false): WorkItemList {
 }
 
 export const OPEN_WORK: OpenWork = {
+	viewerId: ada.id,
 	reviewRequests: list([
 		reviewRequest,
 		secondReviewRequest,
@@ -287,6 +353,7 @@ export const OPEN_WORK: OpenWork = {
 };
 
 export const NOTHING_OPEN: OpenWork = {
+	viewerId: ada.id,
 	reviewRequests: list([]),
 	teamReviewRequests: list([]),
 	pullRequests: list([]),
@@ -295,6 +362,7 @@ export const NOTHING_OPEN: OpenWork = {
 
 /** Nothing asks anything of Ada: her pull requests wait on reviewers, the one request is covered. */
 export const ONLY_WAITING: OpenWork = {
+	viewerId: ada.id,
 	reviewRequests: list([coveredByApproval]),
 	teamReviewRequests: list([]),
 	pullRequests: list([waitingPullRequest, draftPullRequest]),
@@ -322,21 +390,65 @@ export const MANY_REVIEW_REQUESTS: OpenWork = {
 
 // -- GitLab ----------------------------------------------------------------------------------------
 
-const pipelinesProject: RepositoryInfo = {
+const projectUrl = "https://gitlab.example.com/aet/pipelines";
+export const pipelinesProject = {
 	id: 12,
-	name: "pipelines",
-	nameWithOwner: "aet/pipelines",
-	htmlUrl: "https://gitlab.example.com/aet/pipelines",
+	reference: exampleReference({
+		provider: "GITLAB",
+		host: "gitlab.example.com",
+		kind: "scm.repository",
+		id: "12",
+		nativeLabel: "aet/pipelines",
+		path: "aet/pipelines",
+		url: projectUrl,
+	}),
 	hiddenFromContributions: false,
-};
+} satisfies RepositoryInfo;
 
-/** The same work as a GitLab group would hold it: merge requests in a project, numbered `!`. */
+export function gitLabUser(person: UserInfo): UserInfo {
+	const { login, id, reference } = person;
+	return {
+		id,
+		login,
+		reference: exampleReference({
+			provider: "GITLAB",
+			host: "gitlab.example.com",
+			kind: "person",
+			id: String(id),
+			title: isVisibleReference(reference) ? reference.title : undefined,
+			nativeLabel: login,
+			url: `https://gitlab.example.com/${login}`,
+		}),
+	};
+}
+
 function onGitLab(item: WorkItem): WorkItem {
-	const path = item.type === "PULL_REQUEST" ? "merge_requests" : "issues";
+	const { reference } = item;
+	if (!isVisibleReference(reference) || reference.nativeLabel === undefined) {
+		throw new Error("Missing story work");
+	}
+	const merge = item.type === "PULL_REQUEST";
+	const number = reference.nativeLabel.slice(1);
 	return {
 		...item,
 		repository: pipelinesProject,
-		htmlUrl: `${pipelinesProject.htmlUrl}/-/${path}/${item.number}`,
+		author: item.author && gitLabUser(item.author),
+		reviewers: item.reviewers?.map(({ user: participant, state }) => ({
+			user: gitLabUser(participant),
+			state,
+		})),
+		reference: exampleReference({
+			provider: "GITLAB",
+			host: "gitlab.example.com",
+			kind: reference.kind,
+			id: String(item.id),
+			nativeLabel: `${merge ? "!" : "#"}${number}`,
+			title: reference.title,
+			place: pipelinesProject.reference,
+			state: reference.state,
+			traits: reference.traits,
+			url: `${projectUrl}/-/${merge ? "merge_requests" : "issues"}/${number}`,
+		}),
 	};
 }
 
@@ -350,6 +462,7 @@ export const gitLabMergeRequest = onGitLab(
 );
 
 export const GITLAB_OPEN_WORK: OpenWork = {
+	viewerId: ada.id,
 	reviewRequests: list(OPEN_WORK.reviewRequests.content.map(onGitLab)),
 	teamReviewRequests: list([]),
 	pullRequests: list(OPEN_WORK.pullRequests.content.map(onGitLab)),
@@ -359,13 +472,31 @@ export const GITLAB_OPEN_WORK: OpenWork = {
 // -- Repositories and teams ----------------------------------------------------------------------
 
 export const REPOSITORIES: ActivityRepository[] = [hephaestusRepo, artemisRepo].map(
-	({ id, name, nameWithOwner }) => ({ id, name, key: nameWithOwner }),
+	({ id, reference }) => {
+		if (reference.path === undefined) {
+			throw new Error("Missing story path");
+		}
+		return { id, reference, key: reference.path };
+	},
 );
 
 export const TEAMS: ActivityTeam[] = [
-	{ id: 31, key: "platform", name: "Platform" },
-	{ id: 32, key: "payments", name: "Payments", parentId: 31 },
-	{ id: 33, key: "web", name: "Web" },
+	{
+		id: 31,
+		key: "platform",
+		reference: exampleReference({ kind: "team", provider: "GITHUB", id: "31", title: "Platform" }),
+	},
+	{
+		id: 32,
+		key: "payments",
+		reference: exampleReference({ kind: "team", provider: "GITHUB", id: "32", title: "Payments" }),
+		parentId: 31,
+	},
+	{
+		id: 33,
+		key: "web",
+		reference: exampleReference({ kind: "team", provider: "GITHUB", id: "33", title: "Web" }),
+	},
 ];
 
 // -- Tallies and weeks ----------------------------------------------------------------------------
@@ -515,6 +646,7 @@ export function overviewOf(total: ActivityTally, preset: StoryPreset): ActivityO
 	const starts = weekStarts(span.from, span.to);
 	const weeks = spread(total, starts.length);
 	return {
+		userId: ada.id,
 		tally: total,
 		weeks: starts.map((start, index) => ({
 			start,
@@ -561,6 +693,7 @@ export const SPARSE_OVERVIEW: ActivityOverview = (() => {
 		};
 	});
 	return {
+		userId: ada.id,
 		tally: tallyOf({ PULL_REQUEST_MERGED: 3, REVIEW_APPROVED: 1, pullRequestsReviewed: 1 }),
 		weeks,
 		repositories: [],
@@ -641,18 +774,27 @@ const REVIEW_DECISION_MOVED = onDay(1);
 const RESTORE_DRILL_MOVED = onDay(3);
 
 /** The work a person touched last, as the people read names it. */
-function lastWorkOn(item: WorkItem, occurredAt: Date): ActivityLastWork {
-	const { type, number, title, state, isDraft, htmlUrl, repository = hephaestusRepo } = item;
+export function lastWorkOn(item: WorkItem, occurredAt: Date): ActivityLastWork {
+	const { type, reference, state, isDraft, repository } = item;
+	if (
+		!repository ||
+		!isVisibleReference(repository.reference) ||
+		repository.reference.path === undefined
+	) {
+		throw new Error("Missing story repository");
+	}
 	return {
 		occurredAt,
 		work: {
 			type,
-			number,
-			title,
+			reference,
 			state,
 			isDraft,
-			htmlUrl,
-			repository: { id: repository.id, key: repository.nameWithOwner, name: repository.name },
+			repository: {
+				id: repository.id,
+				key: repository.reference.path,
+				reference: repository.reference,
+			},
 		},
 	};
 }
@@ -749,8 +891,8 @@ export function readyPeople(people: ActivityPeople): ActivityPeopleState {
 }
 
 /**
- * What the public page reads for `people`: the same figures, named by login, since no id leaves
- * the server, and only the public repositories.
+ * What the public page reads for `people`: the same figures, keyed by login in the public highlights,
+ * and only the public repositories.
  */
 export function publicActivityOf(
 	people: ActivityPerson[],
@@ -759,12 +901,11 @@ export function publicActivityOf(
 	const everyone = peopleOf(people);
 	return {
 		workspaceName: "Hephaestus",
-		providerType: "GITHUB",
 		allowSearchEngines: false,
 		from: everyone.from,
 		to: everyone.to,
 		coverage: everyone.coverage,
-		repositories: REPOSITORIES.map(({ key, name }) => ({ key, name })),
+		repositories: REPOSITORIES.map(({ key, reference }) => ({ key, reference })),
 		highlights: {
 			firstContributors: everyone.highlights.firstContributors.flatMap((id) =>
 				people.filter(({ person }) => person.id === id).map(({ person }) => person.login),
@@ -772,9 +913,7 @@ export function publicActivityOf(
 		},
 		people: people.map(({ person, counts, firstContributionAt, weeks }) => ({
 			login: person.login,
-			name: person.name,
-			avatarUrl: person.avatarUrl,
-			profileUrl: person.htmlUrl,
+			reference: person.reference,
 			counts,
 			firstContributionAt,
 			weeks,
@@ -944,4 +1083,5 @@ export const LONG_WORK_LOG: ActivityWork[] = [
 export const GITLAB_WORK_LOG: ActivityWork[] = WORK_LOG.map((item) => ({
 	...item,
 	work: item.work && onGitLab(item.work),
+	people: item.people.map(gitLabUser),
 }));

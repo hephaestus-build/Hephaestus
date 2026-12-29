@@ -2,6 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { refText } from "@/integrations/items/sentence";
 
 import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -11,6 +12,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import { feedbackDetail, problemDetail, resultDetail, reviewDetail } from "./fixtures";
@@ -20,7 +22,6 @@ import { ProblemLevel } from "./ProblemLevel";
 import { ResultLevel } from "./ResultLevel";
 import { levelRecord, type RecordRef, recordLevel } from "./review-layers";
 import { parsePracticeReviewLevels } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevel } from "./ReviewLevel";
 import { DEFAULT_TRACE_DISPLAY, FULL_TRACE_DISPLAY, type TraceDisplay } from "./trace-display";
 import { ALL_STEPS, type TraceFilter } from "./trace-filter";
@@ -361,8 +362,8 @@ export const LoadError = meta.story({
 });
 
 const richReviewArgs = {
-	title: `Review of ${richReviewFixture.review.item.label}`,
-	description: <ReviewItemLink item={richReviewFixture.review.item} />,
+	title: `Review of ${refText(richReviewFixture.review.item.reference)}`,
+	description: <ItemReference to={richReviewFixture.review.item.reference} level="placed" />,
 	chain: { status: "ready", lineage: richReviewFixture.lineage },
 	review: richReviewFixture.review,
 	display: DEFAULT_TRACE_DISPLAY,

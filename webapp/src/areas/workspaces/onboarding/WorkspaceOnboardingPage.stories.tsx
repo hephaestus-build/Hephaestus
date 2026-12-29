@@ -2,6 +2,7 @@ import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	WorkspaceAiModel,
@@ -26,6 +27,13 @@ const slack = {
 	connectionId: 1,
 	displayName: "Slack",
 	providerType: "SLACK",
+	reference: exampleReference({
+		provider: "SLACK",
+		kind: "tool",
+		id: "1",
+		sourceKey: "1",
+		title: "Slack",
+	}),
 	registrationId: "slack",
 	teamName: "Engineering team",
 	required: true,
@@ -36,6 +44,13 @@ const outline = {
 	connectionId: 2,
 	displayName: "Outline",
 	providerType: "OUTLINE",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "tool",
+		id: "2",
+		sourceKey: "2",
+		title: "Outline",
+	}),
 	registrationId: "outline",
 	required: false,
 	available: true,
@@ -880,6 +895,12 @@ export const Narrow = meta.story({
 					{
 						...slack,
 						displayName: "Engineering and product collaboration",
+						reference: exampleReference({
+							provider: "SLACK",
+							kind: "tool",
+							id: "1",
+							title: "Engineering and product collaboration",
+						}),
 						teamName: "Platform, developer experience and internal tooling group",
 					},
 					outline,
@@ -951,5 +972,25 @@ export const SkipWithoutSaving = meta.story({
 		await userEvent.click(skip);
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();
 		await expect(readyArgs(args).onLeave).toHaveBeenCalledOnce();
+	},
+});
+
+export const RemovedRequirement = meta.story({
+	args: {
+		state: {
+			...ready,
+			data: {
+				...welcome,
+				aiChoice: "NO_AI",
+				links: [{ ...slack, available: false, reference: { availability: "UNAVAILABLE" } }],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
+		await expect(canvas.getByText("Unavailable integration")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Connect /u })).toBeNull();
+		await expect(canvas.queryByText(/Engineering team/u)).toBeNull();
+		await expect(canvas.queryByText("Slack")).toBeNull();
 	},
 });

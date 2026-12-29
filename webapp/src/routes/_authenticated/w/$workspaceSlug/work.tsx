@@ -1,8 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getOpenWorkOptions, getOwnActivityOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
+import {
+	getOpenWorkOptions,
+	getOwnActivityOptions,
+	getWorkspaceOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
@@ -11,33 +14,26 @@ import {
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
 import { TabView } from "@/components/patterns/page/TabView";
-import { workspaceIdentity } from "@/lib/account-name";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
 import { carriedSearchParams } from "@/lib/search-params";
 
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-
 import { workTabs } from "./-work-tabs";
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
-async function hasOpenWork(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	workspace: WorkspaceListItem | undefined,
-) {
-	const { account } = await queryClient.query(workspaceMembershipQueryOptions(workspaceSlug));
-	const login = workspaceIdentity(account, workspace?.providerType)?.login;
-	if (login === undefined) {
-		return false;
-	}
+async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string) {
 	const openWork = await queryClient.query({
 		...getOpenWorkOptions({ path: { workspaceSlug } }),
 		retry: false,
 	});
-	return Object.values(openWork).some(({ content }) => content.length > 0);
+	return [
+		openWork.issues,
+		openWork.pullRequests,
+		openWork.reviewRequests,
+		openWork.teamReviewRequests,
+	].some(({ content }) => content.length > 0);
 }
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
@@ -63,6 +59,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			entry: "activity",
 			detail: search.detail,
 			hasOwn: async () => {
+				const workspace = await context.queryClient.query({
+					...getWorkspaceOptions({ path: params }),
+					retry: false,
+				});
+				if (!workspace.hasScmIdentity) {
+					return false;
+				}
 				const { counts } = await context.queryClient.query({
 					...getOwnActivityOptions({
 						path: params,
@@ -72,7 +75,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 				});
 				return (
 					Object.values(counts).some((count) => count > 0) ||
-					(await hasOpenWork(context.queryClient, params.workspaceSlug, context.workspace))
+					(await hasOpenWork(context.queryClient, params.workspaceSlug))
 				);
 			},
 		});

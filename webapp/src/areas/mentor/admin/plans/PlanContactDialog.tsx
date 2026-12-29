@@ -1,5 +1,6 @@
 import { type SubmitEvent, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { MentoringPlan } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -26,10 +27,11 @@ import {
 } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RefGroup } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
-import { hasText, nameOrder } from "@/lib/text";
+import { nameOrder } from "@/lib/text";
 
-import type { PlanMember } from "./PlanAudienceDialog";
+import { memberIdentities, type PlanMember } from "./PlanAudienceDialog";
 
 export interface PlanContactDialogProps {
 	/** The plan whose contact is being chosen; `null` keeps the dialog closed. */
@@ -78,13 +80,22 @@ function ContactContent({
 	// The person sees that they are named only once they can sign in.
 	const signedIn =
 		members.status === "ready" ? members.members.filter((member) => member.signedIn) : [];
-	const people: Pick<PlanMember, "accountId" | "name" | "login">[] = [...signedIn].sort(
+	const people: Pick<PlanMember, "accountId" | "name" | "identities">[] = [...signedIn].sort(
 		(one, other) => nameOrder.compare(one.name, other.name),
 	);
 	// The contact can have left the member list, and must stay visible to be replaced.
 	if (contact && !people.some(({ accountId }) => accountId === contact.accountId)) {
-		people.unshift(contact);
+		people.unshift({ ...contact, identities: [] });
 	}
+
+	const selected = people.find((person) => person.accountId === chosen);
+	const duplicate =
+		selected &&
+		people.some((person) => person.accountId !== chosen && person.name === selected.name);
+	const selection =
+		selected && duplicate === true
+			? `${selected.name} (${memberIdentities(selected) || `Member ${selected.accountId}`})`
+			: (selected?.name ?? "Nobody");
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -125,34 +136,41 @@ function ContactContent({
 								id={id}
 								items={[
 									{ value: NOBODY, label: "Nobody" },
-									...people.map(({ accountId, name, login }) => ({
-										value: accountId,
-										label: name,
-										keywords: hasText(login) ? [login] : [],
+									...people.map((person) => ({
+										value: person.accountId,
+										label: person.name,
+										keywords: [memberIdentities(person)],
 									})),
 								]}
 								value={chosen}
 								onValueChange={requireSelection(setChosen)}
 								disabled={pending}
 							>
-								<SelectTrigger className="w-full justify-between font-normal">
-									<span className="truncate">
-										{people.find(({ accountId }) => accountId === chosen)?.name ?? "Nobody"}
-									</span>
+								<SelectTrigger className="min-h-9 w-full justify-between text-start font-normal whitespace-normal data-[size=default]:h-auto">
+									<span className="min-w-0 wrap-anywhere">{selection}</span>
 								</SelectTrigger>
 								<SelectContent align="start" alignItemWithTrigger={false} aria-label="Members">
 									<SelectInput placeholder="Search members…" aria-label="Search members" />
 									<SelectEmpty>No members found.</SelectEmpty>
 									<SelectList aria-label="Members">
 										<SelectItem value={NOBODY}>Nobody</SelectItem>
-										{people.map(({ accountId, name, login }) => (
-											<SelectItem key={accountId} value={accountId}>
-												<span className="truncate">{name}</span>
-												{hasText(login) && (
-													<span className="truncate text-muted-foreground">{login}</span>
-												)}
-											</SelectItem>
-										))}
+										{people.map(({ accountId, name, identities }) => {
+											const visible = identities.filter((ref) => isVisibleReference(ref));
+											return (
+												<SelectItem key={accountId} value={accountId}>
+													<span className="grid min-w-0 gap-0.5 wrap-anywhere whitespace-normal">
+														{name}
+														<span className="text-xs text-muted-foreground">
+															{visible.length > 0 ? (
+																<RefGroup items={visible} level="placed" interactive={false} />
+															) : (
+																`Member ${accountId}`
+															)}
+														</span>
+													</span>
+												</SelectItem>
+											);
+										})}
 									</SelectList>
 								</SelectContent>
 							</Select>

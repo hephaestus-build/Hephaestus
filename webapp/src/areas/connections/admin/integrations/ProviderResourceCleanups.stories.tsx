@@ -266,13 +266,37 @@ export const InstanceOverviewWithOwner = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: "Open connection administration" }),
-		).toHaveAttribute("href", "/w/platform/admin/integrations/outline?cleanupConnection=7");
+			canvas.getByRole("link", { name: /^Open connection administration/u }),
+		).toHaveAttribute(
+			"href",
+			"/w/platform/admin/integrations/outline?connectionId=7&cleanupConnection=7",
+		);
 		await expect(
 			canvas.getByText(
 				"Confirm that removal is complete, then release the block in connection administration.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText(/An instance admin can release/u)).not.toBeInTheDocument();
+	},
+});
+
+export const UnknownTool = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			cleanups: [
+				{
+					...cleanup,
+					kind: "OTHER",
+					origin: "https://other.example.org",
+					owners: [{ workspaceSlug: "platform", connectionId: 7 }],
+					release: "AT_CONNECTION",
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Workspace platform, connection 7");
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -253,6 +254,18 @@ describe("provider resource cleanup routes", () => {
 
 	it("follows an old connection's removal link and releases it while a replacement is active", async () => {
 		const listed = workspaceListItem("own");
+		const previous = exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			id: "7",
+			title: "Old wiki",
+		});
+		const replacement = exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			id: "8",
+			title: "New wiki",
+		});
 		let visible = [{ ...cleanup, owners: [{ connectionId: 7, workspaceSlug: "own" }] }];
 		let releasedConnection: unknown;
 		server.use(
@@ -260,18 +273,34 @@ describe("provider resource cleanup routes", () => {
 				HttpResponse.json(page(visible.map((held) => ({ ...held, release: "AT_CONNECTION" })))),
 			),
 			http.get("*/workspaces", () => HttpResponse.json([listed])),
-			http.get("*/workspaces/own", () => HttpResponse.json({ ...listed, kind: "GITHUB" })),
+			http.get("*/workspaces/own", () =>
+				HttpResponse.json({ ...listed, hasScmIdentity: false, hasRoster: false }),
+			),
 			http.get("*/workspaces/own/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
 			http.get("*/workspaces/own/connections", () =>
 				HttpResponse.json([
-					{ id: 7, kind: "OUTLINE", state: "DISCONNECTED" },
-					{ id: 8, kind: "OUTLINE", state: "ACTIVE" },
+					{ id: 7, kind: "OUTLINE", state: "DISCONNECTED", reference: previous },
+					{ id: 8, kind: "OUTLINE", state: "ACTIVE", reference: replacement },
 				]),
 			),
-			http.get("*/workspaces/own/connections/catalog", () => HttpResponse.json([])),
+			http.get("*/workspaces/own/connections/catalog", () =>
+				HttpResponse.json([
+					{
+						reference: replacement,
+						connectionId: 8,
+						connectionState: "ACTIVE",
+						kind: "OUTLINE",
+						displayName: "New wiki",
+						nextAction: "SYNC",
+						credentialsStored: true,
+						managedAtProvider: false,
+					},
+				]),
+			),
 			http.get("*/workspaces/own/connections/8/sync", () =>
 				HttpResponse.json({
 					connectionId: 8,
+					reference: replacement,
 					connectionState: "ACTIVE",
 					kind: "OUTLINE",
 					health: "HEALTHY",
@@ -309,6 +338,7 @@ describe("provider resource cleanup routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
+		await screen.findByRole("heading", { name: "Resource cleanup" }, ROUTE_RENDER_WAIT);
 		await confirm();
 		await screen.findByText("Nothing waits for cleanup.");
 		expect(releasedConnection).toBe("7");
@@ -334,7 +364,10 @@ describe("provider resource cleanup routes", () => {
 			{ name: "Open connection administration" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(link.getAttribute("href")).toBe("/w/own/admin/integrations/outline?cleanupConnection=7");
+		const target = new URL(String(link.getAttribute("href")), window.location.origin);
+		expect(target.pathname).toBe("/w/own/admin/integrations/outline");
+		expect(target.searchParams.get("connectionId")).toBe("7");
+		expect(target.searchParams.get("cleanupConnection")).toBe("7");
 		expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
 		screen.getByText(
 			"Confirm that removal is complete, then release the block in connection administration.",

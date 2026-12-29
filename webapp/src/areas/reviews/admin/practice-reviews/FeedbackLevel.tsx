@@ -1,6 +1,7 @@
 import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { address } from "@/lib/external-address";
 
 import type {
 	FeedbackBasis,
@@ -68,6 +69,7 @@ import { hasText } from "@/lib/text";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
@@ -85,7 +87,6 @@ import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
 import { problemLevel, resultLevel } from "./review-levels";
 import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
 import { ReviewPerson } from "./ReviewPerson";
@@ -168,7 +169,7 @@ export function FeedbackLevel({
 				)
 			}
 			title={feedback && feedbackTitle(feedback)}
-			description={feedback?.item && <ReviewItemLink item={feedback.item} />}
+			description={feedback?.item && <ItemReference to={feedback.item.reference} level="placed" />}
 		/>
 	);
 
@@ -292,11 +293,6 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 			<DescriptionListRow label="Destination">
 				<FeedbackLocationLabel feedback={feedback} />
 			</DescriptionListRow>
-			{hasText(feedback.item?.title) && (
-				<DescriptionListRow label="Work">
-					<span className="break-words">{feedback.item.title}</span>
-				</DescriptionListRow>
-			)}
 		</DescriptionList>
 	);
 }
@@ -501,6 +497,7 @@ function copyEvent(
 ): SheetEvent | undefined {
 	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
 	const anchor = copyAnchor(copy);
+	const href = address(copy.externalUrl ?? undefined)?.href;
 	const where = anchor !== undefined && <code className="break-all">{anchor}</code>;
 	switch (copy.state) {
 		case "PLANNED": {
@@ -515,8 +512,8 @@ function copyEvent(
 				detail: (
 					<span className="flex flex-wrap items-center gap-x-2">
 						{where}
-						{hasText(copy.externalUrl) && (
-							<InlineLink href={copy.externalUrl} external>
+						{href !== undefined && (
+							<InlineLink href={href} external>
 								Open the comment
 							</InlineLink>
 						)}

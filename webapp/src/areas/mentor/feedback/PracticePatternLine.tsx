@@ -2,7 +2,7 @@ import { RepeatIcon } from "lucide-react";
 
 import { cn } from "cn";
 
-import { cleanProgress } from "@/components/practice-vocabulary/practice-feedback-timeline";
+import { cleanProgress } from "@/integrations/items/practice-feedback-timeline";
 
 import type { PracticePattern } from "./practice-pattern";
 

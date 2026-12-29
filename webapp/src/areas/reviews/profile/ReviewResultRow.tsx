@@ -2,9 +2,11 @@ import { cn } from "cn";
 import { ChevronDownIcon, CircleHelpIcon, HistoryIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import type {
-	EvidenceCitation,
 	OpenQuestion,
 	OwnFeedbackRef,
 	ResultDetail,
@@ -77,6 +79,8 @@ function DetailSection({ label, className, children }: DetailSectionProps) {
 }
 
 export interface ReviewResultRowProps {
+	/** Only the signed-in reader's own results may offer native context. */
+	ownEvidence?: boolean;
 	/**
 	 * A result as a list carries it — its verdict and its problems' summaries — or in full, with the
 	 * proof behind it and the feedback it was the basis of.
@@ -132,7 +136,7 @@ function hasReasons(reasons: ResultReasons): boolean {
 	);
 }
 
-function ReasonSections({ reasons }: { reasons: ResultReasons }) {
+function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultId?: string }) {
 	return (
 		<>
 			{hasText(reasons.explanation) && (
@@ -144,7 +148,21 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
 						problems={reasons.problems}
-						evidence={(problem) => <CitationBlocks citations={problem.citations} />}
+						evidence={(problem) => (
+							<EvidenceBlocks
+								locations={toEvidenceLocations(problem.citations)}
+								context={
+									resultId === problem.resultId
+										? (index) => (
+												<ResultEvidence
+													resultId={problem.resultId}
+													locator={{ piece: "PROBLEM", problemId: problem.id, index }}
+												/>
+											)
+										: undefined
+								}
+							/>
+						)}
 						numbered
 						emphasized
 					/>
@@ -152,12 +170,12 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 			)}
 			{reasons.openQuestions.length > 0 && (
 				<DetailSection label="Open questions" className="gap-1.5">
-					<OpenQuestionList questions={reasons.openQuestions} />
+					<OpenQuestionList questions={reasons.openQuestions} resultId={resultId} />
 				</DetailSection>
 			)}
 			{reasons.example !== null && (
 				<DetailSection label="Example from this work" className="gap-1.5">
-					<ExampleFromTheWork example={reasons.example} />
+					<ExampleFromTheWork example={reasons.example} resultId={resultId} />
 				</DetailSection>
 			)}
 			{reasons.checks.length > 0 && (
@@ -167,7 +185,16 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 			)}
 			{reasons.locations.length > 0 && (
 				<DetailSection label="Evidence" className="gap-1.5">
-					<EvidenceBlocks locations={reasons.locations} />
+					<EvidenceBlocks
+						locations={reasons.locations}
+						context={
+							resultId === undefined
+								? undefined
+								: (index) => (
+										<ResultEvidence resultId={resultId} locator={{ piece: "CITATION", index }} />
+									)
+						}
+					/>
 				</DetailSection>
 			)}
 		</>
@@ -187,12 +214,21 @@ function deliveredFeedback(
 		: [];
 }
 
+function hasHeader(result: ResultList | ResultDetail) {
+	const work = result.item.reference;
+	return (
+		isAvailableReference(work) &&
+		(work.kind === ITEM_KIND.pullRequest || work.kind === ITEM_KIND.issue)
+	);
+}
+
 export function ReviewResultRow({
 	result,
 	defaultOpen = true,
 	showPracticeName = true,
 	work,
 	details,
+	ownEvidence,
 	renderFeedback,
 }: ReviewResultRowProps) {
 	const outcome = definitionFor(OUTCOME_DEFS, result.outcome);
@@ -203,6 +239,7 @@ export function ReviewResultRow({
 	const feedback = deliveredFeedback(result, renderFeedback);
 	const hasWorkLine = rendersContent(work);
 	const hasBody =
+		(ownEvidence === true && hasHeader(result)) ||
 		rendersContent(details) ||
 		markedIncorrect ||
 		note !== undefined ||
@@ -279,7 +316,13 @@ export function ReviewResultRow({
 			</div>
 			<CollapsibleContent className="border-t bg-sidebar">
 				<div className="flex min-w-0 flex-col gap-4 px-4 pt-3.5 pb-4">
-					{details ?? <ReviewResultDetails result={result} renderFeedback={renderFeedback} />}
+					{details ?? (
+						<ReviewResultDetails
+							result={result}
+							ownEvidence={ownEvidence}
+							renderFeedback={renderFeedback}
+						/>
+					)}
 				</div>
 			</CollapsibleContent>
 		</Collapsible>
@@ -312,8 +355,10 @@ export function ObservationDetailSkeleton() {
 /** The observation body has one owner, whether its row carries full data or reads it on opening. */
 export function ReviewResultDetails({
 	result,
+	ownEvidence,
 	renderFeedback,
 }: {
+	ownEvidence?: boolean;
 	result: ResultList | ResultDetail;
 	/**
 	 * The feedback this observation was the basis of, as the caller draws it: where each piece went
@@ -326,7 +371,16 @@ export function ReviewResultDetails({
 	const note = claimCurrentnessNote(result);
 	const reasons = reasonsOf(result);
 	const feedback = deliveredFeedback(result, renderFeedback);
-	if (!markedIncorrect && note === undefined && !hasReasons(reasons) && feedback.length === 0) {
+	const resultId =
+		ownEvidence === true && isAvailableReference(result.item.reference) ? result.id : undefined;
+	const showHeader = ownEvidence === true && hasHeader(result);
+	if (
+		!showHeader &&
+		!markedIncorrect &&
+		note === undefined &&
+		!hasReasons(reasons) &&
+		feedback.length === 0
+	) {
 		return (
 			<p className="text-sm text-muted-foreground">
 				No explanation, evidence or feedback is available for this observation.
@@ -350,7 +404,8 @@ export function ReviewResultDetails({
 			)}
 			<CurrentnessNotice freshness={result} />
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
-			<ReasonSections reasons={reasons} />
+			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
+			<ReasonSections reasons={reasons} resultId={resultId} />
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (
 				<DetailSection label="Feedback from this observation" className="gap-2">
@@ -358,6 +413,10 @@ export function ReviewResultDetails({
 					    box with the way to read it there. No response controls: the reader answers the
 					    feedback where it is. */}
 					{renderFeedback?.(feedback)}
+					{resultId !== undefined &&
+						feedback.some(({ destination }) => destination === "ON_WORK") && (
+							<ResultEvidence resultId={resultId} locator={{ piece: "COMMENT" }} />
+						)}
 				</DetailSection>
 			)}
 		</>
@@ -415,36 +474,56 @@ function CurrentnessNotice({ freshness }: { freshness: Freshness }) {
 	);
 }
 
-function EvidenceBlocks({ locations }: { locations: EvidenceLocation[] }) {
+function EvidenceBlocks({
+	locations,
+	context,
+}: {
+	locations: EvidenceLocation[];
+	context?: (index: number) => ReactNode;
+}) {
+	if (locations.length === 0) {
+		return null;
+	}
 	return (
 		<div className="flex min-w-0 flex-col gap-2">
-			{locations.map((location) => (
-				<EvidenceFileBlock
-					// Fold a diff pair only when both sides retain quotes; missing quotes carry distinct evidence limits.
-					key={`${location.sourceKind}-${location.path ?? ""}-${location.commit ?? ""}-${location.startLine ?? ""}-${location.side ?? ""}-${location.snippet === undefined}`}
-					location={location}
-				/>
+			{locations.map((location, index) => (
+				<div key={index} className="flex min-w-0 flex-col gap-1.5">
+					<EvidenceFileBlock location={location} />
+					{hasText(location.snippet) && context?.(index)}
+				</div>
 			))}
 		</div>
 	);
 }
 
-function CitationBlocks({ citations }: { citations: EvidenceCitation[] }) {
-	const locations = toEvidenceLocations(citations);
-	return locations.length > 0 ? <EvidenceBlocks locations={locations} /> : null;
-}
-
 const ITEM_CLASS = "flex min-w-0 flex-col gap-1.5 rounded-xl border bg-background p-3";
 
 // Open questions describe uncertainty, so they cannot become feedback claims.
-function OpenQuestionList({ questions }: { questions: OpenQuestion[] }) {
+function OpenQuestionList({
+	questions,
+	resultId,
+}: {
+	questions: OpenQuestion[];
+	resultId?: string;
+}) {
 	return (
 		<ul aria-label="Open questions" className="flex min-w-0 flex-col gap-2">
-			{questions.map((question) => (
-				<li key={`${question.openQuestion}-${question.wouldSettleIt}`} className={ITEM_CLASS}>
+			{questions.map((question, index) => (
+				<li key={index} className={ITEM_CLASS}>
 					<ReviewerText>{question.openQuestion}</ReviewerText>
 					<TermList pairs={[{ term: "Would settle it", detail: question.wouldSettleIt }]} />
-					{question.citation !== null && <CitationBlocks citations={[question.citation]} />}
+					{question.citation !== null && (
+						<EvidenceBlocks
+							locations={toEvidenceLocations([question.citation])}
+							context={
+								resultId === undefined
+									? undefined
+									: () => (
+											<ResultEvidence resultId={resultId} locator={{ piece: "QUESTION", index }} />
+										)
+							}
+						/>
+					)}
 				</li>
 			))}
 		</ul>
@@ -452,11 +531,18 @@ function OpenQuestionList({ questions }: { questions: OpenQuestion[] }) {
 }
 
 // An example is evidence about the work, not praise of its author.
-function ExampleFromTheWork({ example }: { example: ResultExample }) {
+function ExampleFromTheWork({ example, resultId }: { example: ResultExample; resultId?: string }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
 			<ReviewerText>{example.note}</ReviewerText>
-			<CitationBlocks citations={[example.citation]} />
+			<EvidenceBlocks
+				locations={toEvidenceLocations([example.citation])}
+				context={
+					resultId === undefined
+						? undefined
+						: () => <ResultEvidence resultId={resultId} locator={{ piece: "EXAMPLE" }} />
+				}
+			/>
 		</div>
 	);
 }

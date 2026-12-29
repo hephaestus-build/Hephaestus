@@ -8,7 +8,7 @@ import type {
 	ReviewOn,
 } from "@/api/types.gen";
 import { FieldError } from "@/components/ui/field";
-import { itemKindIcon } from "@/lib/item-kinds";
+import { workGlyph } from "@/integrations/registry";
 import { hasText } from "@/lib/text";
 
 import { PracticeReadsEditor } from "./PracticeReadsEditor";
@@ -50,7 +50,7 @@ export function PracticeReviewSettingsEditor({
 	disabled = false,
 }: PracticeReviewSettingsEditorProps) {
 	const wholeBefore = useRef(new Set<string>());
-	const KindIcon = itemKindIcon(itemType.kind);
+	const KindIcon = workGlyph(itemType.kind);
 	const errorFor = (field: "events" | "state" | "reads") =>
 		errorFocusId === reviewOnFieldId(field) && hasText(error)
 			? REVIEW_SETTINGS_ERROR_ID

@@ -182,42 +182,51 @@ export const CodeSourceKeepsItsLines = meta.story({
 	},
 });
 
-/** Both cited versions are shown as passages, without inferring a line diff from the quotes. */
+/** Each cited version carries its own line, copy button and commit. */
 export const OneChangedLine = meta.story({
 	args: {
 		location: {
 			path: "src/pagination.ts",
-			startLine: 4,
-			endLine: 4,
+			startLine: 42,
+			endLine: 42,
 			sourceKind: "scm.pull-request.diff",
-			change: {
-				before: "export const PAGE_SIZE = 25;",
-				after: "export const PAGE_SIZE = 20;",
-			},
 		},
 	},
+	render: ({ location }) => (
+		<div className="space-y-2">
+			<EvidenceFileBlock
+				location={{
+					...location,
+					side: "OLD",
+					snippet: "export const PAGE_SIZE = 25;",
+					commit: "a".repeat(40),
+				}}
+			/>
+			<EvidenceFileBlock
+				location={{
+					...location,
+					side: "NEW",
+					snippet: "export const PAGE_SIZE = 20;",
+					commit: "b".repeat(40),
+				}}
+			/>
+		</div>
+	),
 	beforeEach: () => {
 		const clipboard = spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
 		return () => clipboard.mockRestore();
 	},
 	play: async ({ canvas }) => {
-		const quote = canvas.getByRole("figure", { name: /pagination\.ts/u });
-		await expect(canvas.getByText("line 4")).toBeVisible();
-		await expect(canvas.getByText("Before")).toBeVisible();
-		await expect(canvas.getByText("After")).toBeVisible();
-		await expect(quote).toHaveTextContent("export const PAGE_SIZE = 25;");
-		await expect(quote).toHaveTextContent("export const PAGE_SIZE = 20;");
-		for (const side of ["export const PAGE_SIZE = 25;", "export const PAGE_SIZE = 20;"]) {
-			await expect(canvas.getByText(side).closest("[data-agent-hidden]")).not.toBeNull();
+		const buttons = canvas.getAllByRole("button", { name: "Copy passage from pagination.ts" });
+		await expect(buttons).toHaveLength(2);
+		for (const [index, button] of buttons.entries()) {
+			const before = index === 0;
+			await expect(canvas.getByText(before ? "Before" : "After")).toBeVisible();
+			await userEvent.click(button);
+			await expect(writeText).toHaveBeenLastCalledWith(
+				before ? "export const PAGE_SIZE = 25;" : "export const PAGE_SIZE = 20;",
+			);
 		}
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Copy before passage from pagination.ts" }),
-		);
-		await expect(writeText).toHaveBeenLastCalledWith("export const PAGE_SIZE = 25;");
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Copy after passage from pagination.ts" }),
-		);
-		await expect(writeText).toHaveBeenLastCalledWith("export const PAGE_SIZE = 20;");
 	},
 });
 
@@ -238,12 +247,7 @@ export const QuotedFromBeforeTheChange = meta.story({
 	},
 });
 
-/**
- * Two quotes of one object source, folded into one block: the pull request itself is named once
- * and each quote takes its own line. Two blocks under the same caption would read as two pieces
- * of evidence when only one thing was quoted twice.
- */
-export const FoldedObjectSource = meta.story({
+export const MultilineObjectSource = meta.story({
 	args: {
 		location: {
 			path: "inputs/context/metadata.json",
@@ -281,41 +285,5 @@ export const HistoricalSource = meta.story({
 		await expect(canvas.getByText("service.ts")).toBeVisible();
 		await expect(canvas.getByText("line 12")).toBeVisible();
 		await expect(canvas.getByText("b".repeat(40))).toBeVisible();
-	},
-});
-
-/** Shared lines remain in their quoted versions, without being labelled removed or added. */
-export const SharedLinesInBothVersions = meta.story({
-	args: {
-		location: {
-			path: "src/pagination.ts",
-			startLine: 10,
-			endLine: 12,
-			sourceKind: "scm.pull-request.diff",
-			change: { before: "a\nb\nc\n", after: "a\nB\nc\n" },
-		},
-	},
-	beforeEach: () => {
-		const clipboard = spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
-		return () => clipboard.mockRestore();
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Before")).toBeVisible();
-		await expect(canvas.getByText("After")).toBeVisible();
-		await expect(canvas.getAllByText("a", { exact: true })).toHaveLength(2);
-		await expect(canvas.getAllByText("c", { exact: true })).toHaveLength(2);
-		await expect(
-			canvas
-				.getByRole("figure", { name: /pagination\.ts/u })
-				.querySelectorAll('[data-variant="removed"], [data-variant="added"]'),
-		).toHaveLength(0);
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Copy before passage from pagination.ts" }),
-		);
-		await expect(writeText).toHaveBeenLastCalledWith("a\nb\nc\n");
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Copy after passage from pagination.ts" }),
-		);
-		await expect(writeText).toHaveBeenLastCalledWith("a\nB\nc\n");
 	},
 });

@@ -1,6 +1,8 @@
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	WorkSource,
@@ -8,7 +10,7 @@ import type {
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import { firstReviewContent } from "@/integrations/items/first-review";
 import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import {
@@ -31,7 +33,11 @@ const LINKS = {
 const ADMIN_LINKS = {
 	...LINKS,
 	adminSetup: <a href="/admin/settings" />,
-	adminIntegration: (providerType: string) => <a href={`/admin/integrations/${providerType}`} />,
+	adminIntegration: (reference: ProviderReference) => (
+		<a
+			href={`/admin/integrations/${isVisibleReference(reference) ? reference.origin.provider : "onboarding"}`}
+		/>
+	),
 };
 
 /** The words of a row's summary, as a reader sees them. */
@@ -85,15 +91,12 @@ function listFor(
 						state: { status: "ready" },
 						facts: reviewFromOverview(overview),
 						// What the Practice profile passes: the first-run state's own words.
-						content: firstReviewContent(
-							{
-								workspaceName: "Acme",
-								readiness: overview.reviewReadiness ?? READY_REVIEW_READINESS,
-								activeReview: overview.activeReview ?? undefined,
-								reviewed: false,
-							},
-							"GITHUB",
-						),
+						content: firstReviewContent({
+							workspaceName: "Acme",
+							readiness: overview.reviewReadiness ?? READY_REVIEW_READINESS,
+							activeReview: overview.activeReview ?? undefined,
+							reviewed: false,
+						}),
 					},
 		links: isAdmin ? ADMIN_LINKS : LINKS,
 	});
@@ -118,6 +121,13 @@ const GITLAB = {
 	displayName: "GitLab",
 	linked: false,
 	providerType: "GITLAB",
+	reference: exampleReference({
+		provider: "GITLAB",
+		kind: "tool",
+		id: "3",
+		sourceKey: "3",
+		title: "GitLab",
+	}),
 	required: true,
 };
 
@@ -237,6 +247,13 @@ describe("Get started's rows", () => {
 					connectionId: 8,
 					displayName: "Slack",
 					providerType: "SLACK",
+					reference: exampleReference({
+						provider: "SLACK",
+						kind: "tool",
+						id: "8",
+						sourceKey: "8",
+						title: "Slack",
+					}),
 					available: false,
 				},
 				{
@@ -244,6 +261,7 @@ describe("Get started's rows", () => {
 					connectionId: 9,
 					displayName: "Unavailable integration",
 					providerType: "UNKNOWN",
+					reference: { availability: "UNAVAILABLE" as const },
 					available: false,
 				},
 			],
@@ -257,7 +275,7 @@ describe("Get started's rows", () => {
 			render: { props: { href: "/admin/integrations/SLACK" } },
 		});
 		expect(admin[1]?.action?.props).toMatchObject({
-			render: { props: { href: "/admin/integrations/UNKNOWN" } },
+			render: { props: { href: "/admin/integrations/onboarding" } },
 		});
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
 	});
@@ -265,6 +283,7 @@ describe("Get started's rows", () => {
 	it.each([
 		["GITHUB", true, true, "Syncing"],
 		["GITLAB", false, true, "Reconnect GitLab"],
+		["GITLAB", true, false, "Add a project to GitLab"],
 		["OUTLINE", true, true, "Syncing"],
 		["OUTLINE", true, false, "Select a collection"],
 		["SLACK", true, false, "Choose a channel"],
@@ -274,7 +293,23 @@ describe("Get started's rows", () => {
 			const list = listFor(undefined, undefined, {
 				isAdmin: true,
 				setupOpen: true,
-				sources: [{ provider, active: true, usable, selected, failed: !usable, ready: false }],
+				sources: [
+					{
+						reference: exampleReference({
+							provider,
+							kind: "tool",
+							id: "12",
+							title: { GITHUB: "GitHub", GITLAB: "GitLab", OUTLINE: "Outline", SLACK: "Slack" }[
+								provider
+							],
+						}),
+						active: true,
+						usable,
+						selected,
+						failed: !usable,
+						ready: false,
+					},
+				],
 			});
 			expect(words(list.setup.find((each) => each.id === "workspace-setup")?.summary)).toContain(
 				expected,
@@ -282,27 +317,57 @@ describe("Get started's rows", () => {
 		},
 	);
 
+	it("names every connection that needs attention, even on two servers with the same tool", () => {
+		const list = listFor(undefined, undefined, {
+			isAdmin: true,
+			setupOpen: true,
+			sources: ["docs.example.org", "design.example.org"].map((host, index) => ({
+				reference: exampleReference({
+					provider: "OUTLINE",
+					kind: "tool",
+					id: String(index + 1),
+					host,
+					title: "Outline",
+				}),
+				active: true,
+				usable: true,
+				selected: index === 0,
+				ready: false,
+				failed: false,
+			})),
+		});
+		const setup = list.setup.find((row) => row.id === "workspace-setup");
+		expect(setup?.status).toBe("to-do");
+		const summary = words(setup?.summary);
+		expect(summary).toMatch(/Syncing work from .*docs\.example\.org/u);
+		expect(summary).toMatch(/Select a collection .*design\.example\.org/u);
+	});
 	it("gives an admin the workspace setup step while the server says setup is open, with words for the gap", () => {
-		const withoutProvider = listFor(overviewOf(null), undefined, {
+		const withoutSource = listFor(overviewOf(null), undefined, {
 			isAdmin: true,
 			setupOpen: true,
 		});
-		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
+		const row = withoutSource.setup.find((each) => each.id === "workspace-setup");
 		expect(row?.status).toBe("to-do");
 		expect(words(row?.summary)).toMatch(/^Connect a source/u);
 		// It comes before the first review, so it is the step to take.
-		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
+		expect(withoutSource.setup.map((each) => each.id)).toStrictEqual([
 			"workspace-setup",
 			"first-review",
 		]);
-		expect(withoutProvider.next?.rowId).toBe("workspace-setup");
+		expect(withoutSource.next?.rowId).toBe("workspace-setup");
 
-		const withProvider = listFor(overviewOf(null), undefined, {
+		const withSource = listFor(overviewOf(null), undefined, {
 			isAdmin: true,
 			setupOpen: true,
 			sources: [
 				{
-					provider: "GITHUB",
+					reference: exampleReference({
+						provider: "GITHUB",
+						id: "7",
+						kind: "tool",
+						title: "GitHub",
+					}),
 					active: true,
 					usable: true,
 					selected: false,
@@ -311,9 +376,9 @@ describe("Get started's rows", () => {
 				},
 			],
 		});
-		expect(
-			words(withProvider.setup.find((each) => each.id === "workspace-setup")?.summary),
-		).toMatch(/^Add a repository, or include one in Review scope/u);
+		expect(words(withSource.setup.find((each) => each.id === "workspace-setup")?.summary)).toMatch(
+			/^Add a repository to GitHub, or include one in Review scope/u,
+		);
 	});
 
 	it.each([
@@ -347,8 +412,27 @@ describe("Get started's rows", () => {
 		const { setup } = listFor(undefined, {
 			...workspaceOnboarding(),
 			links: [
-				{ ...GITLAB, connectionId: 1, displayName: "GitHub", linked: true },
-				{ ...GITLAB, connectionId: 2, displayName: "Slack", required: false },
+				{
+					...GITLAB,
+					connectionId: 1,
+					displayName: "GitHub",
+					providerType: "GITHUB",
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "tool",
+						id: "1",
+						title: "GitHub",
+					}),
+					linked: true,
+				},
+				{
+					...GITLAB,
+					connectionId: 2,
+					displayName: "Slack",
+					providerType: "SLACK",
+					reference: exampleReference({ provider: "SLACK", kind: "tool", id: "2", title: "Slack" }),
+					required: false,
+				},
 				{ ...GITLAB, connectionId: 4, available: false },
 			],
 		});

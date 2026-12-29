@@ -8,7 +8,7 @@ import {
 	WORK_LOG,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -41,8 +41,7 @@ const meta = preview.meta({
 			onLoadMore,
 			copy,
 		},
-		providerType: "GITHUB",
-		subject: { people: "one", login: ada.login },
+		subject: { people: "one", userId: ada.id },
 	},
 });
 
@@ -56,12 +55,12 @@ export const Default = meta.story({
 			canvas.getByText("Changes requested", { selector: "[aria-hidden=true]" }),
 		).toBeVisible();
 		// The work the provider no longer has keeps its row, named and drawn by what it was.
-		await expect(canvas.getByText("A pull request that is no longer available")).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "No longer available" })).toBeVisible();
+		await expect(canvas.getByText("A code change that is no longer available")).toBeVisible();
+
 		// A comment-only review reads "Commented" beside the eye, and is named for what it was.
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
 		// Ada's own work names nobody; Chen's names Chen.
-		await expect(canvas.getAllByText("by Chen Wei")).toHaveLength(2);
+		await expect(canvas.getAllByText("Chen Wei")).toHaveLength(2);
 		await expect(canvas.queryByText("Ada Lovelace")).not.toBeInTheDocument();
 	},
 });
@@ -81,8 +80,8 @@ export const Workspace = meta.story({
 		subject: { people: "several" },
 	},
 	play: async ({ canvas }) => {
-		const people = canvas.getAllByRole("list", { name: "People" });
-		await expect(people[2]).toHaveTextContent("+2");
+		const people = canvas.getByRole("button", { name: /Ada Lovelace.*Fay Iyer/u });
+		await expect(people).toHaveTextContent("+2");
 	},
 });
 
@@ -99,7 +98,7 @@ export const LongTitles = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("img", { name: "1000 comments on code" })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "1,000 comments on code" })).toBeVisible();
 	},
 });
 
@@ -272,9 +271,7 @@ export const EmptyWhileSyncing = meta.story({
 });
 
 export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
 	args: {
-		providerType: "GITLAB",
 		state: {
 			status: "ready",
 			stale: false,
@@ -286,8 +283,10 @@ export const GitLab = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("A merge request that is no longer available")).toBeVisible();
-		await expect(canvas.getAllByRole("img", { name: "Merged merge request" })).toHaveLength(2);
+		await expect(canvas.getByText("A code change that is no longer available")).toBeVisible();
+		await expect(
+			canvas.getAllByRole("link", { name: /!\d+.*Merge request.*Merged/u }),
+		).toHaveLength(2);
 	},
 });
 

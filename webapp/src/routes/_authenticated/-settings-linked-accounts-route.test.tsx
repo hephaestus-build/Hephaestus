@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, describe, expect, it, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import { listLinkedIdentitiesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { IdentityProviderView, IdentityView, LinkedProvider } from "@/api/types.gen";
@@ -37,7 +38,20 @@ function connected(
 	use: IdentityView["use"],
 ): Connected {
 	return {
-		identity: { id, use, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
+		identity: {
+			id,
+			use,
+			reference: exampleWireReference({
+				kind: "identity",
+				provider: origin.type ?? "",
+				id: String(id),
+				title: displayName,
+				host: origin.serverUrl === undefined ? undefined : new URL(origin.serverUrl).host,
+			}),
+			providerType: origin.type ?? "",
+			subject: `subject-${id}`,
+			displayName,
+		},
 		origin,
 	};
 }
@@ -186,6 +200,7 @@ describe("connected accounts on the settings page", () => {
 						id: 6,
 						providerType: "FIGMA",
 						use: "SIGN_IN",
+						reference: exampleWireReference({ provider: "FIGMA", kind: "person", id: "figma-42" }),
 						subject: "figma-42",
 						linkConfirmation: "Example designer",
 					},

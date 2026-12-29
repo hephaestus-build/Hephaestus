@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getActivityFacetsQueryKey,
@@ -74,9 +75,12 @@ const people = {
 		person: {
 			id: login === "bob" ? 8 : 7,
 			login,
-			name: login === "bob" ? "Bob" : "Ada",
-			avatarUrl: "",
-			htmlUrl: "",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: login === "bob" ? "8" : "7",
+				title: login === "bob" ? "Bob" : "Ada",
+			}),
 		},
 		kind: "PERSON",
 		counts: { ...counts, pullRequestsReviewed: login === "bob" ? 9 : 3 },
@@ -86,12 +90,44 @@ const people = {
 	coverage: { completeRepositories: 1, totalRepositories: 1 },
 	highlights: { firstContributors: [] },
 	repositories: [
-		{ id: 1, key: "acme/api", name: "api" },
-		{ id: 2, key: "acme/web", name: "web" },
+		{
+			id: 1,
+			key: "acme/api",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.repository",
+				id: "1",
+				title: "acme/api",
+			}),
+		},
+		{
+			id: 2,
+			key: "acme/web",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.repository",
+				id: "2",
+				title: "acme/web",
+			}),
+		},
 	],
 	teams: [
-		{ id: 5, key: "core", name: "Core" },
-		{ id: 8, key: "backend", name: "Backend", parentId: 5 },
+		{
+			id: 5,
+			key: "core",
+			reference: exampleWireReference({ provider: "GITHUB", kind: "team", id: "5", title: "Core" }),
+		},
+		{
+			id: 8,
+			key: "backend",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "team",
+				id: "8",
+				title: "Backend",
+			}),
+			parentId: 5,
+		},
 	],
 } satisfies Wire<ActivityPeople>;
 
@@ -116,7 +152,20 @@ function peopleAroundBob(hidden: boolean): Wire<ActivityPeople> {
 	const shown = peopleWithBobVisibility(hidden);
 	const [template] = people.people;
 	assert(template);
-	const cem = { ...template, person: { ...template.person, id: 9, login: "cem", name: "Cem" } };
+	const cem = {
+		...template,
+		person: {
+			...template.person,
+			id: 9,
+			login: "cem",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: "9",
+				title: "Cem",
+			}),
+		},
+	};
 	return { ...shown, people: [...shown.people, cem] };
 }
 
@@ -178,6 +227,7 @@ const personDetail = {
 
 const nothing = { content: [], hasMore: false };
 const openWork = {
+	viewerId: 7,
 	reviewRequests: nothing,
 	teamReviewRequests: nothing,
 	pullRequests: nothing,
@@ -191,11 +241,17 @@ function workItem(id: number): Wire<ActivityWork> {
 		work: {
 			id,
 			type: "PULL_REQUEST",
-			number: id,
-			title: `Pull request ${id}`,
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: String(id),
+				title: `Pull request ${id}`,
+				nativeLabel: `#${id}`,
+				url: `https://github.com/acme/app/pull/${id}`,
+				state: { code: "MERGED", name: "Merged" },
+			}),
 			state: "MERGED",
 			isDraft: false,
-			htmlUrl: `https://github.com/acme/app/pull/${id}`,
 		},
 		actions: [{ kind: "PULL_REQUEST_MERGED", count: 1 }],
 		lastOccurredAt: "2026-09-27T09:00:00Z",
@@ -233,8 +289,16 @@ function pagedWork(record: (request: Request) => void) {
 
 function adaMembership(
 	role: WorkspaceMembership["role"],
-	identities: WorkspaceMembership["account"]["identities"] = [
-		{ provider: "GITHUB", login: "ada-lrz", displayName: "Ada" },
+	identities: Wire<WorkspaceMembership>["account"]["identities"] = [
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "ada-lrz",
+				nativeLabel: "ada-lrz",
+				title: "Ada",
+			}),
+		},
 	],
 ): Wire<WorkspaceMembership> {
 	return {
@@ -283,7 +347,9 @@ describe("Your activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 			),
-			http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspaceListItem("acme"))),
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: true }),
+			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(adaMembership("MEMBER")),
 			),
@@ -503,7 +569,8 @@ describe("Your activity", () => {
 		expect(copied).toContain("The history of 1 of 3 repositories is not complete yet");
 		expect(copied.split("\n").filter((line) => line.startsWith("- "))).toStrictEqual(
 			[1, 2, 3, 4].map(
-				(id) => `- [Pull request ${id}](https://github.com/acme/app/pull/${id}) · #${id} · merged`,
+				(id) =>
+					`- [Pull request ${id} #${id} · GitHub](https://github.com/acme/app/pull/${id}) · merged`,
 			),
 		);
 	});
@@ -601,8 +668,17 @@ describe("Your activity", () => {
 
 	it("tells a member with no connected account in the workspace how to connect one", async () => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/members/me", () =>
-				HttpResponse.json(adaMembership("MEMBER", [{ provider: "SLACK", displayName: "Ada" }])),
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						sites: [
+							exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" }),
+						],
+					}),
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
 			),
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
@@ -612,6 +688,19 @@ describe("Your activity", () => {
 			"/settings/account#connected-accounts",
 		);
 		expect(readsOf("/activity/me")).toStrictEqual([]);
+	});
+
+	it("offers no account link when there is no code source", async () => {
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme", { sites: [] })])),
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByRole("heading", { name: "No code activity to show" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: "Connect an account" })).toBeNull();
+		expect(reads.filter((url) => apiPathOf(url).includes("/activity/"))).toStrictEqual([]);
 	});
 
 	it("reads nobody's activity when the membership cannot be read, and says so", async () => {
@@ -658,45 +747,93 @@ describe("Your activity", () => {
 	describe("Request review", () => {
 		// The activity row's id is the provider work's; the review asks for the practice item, which
 		// only the review context knows. Different on purpose, so a row id sent as the item fails.
+		const ownUrl = "https://github.com/acme/app/pull/27";
+		const assignedUrl = "https://github.com/acme/app/issues/31";
 		const ownPullRequest = {
 			id: 27_001,
 			type: "PULL_REQUEST",
-			number: 27,
-			title: "Pull request 27",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "27001",
+				title: "Pull request 27",
+				nativeLabel: "#27",
+				url: ownUrl,
+				state: { code: "OPEN", name: "Open" },
+			}),
 			state: "OPEN",
 			isDraft: false,
-			htmlUrl: "https://github.com/acme/app/pull/27",
-			author: { id: 7, login: "ada-lrz", name: "Ada", avatarUrl: "", htmlUrl: "" },
+			author: {
+				id: 7,
+				login: "ada-lrz",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "7",
+					title: "Ada",
+				}),
+			},
 		} satisfies Wire<WorkItem>;
 		const assignedIssue = {
 			id: 31_001,
 			type: "ISSUE",
-			number: 31,
-			title: "Issue 31",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.issue",
+				id: "31001",
+				title: "Issue 31",
+				nativeLabel: "#31",
+				url: assignedUrl,
+				state: { code: "OPEN", name: "Open" },
+			}),
 			state: "OPEN",
 			isDraft: false,
-			htmlUrl: "https://github.com/acme/app/issues/31",
-			author: { id: 8, login: "bob", name: "Bob", avatarUrl: "", htmlUrl: "" },
+			author: {
+				id: 8,
+				login: "bob",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "8",
+					title: "Bob",
+				}),
+			},
 		} satisfies Wire<WorkItem>;
 		const someoneElsesPullRequest = {
 			id: 45_001,
 			type: "PULL_REQUEST",
-			number: 45,
-			title: "Pull request 45",
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "45001",
+				title: "Pull request 45",
+				nativeLabel: "#45",
+				url: "https://github.com/acme/app/pull/45",
+				state: { code: "OPEN", name: "Open" },
+			}),
 			state: "OPEN",
 			isDraft: false,
-			htmlUrl: "https://github.com/acme/app/pull/45",
-			author: { id: 8, login: "bob", name: "Bob", avatarUrl: "", htmlUrl: "" },
+			author: {
+				id: 8,
+				login: "bob",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "8",
+					title: "Bob",
+				}),
+			},
 		} satisfies Wire<WorkItem>;
 		const ownOpenWork = {
+			viewerId: 7,
 			reviewRequests: { content: [someoneElsesPullRequest], hasMore: false },
 			teamReviewRequests: nothing,
 			pullRequests: { content: [ownPullRequest], hasMore: false },
 			issues: { content: [assignedIssue], hasMore: false },
 		} satisfies Wire<OpenWork>;
 		const ITEM_OF_URL: Record<string, string> = {
-			[ownPullRequest.htmlUrl]: "item-pull-request-27",
-			[assignedIssue.htmlUrl]: "item-issue-31",
+			[ownUrl]: "item-pull-request-27",
+			[assignedUrl]: "item-issue-31",
 		};
 
 		function reviewContext(url: string, requestAllowed = true): Wire<ReviewContext> {
@@ -704,11 +841,8 @@ describe("Your activity", () => {
 				canInspectReviewDetails: true,
 				item: {
 					id: ITEM_OF_URL[url] ?? "item-unknown",
-					kind: "PULL_REQUEST",
-					label: "#27",
-					container: "acme/app",
-					provider: "GITHUB",
-					url,
+					kind: url === assignedUrl ? "scm.issue" : "scm.pull_request",
+					reference: url === assignedUrl ? assignedIssue.reference : ownPullRequest.reference,
 				},
 				reasonDescription: requestAllowed ? undefined : "Reviews of this work are paused.",
 				requestAllowed,
@@ -768,16 +902,16 @@ describe("Your activity", () => {
 		it.each([
 			{
 				work: "your own pull request",
-				reference: "#27",
-				other: "#31",
-				url: ownPullRequest.htmlUrl,
+				reference: "Pull request 27 #27 · GitHub",
+				other: "Issue 31 #31 · GitHub",
+				url: ownUrl,
 				itemId: "item-pull-request-27",
 			},
 			{
 				work: "an issue assigned to you",
-				reference: "#31",
-				other: "#27",
-				url: assignedIssue.htmlUrl,
+				reference: "Issue 31 #31 · GitHub",
+				other: "Pull request 27 #27 · GitHub",
+				url: assignedUrl,
 				itemId: "item-issue-31",
 			},
 		])(
@@ -796,7 +930,7 @@ describe("Your activity", () => {
 					await user.click(
 						await screen.findByRole(
 							"button",
-							{ name: `Request review: ${reference}` },
+							{ name: `Request review ${reference}` },
 							ROUTE_RENDER_WAIT,
 						),
 					);
@@ -805,18 +939,18 @@ describe("Your activity", () => {
 					await waitFor(() => expect(contexts).toStrictEqual([url]));
 					expect(
 						screen
-							.getByRole("button", { name: `Requesting review…: ${reference}` })
+							.getByRole("button", { name: `Requesting review… ${reference}` })
 							.getAttribute("aria-disabled"),
 					).toBe("true");
 					expect(
-						screen.getByRole<HTMLButtonElement>("button", { name: `Request review: ${other}` })
+						screen.getByRole<HTMLButtonElement>("button", { name: `Request review ${other}` })
 							.disabled,
 					).toBe(false);
 					resolved.resolve();
 					await waitFor(() => expect(asks).toStrictEqual([{ itemId }]));
 					expect(
 						screen
-							.getByRole("button", { name: `Requesting review…: ${reference}` })
+							.getByRole("button", { name: `Requesting review… ${reference}` })
 							.getAttribute("aria-disabled"),
 					).toBe("true");
 				} finally {
@@ -844,7 +978,11 @@ describe("Your activity", () => {
 			await openWaitingWork(user);
 
 			await user.click(
-				await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT),
+				await screen.findByRole(
+					"button",
+					{ name: "Request review Pull request 27 #27 · GitHub" },
+					ROUTE_RENDER_WAIT,
+				),
 			);
 			const note = await screen.findByRole("note");
 			await user.click(within(note).getByRole("link", { name: "View requested review" }));
@@ -866,22 +1004,34 @@ describe("Your activity", () => {
 			const betaIssue = {
 				id: 52_001,
 				type: "ISSUE",
-				number: 52,
-				title: "Issue 52",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.issue",
+					id: "52001",
+					title: "Issue 52",
+					nativeLabel: "#52",
+					url: "https://github.com/beta/web/issues/52",
+					state: { code: "OPEN", name: "Open" },
+				}),
 				state: "OPEN",
 				isDraft: false,
-				htmlUrl: "https://github.com/beta/web/issues/52",
-				author: { id: 8, login: "bob", name: "Bob", avatarUrl: "", htmlUrl: "" },
+				author: {
+					id: 8,
+					login: "bob",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "person",
+						id: "8",
+						title: "Bob",
+					}),
+				},
 			} satisfies Wire<WorkItem>;
 			const betaContext = {
 				canInspectReviewDetails: true,
 				item: {
 					id: "item-issue-52",
-					kind: "ISSUE",
-					label: "#52",
-					container: "beta/web",
-					provider: "GITHUB",
-					url: betaIssue.htmlUrl,
+					kind: "scm.issue",
+					reference: betaIssue.reference,
 				},
 				requestAllowed: true,
 				workspaceId: "2",
@@ -898,9 +1048,12 @@ describe("Your activity", () => {
 						workspaceListItem("beta", { practicesEnabled: true }),
 					]),
 				),
-				http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta"))),
+				http.get("*/workspaces/beta", () =>
+					HttpResponse.json({ ...workspaceListItem("beta"), hasScmIdentity: true }),
+				),
 				http.get("*/workspaces/beta/activity/me/open-work", () =>
 					HttpResponse.json({
+						viewerId: 7,
 						reviewRequests: nothing,
 						teamReviewRequests: nothing,
 						pullRequests: nothing,
@@ -927,7 +1080,11 @@ describe("Your activity", () => {
 			await openWaitingWork(user);
 			try {
 				await user.click(
-					await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT),
+					await screen.findByRole(
+						"button",
+						{ name: "Request review Pull request 27 #27 · GitHub" },
+						ROUTE_RENDER_WAIT,
+					),
 				);
 				await waitFor(() =>
 					expect(requests).toStrictEqual(["GET /workspaces/acme/practices/review-context"]),
@@ -942,7 +1099,7 @@ describe("Your activity", () => {
 				});
 				const betaRow = await screen.findByRole<HTMLButtonElement>(
 					"button",
-					{ name: "Request review: #52" },
+					{ name: "Request review Issue 52 #52 · GitHub" },
 					ROUTE_RENDER_WAIT,
 				);
 				expect({
@@ -965,7 +1122,7 @@ describe("Your activity", () => {
 				expect({
 					note: screen.queryByRole("note"),
 					betaBusy: screen
-						.getByRole("button", { name: "Requesting review…: #52" })
+						.getByRole("button", { name: "Requesting review… Issue 52 #52 · GitHub" })
 						.getAttribute("aria-disabled"),
 					requests,
 				}).toStrictEqual({
@@ -1008,9 +1165,15 @@ describe("Your activity", () => {
 			renderRouteAtWithRouter("/w/acme/work?view=yours");
 			await openWaitingWork(user);
 
-			await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole(
+				"button",
+				{ name: "Request review Pull request 27 #27 · GitHub" },
+				ROUTE_RENDER_WAIT,
+			);
 			screen.getByRole("link", { name: /^Pull request 45/u });
-			expect(screen.queryByRole("button", { name: /^Request review: #45/u })).toBeNull();
+			expect(
+				screen.queryByRole("button", { name: /^Request review Pull request 45 #45 · GitHub/u }),
+			).toBeNull();
 		});
 
 		it("says why a review was declined, and asks again on the next press", async () => {
@@ -1025,12 +1188,18 @@ describe("Your activity", () => {
 			await openWaitingWork(user);
 
 			await user.click(
-				await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT),
+				await screen.findByRole(
+					"button",
+					{ name: "Request review Pull request 27 #27 · GitHub" },
+					ROUTE_RENDER_WAIT,
+				),
 			);
 			await screen.findByText(ITEM_EVENT_REASON_SENTENCES.COOLDOWN_ACTIVE);
 			expect(screen.queryByRole("note")).toBeNull();
 
-			await user.click(screen.getByRole("button", { name: "Request review: #27" }));
+			await user.click(
+				screen.getByRole("button", { name: "Request review Pull request 27 #27 · GitHub" }),
+			);
 			await screen.findByRole("note");
 			expect(asks).toStrictEqual([
 				{ itemId: "item-pull-request-27" },
@@ -1047,11 +1216,17 @@ describe("Your activity", () => {
 			await openWaitingWork(user);
 
 			await user.click(
-				await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT),
+				await screen.findByRole(
+					"button",
+					{ name: "Request review Pull request 27 #27 · GitHub" },
+					ROUTE_RENDER_WAIT,
+				),
 			);
 			await screen.findByText("Reviews are paused.");
 
-			await user.click(screen.getByRole("button", { name: "Request review: #27" }));
+			await user.click(
+				screen.getByRole("button", { name: "Request review Pull request 27 #27 · GitHub" }),
+			);
 			await screen.findByRole("note");
 			expect(asks).toStrictEqual([
 				{ itemId: "item-pull-request-27" },
@@ -1092,16 +1267,22 @@ describe("Your activity", () => {
 				await openWaitingWork(user);
 
 				await user.click(
-					await screen.findByRole("button", { name: "Request review: #27" }, ROUTE_RENDER_WAIT),
+					await screen.findByRole(
+						"button",
+						{ name: "Request review Pull request 27 #27 · GitHub" },
+						ROUTE_RENDER_WAIT,
+					),
 				);
 				await screen.findByText(shown);
 				await waitFor(() =>
 					expect(
-						screen.getByRole<HTMLButtonElement>("button", { name: "Request review: #27" }).disabled,
+						screen.getByRole<HTMLButtonElement>("button", {
+							name: "Request review Pull request 27 #27 · GitHub",
+						}).disabled,
 					).toBe(false),
 				);
 				expect({ contexts, asks, note: screen.queryByRole("note") }).toStrictEqual({
-					contexts: [ownPullRequest.htmlUrl],
+					contexts: [ownUrl],
 					asks: [],
 					note: null,
 				});
@@ -1232,9 +1413,9 @@ async function openAdaInstead(
 	await user.keyboard("{Escape}");
 	await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 	await user.click(
-		within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Ada" }),
+		within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: /\bAda\b/u }),
 	);
-	await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("dialog", { name: /\bAda\b/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.detail).toBe("person:ada-lrz");
 }
 
@@ -1265,7 +1446,9 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/user", () => HttpResponse.json({ ...currentUser, username: "ada" })),
 			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
-			http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspaceListItem("acme"))),
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: true }),
+			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(adaMembership(role)),
 			),
@@ -1366,7 +1549,17 @@ describe("Workspace activity", () => {
 					id: "80",
 					status: "ACTIVE",
 					displayName: "Bob",
-					identities: [{ provider: "GITHUB", login: "bob", displayName: "Bob" }],
+					identities: [
+						{
+							reference: exampleWireReference({
+								provider: "GITHUB",
+								kind: "identity",
+								id: "bob",
+								nativeLabel: "bob",
+								title: "Bob",
+							}),
+						},
+					],
 				},
 			});
 		const beta = workspaceListItem("beta", { id: 2 });
@@ -1452,7 +1645,17 @@ describe("Workspace activity", () => {
 			...people,
 			people: people.people.slice(0, 1).map((entry) => ({
 				...entry,
-				person: { ...entry.person, id: 19, login: "grace", name: "Grace" },
+				person: {
+					...entry.person,
+					id: 19,
+					login: "grace",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "person",
+						id: "19",
+						title: "Grace",
+					}),
+				},
 			})),
 		};
 		const queryKey = getActivityPeopleQueryKey({
@@ -1472,12 +1675,12 @@ describe("Workspace activity", () => {
 			const warning = await within(screen.getByRole("main")).findByRole("alert");
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503]);
 			expect(screen.queryByRole("table", { name: "People" })).not.toBeNull();
-			expect(screen.queryByRole("link", { name: "Bob" })).not.toBeNull();
+			expect(screen.queryByRole("link", { name: /\bBob\b/u })).not.toBeNull();
 			await user.click(within(warning).getByRole("button", { name: "Retry" }));
 
-			await screen.findByRole("link", { name: "Grace" });
+			await screen.findByRole("link", { name: /\bGrace\b/u });
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503, 200]);
-			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+			expect(screen.queryByRole("link", { name: /\bBob\b/u })).toBeNull();
 			expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 		});
 
@@ -1492,7 +1695,7 @@ describe("Workspace activity", () => {
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 			expect(screen.queryByText(/^No activity/u)).toBeNull();
 			await user.click(within(warning).getByRole("button", { name: "Retry" }));
-			await screen.findByRole("link", { name: "Grace" });
+			await screen.findByRole("link", { name: /\bGrace\b/u });
 			expect(served.map(({ status }) => status)).toStrictEqual([503, 200]);
 		});
 
@@ -1512,12 +1715,12 @@ describe("Workspace activity", () => {
 			await refresh();
 			await screen.findByRole("button", { name: "Retry" });
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
-			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+			expect(screen.queryByRole("link", { name: /\bBob\b/u })).toBeNull();
 			await refresh();
 
-			await screen.findByRole("link", { name: "Grace" });
+			await screen.findByRole("link", { name: /\bGrace\b/u });
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 403, 503, 200]);
-			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+			expect(screen.queryByRole("link", { name: /\bBob\b/u })).toBeNull();
 		});
 
 		it("shows none of the previous workspace's people when the next workspace read fails", async () => {
@@ -1527,7 +1730,9 @@ describe("Workspace activity", () => {
 				http.get("*/workspaces", () =>
 					HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 				),
-				http.get("*/workspaces/other", () => HttpResponse.json(workspaceListItem("other"))),
+				http.get("*/workspaces/other", () =>
+					HttpResponse.json({ ...workspaceListItem("other"), hasScmIdentity: true }),
+				),
 			);
 			const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 			await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
@@ -1539,9 +1744,9 @@ describe("Workspace activity", () => {
 			const warning = await within(screen.getByRole("main")).findByRole("alert");
 
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
-			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+			expect(screen.queryByRole("link", { name: /\bBob\b/u })).toBeNull();
 			await user.click(within(warning).getByRole("button", { name: "Retry" }));
-			await screen.findByRole("link", { name: "Grace" });
+			await screen.findByRole("link", { name: /\bGrace\b/u });
 			expect(served).toStrictEqual([
 				{ path: "/workspaces/acme/activity/people", status: 200 },
 				{ path: "/workspaces/other/activity/people", status: 503 },
@@ -1658,12 +1863,36 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 			),
-			http.get("*/workspaces/other", () => HttpResponse.json(workspaceListItem("other"))),
+			http.get("*/workspaces/other", () =>
+				HttpResponse.json({ ...workspaceListItem("other"), hasScmIdentity: true }),
+			),
 			http.get("*/workspaces/other/activity/facets", ({ request }) => {
 				record(request);
 				return HttpResponse.json({
-					repositories: [{ id: 99, key: "other/api", name: "other-api" }],
-					teams: [{ id: 99, key: "other", name: "Other team" }],
+					repositories: [
+						{
+							id: 99,
+							key: "other/api",
+							reference: exampleWireReference({
+								provider: "GITHUB",
+								kind: "scm.repository",
+								id: "99",
+								title: "other/api",
+							}),
+						},
+					],
+					teams: [
+						{
+							id: 99,
+							key: "other",
+							reference: exampleWireReference({
+								provider: "GITHUB",
+								kind: "team",
+								id: "99",
+								title: "Other team",
+							}),
+						},
+					],
 				});
 			}),
 		);
@@ -1713,10 +1942,39 @@ describe("Workspace activity", () => {
 
 	describe("Timeline filter read recovery", () => {
 		const freshFacets = {
-			teams: [{ id: 30, key: "platform", name: "Platform" }],
+			teams: [
+				{
+					id: 30,
+					key: "platform",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "team",
+						id: "30",
+						title: "Platform",
+					}),
+				},
+			],
 			repositories: [
-				{ id: 30, key: "acme/platform", name: "platform" },
-				{ id: 31, key: "acme/docs", name: "docs" },
+				{
+					id: 30,
+					key: "acme/platform",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "scm.repository",
+						id: "30",
+						title: "acme/platform",
+					}),
+				},
+				{
+					id: 31,
+					key: "acme/docs",
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "scm.repository",
+						id: "31",
+						title: "acme/docs",
+					}),
+				},
 			],
 		};
 		const facetsKey = getActivityFacetsQueryKey({ path: { workspaceSlug: "acme" } });
@@ -1902,8 +2160,8 @@ describe("Workspace activity", () => {
 		await user.click(
 			await screen.findByRole("combobox", { name: "Repository" }, ROUTE_RENDER_WAIT),
 		);
-		await user.click(await screen.findByRole("option", { name: "acme/api" }));
-		await user.click(await screen.findByRole("option", { name: "acme/web" }));
+		await user.click(await screen.findByRole("option", { name: "acme/api · GitHub" }));
+		await user.click(await screen.findByRole("option", { name: "acme/web · GitHub" }));
 
 		await waitFor(() =>
 			expect(router.state.location.searchStr).toBe("?view=workspace&repo=acme/api&repo=acme/web"),
@@ -1984,7 +2242,10 @@ describe("Workspace activity", () => {
 		expect(screen.getByRole("combobox", { name: "Team" }).textContent).toBe("Core");
 		await user.click(screen.getByRole("combobox", { name: "Repository" }));
 		const options = await screen.findAllByRole("option");
-		expect(options.map((option) => option.textContent)).toStrictEqual(["acme/api", "acme/web"]);
+		expect(options.map((option) => option.textContent)).toStrictEqual([
+			"acme/api · GitHub",
+			"acme/web · GitHub",
+		]);
 		held.resolve();
 	});
 
@@ -2062,7 +2323,16 @@ describe("Workspace activity", () => {
 	it("marks retained repository counts until the newly selected range arrives", async () => {
 		const held = deferred();
 		const api = {
-			repository: { id: 1, key: "acme/api", name: "api" },
+			repository: {
+				id: 1,
+				key: "acme/api",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id: "1",
+					title: "acme/api",
+				}),
+			},
 			counts: {
 				...counts,
 				contributions: 3,
@@ -2072,7 +2342,16 @@ describe("Workspace activity", () => {
 			},
 		};
 		const web = {
-			repository: { id: 2, key: "acme/web", name: "web" },
+			repository: {
+				id: 2,
+				key: "acme/web",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id: "2",
+					title: "acme/web",
+				}),
+			},
 			counts: {
 				...counts,
 				contributions: 2,
@@ -2123,7 +2402,7 @@ describe("Workspace activity", () => {
 			expect(within(region).queryByRole("cell", { name: "3" })).toBeNull();
 			expect(within(region).queryByText("Updating repository counts…")).toBeNull();
 			within(region).getByRole("cell", { name: "7" });
-			within(region).getByRole("cell", { name: "acme/api" });
+			within(region).getByRole("cell", { name: /acme\/api/u });
 		} finally {
 			held.resolve();
 		}
@@ -2151,6 +2430,21 @@ describe("Workspace activity", () => {
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
+
+	it.each(["duplicate", "unavailable"])(
+		"does not open a person when their identity is %s",
+		async (reason) => {
+			role = "ADMIN";
+			serveAmbiguousPerson(reason);
+			renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+			const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+			await within(level).findByText("This person’s activity is unavailable");
+			expect(reads.filter((url) => /\/people\/\d+/u.test(apiPathOf(url)))).toStrictEqual([]);
+			expect(
+				within(level).queryByRole("button", { name: /^Hide|Treat as automation/u }),
+			).toBeNull();
+		},
+	);
 
 	it("says a person opened by address did nothing in the period", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:carol");
@@ -2223,7 +2517,9 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
-			http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta", { id: 2 }))),
+			http.get("*/workspaces/beta", () =>
+				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+			),
 			http.patch(
 				"*/workspaces/acme/activity/people/8/automation",
 				async ({ request }) => {
@@ -2249,7 +2545,7 @@ describe("Workspace activity", () => {
 				});
 			});
 			// Beta's Bob has the same account id, and acme's change does not hold his action.
-			const level = await screen.findByRole("dialog", { name: "Bob" }, ROUTE_RENDER_WAIT);
+			const level = await screen.findByRole("dialog", { name: /\bBob\b/u }, ROUTE_RENDER_WAIT);
 			const betaAction = await within(level).findByRole("button", { name: "Treat as automation" });
 			expect(betaAction.getAttribute("aria-disabled")).not.toBe("true");
 
@@ -2262,7 +2558,7 @@ describe("Workspace activity", () => {
 			expect(screen.queryByText(/is treated as automation/u)).toBeNull();
 			expect(router.state.location.pathname).toBe("/w/beta/work");
 			expect(router.state.location.search.detail).toBe("person:bob");
-			within(screen.getByRole("dialog", { name: "Bob" })).getByRole("button", {
+			within(screen.getByRole("dialog", { name: /\bBob\b/u })).getByRole("button", {
 				name: "Treat as automation",
 			});
 			expect(automation.map((url) => `${apiPathOf(url)}${url.search}`)).toStrictEqual([
@@ -2297,9 +2593,11 @@ describe("Workspace activity", () => {
 			await user.keyboard("{Escape}");
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await user.click(
-				within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Ada" }),
+				within(screen.getByRole("table", { name: "People" })).getByRole("link", {
+					name: /\bAda\b/u,
+				}),
 			);
-			const ada = await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
+			const ada = await screen.findByRole("dialog", { name: /\bAda\b/u }, ROUTE_RENDER_WAIT);
 			// Another account can be classified while Bob's change is out, and finishes first.
 			await user.click(await within(ada).findByRole("button", { name: "Treat as automation" }));
 			await screen.findByText("Ada is treated as automation");
@@ -2307,9 +2605,11 @@ describe("Workspace activity", () => {
 			await user.keyboard("{Escape}");
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await user.click(
-				within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Bob" }),
+				within(screen.getByRole("table", { name: "People" })).getByRole("link", {
+					name: /\bBob\b/u,
+				}),
 			);
-			const bob = await screen.findByRole("dialog", { name: "Bob" }, ROUTE_RENDER_WAIT);
+			const bob = await screen.findByRole("dialog", { name: /\bBob\b/u }, ROUTE_RENDER_WAIT);
 			expect(
 				within(bob).getByRole("button", { name: "Saving…" }).getAttribute("aria-disabled"),
 			).toBe("true");
@@ -2338,7 +2638,9 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
-			http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta", { id: 2 }))),
+			http.get("*/workspaces/beta", () =>
+				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+			),
 			http.get("*/workspaces/acme/activity/people", ({ request }) => {
 				record(request);
 				return HttpResponse.json(acmePeople);
@@ -2380,10 +2682,10 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/work"));
 			await user.click(
 				within(await screen.findByRole("table", { name: "People" })).getByRole("link", {
-					name: "Ada",
+					name: /\bAda\b/u,
 				}),
 			);
-			await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("dialog", { name: /\bAda\b/u }, ROUTE_RENDER_WAIT);
 			const bob = people.people.find(({ person }) => person.id === 8);
 			assert(bob);
 			acmePeople = {
@@ -2411,9 +2713,11 @@ describe("Workspace activity", () => {
 				expect(screen.queryByRole("heading", { name: "Automation" }), ownership).not.toBeNull(),
 			);
 			const automationList = within(screen.getByRole("region", { name: "Automation" }));
-			automationList.getByRole("link", { name: "Bob" });
+			automationList.getByRole("link", { name: /\bBob\b/u });
 			expect(
-				within(screen.getByRole("table", { name: "People" })).queryByRole("link", { name: "Bob" }),
+				within(screen.getByRole("table", { name: "People" })).queryByRole("link", {
+					name: /\bBob\b/u,
+				}),
 			).toBeNull();
 		} finally {
 			response.resolve(new HttpResponse(null, { status: 204 }));
@@ -2459,15 +2763,15 @@ describe("Workspace activity", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		const table = await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
-		await user.click(await within(table).findByRole("link", { name: "Bob" }));
+		await user.click(await within(table).findByRole("link", { name: /\bBob\b/u }));
 		await confirmHide(user);
 
 		await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Work", level: 1 })),
 		);
-		within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Ada" });
-		expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
+		within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: /\bAda\b/u });
+		expect(screen.queryByRole("link", { name: /\bBob\b/u })).toBeNull();
 	});
 
 	/** Opens Bob from his row, hides him, and closes his level before the server answers. */
@@ -2488,7 +2792,7 @@ describe("Workspace activity", () => {
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		const table = within(await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT));
-		const bob = await table.findByRole("link", { name: "Bob" });
+		const bob = await table.findByRole("link", { name: /\bBob\b/u });
 		await user.click(bob);
 		await confirmHide(user);
 		await user.keyboard("{Escape}");
@@ -2496,7 +2800,7 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(document.activeElement).toBe(bob));
 		const finish = async () => {
 			await act(async () => response.resolve());
-			await waitFor(() => expect(table.queryByRole("link", { name: "Bob" })).toBeNull());
+			await waitFor(() => expect(table.queryByRole("link", { name: /\bBob\b/u })).toBeNull());
 		};
 		return { table, finish };
 	}
@@ -2511,21 +2815,21 @@ describe("Workspace activity", () => {
 
 	it("keeps focus on the next person's link when the list reloads without the hidden person", async () => {
 		const { table, finish } = await closeDuringHide();
-		const cem = table.getByRole("link", { name: "Cem" });
+		const cem = table.getByRole("link", { name: /\bCem\b/u });
 		act(() => cem.focus());
 		await finish();
-		expect(table.getByRole("link", { name: "Cem" })).toBe(cem);
+		expect(table.getByRole("link", { name: /\bCem\b/u })).toBe(cem);
 		expect(document.activeElement).toBe(cem);
 	});
 
 	it("keeps focus on another person's link when the hidden person was the first contributor", async () => {
 		const { table, finish } = await closeDuringHide(peopleAroundNewBob);
 		table.getByRole("img", { name: "First contribution in this range" });
-		const cem = table.getByRole("link", { name: "Cem" });
+		const cem = table.getByRole("link", { name: /\bCem\b/u });
 		act(() => cem.focus());
 		await finish();
 		expect(table.queryByRole("img", { name: "First contribution in this range" })).toBeNull();
-		expect(table.getByRole("link", { name: "Cem" })).toBe(cem);
+		expect(table.getByRole("link", { name: /\bCem\b/u })).toBe(cem);
 		expect(document.activeElement).toBe(cem);
 	});
 
@@ -2680,9 +2984,11 @@ describe("Workspace activity", () => {
 			await user.keyboard("{Escape}");
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await user.click(
-				within(screen.getByRole("table", { name: "People" })).getByRole("link", { name: "Ada" }),
+				within(screen.getByRole("table", { name: "People" })).getByRole("link", {
+					name: /\bAda\b/u,
+				}),
 			);
-			await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("dialog", { name: /\bAda\b/u }, ROUTE_RENDER_WAIT);
 			expect(router.state.location.search.detail).toBe("person:ada-lrz");
 			visiblePeople = { ...people, people: people.people.filter(({ person }) => person.id !== 8) };
 			await act(async () => {
@@ -2690,7 +2996,7 @@ describe("Workspace activity", () => {
 			});
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			expect(router.state.location.search.detail).toBe("person:ada-lrz");
-			screen.getByRole("dialog", { name: "Ada" });
+			screen.getByRole("dialog", { name: /\bAda\b/u });
 			await screen.findByText("Bob is hidden from activity");
 			await user.click(screen.getByRole("button", { name: "Undo" }));
 			await waitFor(() =>
@@ -2705,7 +3011,7 @@ describe("Workspace activity", () => {
 			await user.keyboard("{Escape}");
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await within(screen.getByRole("table", { name: "People" })).findByRole("link", {
-				name: "Bob",
+				name: /\bBob\b/u,
 			});
 		} finally {
 			response.resolve(new HttpResponse(null, { status: 204 }));
@@ -2735,7 +3041,7 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			expect(screen.queryByText("Bob is hidden from activity")).toBeNull();
 			expect(router.state.location.search.detail).toBe("person:ada-lrz");
-			screen.getByRole("dialog", { name: "Ada" });
+			screen.getByRole("dialog", { name: /\bAda\b/u });
 			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true"]);
 		} finally {
 			response.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
@@ -2750,7 +3056,9 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
-			http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta", { id: 2 }))),
+			http.get("*/workspaces/beta", () =>
+				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+			),
 			http.patch(
 				"*/workspaces/acme/activity/people/8/public-visibility",
 				async ({ request }) => {
@@ -2772,7 +3080,7 @@ describe("Workspace activity", () => {
 					search: { view: "workspace", detail: ["person:bob"] },
 				});
 			});
-			const level = await screen.findByRole("dialog", { name: "Bob" }, ROUTE_RENDER_WAIT);
+			const level = await screen.findByRole("dialog", { name: /\bBob\b/u }, ROUTE_RENDER_WAIT);
 			// Beta's own Bob can be hidden while acme's request is out.
 			const betaHide = await within(level).findByRole("button", { name: "Hide from activity" });
 			expect(betaHide.getAttribute("aria-disabled")).not.toBe("true");
@@ -2808,7 +3116,9 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
-			http.get("*/workspaces/beta", () => HttpResponse.json(workspaceListItem("beta", { id: 2 }))),
+			http.get("*/workspaces/beta", () =>
+				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+			),
 			http.get("*/workspaces/beta/members/me", async () => {
 				membershipRequested = true;
 				return membership.promise;
@@ -2849,14 +3159,24 @@ describe("Workspace activity", () => {
 								id: "7",
 								status: "ACTIVE",
 								displayName: "Ada",
-								identities: [{ provider: "GITLAB", login: "ada-lrz", displayName: "Ada" }],
+								identities: [
+									{
+										reference: exampleWireReference({
+											provider: "GITLAB",
+											kind: "identity",
+											id: "ada-lrz",
+											nativeLabel: "ada-lrz",
+											title: "Ada",
+										}),
+									},
+								],
 							},
 						}),
 					),
 				);
 				await navigation;
 			});
-			await screen.findByRole("dialog", { name: "Bob" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("dialog", { name: /\bBob\b/u }, ROUTE_RENDER_WAIT);
 			expect(router.state.location.search.detail).toBe("person:bob");
 		} finally {
 			await act(async () => {
@@ -2868,7 +3188,17 @@ describe("Workspace activity", () => {
 								id: "7",
 								status: "ACTIVE",
 								displayName: "Ada",
-								identities: [{ provider: "GITLAB", login: "ada-lrz", displayName: "Ada" }],
+								identities: [
+									{
+										reference: exampleWireReference({
+											provider: "GITLAB",
+											kind: "identity",
+											id: "ada-lrz",
+											nativeLabel: "ada-lrz",
+											title: "Ada",
+										}),
+									},
+								],
 							},
 						}),
 					),
@@ -2900,7 +3230,7 @@ describe("Workspace activity", () => {
 			await screen.findByText("Bob is hidden from activity");
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			expect(router.state.location.search.detail).toBe("person:ada-lrz");
-			screen.getByRole("dialog", { name: "Ada" });
+			screen.getByRole("dialog", { name: /\bAda\b/u });
 		} finally {
 			reread.resolve(HttpResponse.json(people));
 		}
@@ -2955,7 +3285,7 @@ describe("Workspace activity", () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(level).findByRole("heading", { name: "Bob" });
+		await within(level).findByRole("heading", { name: /\bBob\b/u });
 		expect(within(level).queryByRole("button", { name: "Hide from activity" })).toBeNull();
 	});
 
@@ -2996,7 +3326,7 @@ describe("Workspace activity", () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline&detail=person:bob");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(level).findByRole("heading", { name: "Bob" });
+		await within(level).findByRole("heading", { name: /\bBob\b/u });
 		expect(within(level).queryByRole("button", { name: /automation|as a person/u })).toBeNull();
 	});
 
@@ -3004,7 +3334,7 @@ describe("Workspace activity", () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline&detail=person:bob");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(level).findByRole("heading", { name: "Bob" });
+		await within(level).findByRole("heading", { name: /\bBob\b/u });
 		expect(within(level).queryByRole("button", { name: "Treat as automation" })).toBeNull();
 	});
 
@@ -3102,3 +3432,32 @@ describe("Workspace activity", () => {
 		});
 	});
 });
+
+function serveAmbiguousPerson(reason: string) {
+	const [bob] = people.people;
+	assert(bob);
+	servePeople([
+		{
+			...people,
+			people:
+				reason === "unavailable"
+					? [{ ...bob, person: { ...bob.person, reference: { availability: "UNAVAILABLE" } } }]
+					: [
+							bob,
+							{
+								...bob,
+								person: {
+									id: 99,
+									login: "bob",
+									reference: exampleWireReference({
+										provider: "GITLAB",
+										kind: "person",
+										id: "99",
+										title: "Robert",
+									}),
+								},
+							},
+						],
+		},
+	]);
+}

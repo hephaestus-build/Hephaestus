@@ -251,3 +251,23 @@ export const SavingOpenIdConnect = meta.story({
 		await expect(await screen.findByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });
+
+export const UnrecognizedRegistration = meta.story({
+	args: {
+		editing: {
+			...editing,
+			type: "OTHER",
+			registrationId: "campus",
+			displayName: "Campus",
+			baseUrl: "https://campus.example.org",
+		},
+	},
+	play: async () => {
+		await expectSettledVisible(await screen.findByText("Edit sign-in provider"));
+		const type = screen.getByRole("combobox", { name: "Provider type" });
+		await expect(type).toBeDisabled();
+		await expect(type).toHaveTextContent("Another provider");
+		await expect(screen.queryByLabelText("Instance base URL")).toBeNull();
+		await expect(screen.getByLabelText("Provider URL")).toHaveValue("https://campus.example.org");
+	},
+});

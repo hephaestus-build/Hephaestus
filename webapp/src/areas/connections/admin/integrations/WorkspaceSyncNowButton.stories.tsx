@@ -165,3 +165,14 @@ export const StoppingRecoveryPending = meta.story({
 		);
 	},
 });
+
+export const Queued = meta.story({
+	args: { activeJob: { ...runningJob, status: "PENDING" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Queued" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		canvas.getByText("Reconciliation queued");
+	},
+});

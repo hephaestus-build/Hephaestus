@@ -8,6 +8,7 @@ import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { loginProvider } from "@/integrations/login";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
@@ -76,7 +77,7 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	// A signed-out sign-in through single sign-on creates a new account, and accounts are never joined by
 	// email, so a person who already has one connects it from Settings instead.
 	const singleSignOn = oauthProviders.filter(
-		(provider) => provider.providerType?.toUpperCase() === "OIDC",
+		(provider) => loginProvider(provider.providerType).issuer,
 	);
 	const otherWayIn = oauthProviders.length > singleSignOn.length;
 	return (

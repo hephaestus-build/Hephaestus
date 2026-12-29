@@ -69,7 +69,7 @@ export default function CommandPaletteContainer({
 	const workspaceSlug = chromeWorkspace?.workspaceSlug ?? "";
 	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
-	const providerType = chromeWorkspace?.providerType;
+	const hasCode = chromeWorkspace?.sites.some((site) => site.availability === "AVAILABLE") === true;
 
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
@@ -84,7 +84,7 @@ export default function CommandPaletteContainer({
 	});
 	const repositories = useQuery({
 		...getRepositoriesToMonitorOptions(path),
-		enabled: open && workspaceAdmin && (providerType === "GITHUB" || providerType === "GITLAB"),
+		enabled: open && workspaceAdmin && hasCode,
 	});
 
 	const named =
@@ -102,12 +102,12 @@ export default function CommandPaletteContainer({
 						name: currentVersion.name ?? slug,
 						level: practiceFormLevel(slug),
 					})),
-					repositories: repositories.data,
+					repositories: hasCode ? repositories.data : undefined,
 				});
 	const failed: DataPageGroup[] = [
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
-		...(repositories.isError ? (["Repositories"] as const) : []),
+		...(hasCode && repositories.isError ? (["Repositories"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.

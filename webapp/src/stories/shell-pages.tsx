@@ -1,6 +1,7 @@
 import { Link, linkOptions, useLocation, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
@@ -44,7 +45,7 @@ export const ORBIT = {
 	workspaceAddress: "https://hephaestus.example/w/orbit",
 	id: 1,
 	status: "ACTIVE",
-	providerType: "GITHUB",
+	sites: [exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" })],
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
 	publishesPublicActivity: false,
@@ -69,7 +70,7 @@ export interface ShellExampleProps {
 	workspacesLoading?: boolean;
 	workspaceCreation?: WorkspaceCreation;
 	/** The workspace that an instance admin looks after without being a member. */
-	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType" | "workspaceSlug">;
+	administrationWorkspace?: Pick<Workspace, "displayName" | "workspaceSlug">;
 	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending: boolean };
 	/** The sidebar starts folded, as for a reader who folded it. */
 	startsFolded?: boolean;
@@ -185,7 +186,7 @@ export function ShellExample({
 					account={
 						<AccountMenu
 							ref={narrow ? undefined : menuButton}
-							name={ada.name}
+							name={ada.reference.title}
 							username={ada.login}
 							email="ada@example.org"
 							workspaceSlug={slug}
@@ -358,11 +359,10 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	return (
 		<PageSectionContext value={{ title, tabs }}>
 			<ActivityPage
-				providerType="GITHUB"
-				account={{ status: "ready", login: ada.login }}
+				account={{ status: "ready" }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}
-				openWork={{ status: "ready", openWork: OPEN_WORK, login: ada.login }}
+				openWork={{ status: "ready", openWork: OPEN_WORK }}
 				overview={readyOverview(OVERVIEW)}
 				timeline={{
 					status: "ready",

@@ -54,7 +54,7 @@ export const OneTeam = meta.story({
 	},
 });
 
-/** Before the teams arrive, the address's slug stands in for the name, and no search claims a miss. */
+/** Before the teams arrive, no search claims a miss. */
 export const Loading = meta.story({
 	args: { teams: undefined, value: "payments" },
 	play: async ({ canvas, userEvent }) => {

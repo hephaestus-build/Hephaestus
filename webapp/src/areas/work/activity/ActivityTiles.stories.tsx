@@ -10,7 +10,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { weekStarts } from "./activity-tally";
@@ -29,7 +29,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		state: readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY),
-		providerType: "GITHUB",
 	},
 });
 
@@ -50,15 +49,15 @@ function peakLabels(tile: HTMLElement): string[] {
 const MONTH_WEEKS = weekStarts(spanOf("30d").from, spanOf("30d").to).length;
 
 /**
- * A reviewer's month: 1 issue, 3 merged, 12 pull requests reviewed and 142 comments, set against
+ * A reviewer's month: 1 issue, 3 merged, 12 code changes reviewed and 142 comments, set against
  * the month before.
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Pull requests/u });
+		const pullRequests = canvas.getByRole("link", { name: /^Code changes/u });
 		await expect(within(pullRequests).getByText("2 more than the previous 30 days")).toBeVisible();
 		await expect(pullRequests).toHaveAccessibleDescription(
-			/^3 pull requests merged\. Busiest week .+\. 2 more than the previous 30 days$/u,
+			/^3 code changes merged\. Busiest week .+\. 2 more than the previous 30 days$/u,
 		);
 		const reviews = canvas.getByRole("link", { name: /^Reviews/u });
 		await expect(within(reviews).getByText("3 fewer than the previous 30 days")).toBeVisible();
@@ -80,7 +79,7 @@ export const Default = meta.story({
 export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
 	play: async ({ canvas }) => {
-		const pullRequests = canvas.getByRole("link", { name: /^Pull requests\s*3\s*merged/u });
+		const pullRequests = canvas.getByRole("link", { name: /^Code changes\s*3\s*merged/u });
 		await expect(peakLabels(pullRequests)).toStrictEqual(["2"]);
 		await expect(columns(pullRequests)).toBe(MONTH_WEEKS);
 		// With no month before to set it against, the tile makes no comparison.
@@ -104,7 +103,7 @@ export const TwelveMonths = meta.story({
 	args: { state: readyOverview(YEAR_OVERVIEW, "1y") },
 	play: async ({ canvas }) => {
 		const comments = canvas.getByRole("link", { name: /^Comments/u });
-		await expect(comments).toHaveAccessibleDescription(/^1692 comments\. Busiest week .+, \d+$/u);
+		await expect(comments).toHaveAccessibleDescription(/^1,692 comments\. Busiest week .+, \d+$/u);
 		await expect(columns(comments)).toBe(weekStarts(spanOf("1y").from, spanOf("1y").to).length);
 		// The frame starts with its year and, like every preset, ends now.
 		await expect(within(comments).getByText(/^\d+ \p{L}+ \d{4}$/u)).toBeVisible();
@@ -112,21 +111,7 @@ export const TwelveMonths = meta.story({
 	},
 });
 
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Merge requests\s*3\s*merged/u })).toBeVisible();
-	},
-});
-
 export const Dark = meta.story({ globals: { theme: "dark" } });
-
-export const DarkGitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
 
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },

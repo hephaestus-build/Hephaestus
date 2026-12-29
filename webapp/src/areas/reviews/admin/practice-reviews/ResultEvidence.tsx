@@ -179,7 +179,9 @@ function CitationQuote({
 					</p>
 				</CodeBlockFooter>
 			) : (
-				<CodeBlockContent wrap>{quote}</CodeBlockContent>
+				<CodeBlockContent data-agent-hidden wrap>
+					{quote}
+				</CodeBlockContent>
 			)}
 			{hasText(citation.commit) && (
 				<CodeBlockFooter>

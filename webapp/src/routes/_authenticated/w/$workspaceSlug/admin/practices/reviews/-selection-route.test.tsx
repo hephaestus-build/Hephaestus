@@ -96,7 +96,7 @@ describe("the selection across practice review tabs", () => {
 
 		const toggle = await screen.findByRole(
 			"button",
-			{ name: /^Track review of #1423, .+\d:\d{2}/u },
+			{ name: /^Track review of Hephaestus#1423, .+\d:\d{2}/u },
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(toggle);
@@ -106,7 +106,7 @@ describe("the selection across practice review tabs", () => {
 		);
 		expect(router.state.location.search).not.toHaveProperty("detail");
 		const bar = await selectionBar();
-		await within(bar).findByText(/^Review of #1423 · /u);
+		await within(bar).findByText(/^Review of Hephaestus#1423 · /u);
 		const navigation = screen.getByRole("navigation", { name: "Reviews" });
 		for (const tab of ["Overview", "Observations", "Problems"]) {
 			expect(
@@ -123,10 +123,12 @@ describe("the selection across practice review tabs", () => {
 		const urls = recordRequests();
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/feedback?reviewId=${REVIEW}`);
 
-		await screen.findByText(/^Review: #1423 · /u, {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(/^Review: Hephaestus#1423 · /u, {}, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(urls.feedback.at(-1)?.searchParams.get("reviewId")).toBe(REVIEW));
 		expect(screen.queryByRole("group", { name: "Selection" })).toBeNull();
-		await userEvent.click(screen.getByRole("button", { name: /^Clear review filter \(#1423/u }));
+		await userEvent.click(
+			screen.getByRole("button", { name: /^Clear review filter \(Hephaestus#1423/u }),
+		);
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("reviewId"));
 	});
 
@@ -172,7 +174,9 @@ describe("the selection across practice review tabs", () => {
 
 		const bar = await selectionBar();
 		await userEvent.click(
-			await within(bar).findByRole("button", { name: /^Stop tracking \(Review of #1423/u }),
+			await within(bar).findByRole("button", {
+				name: /^Stop tracking \(Review of Hephaestus#1423/u,
+			}),
 		);
 
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("reviewId"));

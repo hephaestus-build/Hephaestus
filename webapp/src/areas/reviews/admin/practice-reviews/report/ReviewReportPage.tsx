@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import type {
 	ProblemBaselineState,
@@ -47,7 +50,6 @@ import type { PagedListState, RefreshFailure } from "@/runtime/tanstack-query/in
 import {
 	countedNothing,
 	knownReasonSentence,
-	repositoryName,
 	type ReportProgress,
 	reportProgress,
 	shortVersion,
@@ -128,7 +130,7 @@ export function ReviewReportPage({
 						Back to the review
 					</PageBackLink>
 				}
-				title={review === undefined ? "Review report" : repositoryName(review.item)}
+				title={review === undefined ? "Review report" : refText(review.item.reference, "placed")}
 				status={
 					review !== undefined && (
 						<StatusBadge
@@ -210,6 +212,9 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 	const { itemVersion } = review;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+			{isAvailableReference(review.item.reference) && (
+				<ItemReference to={review.item.reference} level="short" />
+			)}
 			{report !== undefined && itemVersion !== null && (
 				<span>
 					{report.ref}

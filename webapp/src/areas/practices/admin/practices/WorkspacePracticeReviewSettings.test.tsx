@@ -3,7 +3,8 @@ import { useState } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
 import type { ModelAssignment, ReviewSettings as Settings } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
-import { reviewSettings } from "./review/fixtures";
+
+import { repository, reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
 
 const readyBinding: ModelAssignment = {
@@ -18,8 +19,8 @@ const settings = reviewSettings();
 const repositories = {
 	status: "ready" as const,
 	options: [
-		{ itemId: "101", name: "acme/widgets" },
-		{ itemId: "102", name: "acme/gadgets" },
+		repository("101", "acme/widgets", "GITHUB"),
+		repository("102", "acme/gadgets", "GITHUB"),
 	],
 };
 const people = {

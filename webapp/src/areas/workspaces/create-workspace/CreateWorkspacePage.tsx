@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { type BrandIcon, GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -10,6 +9,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { workspaceCreation } from "@/integrations/setup";
 import type { PanelState } from "@/lib/panel-state";
 
 import { Button } from "@/components/ui/button";
@@ -17,25 +17,7 @@ import { WorkspaceDetailsFields } from "./ConfigureWorkspaceStep";
 import { ProviderChoiceSkeleton } from "./CreateWorkspaceSkeletons";
 import { workspaceDetailsSchema, type WorkspaceDetailsData } from "./schemas";
 
-export type WorkspaceProvider = "github" | "gitlab";
-
-const PROVIDERS = {
-	github: {
-		name: "GitHub",
-		description: "Install the Hephaestus GitHub App and choose which repositories to monitor.",
-		icon: GitHubIcon,
-		to: "/workspaces/new/github",
-	},
-	gitlab: {
-		name: "GitLab",
-		description: "Connect with an access token and select a group to monitor.",
-		icon: GitLabIcon,
-		to: "/workspaces/new/gitlab",
-	},
-} as const satisfies Record<
-	WorkspaceProvider,
-	{ name: string; description: string; icon: BrandIcon; to: string }
->;
+export type WorkspaceProvider = keyof typeof workspaceCreation;
 
 export interface CreateWorkspacePageProps {
 	/** An instance admin must set up the workspace if the reader cannot create one. */
@@ -82,7 +64,11 @@ export function CreateWorkspacePage({
 			{providers && providers.length > 0 && (
 				<div className="grid gap-4 sm:grid-cols-2">
 					{providers.map((provider) => {
-						const { name, description, icon: Icon, to } = PROVIDERS[provider];
+						const {
+							source: { name, mark: Icon },
+							description,
+							to,
+						} = workspaceCreation[provider];
 						return (
 							<Card
 								key={provider}
@@ -94,7 +80,7 @@ export function CreateWorkspacePage({
 									<CardTitle
 										render={
 											<h2 className="flex items-center gap-2">
-												<Icon className="size-6" aria-hidden />
+												{Icon && <Icon size={24} aria-hidden />}
 												Start with {name}
 											</h2>
 										}

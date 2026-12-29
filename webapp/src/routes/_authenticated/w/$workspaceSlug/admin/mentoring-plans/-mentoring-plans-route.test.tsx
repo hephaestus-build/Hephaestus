@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type {
 	MentoringPlan,
@@ -71,7 +72,16 @@ function serve(plan: MentoringPlan, check: Held["check"] = () => []): Held {
 							// Alan has not signed in yet, and a plan can still name him.
 							status: index === 0 ? "ACTIVE" : "UNCLAIMED",
 							displayName,
-							identities: [{ provider: "GITHUB", login: displayName.slice(0, 3).toLowerCase() }],
+							identities: [
+								{
+									reference: exampleWireReference({
+										provider: "GITHUB",
+										kind: "identity",
+										id: String(index + 1),
+										nativeLabel: displayName.slice(0, 3).toLowerCase(),
+									}),
+								},
+							],
 						},
 					}),
 				),

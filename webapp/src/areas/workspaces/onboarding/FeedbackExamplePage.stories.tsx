@@ -10,7 +10,7 @@ import { STORY_NOW } from "@/stories/story-clock";
 import { feedbackExample } from "./feedback-example";
 import { FeedbackExamplePage, type FeedbackExampleView } from "./FeedbackExamplePage";
 
-const EXAMPLE = feedbackExample(new Date(STORY_NOW), "GITHUB");
+const EXAMPLE = feedbackExample(new Date(STORY_NOW));
 
 /**
  * A made-up piece of feedback that a new member follows before their own first review: the card, the

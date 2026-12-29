@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { ItemRef, ProfileReview, ResultList } from "@/api/types.gen";
+import type { ProfileReview, ResultList } from "@/api/types.gen";
 import { Timeline } from "@/components/ui/timeline";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
@@ -25,7 +26,7 @@ function Answerable(props: ComponentProps<typeof ReviewCard>) {
 	return <ReviewCard {...props} renderFeedback={ownFeedbackRows(responses)} />;
 }
 
-const pullRequest902: ItemRef = pullRequest(902);
+const pullRequest902 = pullRequest(902);
 const REVIEW = "00000000-0000-0000-0000-000000000101";
 
 function met(id: string, practiceSlug: string, practiceName: string, summary: string): ResultList {
@@ -78,9 +79,9 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^#902/u })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /#902/u })).toHaveAttribute(
 			"href",
-			pullRequest902.url,
+			pullRequest902.reference.url,
 		);
 		const rows = canvas.getAllByRole("button", { expanded: true });
 		await expect(rows[0]).toHaveTextContent("A linked page still uses the old component name");
@@ -129,10 +130,13 @@ export const SlackConversation = meta.story({
 					...pullRequest902,
 					id: "3001",
 					kind: "chat.thread",
-					provider: "SLACK",
-					label: "#backend-guild",
-					container: undefined,
-					url: "https://example.slack.com/archives/C01/p1700000000",
+					reference: exampleReference({
+						id: "#backend-guild",
+						provider: "SLACK",
+						kind: "chat.thread",
+						nativeLabel: "#backend-guild",
+						url: "https://example.slack.com/archives/C01/p1700000000",
+					}),
 				},
 				daysBefore(2),
 			),
@@ -150,10 +154,13 @@ export const OutlineDocument = meta.story({
 					...pullRequest902,
 					id: "4077",
 					kind: "docs.document",
-					provider: "OUTLINE",
-					label: "Runbook: rotating the signing key",
-					container: undefined,
-					url: "https://outline.example.com/doc/runbook-rotating-the-signing-key",
+					reference: exampleReference({
+						id: "Runbook: rotating the signing key",
+						provider: "OUTLINE",
+						kind: "docs.document",
+						nativeLabel: "Runbook: rotating the signing key",
+						url: "https://outline.example.com/doc/runbook-rotating-the-signing-key",
+					}),
 				},
 				daysBefore(2),
 			),
@@ -170,10 +177,19 @@ export const GitLabMergeRequest = meta.story({
 				{
 					...pullRequest902,
 					id: "1128",
-					provider: "GITLAB",
-					label: "!128",
-					container: "aet/hephaestus",
-					url: "https://gitlab.example.com/aet/hephaestus/-/merge_requests/128",
+					reference: exampleReference({
+						id: "!128",
+						provider: "GITLAB",
+						kind: "scm.pull_request",
+						nativeLabel: "!128",
+						url: "https://gitlab.example.com/aet/hephaestus/-/merge_requests/128",
+						place: exampleReference({
+							provider: "GITLAB",
+							id: "aet/hephaestus",
+							kind: "scm.repository",
+							path: "aet/hephaestus",
+						}),
+					}),
 				},
 				daysBefore(2),
 			),
@@ -187,7 +203,10 @@ export const WithoutALink = meta.story({
 			...review,
 			review: reviewRef(
 				"00000000-0000-0000-0000-000000000204",
-				{ ...pullRequest902, url: undefined, container: undefined },
+				{
+					...pullRequest902,
+					reference: { ...pullRequest902.reference, url: undefined, place: undefined },
+				},
 				daysBefore(2),
 			),
 			feedback: [ownFeedback(detailFeedback.id)],
@@ -215,7 +234,7 @@ export const OneResult = meta.story({
 		await expect(rows?.parentElement?.firstElementChild).toBe(rows);
 
 		const summary = canvas.getByText("The refactor and the fix arrived together");
-		const item = canvas.getByRole("link", { name: /^#902/u });
+		const item = canvas.getByRole("link", { name: /#902/u });
 		await expect(resultRow).toContainElement(summary);
 		await expect(resultRow).toContainElement(item);
 		await expect(canvas.getByText("HephaestusTest/practice-validation")).toBeVisible();
@@ -286,9 +305,19 @@ export const MobileReflow = meta.story({
 				{
 					...pullRequest902,
 					kind: "docs.document",
-					label:
-						"Split the practice catalog loader per workspace and move the seeding behind a flag",
-					container: "ls1intum/hephaestus-practice-validation-fixtures",
+					reference: exampleReference({
+						id: "17",
+						provider: "OUTLINE",
+						kind: "docs.document",
+						title:
+							"Split the practice catalog loader per workspace and move the seeding behind a flag",
+						place: exampleReference({
+							id: "fixtures",
+							kind: "docs.collection",
+							provider: "OUTLINE",
+							title: "Hephaestus practice validation fixtures",
+						}),
+					}),
 				},
 				daysBefore(2),
 			),

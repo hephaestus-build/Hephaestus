@@ -1,5 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { WorkOption } from "@/api/types.gen";
+import { WorkOptionsContext } from "@/lib/work-options";
 
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 
@@ -12,6 +14,33 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story();
+
+const proposal = {
+	provider: "WRITING",
+	kind: "docs.proposal",
+	name: { one: "proposal", many: "proposals" },
+	group: "Documents",
+	part: { one: "section", many: "sections" },
+	roles: [],
+	events: [],
+	sources: [],
+	peopleRoles: [],
+	onWork: [],
+} satisfies WorkOption;
+
+export const NamedByTheSource = meta.story({
+	args: { itemKind: proposal.kind },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[proposal]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Proposal")).toBeVisible();
+	},
+});
 
 export const EveryKind = meta.story({
 	render: () => (

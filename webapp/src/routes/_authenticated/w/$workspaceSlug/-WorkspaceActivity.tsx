@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
+import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
@@ -46,7 +48,6 @@ import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -80,7 +81,6 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const providerType = toScmProviderType(workspace?.providerType);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
@@ -98,9 +98,11 @@ export function WorkspaceActivity() {
 	const targets = detailStack.map(({ target }) => target);
 	const login = targets.find((target) => target.kind === "person")?.login;
 	const category = targets.find((target) => target.kind === "activity")?.category;
-	const person: ActivityPerson | undefined = ready
-		? [...ready.people, ...ready.automation].find((candidate) => candidate.person.login === login)
-		: undefined;
+	const candidates = ready ? [...ready.people, ...ready.automation] : [];
+	// A login in a shared address can name people on different servers.
+	const matches =
+		login === undefined ? [] : candidates.filter((candidate) => candidate.person.login === login);
+	const person = requestedPerson(matches);
 
 	// A copy is headed by whose work it lists: the team, the workspace, or the person opened.
 	const timeline = useActivityWork({
@@ -108,27 +110,22 @@ export function WorkspaceActivity() {
 		workspace: true,
 		copy: {
 			title: workspaceWorkTitle(search.team, facets.data?.teams, workspace?.displayName),
-			providerType,
 			people: true,
 		},
 	});
 	// In the page's scope, so a person's level counts what their row counts.
 	const personScope = { ...scope, userId: person?.person.id, enabled: person !== undefined };
-	const personName = person?.person.name ?? login;
+	const personName = activityPersonName(person?.person);
 	const overview = useActivityPerson(personScope);
 	const workLog = useActivityWork({
 		...personScope,
-		copy: { title: workLogTitle(personName), providerType, people: false },
+		copy: { title: workLogTitle(personName), people: false },
 	});
 	const categoryWorkLog = useActivityWork({
 		...personScope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
 		copy: {
-			title: workLogTitle(
-				category && ACTIVITY_CATEGORY_DEFS[category].label(providerType),
-				personName,
-			),
-			providerType,
+			title: workLogTitle(category && ACTIVITY_CATEGORY_DEFS[category].label, personName),
 			people: false,
 		},
 		enabled: personScope.enabled && category !== undefined,
@@ -141,13 +138,12 @@ export function WorkspaceActivity() {
 		...filedUnder(automationKey, updateActivityAutomationMutation()),
 		// Runs as the change is submitted, so the name is the account's as the page listed it then.
 		onMutate: ({ path: { userId } }) => ({
-			name: ready
-				? [...ready.people, ...ready.automation].find((candidate) => candidate.person.id === userId)
-						?.person.name
-				: undefined,
+			name: activityPersonName(
+				candidates.find((candidate) => candidate.person.id === userId)?.person,
+			),
 		}),
 		onSuccess: async (_data, { path, query }, subject) => {
-			const name = subject.name ?? "The account";
+			const { name } = subject;
 			toast.success(
 				query.treatAsAutomation ? `${name} is treated as automation` : `${name} counts as a person`,
 				{ description: inWorkspace(path.workspaceSlug) },
@@ -261,7 +257,7 @@ export function WorkspaceActivity() {
 		person?.kind === "PERSON" &&
 		members.data?.some((member) => member.id === person.person.id) === false ? (
 			<HidePersonAction
-				name={person.person.name}
+				name={personName}
 				// Busy only for this person here: a change for someone else does not hold their action.
 				pending={
 					hiding.isPending &&
@@ -274,7 +270,7 @@ export function WorkspaceActivity() {
 							path: { workspaceSlug, userId: person.person.id },
 							query: { hidden: true },
 						},
-						subject: { login: person.person.login, name: person.person.name },
+						subject: { login: person.person.login, name: personName },
 					})
 				}
 			/>
@@ -291,7 +287,6 @@ export function WorkspaceActivity() {
 				syncing={syncing}
 				view={search.list}
 				onViewChange={(list) => setView({ list })}
-				providerType={providerType}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
 				team={search.team}
@@ -312,17 +307,16 @@ export function WorkspaceActivity() {
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}
 				pageLabel={entryLabel("workspace-activity")}
-				providerType={providerType}
 				period={period}
 				owner={{
-					login,
 					user: person?.person,
 					// Only the people of this period say who is not among them.
 					absent:
 						people.status === "ready" &&
 						!people.stale &&
 						login !== undefined &&
-						person === undefined,
+						person === undefined &&
+						(matches.length > 0 ? "unavailable" : true),
 					// Without the people, nothing says whose activity the levels would read.
 					overview: people.status === "error" ? people : overview,
 					workLog: people.status === "error" ? people : workLog,
@@ -340,8 +334,10 @@ function workspaceWorkTitle(
 	teams: ActivityTeam[] | undefined,
 	workspaceName: string | undefined,
 ): string {
-	const teamName = teamPaths(teams ?? []).find(({ key }) => key === team)?.label;
-	return workLogTitle(teamName ?? team ?? workspaceName ?? "Activity");
+	if (team !== undefined) {
+		return teamPaths(teams ?? []).find(({ key }) => key === team)?.label ?? "Team activity";
+	}
+	return workspaceName ?? "Activity";
 }
 
 /** Which workspace a notification is about, since the admin may be looking at another one by then. */
@@ -354,4 +350,10 @@ function automationLabel(kind: ActivityPerson["kind"], pending: boolean): string
 		return "Saving…";
 	}
 	return kind === "AUTOMATION" ? "Count as a person" : "Treat as automation";
+}
+
+function requestedPerson(matches: readonly ActivityPerson[]) {
+	return matches.length === 1 && isVisibleReference(matches[0]?.person.reference)
+		? matches[0]
+		: undefined;
 }

@@ -46,10 +46,10 @@ describe("weeksSummary", () => {
 	it("says the total and the busiest week in numbers, the earliest on a tie", () => {
 		expect(
 			weeksSummary({ tally, weeks }, span, (counted) => counted.pullRequestsReviewed, {
-				one: "pull request reviewed",
-				many: "pull requests reviewed",
+				one: "code change reviewed",
+				many: "code changes reviewed",
 			}),
-		).toMatch(/^6 pull requests reviewed\. Busiest week 14\s*–\s*20 September 2026 \(UTC\), 3$/u);
+		).toMatch(/^6 code changes reviewed\. Busiest week 14\s*–\s*20 September 2026 \(UTC\), 3$/u);
 	});
 
 	it("names no busiest week when nothing happened", () => {

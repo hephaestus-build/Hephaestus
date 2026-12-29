@@ -54,7 +54,9 @@ const shape = (rows: ReturnType<typeof timelineRows>) =>
 					row.outcome
 						? `${row.outcome.status}${row.outcome.error === undefined ? "" : ` ${row.outcome.error}`}`
 						: "",
-					row.notFullyInSlack === true ? "not fully in Slack" : "",
+					row.incompleteDestination === undefined
+						? ""
+						: `not fully in ${row.incompleteDestination}`,
 				]
 					.filter(Boolean)
 					.join(" ");

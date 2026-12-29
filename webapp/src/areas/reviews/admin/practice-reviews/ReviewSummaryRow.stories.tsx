@@ -71,12 +71,12 @@ export const Complete = meta.story({
 		canvas.getByText("Event");
 		await expect(canvas.queryByText("Failed")).toBeNull();
 		await expect(
-			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),
+			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of Hephaestus#1423,/u })),
 		).toEqual([`review:${completed.id}`]);
 	},
 });
 
-/** A board review names the kind of work only, and shows none of its observations. */
+/** A withheld review reveals neither the work nor its observations. */
 export const BoardReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
 	play: async ({ canvas }) => {
@@ -84,7 +84,9 @@ export const BoardReview = meta.story({
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
 		const day = utcDayOf(completed.createdAt);
-		canvas.getByRole("link", { name: `Open review of Captured board, ${formatCalendarDate(day)}` });
+		canvas.getByRole("link", {
+			name: `Open review of Work unavailable, ${formatCalendarDate(day)}`,
+		});
 		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
 });
@@ -195,8 +197,8 @@ export const PartialScan = meta.story({
 });
 
 async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
-	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
-	const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
+	const link = canvas.getByRole("link", { name: /^Open review of Hephaestus#1423,/u });
+	const trace = canvas.getByRole("link", { name: /^Trace review of Hephaestus#1423,/u });
 	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 		link.getBoundingClientRect().top,
 	);

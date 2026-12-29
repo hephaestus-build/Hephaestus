@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
 import type { GitHubInstallation } from "@/api/types.gen";
-import { GitHubIcon } from "@/components/icons/brand";
+import { setupSource } from "@/areas/connections/lib/settings";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,8 @@ export interface AdminGitHubInstallationsTableProps {
 	onAdopt: (installation: GitHubInstallation) => void;
 	onDecline: (installation: GitHubInstallation) => void;
 }
+
+const GitHubIcon = setupSource("GITHUB").mark;
 
 type InstallationStatus = GitHubInstallation["status"];
 
@@ -181,7 +183,10 @@ export function AdminGitHubInstallationsTable({
 		return (
 			<>
 				{refreshAlert}
-				<EmptyState icon={<GitHubIcon aria-hidden />} title="No GitHub App installations yet" />
+				<EmptyState
+					icon={GitHubIcon && <GitHubIcon aria-hidden />}
+					title="No GitHub App installations yet"
+				/>
 			</>
 		);
 	}

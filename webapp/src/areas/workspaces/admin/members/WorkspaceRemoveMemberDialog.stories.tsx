@@ -28,7 +28,7 @@ const meta = preview.meta({
 		</DialogExample>
 	),
 	parameters: { docs: isolatedDocs, layout: "centered" },
-	args: { member: bob ?? null, onConfirm: fn(), onClose: fn() },
+	args: { hasRoster: false, member: bob ?? null, onConfirm: fn(), onClose: fn() },
 });
 
 /** The dialog names the member and says what they lose, what stays, and how to undo it. */
@@ -45,13 +45,13 @@ export const Confirming = meta.story({
 	},
 });
 
-/** Where GitHub or GitLab adds members, the dialog warns that the next sync adds back a person it still lists. */
+/** A connected roster can add a member back at the next sync. */
 export const MembersFromAProvider = meta.story({
-	args: { providerLabel: "GitHub" },
+	args: { hasRoster: true },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(dialog).toHaveAccessibleDescription(
-			/If they are still a member in GitHub, the next sync adds them back\.$/u,
+			/If a connected roster includes this person, the next sync can add them again\.$/u,
 		);
 	},
 });

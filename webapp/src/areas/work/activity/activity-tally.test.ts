@@ -102,7 +102,7 @@ describe("overviewOf", () => {
 			const detail: ActivityPersonDetail = {
 				from: monday,
 				to: new Date("2026-09-28T00:00:00Z"),
-				person: { id: 1, login: "ada", name: "Ada", avatarUrl: "", htmlUrl: "" },
+				person: { id: 1, login: "ada", reference: { availability: "UNAVAILABLE" } },
 				kind: "PERSON",
 				counts: { ...zero, contributions: 1 },
 				breakdown: none,
@@ -171,7 +171,7 @@ describe("overviewOf", () => {
 			const detail = {
 				from: new Date(from),
 				to: new Date(to),
-				person: { id: 1, login: "synthetic", name: "Synthetic", avatarUrl: "", htmlUrl: "" },
+				person: { id: 1, login: "synthetic", reference: { availability: "UNAVAILABLE" } },
 				kind: "PERSON",
 				counts: { ...zero, contributions: 3, pullRequestsOpened: 3 },
 				breakdown: none,
@@ -190,6 +190,7 @@ describe("overviewOf", () => {
 				repositories: [],
 			} satisfies ActivityPersonDetail;
 			const overview = overviewOf(detail);
+			expect(overview.userId).toBe(detail.person.id);
 			const rows = contributionWeekRows(
 				detail.weeks.map((w) => ({ start: w.start, contributions: w.counts.contributions })),
 				detail,

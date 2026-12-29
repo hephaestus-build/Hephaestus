@@ -2,14 +2,15 @@ import { ArrowRightIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { Sentence } from "@/integrations/items/sentence";
 
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import { feedbackLocationSentence } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -134,27 +135,12 @@ function DayTime({ at, from }: { at: Date; from?: Date | null }) {
 	);
 }
 
-export const PROVIDER_NAMES = {
-	GITHUB: "GitHub",
-	GITLAB: "GitLab",
-	SLACK: "Slack",
-	OUTLINE: "Outline",
-	FIGMA: "Figma",
-} satisfies Record<string, string>;
-
 function ItemFacts({ item }: { item: ItemRef }) {
-	if (!hasText(item.url) && item.removedAt === undefined) {
-		return null;
-	}
 	return (
 		<DescriptionList variant="compact" size="sm">
-			{hasText(item.url) && (
-				<DescriptionListRow label="Link">
-					<InlineLink external href={item.url} tone="prose">
-						{`Open on ${item.provider === undefined ? "its site" : definitionFor(PROVIDER_NAMES, item.provider, "its site")}`}
-					</InlineLink>
-				</DescriptionListRow>
-			)}
+			<DescriptionListRow label="Work">
+				<ItemReference to={item.reference} level="rich" />
+			</DescriptionListRow>
 			{item.removedAt !== undefined && (
 				<DescriptionListRow label="Removed">
 					<DayTime at={item.removedAt} />
@@ -259,9 +245,11 @@ function FeedbackFacts({
 	return (
 		<DescriptionList variant="compact" size="sm">
 			<DescriptionListRow label="Destination">
-				{location === undefined
-					? UNKNOWN_STATUS_DEF.label
-					: feedbackLocationSentence(location, item ?? null)}
+				{location === undefined ? (
+					UNKNOWN_STATUS_DEF.label
+				) : (
+					<Sentence parts={feedbackLocationSentence(location, item ?? null)} interactive={false} />
+				)}
 			</DescriptionListRow>
 			{!told && (
 				<DescriptionListRow label="Outcome">{outcomeText(feedback, lineage)}</DescriptionListRow>

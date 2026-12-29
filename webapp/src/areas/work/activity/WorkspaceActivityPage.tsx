@@ -7,7 +7,8 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { capitalise } from "@/lib/text";
+import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -36,7 +37,6 @@ export interface WorkspaceActivityPageProps {
 	syncing?: boolean;
 	view: WorkspaceActivityView;
 	onViewChange: (view: WorkspaceActivityView) => void;
-	providerType: ProviderType;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
 	/** The team's slug; undefined is everyone. */
@@ -65,7 +65,6 @@ export function WorkspaceActivityPage({
 	syncing,
 	view,
 	onViewChange,
-	providerType,
 	period,
 	onPeriodChange,
 	team,
@@ -81,16 +80,15 @@ export function WorkspaceActivityPage({
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
-	// Unknown URL keys stay available so a repository filter can always be cleared.
-	const repositoryKeys = [
-		...new Set([...(facets?.repositories ?? []).map(({ key }) => key), ...repo]),
-	];
+	const repositories = facets?.repositories ?? [];
+	const noun = repositoryNoun(repositories);
+	const options = repositoryOptions(repositories, repo);
 	return (
 		<PageLayout>
 			<PageHeader
 				headingId={headingId}
 				title={PAGE_LABELS["workspace-activity"]}
-				description={ready && coverageNote(ready.coverage)}
+				description={ready && coverageNote(ready.coverage, repositoryNoun(ready.repositories))}
 			/>
 			{facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
@@ -99,10 +97,10 @@ export function WorkspaceActivityPage({
 				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
 					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
 					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-						{repositoryKeys.length > 1 && (
+						{(options.length > 1 || repo.length > 0) && (
 							<FacetMultiSelect
-								title="Repository"
-								options={repositoryKeys.map((key) => ({ value: key, label: key }))}
+								title={capitalise(noun.one)}
+								options={options}
 								selected={repo}
 								onChange={(repos) => onRepoChange(repos)}
 							/>
@@ -130,15 +128,10 @@ export function WorkspaceActivityPage({
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} providerType={providerType} />}
-						<Section
-							size="lg"
-							title="Activity by person"
-							description={contributionsNote(providerType)}
-						>
+						{view === "people" && <LatestActivity state={timeline} />}
+						<Section size="lg" title="Activity by person" description={contributionsNote()}>
 							<ActivityPeopleTable
 								state={people}
-								providerType={providerType}
 								audience="members"
 								order={order}
 								onOrderChange={onOrderChange}
@@ -155,7 +148,7 @@ export function WorkspaceActivityPage({
 								description="Bots and accounts treated as automation, counted apart from people."
 							>
 								<div aria-busy={stale || undefined} data-stale={stale}>
-									<ActivityAutomationList automation={ready.automation} />
+									<ActivityAutomationList automation={ready.automation} people={ready.people} />
 								</div>
 							</Section>
 						)}
@@ -173,11 +166,7 @@ export function WorkspaceActivityPage({
 							) : undefined
 						}
 					>
-						<ActivityWorkLog
-							state={timeline}
-							providerType={providerType}
-							subject={{ people: "several" }}
-						/>
+						<ActivityWorkLog state={timeline} subject={{ people: "several" }} />
 					</Section>
 				</TabsContent>
 			</Tabs>

@@ -61,6 +61,7 @@ function ItemFeedbackRoute() {
 			}
 			reviews={
 				<ReviewFeed
+					ownEvidence
 					feed={feed}
 					renderFeedback={(feedback) => (
 						<OwnFeedbackList feedback={feedback} responses={responses} />

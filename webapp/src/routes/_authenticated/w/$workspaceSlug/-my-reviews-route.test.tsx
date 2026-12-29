@@ -59,7 +59,7 @@ async function follow(linked = false, privateCall = false) {
 							{
 								reviewId: review.id,
 								itemId: item.id,
-								label: item.label,
+								reference: item.reference,
 								status: "RUNNING",
 								createdAt: review.createdAt,
 							},

@@ -12,12 +12,13 @@ import { expectNoOverflowingElement } from "@/stories/reflow";
 import { daysAfter } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
-import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
+import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import {
 	WorkspaceSlackConnectionSettings,
 	type WorkspaceSlackConnectionSettingsProps,
 } from "./WorkspaceSlackConnectionSettings";
 
+const target = exampleDisconnectTarget("SLACK", "Slack");
 const onReconnect = fn();
 const onDisconnect = fn();
 const onRetryScopes = fn();
@@ -31,7 +32,7 @@ const removed = {
 	pending: false,
 	erasure: {
 		eraseAfter: daysAfter(6),
-		target: { connectionId: 7, etag: '"4"' },
+		target: { ...target, etag: '"4"' },
 		effects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
 		onEraseNow,
 		pending: false,
@@ -40,10 +41,11 @@ const removed = {
 
 const connected = {
 	state: "connected",
+	reference: target.reference,
 	scopeCheck: { status: "ready", missingScopes: [] },
 	onReconnect,
 	reconnectPending: false,
-	disconnectTarget: { connectionId: 7, etag: '"3"' },
+	disconnectTarget: target,
 	disconnectEffects: DISCONNECT_EFFECTS.SLACK,
 	onDisconnect,
 	disconnectPending: false,
@@ -85,8 +87,8 @@ function DisconnectThatEnds() {
 		<WorkspaceSlackConnectionSettings
 			{...connected}
 			disconnectPending={state === "disconnecting"}
-			onDisconnect={(target) => {
-				onDisconnect(target);
+			onDisconnect={(resource) => {
+				onDisconnect(resource);
 				setState("disconnecting");
 				void standInRequest().then(() => setState("disconnected"));
 			}}
@@ -152,7 +154,7 @@ export const RemovedInSlack = meta.story({
 		await expect(onEraseNow).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
 		await expect(onEraseNow).toHaveBeenCalledOnce();
-		await expect(onEraseNow).toHaveBeenCalledWith({ connectionId: 7, etag: '"4"' });
+		await expect(onEraseNow).toHaveBeenCalledWith({ ...target, etag: '"4"' });
 		await expectDismissed("alertdialog");
 	},
 });
@@ -169,8 +171,8 @@ function ErasureThatEnds() {
 					: {
 							...removed.erasure,
 							pending: state === "erasing",
-							onEraseNow: (target) => {
-								onEraseNow(target);
+							onEraseNow: (resource) => {
+								onEraseNow(resource);
 								setState("erasing");
 								void standInRequest().then(() => setState("erased"));
 							},

@@ -261,7 +261,7 @@ export const FilteringOpensMatchingGroups = meta.story({
 		const group = canvas.getByRole("button", { name: /^Packaging work for review 3$/u });
 		await userEvent.click(group);
 		await userEvent.click(canvas.getByRole("combobox", { name: "Filter by kind of work" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Pull or merge requests" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Code changes" }));
 		await canvas.findByText("Keep a change to one concern");
 		await expect(group).toHaveAttribute("aria-expanded", "true");
 		await expect(group).toHaveAttribute("aria-disabled", "true");
@@ -429,6 +429,19 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The catalog is empty")).toBeVisible();
+	},
+});
+
+export const RetiredKind = meta.story({
+	args: { search: { kind: "old.chapter" } },
+	render: (args) => <FilterTransition {...args} />,
+	play: async ({ canvas, userEvent: interaction }) => {
+		const filter = canvas.getByRole("combobox", { name: "Filter by kind of work" });
+		await expect(filter).toHaveTextContent("Other work");
+		await interaction.click(filter);
+		await interaction.click(await screen.findByRole("option", { name: "All work" }));
+		await expect(filter).toHaveTextContent("All work");
+		await canvas.findByText("Keep a change to one concern");
 	},
 });
 

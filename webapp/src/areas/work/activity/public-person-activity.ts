@@ -5,13 +5,10 @@ import type {
 } from "@/api/types.gen";
 import { formatUtcDayRange } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
+import type { ActivityCategory } from "./activity-search";
 
 import type { ActivityCategoryChartState } from "./activity-category-chart";
-import {
-	ACTIVITY_CATEGORY_DEFS,
-	type ActivityCategory,
-	type ActivityKind,
-} from "./activity-kind-defs";
+import { ACTIVITY_CATEGORY_DEFS, type ActivityKind } from "./activity-kind-defs";
 import { weekStarts } from "./activity-tally";
 
 export function publicActivitySpanLabel(from: Date, to: Date): string | undefined {
@@ -56,8 +53,9 @@ export function publicCategoryChartState(
 		return state;
 	}
 	const { person } = state;
-	const def = ACTIVITY_CATEGORY_DEFS[category];
-	const kinds = def.kinds.filter((kind) => person.supportedKinds.includes(kind));
+	const kinds = publicCategoryKinds(category).filter((kind) =>
+		person.supportedKinds.includes(kind),
+	);
 	const actions = (counts: PublicActivityCounts, breakdown: PublicActivityReviewBreakdown) =>
 		kinds.flatMap((kind) => {
 			const countOf = PUBLIC_KIND_COUNTS[kind];

@@ -35,6 +35,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
+import { linkedCopies } from "./own-copy-on-the-work";
+
 export interface OwnFeedbackListProps {
 	feedback: OwnFeedbackRef[];
 	/** Absent where the reader may not respond, which leaves no response controls. */
@@ -76,16 +78,15 @@ export function OwnFeedbackList({ feedback: given, responses }: OwnFeedbackListP
 }
 
 function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
-	const urls = feedback.copies.flatMap((copy) =>
-		hasText(copy.externalUrl) ? [copy.externalUrl] : [],
-	);
-	if (urls.length === 0) {
+	const linksToCopies = linkedCopies(feedback.copies);
+	const [first] = linksToCopies;
+	if (!first) {
 		return null;
 	}
-	if (urls.length === 1) {
+	if (linksToCopies.length === 1) {
 		return (
 			<p className="text-sm">
-				<InlineLink href={urls[0]} external>
+				<InlineLink href={first.url} external>
 					Read the feedback comment
 				</InlineLink>
 			</p>
@@ -93,8 +94,8 @@ function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
 	}
 	return (
 		<ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-			{urls.map((url, index) => (
-				<li key={url}>
+			{linksToCopies.map(({ id, url }, index) => (
+				<li key={id}>
 					<InlineLink href={url} external>
 						Read feedback comment {index + 1}
 					</InlineLink>

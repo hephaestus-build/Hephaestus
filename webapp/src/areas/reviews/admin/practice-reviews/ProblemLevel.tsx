@@ -19,12 +19,12 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { resultLevel } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 export interface ProblemLevelProps {
@@ -48,7 +48,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 			loading={state.status === "loading"}
 			chips={detail && <StatusBadge def={definitionFor(SEVERITY_DEFS, detail.severity)} />}
 			title={detail?.summary}
-			description={detail && <ReviewItemLink item={detail.item} />}
+			description={detail && <ItemReference to={detail.item.reference} level="placed" />}
 		/>
 	);
 	if (state.status !== "ready") {

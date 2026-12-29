@@ -1,10 +1,12 @@
 import { cn } from "cn";
+import type { LabelInfo } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 interface LabelBadgeProps extends React.ComponentPropsWithoutRef<typeof Badge> {
-	label: string;
-	color?: string;
+	label: Pick<LabelInfo, "reference" | "color">;
 }
 
 const HEX_COLOR = /^[0-9a-f]{6}$/iu;
@@ -28,8 +30,8 @@ function labelPaint(color?: string): { label: string; foreground: string } | und
 	return { label: `#${hex}`, foreground };
 }
 
-export function LabelBadge({ label, color, className, style, ...props }: LabelBadgeProps) {
-	const paint = labelPaint(color);
+export function LabelBadge({ label, className, style, ...props }: LabelBadgeProps) {
+	const paint = isAvailableReference(label.reference) ? labelPaint(label.color) : undefined;
 	const labelStyle = {
 		...style,
 		"--label": paint?.label,
@@ -42,7 +44,9 @@ export function LabelBadge({ label, color, className, style, ...props }: LabelBa
 			style={labelStyle}
 			{...props}
 		>
-			<span className="truncate">{label}</span>
+			<span className="truncate">
+				<ItemReference to={label.reference} level="named" interactive={false} />
+			</span>
 		</Badge>
 	);
 }

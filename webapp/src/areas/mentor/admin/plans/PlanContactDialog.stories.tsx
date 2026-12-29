@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
 
-import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
+import { DRAFT_PLAN, MEMBERS, NAMESAKES, PUBLISHED_PLAN } from "./fixtures";
 import { PlanContactDialog } from "./PlanContactDialog";
 
 const WITH_CONTACT = { ...PUBLISHED_PLAN, contact: { accountId: "3", name: "Grace Hopper" } };
@@ -38,6 +38,22 @@ export const Default = meta.story({
 		await userEvent.click(screen.getByRole("option", { name: /Grace Hopper/u }));
 		await userEvent.click(form.getByRole("button", { name: "Save person" }));
 		await expect(args.onSave).toHaveBeenCalledWith("3");
+	},
+});
+
+export const SameNameOnDifferentServers = meta.story({
+	args: { members: { status: "ready", members: NAMESAKES } },
+	play: async ({ args, userEvent: interaction }) => {
+		const form = await dialog();
+		await interaction.click(form.getByRole("combobox", { name: "Person to ask" }));
+		await interaction.click(
+			await screen.findByRole("option", { name: /Robin Ward.*atlas\.example\.org/u }),
+		);
+		await expect(form.getByRole("combobox", { name: "Person to ask" })).toHaveTextContent(
+			"atlas.example.org",
+		);
+		await interaction.click(form.getByRole("button", { name: "Save person" }));
+		await expect(args.onSave).toHaveBeenCalledWith("52");
 	},
 });
 

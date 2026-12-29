@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import {
+	MissingConnection,
+	WorkspaceProviderResourceCleanups,
+} from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
@@ -19,15 +22,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 
 import { useConnectResult } from "./-connect-result";
-import { connectResultSearch } from "./-connect-result-search";
+import { connectionSearch, connectResultSearch } from "./-connect-result-search";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/slack")({
 	head: workspaceAdminHead("Slack"),
 	validateSearch: z.object({
-		cleanupConnection: z.number().int().positive().optional().catch(undefined),
+		...connectionSearch,
 		...connectResultSearch,
 	}),
-	remountDeps: ({ params }) => params.workspaceSlug,
+	remountDeps: ({ params, search }) => [params.workspaceSlug, search.connectionId],
 	component: SlackIntegrationPage,
 });
 
@@ -35,7 +38,10 @@ function SlackIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const search = Route.useSearch();
 	const { cleanupConnection } = search;
-	const slack = useSlackIntegration(slug, { confirmsConnect: search.status === "success" });
+	const slack = useSlackIntegration(slug, {
+		connectionId: search.connectionId,
+		confirmsConnect: search.status === "success",
+	});
 	useConnectResult("Slack", search, slack.connectionStored);
 	const cleanupId = cleanupConnection ?? slack.cleanupConnectionId;
 	const { hasConnection } = slack;
@@ -44,6 +50,10 @@ function SlackIntegrationPage() {
 	// requests open in it, mounted beside the failure.
 	const manageable = ready || slack.connectionRetained;
 	const notEnabled = slack.connectionSettingsProps.state === "not-enabled";
+
+	if (slack.selectionMissing) {
+		return <MissingConnection workspaceSlug={slug} cleanupConnection={search.cleanupConnection} />;
+	}
 
 	return (
 		<PageLayout>
@@ -59,11 +69,10 @@ function SlackIntegrationPage() {
 				<QueryErrorAlert title="We could not load the Slack connection" {...slack.loadFailure} />
 			)}
 
-			{ready && hasConnection && (
+			{ready && hasConnection && slack.entry && (
 				<WorkspaceConnectionStateNotice
 					problem={slack.problem}
-					kind="SLACK"
-					displayName="Slack"
+					entry={slack.entry}
 					notEnabled={notEnabled}
 				/>
 			)}

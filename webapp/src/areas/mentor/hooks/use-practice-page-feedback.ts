@@ -17,7 +17,7 @@ import type {
 	PracticeFeedbackCardEntry,
 	ResolvingAnswer,
 	ResponseControl,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import { type LoadState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

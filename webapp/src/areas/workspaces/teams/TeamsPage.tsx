@@ -1,7 +1,9 @@
 import { type ReactNode, useId, useLayoutEffect } from "react";
 
 import type { TeamInfo } from "@/api/types.gen";
-import { ContributorGrid } from "@/components/patterns/content/ContributorGrid";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -77,16 +79,24 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 		const descendants = descendantMemberIdsMap.get(team.id) ?? new Set<number>();
 		const filteredContributors = team.members
 			.filter((member) => !descendants.has(member.id))
-			.sort((a, b) => a.name.localeCompare(b.name));
+			.sort((a, b) => refText(a.reference, "named").localeCompare(refText(b.reference, "named")));
 		const maybeEmptyState =
 			descendants.size === 0 ? (
-				<p className="py-6 text-center text-sm text-muted-foreground">
-					No members assigned to this team
-				</p>
+				<p className="py-6 text-center text-sm text-muted-foreground">No members to show</p>
 			) : undefined;
 		const content = (
 			<>
-				<ContributorGrid contributors={filteredContributors} emptyState={maybeEmptyState} />
+				{filteredContributors.length > 0 ? (
+					<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{filteredContributors.map((member) => (
+							<li key={member.id} className="min-w-0">
+								<ItemReference to={member.reference} level="placed" />
+							</li>
+						))}
+					</ul>
+				) : (
+					maybeEmptyState
+				)}
 				{children.length > 0 && (
 					<div className="space-y-5">
 						{children.map((child) => renderTeamNode(child, depth + 1))}
@@ -102,7 +112,9 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 					id={`team-${team.id}`}
 					className="min-w-0 space-y-4 border-l pl-3 sm:pl-4"
 				>
-					<h3 className="text-sm font-semibold">{team.name}</h3>
+					<h3 className="text-sm font-semibold">
+						<ItemReference to={team.reference} level="named" />
+					</h3>
 					{content}
 				</section>
 			);
@@ -112,7 +124,9 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 			<Card key={team.id} id={`team-${team.id}`}>
 				<CardHeader>
 					<CardTitle>
-						<h2>{team.name}</h2>
+						<h2>
+							<ItemReference to={team.reference} level="named" />
+						</h2>
 					</CardTitle>
 				</CardHeader>
 				<CardContent className="min-w-0 space-y-5">{content}</CardContent>
@@ -191,7 +205,11 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 							<Skeleton className="h-6 w-1/4" />
 						</CardHeader>
 						<CardContent>
-							<ContributorGrid contributors={[]} loading />
+							<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy>
+								{["a", "b", "c"].map((key) => (
+									<ItemReference key={key} to="loading" level="placed" />
+								))}
+							</div>
 						</CardContent>
 					</Card>
 				))}
@@ -208,7 +226,16 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 			/>
 		);
 	} else if (roots.length > 0) {
-		body = <div className="space-y-4">{roots.map((team) => renderTeamNode(team))}</div>;
+		body = (
+			<ItemScope
+				items={visibleTeams.flatMap((team) => [
+					team.reference,
+					...team.members.map((member) => member.reference),
+				])}
+			>
+				<div className="space-y-4">{roots.map((team) => renderTeamNode(team))}</div>
+			</ItemScope>
+		);
 	} else {
 		body = (
 			<p className="py-8 text-center text-muted-foreground">

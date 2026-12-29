@@ -2,7 +2,7 @@
 // holds. Nothing here names another developer.
 
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
 
 import { newestFirst } from "./practice-feedback-cards";
 

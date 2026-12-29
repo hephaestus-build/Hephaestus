@@ -20,7 +20,7 @@ import {
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";

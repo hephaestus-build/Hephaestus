@@ -6,7 +6,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { parseDetailStack, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { withPageBehind, withProvider } from "@/stories/decorators";
+import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
 import { NO_PRACTICE_OBSERVATIONS } from "@/stories/practice-level-parts";
@@ -41,7 +41,7 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
 const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind, withProvider("GITHUB")],
+	decorators: [withPageBehind],
 	args: {
 		detail: {
 			practices: detailPractices,

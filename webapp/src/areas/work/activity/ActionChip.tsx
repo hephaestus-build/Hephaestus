@@ -2,11 +2,10 @@ import type { ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
+import type { LucideIcon } from "lucide-react";
 import type { ActivityAction } from "@/api/types.gen";
-import type { IconComponent } from "@/components/icons/provider-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/numbers";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 import { capitalise } from "@/lib/text";
 
 import {
@@ -28,26 +27,18 @@ export type ActionChipDisplay = "count" | "labelled" | "work";
 
 export interface ActionChipProps {
 	action: ActivityAction;
-	providerType: ProviderType;
 	display: ActionChipDisplay;
 }
 
-/**
- * One kind of activity as an icon in its provider colour and a number or a label in the text colour:
- * the leaderboard's badge language, which GitHub and GitLab users read without the tooltip. The
- * tooltip and the accessible name spell it out — "3 comments on code" — so no chip is only a picture:
- * to assistive technology the chip is one image named by that phrase.
- */
-export function ActionChip({ action, providerType, display }: ActionChipProps) {
+/** The accessible name and tooltip spell out counts even in a compact cell. */
+export function ActionChip({ action, display }: ActionChipProps) {
 	const def = definitionFor(ACTIVITY_KIND_DEFS, action.kind, UNKNOWN_ACTIVITY_KIND_DEF);
 	const byLabel = display === "work" && def.chip === "label";
 	const phrase = capitalise(
-		byLabel
-			? actionPhrase(action, providerType)
-			: countPhrase(action.kind, action.count, providerType),
+		byLabel ? actionPhrase(action) : countPhrase(action.kind, action.count),
 	);
 	return (
-		<CountChip icon={def.icon(providerType)} tone={def.tone} phrase={phrase}>
+		<CountChip icon={def.icon} tone={def.tone} phrase={phrase}>
 			<span
 				aria-hidden
 				className={cn(byLabel ? "text-muted-foreground" : "font-medium tabular-nums")}
@@ -56,7 +47,7 @@ export function ActionChip({ action, providerType, display }: ActionChipProps) {
 			</span>
 			{byLabel && action.count > 1 && (
 				<span aria-hidden className="font-medium tabular-nums">
-					×{action.count}
+					×{formatNumber(action.count)}
 				</span>
 			)}
 			{display === "labelled" && (
@@ -69,9 +60,9 @@ export function ActionChip({ action, providerType, display }: ActionChipProps) {
 }
 
 export interface CountChipProps {
-	icon: IconComponent;
+	icon: LucideIcon;
 	tone: ActivityTone;
-	/** The whole phrase, its tooltip and its accessible name: "12 pull requests reviewed". */
+	/** The whole phrase, its tooltip and its accessible name: "12 code changes reviewed". */
 	phrase: string;
 	/** What the chip shows after its icon, hidden from assistive technology, which reads `phrase`. */
 	children: ReactNode;
@@ -85,7 +76,7 @@ export function CountChip({ icon: Icon, tone, phrase, children }: CountChipProps
 				render={<span role="img" aria-label={phrase} />}
 				className="inline-flex items-center gap-1 align-middle text-sm whitespace-nowrap"
 			>
-				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[tone].text)} />
+				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[tone])} />
 				{children}
 			</TooltipTrigger>
 			<TooltipContent>{phrase}</TooltipContent>
@@ -109,19 +100,18 @@ export function NoneMark() {
 export interface ActionChipsProps {
 	/** In the registry's order; a zero count shows nothing. */
 	actions: readonly ActivityAction[];
-	providerType: ProviderType;
 	display: ActionChipDisplay;
 	className?: string;
 }
 
 /** A row of chips, read aloud as a list of phrases: "3 approvals, 1 review requesting changes". */
-export function ActionChips({ actions, providerType, display, className }: ActionChipsProps) {
+export function ActionChips({ actions, display, className }: ActionChipsProps) {
 	const shown = actions.filter((action) => action.count > 0);
 	return (
 		<span className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
 			{shown.map((action, index) => (
 				<span key={action.kind} className="inline-flex">
-					<ActionChip action={action} providerType={providerType} display={display} />
+					<ActionChip action={action} display={display} />
 					{index < shown.length - 1 && <span className="sr-only">, </span>}
 				</span>
 			))}

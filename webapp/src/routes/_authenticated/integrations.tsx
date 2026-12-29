@@ -1,17 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { IntegrationCallbackPage } from "@/areas/connections/admin/integrations/IntegrationCallbackPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 
 import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-connect-result-search";
-
-/** The page of each tool that connects at its provider and comes back here. */
-const TOOL_PAGE = {
-	GITHUB: "/w/$workspaceSlug/admin/integrations/scm",
-	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
-} as const;
 
 export const Route = createFileRoute("/_authenticated/integrations")({
 	head: pageHead("Connecting an integration"),
@@ -35,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/integrations")({
 			return;
 		}
 		throw redirect({
-			to: TOOL_PAGE[kind],
+			to: DETAIL_ROUTE[kind],
 			params: { workspaceSlug },
 			search: { status: search.status, reason: search.reason },
 		});

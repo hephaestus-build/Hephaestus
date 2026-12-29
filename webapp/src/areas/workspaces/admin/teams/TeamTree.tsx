@@ -1,4 +1,7 @@
-import type { LabelInfo, TeamInfo } from "@/api/types.gen";
+import type { LabelInfo, TeamInfo, RepositoryInfo } from "@/api/types.gen";
+import { refText } from "@/integrations/items/sentence";
+import { workSourceSettings } from "@/integrations/setup";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { RepositoryCard } from "./RepositoryCard";
 import { TeamCard } from "./TeamCard";
@@ -31,7 +34,7 @@ export interface TeamTreeProps {
 	) => void | Promise<void>;
 	onAddLabel?: (teamId: number, labelId: number) => Promise<void>;
 	onRemoveLabel?: (teamId: number, labelId: number) => Promise<void>;
-	getCatalogLabels: (repoId: number) => LabelInfo[];
+	getCatalogLabels: (repo: RepositoryInfo) => LabelInfo[];
 }
 
 export function TeamTree({
@@ -50,39 +53,44 @@ export function TeamTree({
 	return (
 		<TeamCard
 			team={team}
-			memberCount={team.members.length}
+
 			headingLevel={headingLevel}
 			visibilityPending={pending?.teamVisibility(team.id)}
 			onToggleVisibility={(hidden) => {
 				void onToggleVisibility(team.id, hidden);
 			}}
-			getCatalogLabels={getCatalogLabels}
 		>
-			{team.repositories.length > 0 ? (
-				<div className="space-y-3">
-					{[...team.repositories]
-						.sort((a, b) => a.nameWithOwner.localeCompare(b.nameWithOwner))
-						.map((repo) => (
-							<RepositoryCard
-								key={repo.id}
-								repository={repo}
-								team={team}
-								catalogLabels={getCatalogLabels(repo.id)}
-								visibilityPending={pending?.repositoryVisibility(team.id, repo.id)}
-								isLabelPending={pending && ((labelId) => pending.label(team.id, labelId))}
-								onAddLabel={onAddLabel}
-								onRemoveLabel={onRemoveLabel}
-								onToggleVisibility={async (hidden: boolean) =>
-									onToggleRepositoryVisibility(team.id, repo.id, hidden)
-								}
-							/>
-						))}
-				</div>
-			) : (
-				<div className="py-6 text-center text-sm text-muted-foreground">
-					No repositories assigned to this team
-				</div>
-			)}
+			{isAvailableReference(team.reference) &&
+				(team.repositories.length > 0 ? (
+					<div className="space-y-3">
+						{[...team.repositories]
+							.sort((a, b) =>
+								refText(a.reference, "placed").localeCompare(refText(b.reference, "placed")),
+							)
+							.map((repo) => (
+								<RepositoryCard
+									key={repo.id}
+									repository={repo}
+									team={team}
+									catalogLabels={getCatalogLabels(repo)}
+									visibilityPending={pending?.repositoryVisibility(team.id, repo.id)}
+									isLabelPending={pending && ((labelId) => pending.label(team.id, labelId))}
+									onAddLabel={onAddLabel}
+									onRemoveLabel={onRemoveLabel}
+									onToggleVisibility={async (hidden: boolean) =>
+										onToggleRepositoryVisibility(team.id, repo.id, hidden)
+									}
+								/>
+							))}
+					</div>
+				) : (
+					<div className="py-6 text-center text-sm text-muted-foreground">
+						No{" "}
+						{workSourceSettings(team.reference.origin.provider).scope?.many ??
+							"repositories or projects"}{" "}
+						assigned
+					</div>
+				))}
 
 			{children.length > 0 && (
 				<div className="mt-4 space-y-4">

@@ -1,7 +1,9 @@
+import type { Decorator } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WorkProviderContext } from "@/lib/work-provider-context";
+import type { WorkOption } from "@/api/types.gen";
+import { WorkOptionsContext } from "@/lib/work-options";
 
 import { Greeting } from "./Greeting";
 
@@ -27,19 +29,68 @@ export const Default = meta.story({
 	},
 });
 
-/** On GitLab, the example names merge requests. */
-export const GitLabWork = meta.story({
-	decorators: [
-		(Story) => (
-			<WorkProviderContext value="GITLAB">
+const change = {
+	provider: "GITLAB",
+	kind: "scm.pull_request",
+	group: "Code changes",
+	name: { one: "merge request", many: "merge requests" },
+	part: { one: "file", many: "files" },
+	roles: ["AUTHOR"],
+	events: [],
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
+const documentOption = {
+	provider: "OUTLINE",
+	kind: "docs.document",
+	group: "Documents",
+	name: { one: "document", many: "documents" },
+	part: { one: "section", many: "sections" },
+	roles: ["AUTHOR"],
+	events: [],
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
+function withKinds(...options: WorkOption[]): Decorator {
+	return function WithKinds(Story) {
+		return (
+			<WorkOptionsContext value={options}>
 				<Story />
-			</WorkProviderContext>
-		),
-	],
+			</WorkOptionsContext>
+		);
+	};
+}
+
+export const GitLabWork = meta.story({
+	decorators: [withKinds(change)],
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", {
 				name: "What does a merge request that meets this workspace’s practices look like?",
+			}),
+		).toBeVisible();
+	},
+});
+
+export const Documents = meta.story({
+	decorators: [withKinds(documentOption)],
+	play: async ({ canvas, userEvent, args }) => {
+		const question = "What does a document that meets this workspace’s practices look like?";
+		await userEvent.click(canvas.getByRole("button", { name: question }));
+		await expect(args.onAsk).toHaveBeenLastCalledWith(question);
+	},
+});
+
+export const MixedWork = meta.story({
+	decorators: [withKinds(change, documentOption)],
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", {
+				name: "What does a piece of work that meets this workspace’s practices look like?",
 			}),
 		).toBeVisible();
 	},

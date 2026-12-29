@@ -1,8 +1,9 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
+import { isVisibleReference } from "@/lib/item-reference";
 
-import type { ItemRef, ProfileReview } from "@/api/types.gen";
+import type { ItemRef, ProfileReview, WorkOption } from "@/api/types.gen";
 import {
 	ReviewSelectionBar,
 	type ReviewSelectionName,
@@ -27,7 +28,10 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { ITEM_KIND_VALUES, itemKindLabel, itemName } from "@/lib/item-kinds";
+import { refText } from "@/integrations/items/sentence";
+import { itemKindLabel } from "@/lib/item-kinds";
+import { useWorkOptions } from "@/lib/work-options";
+
 import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -55,20 +59,20 @@ const ORDER_ITEMS: readonly [ReviewSortItem<string>, ...ReviewSortItem<string>[]
 	{ value: "OLDEST", label: "Oldest first" },
 ];
 
-/**
- * The kinds of work to offer: the ones this build knows, the ones the list shows and any chosen. No
- * endpoint enumerates the kinds, and a filter that arrives by link must stay visible to be cleared.
- */
 function kindOptions(
-	reviews: readonly { review: { item: { kind: string } } }[],
+	options: readonly WorkOption[],
+	reviews: readonly ProfileReview[],
 	chosen: readonly string[] | undefined,
 ): FacetOption[] {
 	const kinds = new Set([
-		...ITEM_KIND_VALUES,
-		...reviews.map((entry) => entry.review.item.kind),
+		...options.map((option) => option.kind),
+		...reviews.flatMap(({ review }) => {
+			const { reference } = review.item;
+			return isVisibleReference(reference) ? [reference.kind] : [];
+		}),
 		...(chosen ?? []),
 	]);
-	return [...kinds].map((kind) => ({ value: kind, label: itemKindLabel(kind, 2) }));
+	return [...kinds].map((kind) => ({ value: kind, label: itemKindLabel(kind, 2, options) }));
 }
 
 /**
@@ -78,7 +82,7 @@ function kindOptions(
  */
 function trackedName(item: ItemRef | undefined, loading: boolean): ReviewSelectionName {
 	if (item !== undefined) {
-		return { status: "ready", name: itemName(item) };
+		return { status: "ready", name: refText(item.reference, "placed") };
 	}
 	return loading ? { status: "loading" } : { status: "ready", name: "a piece of work" };
 }
@@ -148,8 +152,11 @@ export function ProfileReviewsLevel({
 	const filtered =
 		kind !== undefined || since !== undefined || status !== undefined || hasText(trackedItemId);
 	// The admin Reviews tab's facets, as chips: the control and its pills on a phone, from one place.
-	const kindFacet = listFacet("Work", kindOptions(reviews, kind), kind, (values) =>
-		onKindChange(nonEmpty(values)),
+	const kindFacet = listFacet(
+		"Work",
+		kindOptions(useWorkOptions(), reviews, kind),
+		kind,
+		(values) => onKindChange(nonEmpty(values)),
 	);
 	const statusFacet = listFacet("Status", STATUS_OPTIONS, status, (values) =>
 		onStatusChange?.(nonEmpty(values)),
@@ -161,7 +168,8 @@ export function ProfileReviewsLevel({
 	if (rowItem !== undefined && rowItem !== seenItem) {
 		setSeenItem(rowItem);
 	}
-	const trackedItem = rowItem ?? (seenItem?.id === trackedItemId ? seenItem : undefined);
+	const trackedItem =
+		rowItem ?? (feed.status === "ready" && seenItem?.id === trackedItemId ? seenItem : undefined);
 
 	let body: ReactNode;
 	switch (feed.status) {

@@ -9,11 +9,14 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];
+
+const grammar = providerGrammar({ kinds: [] });
 
 const titles = {
 	CREDENTIAL_UNREADABLE: (name) => `Hephaestus cannot read the stored credential for ${name}`,
@@ -64,9 +67,13 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 }
 
 function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspaceSlug: string }) {
-	const name = getProviderLabel(notice.tool);
+	const source = grammar.source({ provider: notice.tool });
 	const open = notice.closedAt === undefined;
-	const title = definitionFor(titles, notice.cause, () => "Connection needs attention")(name);
+	const title = definitionFor(
+		titles,
+		notice.cause,
+		() => "Connection needs attention",
+	)(source.name);
 	const to =
 		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/admin/integrations";
 	return (
@@ -79,14 +86,9 @@ function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspa
 						title
 					)}
 				</ItemTitle>
-				{open && notice.tool === "SLACK" && notice.cause === "CREDENTIAL_REFUSED" && (
-					<ItemDescription>
-						If Slack ended access, check the deletion date in Integrations. To keep the data,
-						connect the same Slack workspace before that date.
-					</ItemDescription>
-				)}
+				{open && notice.repair !== undefined && <ItemDescription>{notice.repair}</ItemDescription>}
 				<ItemDescription>
-					{name} · {open ? "Opened" : "Closed"}{" "}
+					<SourceLabel source={source} /> · {open ? "Opened" : "Closed"}{" "}
 					<RelativeTime value={notice.closedAt ?? notice.openedAt} />
 				</ItemDescription>
 			</ItemContent>

@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
@@ -12,16 +13,20 @@ const meta = preview.meta({
 
 const repo: RepositoryInfo = {
 	id: 100,
-	name: "repo",
-	nameWithOwner: "org/repo",
-	htmlUrl: "https://github.com/org/repo",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "100",
+		title: "org/repo",
+		url: "https://github.com/org/repo",
+	}),
 	description: "A sample repository",
 	hiddenFromContributions: false,
 };
 
 const team: TeamInfo = {
 	id: 1,
-	name: "Platform",
+	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "1", title: "Platform" }),
 	hidden: false,
 	membershipCount: 5,
 	repoPermissionCount: 3,
@@ -31,7 +36,7 @@ const team: TeamInfo = {
 	labels: [
 		{
 			id: 1,
-			name: "bug",
+			reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "1", title: "bug" }),
 			color: "d73a4a",
 			repository: repo,
 		},
@@ -39,9 +44,29 @@ const team: TeamInfo = {
 };
 
 const catalog: LabelInfo[] = [
-	{ id: 1, name: "bug", color: "d73a4a", repository: repo },
-	{ id: 2, name: "feature", color: "a2eeef", repository: repo },
-	{ id: 3, name: "docs", color: "0075ca", repository: repo },
+	{
+		id: 1,
+		reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "1", title: "bug" }),
+		color: "d73a4a",
+		repository: repo,
+	},
+	{
+		id: 2,
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "scm.label",
+			id: "2",
+			title: "feature",
+		}),
+		color: "a2eeef",
+		repository: repo,
+	},
+	{
+		id: 3,
+		reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "3", title: "docs" }),
+		color: "0075ca",
+		repository: repo,
+	},
 ];
 
 export const Default = meta.story({
@@ -57,7 +82,25 @@ export const WithVisibilityToggle = meta.story({
 	args: { repository: repo, team, catalogLabels: catalog, onToggleVisibility: fn() },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: "Hide org/repo from contributions" }),
-		).toHaveAttribute("data-agent-confirm", "Hides or shows org/repo in the activity of its team.");
+			canvas.getByRole("button", { name: "Hide org/repo · GitHub from contributions" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Hides or shows org/repo · GitHub in the activity of its team.",
+		);
+	},
+});
+
+export const Unavailable = meta.story({
+	args: {
+		repository: { ...repo, reference: { availability: "UNAVAILABLE" } },
+		team,
+		catalogLabels: catalog,
+		onToggleVisibility: fn(),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("A sample repository")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText("bug")).toBeNull();
 	},
 });

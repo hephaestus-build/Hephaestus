@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getGitLabRepositorySelectionQueryKey,
@@ -30,7 +31,8 @@ function serveGitLab() {
 	const date = new Date("2026-01-01T00:00:00Z");
 	const workspace: Workspace = {
 		id: 1,
-		kind: "GITLAB",
+		hasRoster: true,
+		hasScmIdentity: true,
 		accountLogin: "team",
 		workspaceAddress: "team",
 		workspaceSlug: "acme",
@@ -46,6 +48,14 @@ function serveGitLab() {
 	};
 	const entry: IntegrationCatalogEntry = {
 		kind: "GITLAB",
+		reference: exampleReference({
+			provider: "GITLAB",
+			kind: "tool",
+			id: "7",
+			title: "GitLab",
+			host: "code.example.org:8443",
+		}),
+		scope: { one: "project", many: "projects" },
 		displayName: "GitLab",
 		nextAction: "SYNC",
 		managedAtProvider: false,
@@ -57,12 +67,15 @@ function serveGitLab() {
 	server.use(
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry])),
-		http.get("*/workspaces/acme/connections/7", () => HttpResponse.json({ id: 7 })),
+		http.get("*/workspaces/acme/connections/7", () =>
+			HttpResponse.json({ id: 7, reference: entry.reference, kind: entry.kind }),
+		),
 		http.get("*/workspaces/acme/connections/7/sync", () =>
 			HttpResponse.json({
 				connectionId: 7,
 				connectionState: "ACTIVE",
-				kind: "GITLAB",
+				kind: entry.kind,
+				reference: entry.reference,
 				health: "HEALTHY",
 				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
@@ -90,7 +103,7 @@ function serveGitLab() {
 	return { entry, workspace };
 }
 
-function mountScm() {
+function mountScm(connectionId?: number) {
 	const queryClient = new QueryClient({
 		queryCache: createReadQueryCache(),
 		defaultOptions: { queries: { retry: false } },
@@ -103,7 +116,10 @@ function mountScm() {
 			</QueryClientProvider>
 		);
 	}
-	return { queryClient, ...renderHook(() => useScmIntegration("acme"), { wrapper: Providers }) };
+	return {
+		queryClient,
+		...renderHook(() => useScmIntegration("acme", { connectionId }), { wrapper: Providers }),
+	};
 }
 
 const acme = { path: { workspaceSlug: "acme" } };
@@ -203,10 +219,10 @@ describe("disconnect", () => {
 	] as const)(
 		"offers no way to reconnect a $kind connection that this instance has not enabled",
 		async ({ kind, managedAtProvider }) => {
-			const { entry, workspace } = serveGitLab();
-			workspace.kind = undefined;
+			const { entry } = serveGitLab();
 			Object.assign(entry, {
 				kind,
+				reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: kind }),
 				managedAtProvider,
 				connectionState: "DISCONNECTED",
 				nextAction: "NONE",
@@ -231,12 +247,32 @@ describe("token replacement", () => {
 				async () => {
 					asked.resolve();
 					await first.promise;
-					return HttpResponse.json({ id: 7, tokenExpiresAt: "2026-12-05" });
+					return HttpResponse.json({
+						id: 7,
+						kind: "GITLAB",
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "tool",
+							id: "7",
+							title: "GitLab",
+						}),
+						tokenExpiresAt: "2026-12-05",
+					});
 				},
 				{ once: true },
 			),
 			http.get("*/workspaces/acme/connections/7", () =>
-				HttpResponse.json({ id: 7, tokenExpiresAt: "2031-01-02" }),
+				HttpResponse.json({
+					id: 7,
+					kind: "GITLAB",
+					reference: exampleReference({
+						provider: "GITLAB",
+						kind: "tool",
+						id: "7",
+						title: "GitLab",
+					}),
+					tokenExpiresAt: "2031-01-02",
+				}),
 			),
 			http.put(
 				"*/workspaces/acme/connections/7/token",
@@ -385,3 +421,88 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 		}
 	},
 );
+
+it.each([undefined, 99])(
+	"does not use a neighboring source for selection %s",
+	async (connectionId) => {
+		const { entry } = serveGitLab();
+		server.use(
+			http.get("*/workspaces/acme/connections/catalog", () =>
+				HttpResponse.json([
+					entry,
+					{
+						...entry,
+						connectionId: 8,
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "tool",
+							id: "8",
+							host: "other.example.org",
+							title: "GitLab",
+						}),
+					},
+				]),
+			),
+		);
+		const { result } = mountScm(connectionId);
+		await waitFor(() => expect(result.current.selectionMissing).toBe(true));
+		expect(result.current.hasConnection).toBe(false);
+		expect(result.current.disconnectProps).toBeUndefined();
+		expect(result.current.installationUrl).toBeUndefined();
+		await expect(result.current.tokenSettingsProps.onSave("replacement")).resolves.toBe(false);
+	},
+);
+
+it("uses the chosen connection when another account comes first", async () => {
+	const { entry } = serveGitLab();
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () =>
+			HttpResponse.json([
+				{
+					...entry,
+					connectionId: 8,
+					connectionState: "DISCONNECTED",
+					reference: exampleReference({
+						provider: "GITLAB",
+						kind: "tool",
+						id: "8",
+						host: "other.example.org",
+						title: "GitLab",
+					}),
+				},
+				entry,
+			]),
+		),
+	);
+	const { result } = mountScm(7);
+	await waitFor(() => expect(result.current.disconnectProps?.target.connectionId).toBe(7));
+	expect(result.current.entry?.reference).toStrictEqual(entry.reference);
+	expect(result.current.scope.one).toBe("project");
+});
+
+it.each([
+	["https://github.com/settings/installations/12", "https://github.com/settings/installations/12"],
+	[
+		"https://code.example.org:8443/settings/installations/12",
+		"https://code.example.org:8443/settings/installations/12",
+	],
+	[undefined, undefined],
+	["javascript:alert(1)", undefined],
+])("offers a GitHub App destination only when supplied and usable (%s)", async (url, expected) => {
+	const { entry } = serveGitLab();
+	Object.assign(entry, {
+		kind: "GITHUB",
+		displayName: "GitHub",
+		managedAtProvider: true,
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "tool",
+			id: "7",
+			title: "GitHub",
+			url,
+		}),
+	});
+	const { result } = mountScm(7);
+	await waitFor(() => expect(result.current.hasConnection).toBe(true));
+	expect(result.current.installationUrl).toBe(expected);
+});

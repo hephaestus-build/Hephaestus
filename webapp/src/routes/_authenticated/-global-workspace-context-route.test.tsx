@@ -58,9 +58,7 @@ function Chrome() {
 				activeWorkspace={active.chromeWorkspace}
 			/>
 			<output aria-label="Workspaces">
-				{[active.workspaceSlug, active.chromeWorkspaceSlug, active.providerType]
-					.map(String)
-					.join("|")}
+				{[active.workspaceSlug, active.chromeWorkspaceSlug].map(String).join("|")}
 			</output>
 			<Outlet />
 		</SidebarProvider>
@@ -71,7 +69,7 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 	const queryClient = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
 	queryClient.setQueryData(listWorkspacesOptions().queryKey, [
 		workspaceListItem("alpha"),
-		workspaceListItem("beta", { providerType: "GITLAB" }),
+		workspaceListItem("beta"),
 	]);
 	const root = createRootRoute({
 		component: Chrome,
@@ -128,16 +126,14 @@ async function openInstanceAdministration(user: ReturnType<typeof userEvent.setu
 
 const adminContext = async () =>
 	waitFor(() =>
-		expect(screen.getByRole("status", { name: "Workspaces" }).textContent).toBe(
-			"undefined|beta|GITLAB",
-		),
+		expect(screen.getByRole("status", { name: "Workspaces" }).textContent).toBe("undefined|beta"),
 	);
 
 describe("workspace context on global routes", () => {
 	it("preserves the selected workspace through admin subnavigation, history and a URL reload", async () => {
 		const user = userEvent.setup();
 		const view = renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 		await openInstanceAdministration(user);
 		await user.click(screen.getByRole("link", { name: "Settings" }));
 		await screen.findByRole("heading", { name: "Instance settings page" });
@@ -164,14 +160,14 @@ describe("workspace context on global routes", () => {
 	it("returns from actual instance administration to the selected workspace", async () => {
 		const user = userEvent.setup();
 		const { router } = renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 		await openInstanceAdministration(user);
 		const back = screen.getByRole("link", { name: "Instance administration: back to app" });
 		expect(back.getAttribute("href")).toBe("/w/beta");
 		await user.click(back);
 		await screen.findByRole("heading", { name: "Workspace home" });
 		expect(router.state.location.pathname).toBe("/w/beta");
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 	});
 
 	it("keeps the normal app fallback when global context names no eligible membership", async () => {

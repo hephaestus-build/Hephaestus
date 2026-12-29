@@ -1,17 +1,22 @@
 import { useSearch } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import type { PublicActivityPersonDetail } from "@/api/types.gen";
+import type { PublicActivityPersonDetail, PublicActivityWorkSummary } from "@/api/types.gen";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import type { PeopleTableState } from "./ActivityPeopleTable";
 
 import {
 	PEOPLE,
+	gitLabUser,
+	pipelinesProject,
+	gitLabMergeRequest,
+	hephaestusRepo,
+	reviewRequest,
 	publicActivityOf,
 	readyPublicPeople,
 	REPOSITORIES,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
@@ -27,12 +32,29 @@ import { PublicActivityPage, type PublicActivityPageProps } from "./PublicActivi
 import { PublicActivityPageSkeleton } from "./PublicActivityPageSkeleton";
 
 const activity = publicActivityOf(PEOPLE);
+const project = { key: "aet/pipelines", reference: pipelinesProject.reference };
+const publishedChange: PublicActivityWorkSummary = {
+	type: "PULL_REQUEST",
+	reference: reviewRequest.reference,
+	state: "OPEN",
+	isDraft: false,
+	repository: { key: "hephaestus-build/Hephaestus", reference: hephaestusRepo.reference },
+};
+const publishedMerge: PublicActivityWorkSummary = {
+	...publishedChange,
+	reference: gitLabMergeRequest.reference,
+	repository: project,
+};
+const projectActivity = publicActivityOf(
+	PEOPLE.map((row) => ({ ...row, person: gitLabUser(row.person) })),
+	{ repositories: [project], coverage: { completeRepositories: 1, totalRepositories: 1 } },
+);
 
 /** Synthetic independent reads preserve the page fixture's supplied totals and UTC contribution weeks. */
 function publicPersonReads(
 	people: PeopleTableState,
 	login: string,
-	provider: PublicActivityPageProps["providerType"],
+	work: PublicActivityWorkSummary = publishedChange,
 ): PublicActivityPageProps["personActivity"] {
 	const unsettled = { status: "loading" as const };
 	if (people.status !== "ready") {
@@ -50,9 +72,7 @@ function publicPersonReads(
 	const detail: PublicActivityPersonDetail = {
 		person: {
 			login: person.login,
-			name: person.name,
-			avatarUrl: person.avatarUrl,
-			htmlUrl: person.htmlUrl,
+			reference: person.reference,
 		},
 		from: people.people.from,
 		to: people.people.to,
@@ -80,7 +100,7 @@ function publicPersonReads(
 				commentReviews: 0,
 			},
 		})),
-		repositories: [{ rowKey: "1", repository: { key: "acme/api", name: "api" }, counts }],
+		repositories: [{ rowKey: "1", repository: work.repository, counts }],
 		supportedKinds: [
 			"PULL_REQUEST_OPENED",
 			"PULL_REQUEST_MERGED",
@@ -97,18 +117,7 @@ function publicPersonReads(
 			{
 				id: "pr:42",
 				lastOccurredAt: new Date(people.people.from.getTime() + 3_600_000),
-				work: {
-					type: "PULL_REQUEST" as const,
-					number: 42,
-					title: "Keep public activity scoped",
-					state: "OPEN" as const,
-					isDraft: false,
-					htmlUrl:
-						provider === "GITLAB"
-							? "https://gitlab.com/acme/api/-/merge_requests/42"
-							: "https://github.com/acme/api/pull/42",
-					repository: { name: "api" },
-				},
+				work,
 				actions: [{ kind: "REVIEW_APPROVED" as const, count: 1 }],
 			},
 		],
@@ -124,7 +133,10 @@ function publicPersonReads(
 }
 
 /** Native URL state owns opening and dismissal, exactly as on the public route. */
-function PublicActivityStory(args: PublicActivityPageProps) {
+function PublicActivityStory({
+	publishedWork,
+	...args
+}: PublicActivityPageProps & { publishedWork?: PublicActivityWorkSummary }) {
 	const search = useSearch({ strict: false });
 	const stack = parsePublicActivityStack(publicActivitySearchSchema.parse(search).detail);
 	const controls = useDetailStack();
@@ -138,7 +150,7 @@ function PublicActivityStory(args: PublicActivityPageProps) {
 					? { ...args.people, stale: args.people.stale || args.updating }
 					: args.people,
 				login,
-				args.providerType,
+				publishedWork,
 			)}
 		/>
 	);
@@ -155,9 +167,8 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["page"],
 	args: {
-		personActivity: publicPersonReads(readyPublicPeople(activity), "ada", "GITHUB"),
+		personActivity: publicPersonReads(readyPublicPeople(activity), "ada"),
 		workspaceName: activity.workspaceName,
-		providerType: "GITHUB",
 		viewer: { status: "signed-out", onSignIn: fn() },
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
@@ -182,7 +193,7 @@ export const SignedOut = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getByText(
-				/This page shows pull requests, reviews and issues in public repositories\./u,
+				/This page shows code changes, reviews and issues in public repositories\./u,
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
@@ -194,7 +205,7 @@ export const SignedOut = meta.story({
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
 		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 		// A name opens the published figures here, not the provider's profile.
-		const link = within(table).getByRole("link", { name: "Ada Lovelace" });
+		const link = within(table).getByRole("link", { name: /Ada Lovelace/u });
 		await expect(
 			new URL(link.getAttribute("href") ?? "", window.location.href).searchParams.get("detail"),
 		).toBe("person:ada");
@@ -280,15 +291,22 @@ export const OneRepository = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-/** GitLab's own words, icons and colours: merge requests, projects, Pajamas icons. */
+function renderGitLab(args: PublicActivityPageProps) {
+	return <PublicActivityStory {...args} publishedWork={publishedMerge} />;
+}
+
 export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+	args: {
+		repositories: projectActivity.repositories,
+		people: readyPublicPeople(projectActivity),
+		coverage: projectActivity.coverage,
+	},
+	render: renderGitLab,
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/This page shows merge requests, reviews and issues in public projects\./u),
+			canvas.getByText(/This page shows code changes, reviews and issues in public projects\./u),
 		).toBeVisible();
-		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Code changes/u })).toBeVisible();
 	},
 });
 
@@ -346,7 +364,7 @@ export const PersonDetails = meta.story({
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
+		await expect(panel.getByRole("heading", { name: /Ada Lovelace/u })).toBeVisible();
 		await expect(
 			panel.getByText(/28 December 2026.*10 January 2027/u, { selector: "p" }),
 		).toBeVisible();
@@ -362,7 +380,7 @@ export const PersonDetails = meta.story({
 			counts.pullRequestsReviewed.toLocaleString("en-GB"),
 		);
 		await expect(within(totals).getByText("2 active weeks")).toBeVisible();
-		await expect(tileFigure(totals, "Pull requests")).toHaveTextContent(
+		await expect(tileFigure(totals, "Code changes")).toHaveTextContent(
 			String(counts.pullRequestsMerged),
 		);
 		await expect(within(totals).getByText(`${counts.pullRequestsOpened} opened`)).toBeVisible();
@@ -380,15 +398,15 @@ export const PersonDetails = meta.story({
 		await expect(weeks.getByRole("cell", { name: "4 January 2027" })).toBeVisible();
 		await expect(
 			precedes(
-				panel.getByRole("link", { name: /ada on GitHub/u }),
+				panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u }),
 				panel.getByRole("heading", { name: /28 December 2026.*10 January 2027/u }),
 			),
 		).toBe(true);
-		await expect(panel.getByRole("link", { name: /ada on GitHub/u })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
 			"href",
 			"https://github.com/ada",
 		);
-		await expect(panel.getByRole("link", { name: /ada on GitHub/u })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
 			"target",
 			"_blank",
 		);
@@ -429,7 +447,7 @@ export const PersonOnlyMerges = meta.story({
 		const panel = within(await settledDrawerPanel());
 		const totals = panel.getByRole("list", { name: "Published totals" });
 		await expect(tileFigure(totals, "Contributions")).toHaveTextContent("0");
-		await expect(tileFigure(totals, "Pull requests")).toHaveTextContent("3");
+		await expect(tileFigure(totals, "Code changes")).toHaveTextContent("3");
 		await expect(panel.getByText("0 opened")).toBeVisible();
 		await expect(panel.getByText("1 active week")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Show weekly contributions" }));
@@ -437,7 +455,7 @@ export const PersonOnlyMerges = meta.story({
 		await expect(weeks.getByRole("columnheader", { name: "Week of (UTC)" })).toBeVisible();
 		await expect(weeks.getByRole("cell", { name: "21 September 2026" })).toBeVisible();
 		await expect(weeks.getByRole("cell", { name: "0" })).toBeVisible();
-		await expect(within(totals).getByRole("link", { name: /^Pull requests/u })).toHaveAttribute(
+		await expect(within(totals).getByRole("link", { name: /^Code changes/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("activity:pull-requests"),
 		);
@@ -477,7 +495,7 @@ export const PersonOnlyOpenings = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const totals = panel.getByRole("list", { name: "Published totals" });
-		const merged = tileFigure(totals, "Pull requests");
+		const merged = tileFigure(totals, "Code changes");
 		await expect(merged).toHaveTextContent("0");
 		await expect(panel.getByText("4 opened")).toBeVisible();
 		await expect(getComputedStyle(merged).color).toBe(
@@ -497,34 +515,33 @@ export const PersonOnlyOpenings = meta.story({
  * one week use singular units.
  */
 export const PersonGitLab = meta.story({
+	render: renderGitLab,
 	parameters: { router: { initialUrl: "/?detail=person:ada" } },
-	decorators: [withProvider("GITLAB")],
 	args: {
-		providerType: "GITLAB",
+		...GitLab.input.args,
 		detail: adaDetail,
-		people: readyPublicPeople(
-			publicActivityOf(PEOPLE, {
-				people: activity.people.map((person) => ({
-					...person,
-					profileUrl: `https://gitlab.com/${person.login}`,
-					counts: { ...person.counts, peopleHelped: 1, activeWeeks: 1 },
-				})),
-			}),
-		),
+		people: readyPublicPeople({
+			...projectActivity,
+			people: projectActivity.people.map((person) => ({
+				...person,
+				counts: { ...person.counts, peopleHelped: 1, activeWeeks: 1 },
+			})),
+		}),
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
 			within(panel.getByRole("list", { name: "Published totals" })).getByRole("link", {
-				name: /^Merge requests/u,
+				name: /^Code changes/u,
 			}),
 		).toBeVisible();
-		await expect(panel.getByText("distinct merge requests")).toBeVisible();
+		await expect(panel.getByText("distinct code changes")).toBeVisible();
 		await expect(panel.getByText("1 person helped")).toBeVisible();
 		await expect(panel.getByText("1 active week")).toBeVisible();
-		await expect(
-			panel.getByRole("link", { name: "ada on GitLab (opens in a new tab)" }),
-		).toHaveAttribute("href", "https://gitlab.com/ada");
+		await expect(panel.getByRole("link", { name: /Ada Lovelace.*ada.*GitLab/u })).toHaveAttribute(
+			"href",
+			"https://gitlab.example.com/ada",
+		);
 	},
 });
 
@@ -547,7 +564,7 @@ export const PersonMissing = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("We could not find this person’s activity")).toBeVisible();
-		await expect(panel.queryByRole("link", { name: /on GitHub/u })).not.toBeInTheDocument();
+		await expect(panel.queryByRole("link", { name: /GitHub/u })).not.toBeInTheDocument();
 	},
 });
 
@@ -557,7 +574,7 @@ export const PersonLoading = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(panel.querySelector('[aria-busy="true"]')).toBeVisible();
-		await expect(within(panel).queryByRole("link", { name: /on GitHub/u })).not.toBeInTheDocument();
+		await expect(within(panel).queryByRole("link", { name: /GitHub/u })).not.toBeInTheDocument();
 		await expect(
 			within(panel).queryByRole("heading", { name: "In this range" }),
 		).not.toBeInTheDocument();

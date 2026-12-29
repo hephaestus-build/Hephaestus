@@ -8,3 +8,9 @@ export const connectResultSearch = {
 	status: z.enum(["success", "error"]).optional().catch(undefined),
 	reason: z.string().optional().catch(undefined),
 };
+
+/** A malformed connection ID must never fall back to another connection. */
+export const connectionSearch = {
+	connectionId: z.number().int().positive().optional(),
+	cleanupConnection: z.number().int().positive().optional().catch(undefined),
+};

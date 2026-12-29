@@ -1,5 +1,6 @@
 import type { ReviewSummary } from "@/api/types.gen";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import { refText } from "@/integrations/items/sentence";
 
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
@@ -37,6 +38,7 @@ export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 
 export interface ReviewSummaryRowProps {
 	review: ReviewSummary;
+	workName?: string;
 	open?: boolean;
 	request?: RowReviewRequest;
 }
@@ -49,9 +51,14 @@ export function reviewListedDate(review: ReviewSummary): Date {
 	return showsTimes(review.contentState) ? review.createdAt : localDateOfUtcDay(review.createdAt);
 }
 
-export function ReviewSummaryRow({ review, open = false, request }: ReviewSummaryRowProps) {
+export function ReviewSummaryRow({
+	review,
+	workName,
+	open = false,
+	request,
+}: ReviewSummaryRowProps) {
 	const today = new Date(useNow());
-	const name = review.item.label;
+	const name = workName ?? refText(review.item.reference, "short");
 	const utcDay = !showsTimes(review.contentState);
 	const when = utcDay
 		? formatCalendarDate(review.createdAt)

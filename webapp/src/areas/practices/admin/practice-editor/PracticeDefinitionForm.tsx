@@ -59,7 +59,7 @@ import { PracticeReviewedByEditor } from "./PracticeReviewedByEditor";
 import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 import { PracticeVisualEditor } from "./PracticeVisualEditor";
 import { asShown, restoreSaved } from "./restore-saved";
-import { itemTypeFor, orderedItemTypes } from "./review-settings";
+import { itemTypeFor } from "./review-settings";
 
 // A choice is a string and `null` means nothing is selected, so "The work" needs a value of its own.
 const ABOUT_THE_WORK = "__work__";
@@ -126,7 +126,7 @@ function initialDraft(
 	if (initialData) {
 		return draftOf(initialData);
 	}
-	return blankDraft(orderedItemTypes(definitionOptions)[0]);
+	return blankDraft(definitionOptions.itemTypes[0]);
 }
 
 /**
@@ -306,7 +306,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 												}}
 												className="gap-2"
 											>
-												{orderedItemTypes(definitionOptions).map((option) => (
+												{definitionOptions.itemTypes.map((option) => (
 													<FieldLabel key={option.kind} htmlFor={`practice-kind-${option.kind}`}>
 														<Field orientation="horizontal">
 															<RadioGroupItem

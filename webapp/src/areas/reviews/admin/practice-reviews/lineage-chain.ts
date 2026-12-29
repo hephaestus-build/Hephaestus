@@ -13,6 +13,7 @@ import {
 	type BadgeVariant,
 	type StatusDef,
 } from "@/components/patterns/status/status-def";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
@@ -151,13 +152,9 @@ export function feedbackLocation(
 ): FeedbackLocation | undefined {
 	switch (feedback.destination) {
 		case "ON_WORK": {
-			if (item?.provider === "GITHUB") {
-				return "GITHUB";
-			}
-			if (item?.provider === "GITLAB") {
-				return "GITLAB";
-			}
-			return "OTHER_WORK";
+			const provider =
+				item && isVisibleReference(item.reference) ? item.reference.origin.provider : undefined;
+			return provider === "GITHUB" || provider === "GITLAB" ? provider : "OTHER_WORK";
 		}
 		case "CONVERSATION": {
 			return "CONVERSATION";

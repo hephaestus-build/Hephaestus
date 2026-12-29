@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import type { GroupRef } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
-import { withPageBehind, withProvider } from "@/stories/decorators";
+import { withPageBehind } from "@/stories/decorators";
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { detailPractices, focusedChanges } from "@/stories/practice-detail-story-mock-data";
@@ -30,7 +30,7 @@ const meta = preview.meta({
 	},
 	component: PracticeGroupDetailLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind, withProvider("GITHUB")],
+	decorators: [withPageBehind],
 	args: {
 		state: { status: "ready" },
 		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },

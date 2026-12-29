@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
+import { describeText, referenceScope } from "@/integrations/items/ladder";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -73,10 +75,15 @@ function ReviewRepositoryForm({
 	error,
 	onSubmit,
 }: Omit<ReviewRepositoryDialogProps, "open" | "onClose">) {
-	const [chosen, setChosen] = useState<string | null>(null);
+	const [selection, setSelection] = useState<string | null>(null);
 	const [budget, setBudget] = useState("");
 	const [submitted, setSubmitted] = useState(false);
-	const options = repositories.status === "ready" ? repositories.options : [];
+	const options =
+		repositories.status === "ready"
+			? repositories.options.filter(({ reference }) => isAvailableReference(reference))
+			: [];
+	const chosen = options.some(({ itemId }) => itemId === selection) ? selection : null;
+	const scope = referenceScope(options.map(({ reference }) => reference));
 	const budgetError = reviewBudgetError(budget);
 	const missingRepository = submitted && chosen === null && options.length > 0;
 	const shownBudgetError = submitted ? budgetError : null;
@@ -117,10 +124,13 @@ function ReviewRepositoryForm({
 							<>
 								<FieldLabel>Repository</FieldLabel>
 								<Select
-									items={options.map((option) => ({ value: option.itemId, label: option.name }))}
+									items={options.map((option) => ({
+										value: option.itemId,
+										label: describeText(option.reference, "placed", undefined, scope),
+									}))}
 									value={chosen}
 									disabled={pending || options.length === 0}
-									onValueChange={setChosen}
+									onValueChange={setSelection}
 								>
 									<SelectTrigger className="w-full">
 										<SelectValue
@@ -135,7 +145,7 @@ function ReviewRepositoryForm({
 								</Select>
 							</>
 						)}
-						{repositories.status === "ready" && options.length === 0 && (
+						{repositories.status === "ready" && repositories.options.length === 0 && (
 							<FieldDescription>
 								This workspace monitors no repositories yet. Add one in{" "}
 								<InlineLink
@@ -146,6 +156,13 @@ function ReviewRepositoryForm({
 									Integrations
 								</InlineLink>{" "}
 								first.
+							</FieldDescription>
+						)}
+						{repositories.status === "ready" && repositories.options.length > options.length && (
+							<FieldDescription>
+								{options.length === 0
+									? "No monitored repository is available for review."
+									: "Some monitored repositories are unavailable for review."}
 							</FieldDescription>
 						)}
 						{missingRepository && <FieldError match>Choose a repository.</FieldError>}

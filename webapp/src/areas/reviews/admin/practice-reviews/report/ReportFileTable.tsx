@@ -26,8 +26,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { formatDate } from "@/lib/dates";
-import { itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
@@ -140,48 +141,56 @@ function ReportFileResults({
 				{state.status === "loading" ? (
 					<TableSkeleton columns={SKELETON_COLUMNS} />
 				) : (
-					<TableBody>
-						{state.rows.map((entry) => {
-							const path = entry.item.path ?? itemName(entry.item);
-							const resultId = resultIdOf(entry);
-							return (
-								<PracticeTableRow
-									key={`${entry.item.id}:${entry.practiceSlug}`}
-									link={
-										resultId === undefined
-											? undefined
-											: {
-													text: "Open observation",
-													name: `${path}, ${entry.practiceName}`,
-													render: (
-														<Link
-															to="/w/$workspaceSlug/admin/practices/reviews/results"
-															params={{ workspaceSlug }}
-															search={detailSearch(resultLevel(resultId))}
-														/>
-													),
-												}
-									}
-								>
-									<TableCell className="max-w-xs">
-										<span className="block truncate font-mono text-xs">{path}</span>
-										{entry.item.removedAt !== undefined && (
-											<StatusBadge def={REMOVED_FILE_DEF} className="mt-1" />
-										)}
-									</TableCell>
-									<TableCell className="max-w-48 text-sm">
-										<span className="block truncate">{entry.practiceName}</span>
-									</TableCell>
-									<TableCell>
-										<StatusBadge def={definitionFor(SCAN_ENTRY_DEFS, entry.status)} />
-									</TableCell>
-									<TableCell className="text-sm">
-										<EntryResult entry={entry} />
-									</TableCell>
-								</PracticeTableRow>
-							);
-						})}
-					</TableBody>
+					<ItemScope items={state.rows.map(({ item }) => item.reference)}>
+						<TableBody>
+							{state.rows.map((entry) => {
+								const path = refText(entry.item.reference, "placed");
+								const resultId = resultIdOf(entry);
+								return (
+									<PracticeTableRow
+										key={`${entry.item.id}:${entry.practiceSlug}`}
+										link={
+											resultId === undefined
+												? undefined
+												: {
+														text: "Open observation",
+														name: `${path}, ${entry.practiceName}`,
+														render: (
+															<Link
+																to="/w/$workspaceSlug/admin/practices/reviews/results"
+																params={{ workspaceSlug }}
+																search={detailSearch(resultLevel(resultId))}
+															/>
+														),
+													}
+										}
+									>
+										<TableCell className="max-w-xs">
+											<span className="block text-xs whitespace-normal">
+												<ItemReference
+													to={entry.item.reference}
+													level="placed"
+													interactive={false}
+												/>
+											</span>
+											{entry.item.removedAt !== undefined && (
+												<StatusBadge def={REMOVED_FILE_DEF} className="mt-1" />
+											)}
+										</TableCell>
+										<TableCell className="max-w-48 text-sm">
+											<span className="block truncate">{entry.practiceName}</span>
+										</TableCell>
+										<TableCell>
+											<StatusBadge def={definitionFor(SCAN_ENTRY_DEFS, entry.status)} />
+										</TableCell>
+										<TableCell className="text-sm">
+											<EntryResult entry={entry} />
+										</TableCell>
+									</PracticeTableRow>
+								);
+							})}
+						</TableBody>
+					</ItemScope>
 				)}
 				{state.status === "ready" && state.isLoadingMore && (
 					<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />

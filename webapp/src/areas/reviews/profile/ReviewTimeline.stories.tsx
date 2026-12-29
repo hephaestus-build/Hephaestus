@@ -152,8 +152,8 @@ export const KeyboardAcrossReviews = meta.story({
 			throw new Error("Expected two reviews.");
 		}
 		// The review is named by the work it reviewed and described by its day.
-		await expect(newest).toHaveAccessibleName("#902");
-		await expect(earlier).toHaveAccessibleName("#releases");
+		await expect(newest).toHaveAccessibleName(/#902.*GitHub/u);
+		await expect(earlier).toHaveAccessibleName(/#releases.*Slack/u);
 		await expect(earlier).toHaveAccessibleDescription("28 Aug 2:03 pm");
 		await expect(
 			[...timeline.querySelectorAll<HTMLElement>(":scope > [role=listitem]")].filter(

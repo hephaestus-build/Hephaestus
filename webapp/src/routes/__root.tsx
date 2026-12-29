@@ -7,7 +7,6 @@ import {
 	linkOptions,
 	Outlet,
 	useLocation,
-	useMatch,
 	useMatches,
 	useNavigate,
 	useRouter,
@@ -69,15 +68,12 @@ import {
 	useShellShortcut,
 } from "@/lib/keyboard-shortcuts";
 import { pageTitle } from "@/lib/page-title";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { useSidebarOpen } from "@/lib/sidebar-open";
 import { toast } from "@/lib/toast";
-import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
-import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
 import type { GetStartedContainerProps } from "./-GetStartedContainer";
@@ -212,57 +208,52 @@ function AppLayout({
 
 	return (
 		<>
-			<ProviderColors />
-			<WorkProviderScope>
-				<AppShell
-					sidebarOpen={sidebarOpen}
-					onSidebarOpenChange={setSidebarOpen}
-					fullscreen={surface === "fullscreen"}
-					mainRef={mainRef}
-					header={header}
-					sidebar={
-						isAuthenticated ? (
-							<AppSidebarContainer
-								pathname={pathname}
-								search={search}
-								accountRef={narrow ? undefined : menuButton}
-								actions={actions}
-								waitingReports={waitingReports}
-								conversationUnread={conversationUnread}
-							/>
-						) : undefined
-					}
-					footer={
-						!isAuthenticated && surface !== "fullscreen" ? (
-							<PublicFooter showPublicUsage={publicUsagePublished} />
-						) : undefined
-					}
-				>
-					{isAuthenticated && (
-						<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
-					)}
-					{/* The settings page is the same dialog on its own. */}
-					{isAuthenticated && !isSettingsRoute(pathname) && (
-						<SettingsOverlay menuButton={menuButton} />
-					)}
-					{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
-					{surface === "standard" ? (
-						<StandardPageSurface className="flex-1">
-							<PageSectionContainer>
-								<Outlet />
-							</PageSectionContainer>
-						</StandardPageSurface>
-					) : (
-						<div
-							className={
-								surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"
-							}
-						>
+			<AppShell
+				sidebarOpen={sidebarOpen}
+				onSidebarOpenChange={setSidebarOpen}
+				fullscreen={surface === "fullscreen"}
+				mainRef={mainRef}
+				header={header}
+				sidebar={
+					isAuthenticated ? (
+						<AppSidebarContainer
+							pathname={pathname}
+							search={search}
+							accountRef={narrow ? undefined : menuButton}
+							actions={actions}
+							waitingReports={waitingReports}
+							conversationUnread={conversationUnread}
+						/>
+					) : undefined
+				}
+				footer={
+					!isAuthenticated && surface !== "fullscreen" ? (
+						<PublicFooter showPublicUsage={publicUsagePublished} />
+					) : undefined
+				}
+			>
+				{isAuthenticated && (
+					<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
+				)}
+				{/* The settings page is the same dialog on its own. */}
+				{isAuthenticated && !isSettingsRoute(pathname) && (
+					<SettingsOverlay menuButton={menuButton} />
+				)}
+				{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
+				{surface === "standard" ? (
+					<StandardPageSurface className="flex-1">
+						<PageSectionContainer>
 							<Outlet />
-						</div>
-					)}
-				</AppShell>
-			</WorkProviderScope>
+						</PageSectionContainer>
+					</StandardPageSurface>
+				) : (
+					<div
+						className={surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"}
+					>
+						<Outlet />
+					</div>
+				)}
+			</AppShell>
 			<PublicLoginOverlay />
 			<FeatureFlagDevTools />
 		</>
@@ -745,45 +736,6 @@ function PublicHeaderContainer() {
 			onRetrySession={retrySession}
 		/>
 	);
-}
-
-/**
- * The active workspace's provider colours, on app surfaces only: sign-in reads no workspace. A public
- * activity page wears its own workspace's, whoever reads it, since a visitor has no workspace here.
- */
-function ProviderColors() {
-	const access = useWorkspaceAccess();
-	const own = toScmProviderType(
-		access.administrationWorkspace?.providerType ?? access.chromeWorkspace?.providerType,
-	);
-	const published = useMatch({
-		from: "/w/$workspaceSlug/",
-		shouldThrow: false,
-		select: ({ loaderData }) =>
-			loaderData?.status === "ready" ? loaderData.page.providerType : undefined,
-	});
-	useProviderColors(toScmProviderType(published ?? own));
-	return null;
-}
-
-/**
- * The noun of the workspace's work, for every surface: only a provider the workspace names, never
- * the fallback. Context reaches portals, so drawers read it too.
- */
-function WorkProviderScope({ children }: { children: ReactNode }) {
-	const access = useWorkspaceAccess();
-	const [workProvider] = scmKindOf(
-		access.administrationWorkspace?.providerType ?? access.chromeWorkspace?.providerType,
-	);
-	return <WorkProviderContext value={workProvider}>{children}</WorkProviderContext>;
-}
-
-/** The provider of the workspace's work, when it is one that has its own terms. */
-function scmKindOf(providerType: string | undefined): ("GITHUB" | "GITLAB")[] {
-	if (providerType === "GITLAB" || providerType === "GITHUB") {
-		return [providerType];
-	}
-	return [];
 }
 
 function AppSidebarContainer({

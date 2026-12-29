@@ -95,8 +95,12 @@ const meta = preview.meta({
 
 export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /ls1intum\/hephaestus/u })).toHaveAttribute(
+			"href",
+			"https://github.com/ls1intum/hephaestus",
+		);
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
@@ -494,7 +498,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "Problems in this review" })).toBeVisible();
 		await expect(canvas.getByText("The report may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -505,7 +509,7 @@ export const RefreshFailed = meta.story({
 export const BoardReview = meta.story({
 	args: { state: { status: "withheld", review: withheldReview(COMPLETE_REVIEW, "HIDDEN") } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Captured board" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Work unavailable" })).toBeVisible();
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
 		// Its time is its UTC day (ADR 0125 decision 14).

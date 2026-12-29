@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
-	ada,
 	GITLAB_OPEN_WORK,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
@@ -15,7 +14,7 @@ import {
 	WORK_LOG,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
@@ -55,11 +54,10 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["page"],
 	args: {
-		providerType: "GITHUB",
-		account: { status: "ready", login: ada.login },
+		account: { status: "ready" },
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
-		openWork: { status: "ready", openWork: OPEN_WORK, login: ada.login },
+		openWork: { status: "ready", openWork: OPEN_WORK },
 		overview: readyOverview(OVERVIEW),
 		timeline: readyTimeline(),
 	},
@@ -105,7 +103,7 @@ export const Updating = meta.story({
 /** A first week: nothing open, nothing done, every region saying so in a line. */
 export const FirstWeek = meta.story({
 	args: {
-		openWork: { status: "ready", openWork: NOTHING_OPEN, login: ada.login },
+		openWork: { status: "ready", openWork: NOTHING_OPEN },
 		overview: readyOverview(QUIET_OVERVIEW),
 		timeline: readyTimeline([]),
 	},
@@ -143,14 +141,12 @@ export const CustomRange = meta.story({
 });
 
 export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
 	args: {
-		providerType: "GITLAB",
-		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK, login: ada.login },
+		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK },
 		timeline: readyTimeline(GITLAB_WORK_LOG),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Merge requests/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Code changes/u })).toBeVisible();
 	},
 });
 
@@ -236,11 +232,10 @@ export const NoConnectedAccount = meta.story({
 
 export const WithoutSourceControl = meta.story({
 	args: {
-		providerType: "UNKNOWN",
-		account: { status: "none", settingsLink: <a href="/settings">Connect an account</a> },
+		account: { status: "none" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity to show")).toBeVisible();
+		await expect(canvas.getByText("No code activity to show")).toBeVisible();
 		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
 	},
 });

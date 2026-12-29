@@ -153,6 +153,13 @@ export const Finished = meta.story({
 		await expectSettledVisible(await screen.findByText("The author describes the test."));
 		await expect(screen.getByText("The instructions leave out the browser.")).toBeVisible();
 		await expect(screen.getByText("The workflow read the comments.")).toBeVisible();
+		const excerpts = screen
+			.getAllByRole("figure")
+			.filter((figure) => figure.textContent.includes("Open the settings and press Tab."));
+		await expect(excerpts).toHaveLength(2);
+		for (const excerpt of excerpts) {
+			await expect(excerpt).toHaveTextContent("Pull request · description.md:4–5");
+		}
 	},
 });
 export const StoppedAtBudget = meta.story({

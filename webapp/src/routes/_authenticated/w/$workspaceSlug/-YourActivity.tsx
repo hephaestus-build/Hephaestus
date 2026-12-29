@@ -1,12 +1,13 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { settingsLink } from "@/lib/commands/settings-pages";
+import { address } from "@/lib/external-address";
+import { isAvailableReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
-import { readRetry } from "@/lib/panel-state";
+import { combinePanelStates, queryLoadState, type LoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
-import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceMembership } from "@/api/types.gen";
+import { getWorkspaceOptions, resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
@@ -28,7 +29,6 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -58,9 +58,13 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const providerType = toScmProviderType(workspace?.providerType);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
-	const login = membership.data && providerLogin(membership.data, providerType);
+	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
+	const account = accountOf(
+		combinePanelStates([queryLoadState(membership), queryLoadState(details)]),
+		details.data?.hasScmIdentity === true,
+		workspace?.sites.some((site) => site.availability === "AVAILABLE") === true,
+	);
 
 	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
 	const stackControls = useDetailStack();
@@ -71,24 +75,21 @@ export function YourActivity() {
 		workspaceSlug,
 		period,
 		own: true as const,
-		enabled: login !== undefined,
+		enabled: account.status === "ready",
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
-	const openWork = useOpenWork({ workspaceSlug, login });
+	const openWork = useOpenWork({ workspaceSlug, enabled: scope.enabled });
 	const overview = useActivityPerson(scope);
 	const timeline = useActivityWork({
 		...scope,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
-		copy: { title: "Activity", providerType, people: false },
+		copy: { title: "Activity", people: false },
 	});
 	const categoryWorkLog = useActivityWork({
 		...scope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
 		copy: {
-			title: workLogTitle(
-				category ? ACTIVITY_CATEGORY_DEFS[category].label(providerType) : "Activity",
-			),
-			providerType,
+			title: workLogTitle(category ? ACTIVITY_CATEGORY_DEFS[category].label : "Activity"),
 			people: false,
 		},
 		enabled: scope.enabled && category !== undefined,
@@ -159,7 +160,9 @@ export function YourActivity() {
 								onReviewNow: (work) =>
 									requestForWork.mutate({
 										path: { workspaceSlug, id: work.id },
-										url: work.htmlUrl,
+										url: isAvailableReference(work.reference)
+											? address(work.reference.url)?.href
+											: undefined,
 									}),
 								requesting,
 							}
@@ -177,8 +180,7 @@ export function YourActivity() {
 						reviewRequestedNotice
 					)
 				}
-				providerType={providerType}
-				account={accountOf(membership, login)}
+				account={account}
 				period={period}
 				onPeriodChange={(next) => {
 					void setSearch((previous) => ({ ...previous, ...periodSearch(next) }), {
@@ -191,45 +193,22 @@ export function YourActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
-				stack={login === undefined ? [] : detailStack}
+				stack={scope.enabled ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}
-				providerType={providerType}
 				period={period}
-				owner={{ login, overview, workLog: timeline, categoryWorkLog }}
+				owner={{ overview, workLog: timeline, categoryWorkLog }}
 			/>
 		</>
 	);
 }
 
-// Activity uses this workspace provider's identity; the sign-in identity can differ.
-function providerLogin(
-	membership: WorkspaceMembership,
-	providerType: ProviderType,
-): string | undefined {
-	const identityLogin = membership.account.identities.find(
-		(identity) => identity.provider === providerType,
-	)?.login;
-	return hasText(identityLogin) ? identityLogin : undefined;
-}
-
-/** Whose activity the page reads. */
-function accountOf(
-	membership: UseQueryResult<WorkspaceMembership, unknown>,
-	login: string | undefined,
-): ActivityAccount {
-	if (membership.isPending) {
-		return { status: "loading" };
+function accountOf(state: LoadState, hasScmIdentity: boolean, hasCode: boolean): ActivityAccount {
+	if (state.status !== "ready" || hasScmIdentity) {
+		return state;
 	}
-	if (membership.isError) {
-		return {
-			status: "error",
-			error: membership.error,
-			...readRetry(membership),
-		};
-	}
-	if (login !== undefined) {
-		return { status: "ready", login };
+	if (!hasCode) {
+		return { status: "none" };
 	}
 	return {
 		status: "none",

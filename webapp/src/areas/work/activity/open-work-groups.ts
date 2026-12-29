@@ -1,29 +1,16 @@
 import {
-	CheckCircleIcon,
+	CircleCheckIcon,
 	CheckIcon,
 	ClockIcon,
 	EyeIcon,
 	FileDiffIcon,
 	GitPullRequestDraftIcon,
-	OrganizationIcon,
-	PeopleIcon,
-} from "@primer/octicons-react";
-
+	NetworkIcon,
+	UsersIcon,
+	type LucideIcon,
+} from "lucide-react";
 import type { OpenWork, WorkItem } from "@/api/types.gen";
-import {
-	GitLabCheckIcon,
-	GitLabGroupIcon,
-	GitLabHourglassIcon,
-	GitLabMergeRequestDraftIcon,
-	GitLabReviewCheckmarkIcon,
-	GitLabReviewListIcon,
-	GitLabReviewWarningIcon,
-	GitLabUsersIcon,
-} from "@/components/icons/gitlab-icons";
-import type { IconComponent } from "@/components/icons/provider-icons";
-import type { ProviderType } from "@/lib/provider/provider-terms";
-
-import { type ActivityTone, providerIcon } from "./activity-tones";
+import type { ActivityTone } from "./activity-tones";
 
 export const OPEN_WORK_GROUPS = [
 	"review-requested",
@@ -40,7 +27,7 @@ export type OpenWorkGroup = (typeof OPEN_WORK_GROUPS)[number];
 
 interface OpenWorkGroupDef {
 	label: string;
-	icon: (provider: ProviderType) => IconComponent;
+	icon: LucideIcon;
 	tone: ActivityTone;
 	/**
 	 * Whether it asks something of the person now. The rest waits on someone else and sits folded
@@ -56,50 +43,49 @@ interface OpenWorkGroupDef {
 export const OPEN_WORK_GROUP_DEFS = {
 	"review-requested": {
 		label: "Review requested",
-		icon: providerIcon(EyeIcon, GitLabReviewListIcon),
+		icon: EyeIcon,
 		tone: "attention",
 		counted: true,
 	},
 	returned: {
 		label: "Returned to you",
-		icon: providerIcon(FileDiffIcon, GitLabReviewWarningIcon),
+		icon: FileDiffIcon,
 		tone: "danger",
 		counted: true,
 	},
 	approved: {
 		label: "Approved",
-		icon: providerIcon(CheckCircleIcon, GitLabReviewCheckmarkIcon),
+		icon: CircleCheckIcon,
 		tone: "success",
 		counted: true,
 	},
 	waiting: {
 		label: "Waiting for review",
-		icon: providerIcon(ClockIcon, GitLabHourglassIcon),
+		icon: ClockIcon,
 		tone: "muted",
 		counted: false,
 	},
 	drafts: {
 		label: "Drafts",
-		icon: providerIcon(GitPullRequestDraftIcon, GitLabMergeRequestDraftIcon),
+		icon: GitPullRequestDraftIcon,
 		tone: "muted",
 		counted: false,
 	},
-	// GitLab has no team reviewers, but every group names an icon for each provider.
 	"team-requested": {
 		label: "Requested from your team",
-		icon: providerIcon(OrganizationIcon, GitLabGroupIcon),
+		icon: NetworkIcon,
 		tone: "muted",
 		counted: false,
 	},
 	covered: {
 		label: "Covered by other reviewers",
-		icon: providerIcon(PeopleIcon, GitLabUsersIcon),
+		icon: UsersIcon,
 		tone: "muted",
 		counted: false,
 	},
 	reviewed: {
 		label: "Reviewed by you",
-		icon: providerIcon(CheckIcon, GitLabCheckIcon),
+		icon: CheckIcon,
 		tone: "muted",
 		counted: false,
 	},
@@ -118,8 +104,8 @@ const changesRequested = (work: Review): boolean =>
  * `docs/user/activity.mdx` § Troubleshooting. There is no decision where the branch requires no review,
  * or where Hephaestus has not read a merge request's approvals yet.
  */
-function isCovered(work: Review, login: string): boolean {
-	const others = (work.reviewers ?? []).filter((reviewer) => reviewer.user.login !== login);
+function isCovered(work: Review, viewerId: number): boolean {
+	const others = (work.reviewers ?? []).filter((reviewer) => reviewer.user.id !== viewerId);
 	const approvedByOther =
 		work.reviewDecision === "APPROVED" && others.some((reviewer) => reviewer.state === "APPROVED");
 	return approvedByOther || others.some((reviewer) => reviewer.state === "CHANGES_REQUESTED");
@@ -163,21 +149,17 @@ function authoredGroup(work: WorkItem): OpenWorkGroup {
 	return isApproved(work) ? "approved" : "waiting";
 }
 
-/**
- * The person's own verdict on a pull request that still lists them: GitLab keeps a reviewer who
- * approved or requested changes among the reviewers until the author asks again, where GitHub
- * turns a new request back into a plain request. A comment is not a verdict.
- */
-function reviewedBy(work: Review, login: string): boolean {
-	const own = work.reviewers?.find((reviewer) => reviewer.user.login === login);
+/** A reviewer can stay listed after a verdict. A comment alone is not a verdict. */
+function reviewedBy(work: Review, viewerId: number): boolean {
+	const own = work.reviewers?.find((reviewer) => reviewer.user.id === viewerId);
 	return own?.state === "APPROVED" || own?.state === "CHANGES_REQUESTED";
 }
 
-function requestGroup(work: Review, login: string): OpenWorkGroup {
-	if (reviewedBy(work, login)) {
+function requestGroup(work: Review, viewerId: number): OpenWorkGroup {
+	if (reviewedBy(work, viewerId)) {
 		return "reviewed";
 	}
-	return isCovered(work, login) ? "covered" : "review-requested";
+	return isCovered(work, viewerId) ? "covered" : "review-requested";
 }
 
 /**
@@ -188,8 +170,7 @@ function requestGroup(work: Review, login: string): OpenWorkGroup {
  * the rest, waiting for review.
  */
 export function groupOpenWork(
-	openWork: Pick<OpenWork, "reviewRequests" | "teamReviewRequests" | "pullRequests">,
-	login: string,
+	openWork: Pick<OpenWork, "viewerId" | "reviewRequests" | "teamReviewRequests" | "pullRequests">,
 ): Record<OpenWorkGroup, WorkItem[]> {
 	const groups: Record<OpenWorkGroup, WorkItem[]> = {
 		"review-requested": [],
@@ -202,7 +183,7 @@ export function groupOpenWork(
 		reviewed: [],
 	};
 	for (const work of openWork.reviewRequests.content) {
-		groups[requestGroup(work, login)].push(work);
+		groups[requestGroup(work, openWork.viewerId)].push(work);
 	}
 	groups["team-requested"].push(...openWork.teamReviewRequests.content);
 	for (const work of openWork.pullRequests.content) {

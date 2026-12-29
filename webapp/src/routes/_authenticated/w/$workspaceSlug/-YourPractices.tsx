@@ -86,7 +86,7 @@ import {
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
-import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
@@ -95,7 +95,7 @@ import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
+import { firstReviewLinks } from "@/integrations/items/first-review-links";
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
@@ -582,6 +582,7 @@ function OwnObservationDetail({
 	}
 	return (
 		<ReviewResultDetails
+			ownEvidence
 			result={result.data}
 			renderFeedback={(feedback) => (
 				<ObservationFeedback

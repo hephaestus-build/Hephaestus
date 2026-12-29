@@ -448,7 +448,7 @@ export const PracticeContext = meta.story({
 		if (!(bare instanceof HTMLElement)) {
 			throw new Error("Bare row not rendered");
 		}
-		await expect(within(bare).getByText("Pull or merge request")).toBeVisible();
+		await expect(within(bare).getByText("Code change")).toBeVisible();
 		await expect(
 			within(bare).getByRole("link", { name: "Written by hand, and says nothing more" }),
 		).not.toHaveAttribute("data-slot", "hover-card-trigger");

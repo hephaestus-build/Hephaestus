@@ -2,7 +2,6 @@ import { expect, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ITEM_KIND } from "@/lib/item-kinds";
-import { withProvider } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 
 import { statusValues } from "@/components/patterns/status/status-def";
@@ -17,7 +16,6 @@ const meta = preview.meta({
 	component: StandingBadge,
 	parameters: { layout: "centered" },
 	args: { standing: "STRENGTH", scope: "group" },
-	decorators: [withProvider("GITHUB")],
 });
 
 export const Default = meta.story({
@@ -117,7 +115,6 @@ export const EarlyRead = meta.story({
 /** On GitLab the same sentence counts merge requests. */
 export const OnGitLab = meta.story({
 	args: { scope: "practice", support: fourPieces },
-	decorators: [withProvider("GITLAB")],
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "Going well" })).toHaveFocus();

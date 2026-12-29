@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { ConnectionSummary } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -14,7 +15,28 @@ import { useOutlineIntegration } from "./use-outline-integration";
 
 const missing = () => HttpResponse.json({}, { status: 404 });
 
+function outlineReference(id: string) {
+	return exampleWireReference({
+		provider: "OUTLINE",
+		kind: "tool",
+		id,
+		title: "Outline",
+		host: "wiki.example.org",
+	});
+}
+const catalogEntry = {
+	kind: "OUTLINE",
+	displayName: "Outline",
+	reference: outlineReference("7"),
+	credentialsStored: true,
+	managedAtProvider: false,
+	nextAction: "SYNC",
+	connectionId: 7,
+	connectionState: "ACTIVE",
+	scope: { one: "collection", many: "collections" },
+};
 const disconnected = {
+	reference: outlineReference("1"),
 	kind: "OUTLINE",
 	family: "DOCUMENTATION",
 	state: "DISCONNECTED",
@@ -25,6 +47,7 @@ const disconnected = {
 
 const active = {
 	...disconnected,
+	reference: outlineReference("7"),
 	id: 7,
 	state: "ACTIVE",
 	createdAt: "2026-11-01T00:00:00Z",
@@ -35,7 +58,12 @@ it("lists the removals at a provider of the disconnected connection that the cat
 		http.get("*/workspaces/acme/connections", () =>
 			HttpResponse.json([
 				{ ...disconnected, id: 1, createdAt: "2026-10-01T00:00:00Z" },
-				{ ...disconnected, id: 2, createdAt: "2026-10-20T00:00:00Z" },
+				{
+					...disconnected,
+					id: 2,
+					reference: outlineReference("2"),
+					createdAt: "2026-10-20T00:00:00Z",
+				},
 			]),
 		),
 		http.get("*/workspaces/acme/connections/catalog", () =>
@@ -47,6 +75,7 @@ it("lists the removals at a provider of the disconnected connection that the cat
 					managedAtProvider: false,
 					credentialsStored: false,
 					connectionId: 1,
+					reference: outlineReference("1"),
 					connectionState: "DISCONNECTED",
 				},
 			]),
@@ -71,8 +100,10 @@ it("lists the removals at a provider of the disconnected connection that the cat
 it("disconnects only the state of the connection that the page shows", async () => {
 	const sent: (string | null)[] = [];
 	server.use(
-		http.get("*/workspaces/acme/connections", () => HttpResponse.json([active])),
-		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections", () =>
+			HttpResponse.json([{ ...active, id: 8, reference: outlineReference("8") }, active]),
+		),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
 		http.get("*/workspaces/acme/connections/outline/api-key", missing),
@@ -115,7 +146,7 @@ async function refuseOnce(readAfter: () => Response) {
 	let read = shownOutline;
 	server.use(
 		http.get("*/workspaces/acme/connections", async () => read()),
-		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
 		http.get("*/workspaces/acme/connections/outline/api-key", missing),

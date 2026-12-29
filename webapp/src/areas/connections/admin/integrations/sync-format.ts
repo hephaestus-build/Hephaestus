@@ -7,6 +7,7 @@ import {
 	CircleXIcon,
 	BanIcon,
 } from "lucide-react";
+import { connectionScope, scmSettings, type SyncSource } from "@/areas/connections/lib/settings";
 import {
 	definitionFor,
 	type StatusDefs,
@@ -15,7 +16,6 @@ import {
 
 import type {
 	ConnectionSyncStatus,
-	IntegrationCatalogEntry,
 	SyncFreshness,
 	SyncJob,
 	TriggerSyncJobRequest,
@@ -39,29 +39,10 @@ export function relativeTime(
 
 export type ConnectionHealth = ConnectionSyncStatus["health"];
 
-export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
-	HEALTHY: "Healthy",
-	DEGRADED: "Degraded",
-	FAILED: "Failed",
-	DISCONNECTED: "Disconnected",
-};
-
-/**
- * The server reports an active connection as `HEALTHY` while none of its jobs failed, also before its
- * first sync. "Healthy" would claim a sync that nobody has seen succeed, so until one has, the
- * badge says "Not synced yet". "Connected" is not used here: the Slack page shows it for the bot
- * token's state beside this badge. The server's value stays: it answers "did anything fail".
- */
-export function connectionHealthLabel(health: ConnectionHealth, synced: boolean): string {
-	return health === "HEALTHY" && !synced ? "Not synced yet" : HEALTH_LABEL[health];
-}
-
 /** What a connection with no successful sync yet says in place of its last sync time. */
 export function neverSyncedLabel(health: ConnectionHealth): string {
 	return health === "HEALTHY" ? "Waiting for first sync" : "Never synced";
 }
-
-export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionState"]>;
 
 export const JOB_STATUS_DEFS = {
 	PENDING: {
@@ -196,19 +177,34 @@ export const jobTriggerLabel = (trigger: SyncJob["trigger"]) =>
  * first, and a readable guess beats hiding the chip.
  */
 const PHASE_LABEL: Record<string, string> = {
-	organization: "Organization",
-	repositories: "Repositories",
 	issues: "Issues",
-	pullRequests: "Pull requests",
+
 	comments: "Comments",
 	commits: "Commits",
-	teams: "Teams",
+
 	channels: "Channels",
 	collections: "Collections",
 };
 
-export function phaseLabel(token: string): string {
-	return PHASE_LABEL[token] ?? stateLabel(token);
+export function phaseLabel(token: string, entry?: SyncSource): string {
+	const settings = scmSettings(entry?.kind);
+	switch (token) {
+		case "organization": {
+			return settings?.organization ?? "Account";
+		}
+		case "teams": {
+			return settings?.teams ?? "Teams";
+		}
+		case "repositories": {
+			return stateLabel(connectionScope(entry).many);
+		}
+		case "pullRequests": {
+			return stateLabel(settings?.change.many ?? "code changes");
+		}
+		default: {
+			return definitionFor(PHASE_LABEL, token, stateLabel(token));
+		}
+	}
 }
 
 const FRESHNESS_TONE = {

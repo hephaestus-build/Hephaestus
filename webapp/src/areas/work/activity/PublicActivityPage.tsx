@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { capitalise } from "@/lib/text";
+import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -10,8 +12,7 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { settingsLink } from "@/lib/commands/settings-pages";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
+import { CODE_CHANGES } from "./activity-kind-defs";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -29,7 +30,6 @@ import { PublicPersonDrawer, type PublicPersonDrawerProps } from "./PublicPerson
 export interface PublicActivityPageProps {
 	/** Undefined while the page could not read the workspace at all. */
 	workspaceName: string | undefined;
-	providerType: ProviderType;
 	/** Who reads the page decides how a person on it hides themselves. */
 	viewer: { status: "signed-out"; onSignIn: () => void } | { status: "signed-in" };
 	period: ActivityPeriod;
@@ -39,7 +39,7 @@ export interface PublicActivityPageProps {
 	repo: readonly string[];
 	onRepoChange: (repo: string[]) => void;
 	/** The public repositories to pick from. */
-	repositories: readonly Pick<ActivityRepository, "key">[];
+	repositories: readonly Pick<ActivityRepository, "key" | "reference">[];
 	coverage: ActivityCoverage | undefined;
 	people: PeopleTableState;
 	/** Activity is updating, and the page still shows its last successful figures. */
@@ -57,7 +57,6 @@ export interface PublicActivityPageProps {
  */
 export function PublicActivityPage({
 	workspaceName,
-	providerType,
 	viewer,
 	period,
 	onPeriodChange,
@@ -74,11 +73,18 @@ export function PublicActivityPage({
 	personActivity,
 }: PublicActivityPageProps) {
 	const headingId = useId();
-	const terms = getProviderTerms(providerType);
-	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
-	const note = coverage && coverageNote(coverage);
-	// A repository the URL names but the workspace does not list stays in the picker, so it can be cleared.
-	const repositoryKeys = [...new Set([...repositories.map(({ key }) => key), ...repo])];
+
+	const noun = repositoryNoun(repositories);
+	const note = coverage && coverageNote(coverage, noun);
+	const matches =
+		people.status === "ready"
+			? people.people.people.filter(({ person }) =>
+					detail.stack.some(
+						({ target }) => target.kind === "person" && target.login === person.login,
+					),
+				)
+			: [];
+	const options = repositoryOptions(repositories, repo);
 	return (
 		<PageLayout>
 			<PageHeader
@@ -86,8 +92,7 @@ export function PublicActivityPage({
 				title={workspaceName === undefined ? "Public activity" : `${workspaceName} activity`}
 				description={
 					<>
-						This page shows {pullRequests}, reviews and issues in public{" "}
-						{terms.repositories.toLowerCase()}.{" "}
+						This page shows {CODE_CHANGES.many}, reviews and issues in public {noun.many}.{" "}
 						{viewer.status === "signed-out" ? (
 							<>
 								On this page?{" "}
@@ -113,10 +118,10 @@ export function PublicActivityPage({
 			/>
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 				<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-					{repositoryKeys.length > 1 && (
+					{(options.length > 1 || repo.length > 0) && (
 						<FacetMultiSelect
-							title="Repository"
-							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
+							title={capitalise(noun.one)}
+							options={options}
 							selected={repo}
 							onChange={(repos) => onRepoChange(repos)}
 						/>
@@ -132,7 +137,7 @@ export function PublicActivityPage({
 				title="Activity by person"
 				description={
 					<>
-						{contributionsNote(providerType)}
+						{contributionsNote()}
 						{note !== undefined && ` ${note}`}
 					</>
 				}
@@ -141,7 +146,6 @@ export function PublicActivityPage({
 					state={
 						people.status === "ready" ? { ...people, stale: people.stale || updating } : people
 					}
-					providerType={providerType}
 					audience="public"
 					order={order}
 					onOrderChange={onOrderChange}
@@ -153,17 +157,8 @@ export function PublicActivityPage({
 			<PublicPersonDrawer
 				stack={detail.stack}
 				onClose={detail.onClose}
-				providerType={providerType}
 				period={period}
-				seed={
-					people.status === "ready"
-						? people.people.people.find(({ person }) =>
-								detail.stack.some(
-									({ target }) => target.kind === "person" && target.login === person.login,
-								),
-							)?.person
-						: undefined
-				}
+				seed={matches.length === 1 ? matches[0]?.person : undefined}
 				person={personActivity.person}
 				workLog={personActivity.workLog}
 				categoryWorkLog={personActivity.categoryWorkLog}

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
 	normalizeReviewOn,
-	orderedItemTypes,
 	readNeedOf,
 	readsProblem,
 	recommendedReviewOn,
@@ -10,12 +9,7 @@ import {
 	withReadNeed,
 } from "@/areas/practices/admin/practice-editor/review-settings";
 
-import {
-	mockDefinitionOptions,
-	mockIssueItemType,
-	mockPullRequestItemType,
-	mockPullRequestReviewItemType,
-} from "./fixtures";
+import { mockIssueItemType, mockPullRequestItemType } from "./fixtures";
 
 const core = { source: "scm.pull-request.core", need: "REQUIRED" } as const;
 
@@ -133,16 +127,5 @@ describe("reviewSettingsProblem", () => {
 				mockIssueItemType,
 			)?.message,
 		).toBe("One chosen source is not offered for this kind of work. Turn it off to continue.");
-	});
-});
-
-describe("orderedItemTypes", () => {
-	it("lists the kinds in the order every list of kinds keeps", () => {
-		expect(
-			orderedItemTypes({
-				...mockDefinitionOptions,
-				itemTypes: [mockIssueItemType, mockPullRequestReviewItemType, mockPullRequestItemType],
-			}).map((option) => option.kind),
-		).toStrictEqual(["scm.pull_request", "scm.pull_request_review", "scm.issue"]);
 	});
 });

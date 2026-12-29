@@ -3,14 +3,15 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { UpdateReviewSettingsRequest } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
-import { reviewSettings } from "./review/fixtures";
+
+import { repository, reviewSettings } from "./review/fixtures";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 
 const repositories = {
 	status: "ready" as const,
 	options: [
-		{ itemId: "101", name: "owner/repo" },
-		{ itemId: "102", name: "group/nested/project" },
+		repository("101", "owner/repo", "GITHUB"),
+		repository("102", "group/nested/project", "GITHUB"),
 	],
 };
 
@@ -186,9 +187,15 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 				repositories={{
 					status: "ready",
 					options: [
-						{ itemId: "103", name: "owner/retired", removedAt: new Date("2026-09-01") },
-						{ itemId: "104", name: "Repository", nameKnown: false },
-						{ itemId: "105", name: "Repository", nameKnown: false },
+						{
+							...repository("103", "owner/retired", "GITHUB"),
+							reference: {
+								...repository("103", "owner/retired", "GITHUB").reference,
+								availability: "REMOVED",
+							},
+						},
+						{ id: "104", kind: "scm.repository", reference: { availability: "UNAVAILABLE" } },
+						{ id: "105", kind: "scm.repository", reference: { availability: "UNAVAILABLE" } },
 					],
 				}}
 				pending={false}
@@ -196,10 +203,10 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 			/>,
 			"/w/acme/admin/practices",
 		);
-		expect(rowOf("owner/retired").textContent).toContain("Removed");
-		expect(screen.getByRole("textbox", { name: "owner/retired" })).toHaveProperty("readOnly", true);
+		expect(rowOf("owner/retired · Removed").textContent).toContain("Removed");
+		expect(screen.getByRole("textbox", { name: "owner/retired · Removed" })).toHaveProperty("readOnly", true);
 		expect(
-			screen.queryByRole("button", { name: "Save generated paths for owner/retired" }),
+			screen.queryByRole("button", { name: /Save generated paths for owner\/retired/u }),
 		).toBeNull();
 		// Two items with no repository record keep apart by their item IDs.
 		expect(rowOf("Repository 104").textContent).toContain("Name unavailable");
@@ -239,9 +246,9 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 /** The listed row of a repository, found by its title whether or not it is hidden. */
 function rowOf(name: string): HTMLElement {
 	// A filtered-out row stays in the page with `hidden`, which this helper has to reach.
-	const title = screen.getAllByText(name, { selector: "span", ignore: "script, style" })[0];
-	const row = title?.closest<HTMLElement>('[role="listitem"]');
-	if (row === null || row === undefined) {
+	const title = screen.getByTitle((value) => value.startsWith(`${name} · item `));
+	const row = title.closest<HTMLElement>('[role="listitem"]');
+	if (row === null) {
 		throw new Error(`No row for ${name}`);
 	}
 	return row;

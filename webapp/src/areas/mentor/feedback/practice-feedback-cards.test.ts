@@ -13,6 +13,7 @@ import type {
 } from "@/api/types.gen";
 
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { toFeedbackCard } from "./practice-feedback-cards";
 
@@ -26,9 +27,13 @@ const group: GroupRef = {
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
 	kind: "scm.pull_request",
-	provider: "GITHUB",
-	label: `#${n}`,
-	url: `https://github.example/pr/${n}`,
+	reference: exampleReference({
+		kind: "scm.pull_request",
+		provider: "GITHUB",
+		id: String(n),
+		nativeLabel: `#${n}`,
+		url: `https://github.example/pr/${n}`,
+	}),
 });
 
 const recorded = (n: number) => ({
@@ -133,6 +138,27 @@ describe("toFeedbackCard", () => {
 				observationId: recorded(7).resultId,
 			},
 		]);
+	});
+
+	it("keeps observations of equally numbered work on separate hosts distinct", () => {
+		const observations = ["east.example.org", "west.example.org"].map((host, index) => ({
+			...evidence(index + 1, "2026-08-19"),
+			item: {
+				id: String(31 + index),
+				kind: "scm.pull_request",
+				reference: exampleReference({
+					provider: "GITLAB",
+					kind: "scm.pull_request",
+					host,
+					id: "7",
+					nativeLabel: "!7",
+				}),
+			},
+		}));
+		const card = toFeedbackCard({ ...feedback, evidence: observations }, [group]);
+		expect(card.reviewedWork).toMatchObject(
+			observations.map(({ item, resultId }) => ({ ref: item, observationId: resultId })),
+		);
 	});
 
 	it("reads a card the work closed as resolved on that day, naming the clean work", () => {

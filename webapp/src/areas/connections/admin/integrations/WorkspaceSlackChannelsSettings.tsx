@@ -1,5 +1,7 @@
 import { PlusIcon, RadioIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { slackRegistrationName } from "@/areas/connections/lib/settings";
+import { ItemScope } from "@/integrations/items/ItemReference";
 
 import type { SlackChannelCandidate, SlackMonitoredChannel } from "@/api/types.gen";
 import { ConnectionIcon } from "@/components/icons/concept-icons";
@@ -185,47 +187,49 @@ export function WorkspaceSlackChannelsSettings({
 						hasChannels={channels.length > 0}
 						onAddChannel={() => setAddOpen(true)}
 					>
-						<Table aria-label="Slack channels">
-							<ChannelsTableHeader />
-							<TableBody>
-								{channels.map((channel) => (
-									<SlackChannelRow
-										key={channel.slackChannelId}
-										channel={channel}
-										onActivate={activate.open}
-										onPause={(c) =>
-											swallow(
-												onUpdateConsent({
-													slackChannelId: c.slackChannelId,
-													consentState: "PAUSED",
-												}),
-											)
-										}
-										onResume={(c) =>
-											swallow(
-												onUpdateConsent({
-													slackChannelId: c.slackChannelId,
-													consentState: "ACTIVE",
-												}),
-											)
-										}
-										onRemove={remove.open}
-										onSetUpAgain={(c) =>
-											swallow(
-												onRegisterChannel({
-													slackChannelId: c.slackChannelId,
-													channelName: c.channelName ?? undefined,
-												}),
-											)
-										}
-										onViewHistory={(viewed) => {
-											history.open(viewed);
-											onHistoryOpenChange(viewed.slackChannelId, true);
-										}}
-									/>
-								))}
-							</TableBody>
-						</Table>
+						<ItemScope items={channels.map((channel) => channel.reference)}>
+							<Table aria-label="Slack channels">
+								<ChannelsTableHeader />
+								<TableBody>
+									{channels.map((channel) => (
+										<SlackChannelRow
+											key={channel.slackChannelId}
+											channel={channel}
+											onActivate={activate.open}
+											onPause={(c) =>
+												swallow(
+													onUpdateConsent({
+														slackChannelId: c.slackChannelId,
+														consentState: "PAUSED",
+													}),
+												)
+											}
+											onResume={(c) =>
+												swallow(
+													onUpdateConsent({
+														slackChannelId: c.slackChannelId,
+														consentState: "ACTIVE",
+													}),
+												)
+											}
+											onRemove={remove.open}
+											onSetUpAgain={(c) =>
+												swallow(
+													onRegisterChannel({
+														slackChannelId: c.slackChannelId,
+														channelName: slackRegistrationName(c),
+													}),
+												)
+											}
+											onViewHistory={(viewed) => {
+												history.open(viewed);
+												onHistoryOpenChange(viewed.slackChannelId, true);
+											}}
+										/>
+									))}
+								</TableBody>
+							</Table>
+						</ItemScope>
 					</ChannelsContent>
 				</CardContent>
 			</Card>

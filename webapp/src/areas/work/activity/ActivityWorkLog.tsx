@@ -1,43 +1,35 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
 import { type ReactNode, useId } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { isVisibleReference } from "@/lib/item-reference";
 
-import { cn } from "cn";
-import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
-import { MetaRow } from "@/components/patterns/content/MetaRow";
+import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
 	Item,
 	ItemActions,
 	ItemContent,
 	ItemDescription,
-	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
+import { ItemReference, RefGroup, ItemScope } from "@/integrations/items/ItemReference";
 import { formatTime, formatWeekdayDay } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
-import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { ActionChips } from "./ActionChip";
-import { goneWork, workOf } from "./activity-kind-defs";
+import { goneWork } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
-import { PeopleStack } from "./PeopleStack";
-import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
-	work?: Pick<WorkItem, "type" | "state" | "isDraft" | "number" | "title" | "htmlUrl"> & {
-		repository?: Pick<RepositoryInfo, "name">;
-		author?: Pick<UserInfo, "login" | "name">;
-	};
+	work?: Pick<WorkItem, "reference" | "author">;
 	people?: UserInfo[];
 };
 
@@ -58,13 +50,12 @@ export type ActivityWorkLogState = PanelState<
 
 /**
  * Whose work the log lists: one person's, whose rows name the author only when it is someone else,
- * or several people's, whose rows show who did it.
+ * or several people's, whose rows show who received credit.
  */
-export type WorkLogSubject = { people: "one"; login: string | undefined } | { people: "several" };
+export type WorkLogSubject = { people: "one"; userId?: number } | { people: "several" };
 
 export interface ActivityWorkLogProps {
 	state: ActivityWorkLogState;
-	providerType: ProviderType;
 	subject: WorkLogSubject;
 }
 
@@ -75,7 +66,7 @@ const SKELETON_ROWS = 4;
  * pull request are one row with "40" — newest first and grouped by the local day of the latest
  * event. Each row leads with the work and opens it on the provider.
  */
-export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLogProps) {
+export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
 		return (
@@ -111,7 +102,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 		return (
 			<div className="space-y-6">
 				{refreshAlert}
-				<ActivityEmpty providerType={providerType} syncing={state.syncing} />
+				<ActivityEmpty syncing={state.syncing} />
 			</div>
 		);
 	}
@@ -123,23 +114,24 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 			data-stale={state.stale}
 		>
 			{refreshAlert}
-			{groupByDay(state.items).map(({ day, items }) => (
-				<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
-					{items.map((item) => (
-						<WorkLogRow
-							key={item.id}
-							item={item}
-							providerType={providerType}
-							subject={subject}
-							when={
-								<time dateTime={item.lastOccurredAt.toISOString()}>
-									{formatTime(item.lastOccurredAt)}
-								</time>
-							}
-						/>
-					))}
-				</DayGroup>
-			))}
+			<ItemScope items={workLogReferences(state.items)}>
+				{groupByDay(state.items).map(({ day, items }) => (
+					<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
+						{items.map((item) => (
+							<WorkLogRow
+								key={item.id}
+								item={item}
+								subject={subject}
+								when={
+									<time dateTime={item.lastOccurredAt.toISOString()}>
+										{formatTime(item.lastOccurredAt)}
+									</time>
+								}
+							/>
+						))}
+					</DayGroup>
+				))}
+			</ItemScope>
 			{/* An earlier page starts at an earlier day, so its placeholder is a day of rows. */}
 			{state.isLoadingMore && <DayGroupSkeleton rows={LOADING_MORE_ROWS} />}
 			<LoadMore
@@ -195,56 +187,56 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 	);
 }
 
+export function workLogReferences(items: readonly ActivityWorkLogItem[]) {
+	return items.flatMap(({ work }) =>
+		work
+			? [
+					work.reference,
+					...(isVisibleReference(work.reference) && work.author ? [work.author.reference] : []),
+				]
+			: [],
+	);
+}
+
 /** One pull request or issue: its link and place, what happened on it, whose work that was, and when. */
 export function WorkLogRow({
 	item,
-	providerType,
 	subject,
 	when,
 }: {
 	item: ActivityWorkLogItem;
-	providerType: ProviderType;
 	subject: WorkLogSubject;
 	when: ReactNode;
 }) {
 	const { work } = item;
-	const kinds = item.actions.map((action) => action.kind);
-	const state = work
-		? workStateVisual(work, providerType)
-		: goneWorkVisual(workOf(kinds), providerType);
 	const author =
-		work?.author && (subject.people === "several" || work.author.login !== subject.login)
-			? `by ${work.author.name}`
+		isVisibleReference(work?.reference) &&
+		work.author &&
+		(subject.people === "several" || work.author.id !== subject.userId)
+			? work.author
 			: undefined;
 	return (
 		<Item render={<li />} variant="row" size="sm" className="items-start">
-			<ItemMedia className={cn("mt-0.5", state.colorClass)}>
-				<state.icon size={16} aria-label={state.label} />
-			</ItemMedia>
 			<ItemContent className="min-w-0 basis-56 gap-1">
 				<ItemTitle className="w-full min-w-0 font-medium">
 					{work ? (
-						<InlineLink href={work.htmlUrl} external className="min-w-0 break-words">
-							{work.title}
-						</InlineLink>
+						<ItemReference to={work.reference} level="rich" />
 					) : (
-						<span className="text-muted-foreground">{goneWork(kinds, providerType)}</span>
+						<span className="text-muted-foreground">
+							{goneWork(item.actions.map((action) => action.kind))}
+						</span>
 					)}
 				</ItemTitle>
-				{work && (
+				{author && (
 					<ItemDescription className="text-xs">
-						<MetaRow captions={[workReference(providerType, work), author]} />
+						by <ItemReference to={author.reference} level="named" />
 					</ItemDescription>
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
-				<ActionChips actions={item.actions} providerType={providerType} display="work" />
+				<ActionChips actions={item.actions} display="work" />
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
-					<PeopleStack
-						people={item.people.map((user) => ({ user }))}
-						providerType={providerType}
-						aria-label="People"
-					/>
+					<RefGroup items={item.people.map((user) => user.reference)} variant="stack" />
 				)}
 				<span className="min-w-16 text-right text-xs text-muted-foreground tabular-nums">
 					{when}

@@ -1,11 +1,18 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { WorkOption } from "@/api/types.gen";
+import { WorkOptionsContext } from "@/lib/work-options";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectClosedSelectShows } from "@/test/controls";
 
-import { reviewSchedule as schedule, reviewBatch as batch } from "./review/fixtures";
+import {
+	boardOption,
+	documentOption,
+	reviewSchedule as schedule,
+	reviewBatch as batch,
+} from "./review/fixtures";
 import { WorkspacePracticeReviewSchedule } from "./WorkspacePracticeReviewSchedule";
 
 const meta = preview.meta({
@@ -34,6 +41,36 @@ const meta = preview.meta({
 	],
 });
 
+export const Documents = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[documentOption, boardOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expectClosedSelectShows(canvas, /Kind of work/u, "Documents");
+		await expect(canvas.getByRole("button", { name: "Start checking documents" })).toBeEnabled();
+	},
+});
+
+export const SubmittedBoardsOnly = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[boardOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("None of the available kinds of work support recurring checks."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("combobox", { name: /Kind of work/u })).toBeNull();
+	},
+});
+
 export const Empty = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
@@ -41,11 +78,9 @@ export const Empty = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/nothing is checked on a schedule/iu)).toBeVisible();
-		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
+		await expectClosedSelectShows(canvas, /Kind of work/u, "Code changes");
 		await expectClosedSelectShows(canvas, /How often/u, "Every day");
-		await expect(
-			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Start checking code changes" })).toBeVisible();
 		await expect(canvas.getByText(/not just the first/iu)).toBeVisible();
 		// The reviews a repository schedule starts are one link away.
 		await expect(canvas.getByRole("link", { name: "View repository reviews" })).toHaveAttribute(
@@ -68,16 +103,16 @@ export const WeeklyOffersAFullWeek = meta.story({
 export const RepositoryScanNeedsABudget = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: /Kind of work/u }));
-		await userEvent.click(await screen.findByRole("option", { name: "Repositories" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Codebases" }));
 		await expect(canvas.queryByRole("combobox", { name: /How far back/u })).not.toBeInTheDocument();
 
-		const start = canvas.getByRole("button", { name: "Start checking repositories" });
+		const start = canvas.getByRole("button", { name: "Start checking codebases" });
 		await userEvent.click(start);
 		await expect(canvas.getByText(/Enter an amount in US dollars/u)).toBeVisible();
 		await expect(args.onCreate).not.toHaveBeenCalled();
 
 		await userEvent.type(
-			canvas.getByRole("textbox", { name: "Budget for all repositories (USD)" }),
+			canvas.getByRole("textbox", { name: "Budget for all codebases (USD)" }),
 			"25",
 		);
 		await userEvent.click(start);
@@ -99,12 +134,10 @@ export const Running = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/every day, covering the last 2 days/iu)).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Pause checking pull or merge requests" }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: "Pause checking code changes" }));
 		await expect(args.onSetEnabled).toHaveBeenCalledWith(args.schedules[0], false);
 		await expect(
-			canvas.getByRole("button", { name: "Delete the recurring check on pull or merge requests" }),
+			canvas.getByRole("button", { name: "Delete the recurring check on code changes" }),
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -115,11 +148,11 @@ export const SavingAChange = meta.story({
 	args: { schedules: [schedule()], pending: { scheduleId: schedule().id, action: "toggle" } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: "Pause checking pull or merge requests" }),
+			canvas.getByRole("button", { name: "Pause checking code changes" }),
 		).toHaveAttribute("aria-busy", "true");
 		for (const name of [
-			"Edit the recurring check on pull or merge requests",
-			"Delete the recurring check on pull or merge requests",
+			"Edit the recurring check on code changes",
+			"Delete the recurring check on code changes",
 		]) {
 			await expect(canvas.getByRole("button", { name })).toBeDisabled();
 		}
@@ -131,10 +164,10 @@ export const DeleteAsksFirst = meta.story({
 	args: { schedules: [schedule()] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Delete the recurring check on pull or merge requests" }),
+			canvas.getByRole("button", { name: "Delete the recurring check on code changes" }),
 		);
 		const dialog = await screen.findByRole("alertdialog", {
-			name: "Delete the recurring check on pull or merge requests?",
+			name: "Delete the recurring check on code changes?",
 		});
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveTextContent(
@@ -149,7 +182,7 @@ export const DeleteAfterConfirming = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		const remove = canvas.getByRole("button", {
-			name: "Delete the recurring check on pull or merge requests",
+			name: "Delete the recurring check on code changes",
 		});
 		await userEvent.click(remove);
 		let dialog = await screen.findByRole("alertdialog");
@@ -177,9 +210,7 @@ export const Paused = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/nothing is being checked/iu)).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Resume checking pull or merge requests" }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: "Resume checking code changes" }));
 		await expect(args.onSetEnabled).toHaveBeenCalledWith(args.schedules[0], true);
 	},
 });
@@ -216,7 +247,7 @@ export const EditAndResume = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Edit the recurring check on pull or merge requests" }),
+			canvas.getByRole("button", { name: "Edit the recurring check on code changes" }),
 		);
 		const keepChecking = canvas.getByRole("switch", { name: "Keep checking" });
 		await expect(keepChecking).not.toBeChecked();
@@ -232,7 +263,27 @@ export const EditAndResume = meta.story({
 	},
 });
 
+const project = {
+	provider: "GITLAB",
+	kind: "scm.repository",
+	group: "Codebases",
+	name: { one: "project", many: "projects" },
+	part: { one: "file", many: "files" },
+	roles: [],
+	events: [],
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
 export const RepositoryReviews = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[project]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
 	args: {
 		schedules: [
 			schedule({
@@ -247,7 +298,7 @@ export const RepositoryReviews = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/every week, reviewing each repository in the review scope, up to \$25 for all repositories/iu,
+				/every week, reviewing each project in the review scope, up to \$25 for all projects/iu,
 			),
 		).toBeVisible();
 	},
@@ -282,7 +333,7 @@ export const Loading = meta.story({
 	args: { scheduleLoad: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
+			canvas.getByRole("button", { name: "Start checking code changes" }),
 		).toBeDisabled();
 	},
 });
@@ -298,7 +349,7 @@ export const Error = meta.story({
 		// A failed read knows nothing of what is scheduled, so it neither says nothing is nor adds one.
 		await expect(canvas.queryByText("Nothing is checked on a schedule")).not.toBeInTheDocument();
 		await expect(
-			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),
+			canvas.getByRole("button", { name: "Start checking code changes" }),
 		).toBeDisabled();
 	},
 });

@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { Reviewer, WorkItem } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { groupOpenWork, OPEN_WORK_GROUPS } from "./open-work-groups";
 
-const person = (login: string) => ({
-	id: login.length,
+const person = (login: "ada" | "bob" | "chen", id = { ada: 1, bob: 2, chen: 3 }[login]) => ({
+	id,
 	login,
-	name: login,
-	avatarUrl: "",
-	htmlUrl: `https://github.com/${login}`,
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "person",
+		id: String(id),
+		nativeLabel: login,
+	}),
 });
 
-const reviewer = (login: string, state: Reviewer["state"]): Reviewer => ({
+const reviewer = (login: "ada" | "bob" | "chen", state: Reviewer["state"]): Reviewer => ({
 	user: person(login),
 	state,
 });
@@ -21,8 +25,12 @@ function pullRequest(id: number, overrides: Partial<WorkItem> = {}): WorkItem {
 	return {
 		id,
 		type: "PULL_REQUEST",
-		number: id,
-		title: `#${id}`,
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "scm.pull_request",
+			id: String(id),
+			nativeLabel: `#${id}`,
+		}),
 		state: "OPEN",
 		isDraft: false,
 		...overrides,
@@ -35,20 +43,28 @@ function groupsOf(work: {
 	teamReviewRequests?: WorkItem[];
 	pullRequests?: WorkItem[];
 }): Record<number, string> {
-	const groups = groupOpenWork(
-		{
-			reviewRequests: { content: work.reviewRequests ?? [], hasMore: false },
-			teamReviewRequests: { content: work.teamReviewRequests ?? [], hasMore: false },
-			pullRequests: { content: work.pullRequests ?? [], hasMore: false },
-		},
-		"ada",
-	);
+	const groups = groupOpenWork({
+		viewerId: 1,
+		reviewRequests: { content: work.reviewRequests ?? [], hasMore: false },
+		teamReviewRequests: { content: work.teamReviewRequests ?? [], hasMore: false },
+		pullRequests: { content: work.pullRequests ?? [], hasMore: false },
+	});
 	return Object.fromEntries(
 		OPEN_WORK_GROUPS.flatMap((group) => groups[group].map((item) => [item.id, group])),
 	);
 }
 
 describe("groupOpenWork", () => {
+	it("does not attribute another person’s review to the viewer when their logins match", () => {
+		expect(
+			groupsOf({
+				reviewRequests: [
+					pullRequest(1, { reviewers: [{ user: person("ada", 7), state: "APPROVED" }] }),
+				],
+			}),
+		).toStrictEqual({ 1: "review-requested" });
+	});
+
 	it("keeps a review request that nobody has settled as one that needs you", () => {
 		expect(
 			groupsOf({
@@ -152,7 +168,10 @@ describe("groupOpenWork", () => {
 	});
 
 	it("keeps a request to one of your teams apart from those to you, whatever its reviews say", () => {
-		const platform = { id: 5, name: "Platform" };
+		const platform = {
+			id: 5,
+			reference: exampleReference({ provider: "GITHUB", kind: "team", id: "5", title: "Platform" }),
+		};
 		expect(
 			groupsOf({
 				reviewRequests: [pullRequest(1)],
@@ -207,14 +226,12 @@ describe("groupOpenWork", () => {
 	it("puts every pull request in exactly one group, in the order the server listed them", () => {
 		const reviewRequests = [pullRequest(1), pullRequest(2, { reviewDecision: "APPROVED" })];
 		const pullRequests = [pullRequest(3, { isDraft: true }), pullRequest(4), pullRequest(5)];
-		const groups = groupOpenWork(
-			{
-				reviewRequests: { content: reviewRequests, hasMore: false },
-				teamReviewRequests: { content: [], hasMore: false },
-				pullRequests: { content: pullRequests, hasMore: false },
-			},
-			"ada",
-		);
+		const groups = groupOpenWork({
+			viewerId: 1,
+			reviewRequests: { content: reviewRequests, hasMore: false },
+			teamReviewRequests: { content: [], hasMore: false },
+			pullRequests: { content: pullRequests, hasMore: false },
+		});
 		expect(OPEN_WORK_GROUPS.flatMap((group) => groups[group])).toHaveLength(5);
 		expect(groups.waiting.map((work) => work.id)).toStrictEqual([4, 5]);
 	});

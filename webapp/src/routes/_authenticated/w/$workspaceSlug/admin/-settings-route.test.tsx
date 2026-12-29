@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getWorkspaceQueryKey,
@@ -293,13 +294,14 @@ function setupRow(title: string) {
 	return row;
 }
 
-/** The workspace read the summary takes its review switches and provider from. */
+/** The workspace read that supplies the review switches. */
 function serveAcmeWorkspace() {
 	server.use(
 		http.get("*/workspaces/acme", () =>
 			HttpResponse.json({
 				...workspaceListItem("acme"),
-				kind: "GITHUB",
+				hasRoster: true,
+				hasScmIdentity: true,
 				practicesEnabled: false,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
@@ -552,7 +554,27 @@ describe("the setup summary", () => {
 		try {
 			serveSetupReads("acme");
 			serveAcmeWorkspace();
+			const reference = exampleWireReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "3",
+				title: "GitHub",
+				sourceKey: "github/3",
+			});
+			const source = {
+				reference,
+				active: true,
+				failed: false,
+				selected: true,
+				usable: true,
+				ready: false,
+			};
+			const setup = serveRead("*/workspaces/acme/setup", {
+				status: 200,
+				body: { open: true, sources: [source] },
+			});
 			const status: Wire<ConnectionSyncStatus> = {
+				reference,
 				connectionId: 3,
 				kind: "GITHUB",
 				connectionState: "ACTIVE",
@@ -569,6 +591,8 @@ describe("the setup summary", () => {
 				{
 					kind: "GITHUB",
 					displayName: "GitHub",
+					reference,
+					scope: { one: "repository", many: "repositories" },
 					nextAction: "SYNC",
 					managedAtProvider: false,
 					credentialsStored: true,
@@ -579,7 +603,7 @@ describe("the setup summary", () => {
 
 			await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 			await waitFor(() =>
-				expect(setupRow("Repositories").textContent).toContain("Waiting for the first sync"),
+				expect(setupRow("GitHub repositories").textContent).toContain("Waiting for the first sync"),
 			);
 
 			sync.answer = {
@@ -593,8 +617,11 @@ describe("the setup summary", () => {
 			await act(async () => {
 				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
 			});
-			await waitFor(() => expect(setupRow("Repositories").textContent).toContain("Syncing · 40%"));
+			await waitFor(() =>
+				expect(setupRow("GitHub repositories").textContent).toContain("Syncing · 40%"),
+			);
 
+			setup.answer = { status: 200, body: { open: true, sources: [{ ...source, ready: true }] } };
 			sync.answer = {
 				status: 200,
 				body: {
@@ -609,7 +636,7 @@ describe("the setup summary", () => {
 				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
 			});
 			await waitFor(() =>
-				expect(setupRow("Repositories").textContent).toContain("4 repositories synced."),
+				expect(setupRow("GitHub repositories").textContent).toContain("4 repositories synced."),
 			);
 
 			// Settled: the summary stops asking.
@@ -907,7 +934,7 @@ describe("the public activity page setting", () => {
 		const page = screen.getByRole("region", { name: "Hidden people" });
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
-		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
+		expect(within(page).queryByRole("button", { name: /^Show again/u })).toBeNull();
 		expect(within(page).queryByText("No hidden nonmembers.")).toBeNull();
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
@@ -930,13 +957,9 @@ describe("the public activity page setting", () => {
 			expect(button.getAttribute("aria-disabled")).toBe("true");
 			expect(document.activeElement).toBe(button);
 		} finally {
-			retry.resolve(
-				HttpResponse.json([
-					{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
-				]),
-			);
+			retry.resolve(HttpResponse.json([HIDDEN_ADA]));
 		}
-		await within(page).findByRole("button", { name: "Show again" });
+		await within(page).findByRole("button", { name: /^Show again/u });
 		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
 		expect(reads).toBe(2);
 	});
@@ -946,9 +969,7 @@ describe("the public activity page setting", () => {
 		const shown: string[] = [];
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", () =>
-				HttpResponse.json([
-					{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
-				]),
+				HttpResponse.json([HIDDEN_ADA]),
 			),
 			http.patch("*/workspaces/acme/activity/people/11/public-visibility", ({ request }) => {
 				shown.push(new URL(request.url).search);
@@ -957,7 +978,9 @@ describe("the public activity page setting", () => {
 		);
 		renderSettingsRoute(false);
 
-		await user.click(await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT));
+		await user.click(
+			await screen.findByRole("button", { name: /^Show again/u }, ROUTE_RENDER_WAIT),
+		);
 
 		await waitFor(() => expect(shown).toStrictEqual(["?hidden=false"]));
 	});
@@ -981,7 +1004,7 @@ describe("the public activity page setting", () => {
 		expect(contributors.count).toBe(2);
 		await page.findByText("You do not have access to hidden people");
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
-		expect(page.queryByRole("button", { name: "Show again" })).toBeNull();
+		expect(page.queryByRole("button", { name: /^Show again/u })).toBeNull();
 		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
 		screen.getByRole("switch", { name: "Publish the page" });
 
@@ -1018,7 +1041,7 @@ describe("the public activity page setting", () => {
 		expect(contributors.count).toBe(2);
 		await page.findByText("Hidden people may be out of date");
 		page.getByText("Ada Lovelace");
-		page.getByRole("button", { name: "Show again" });
+		page.getByRole("button", { name: /^Show again/u });
 
 		const fresh = deferred();
 		contributors.answer = { status: 200, body: [HIDDEN_ADA, HIDDEN_GRACE] };
@@ -1132,9 +1155,12 @@ describe("the public activity page setting", () => {
 const HIDDEN_GRACE = {
 	id: 12,
 	login: "grace",
-	name: "Grace Hopper",
-	avatarUrl: "",
-	htmlUrl: "",
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "person",
+		id: "12",
+		title: "Grace Hopper",
+	}),
 	email: "",
 };
 
@@ -1142,9 +1168,12 @@ const HIDDEN_GRACE = {
 const HIDDEN_ADA = {
 	id: 11,
 	login: "ada",
-	name: "Ada Lovelace",
-	avatarUrl: "",
-	htmlUrl: "",
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "person",
+		id: "11",
+		title: "Ada Lovelace",
+	}),
 	email: "",
 };
 
@@ -1350,7 +1379,7 @@ describe("workspace settings lifetime", () => {
 			const { router } = renderTwoWorkspaces();
 			try {
 				await user.click(
-					await screen.findByRole("button", { name: "Show again" }, ROUTE_RENDER_WAIT),
+					await screen.findByRole("button", { name: /^Show again/u }, ROUTE_RENDER_WAIT),
 				);
 				await waitFor(() =>
 					expect(shown).toStrictEqual(["/workspaces/acme/activity/people/11/public-visibility"]),
@@ -1358,7 +1387,7 @@ describe("workspace settings lifetime", () => {
 				// Focusable while it waits, so the press is refused through aria-disabled.
 				await waitFor(() =>
 					expect(
-						screen.getByRole("button", { name: "Show again" }).getAttribute("aria-disabled"),
+						screen.getByRole("button", { name: /^Show again/u }).getAttribute("aria-disabled"),
 					).toBe("true"),
 				);
 
@@ -1366,7 +1395,7 @@ describe("workspace settings lifetime", () => {
 				await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
 				const betaShowAgain = await screen.findByRole(
 					"button",
-					{ name: "Show again" },
+					{ name: /^Show again/u },
 					ROUTE_RENDER_WAIT,
 				);
 				expect(betaShowAgain.getAttribute("aria-disabled")).not.toBe("true");
@@ -1379,17 +1408,17 @@ describe("workspace settings lifetime", () => {
 				screen.getByText("In workspace acme.");
 				expect(screen.queryByText(/In workspace beta/u)).toBeNull();
 				expect(
-					screen.getByRole("button", { name: "Show again" }).getAttribute("aria-disabled"),
+					screen.getByRole("button", { name: /^Show again/u }).getAttribute("aria-disabled"),
 				).not.toBe("true");
 
 				await switchWorkspace(user, "beta", "acme");
 				await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
 				await waitFor(() =>
-					expect(screen.queryAllByRole("button", { name: "Show again" })).toHaveLength(
+					expect(screen.queryAllByRole("button", { name: /^Show again/u })).toHaveLength(
 						acmeHiddenAfter.length,
 					),
 				);
-				for (const button of screen.queryAllByRole("button", { name: "Show again" })) {
+				for (const button of screen.queryAllByRole("button", { name: /^Show again/u })) {
 					expect(button.getAttribute("aria-disabled")).not.toBe("true");
 				}
 				expect(shown).toStrictEqual(["/workspaces/acme/activity/people/11/public-visibility"]);

@@ -1,14 +1,13 @@
 import type { ReactNode } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 
-import type { GroupRef, ItemRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
+import type { GroupRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
 import {
 	type ReviewPracticeFilters,
 	ReviewPracticeTable,
 	ReviewPracticeTableSkeleton,
 } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -18,15 +17,16 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
+
 import { Separator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
-import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
+
 import type { PanelState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
 
 export type ProfileReviewDetailState = PanelState<{ detail: ProfileReviewDetail }>;
 
@@ -113,27 +113,12 @@ export function ProfileReviewLevel({
 	);
 }
 
-/** The heading's words before the number; untitled work is headed by its kind, "Merge request". */
-function headTitle(item: ItemRef | undefined, number: string | undefined): string {
-	if (hasText(item?.title)) {
-		return item.title;
-	}
-	if (number === undefined) {
-		return item?.label ?? "Review";
-	}
-	return itemKindLabel(item?.kind, 1, item?.provider);
-}
-
 interface ReviewHeadProps {
 	detail: ProfileReviewDetail | undefined;
 	positionOnWork: number | undefined;
 	totalOnWork: number | undefined;
 }
 
-/**
- * The review's head: where the work lives, then its title with the provider's number after it as
- * the link to the original, as GitHub heads a pull request, then when and how it ran. No asking here: the list one level down asks for another review of the work.
- */
 function ReviewHead({ detail, positionOnWork, totalOnWork }: ReviewHeadProps) {
 	const today = new Date(useNow());
 	const review = detail?.review;
@@ -141,52 +126,10 @@ function ReviewHead({ detail, positionOnWork, totalOnWork }: ReviewHeadProps) {
 	const work = feedbackSentence(review?.feedbackAfterReview, "work");
 	const personal = feedbackSentence(review?.feedbackAfterReview, "personal");
 	const at = review?.completedAt ?? review?.createdAt;
-	const ItemIcon = reviewedWorkIcon(item?.kind, item?.provider ?? undefined);
-	// The provider's own number, as it writes it ("#19", "!19" for a GitLab merge request), after the
-	// title as GitHub heads a pull request; a kind without one, such as a document, has none.
-	const number = item !== undefined && /^[#!]\d+$/u.test(item.label) ? item.label : undefined;
-	const title = headTitle(item, number);
-	const fallbackTitle = number === undefined ? title : `${title} ${number}`;
-	// Over the title: the repository, or the kind where the work names none.
-	const where = hasText(item?.container)
-		? item.container
-		: itemKindLabel(item?.kind, 1, item?.provider);
-
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
-			<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-				<ItemIcon className="size-3.5 shrink-0" />
-				<span className="truncate">{where}</span>
-			</p>
-			<DrawerTitle
-				// Read as "Add dark mode toggle to settings, pull request #19"; the number inside stays the
-				// link to the original, with its own name.
-				aria-label={
-					item !== undefined && number !== undefined && hasText(item.title)
-						? `${item.title}, ${itemKindNoun(item.kind, 1, item.provider)} ${number}`
-						: fallbackTitle
-				}
-				size="lg"
-			>
-				{number === undefined && hasText(item?.url) ? (
-					<InlineLink href={item.url} external>
-						{title}
-					</InlineLink>
-				) : (
-					title
-				)}
-				{number !== undefined && (
-					<>
-						{" "}
-						{hasText(item?.url) ? (
-							<InlineLink href={item.url} external tone="muted">
-								{number}
-							</InlineLink>
-						) : (
-							<span className="font-normal text-muted-foreground">{number}</span>
-						)}
-					</>
-				)}
+			<DrawerTitle size="lg" aria-label={item && refText(item.reference, "placed")}>
+				{item ? <ItemReference to={item.reference} level="rich" /> : "Review"}
 			</DrawerTitle>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
 				{at && (

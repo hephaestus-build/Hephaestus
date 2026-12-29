@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -10,38 +11,65 @@ import { TeamSetupPage, type TeamSetupPageProps } from "./TeamSetupPage";
 
 const hephaestusRepo: RepositoryInfo = {
 	id: 1,
-	name: "hephaestus",
-	nameWithOwner: "org/hephaestus",
-	htmlUrl: "https://github.com/org/hephaestus",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "1",
+		title: "org/hephaestus",
+		url: "https://github.com/org/hephaestus",
+	}),
 	hiddenFromContributions: false,
 };
 
 const webAppRepo: RepositoryInfo = {
 	id: 2,
-	name: "web-app",
-	nameWithOwner: "org/web-app",
-	htmlUrl: "https://github.com/org/web-app",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "2",
+		title: "org/web-app",
+		url: "https://github.com/org/web-app",
+	}),
 	hiddenFromContributions: false,
 };
 
 const serverRepo: RepositoryInfo = {
 	id: 3,
-	name: "server",
-	nameWithOwner: "org/server",
-	htmlUrl: "https://github.com/org/server",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "3",
+		title: "org/server",
+		url: "https://github.com/org/server",
+	}),
 	hiddenFromContributions: false,
 };
 
-const bugLabel: LabelInfo = { id: 101, name: "bug", color: "d73a4a", repository: hephaestusRepo };
+const bugLabel: LabelInfo = {
+	id: 101,
+	reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "101", title: "bug" }),
+	color: "d73a4a",
+	repository: hephaestusRepo,
+};
 const helpWantedLabel: LabelInfo = {
 	id: 103,
-	name: "help wanted",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.label",
+		id: "103",
+		title: "help wanted",
+	}),
 	color: "008672",
 	repository: hephaestusRepo,
 };
 const goodFirstIssueLabel: LabelInfo = {
 	id: 104,
-	name: "good first issue",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.label",
+		id: "104",
+		title: "good first issue",
+	}),
 	color: "7057ff",
 	repository: serverRepo,
 };
@@ -49,9 +77,13 @@ const goodFirstIssueLabel: LabelInfo = {
 const teams: TeamInfo[] = [
 	{
 		id: 1,
-		name: "Frontend",
-		description: "",
-		htmlUrl: "https://github.com/orgs/org/teams/frontend",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "1",
+			title: "Frontend",
+			url: "https://github.com/orgs/org/teams/frontend",
+		}),
 		organization: "org",
 		privacy: "SECRET",
 		membershipCount: 2,
@@ -64,24 +96,38 @@ const teams: TeamInfo[] = [
 			{
 				id: 1,
 				login: "sarah",
-				name: "Sarah",
-				avatarUrl: "",
-				htmlUrl: "https://github.com/sarah",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "1",
+					nativeLabel: "sarah",
+					title: "Sarah",
+					url: "https://github.com/sarah",
+				}),
 			},
 			{
 				id: 2,
 				login: "alex",
-				name: "Alex",
-				avatarUrl: "",
-				htmlUrl: "https://github.com/alex",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "2",
+					nativeLabel: "alex",
+					title: "Alex",
+					url: "https://github.com/alex",
+				}),
 			},
 		],
 	},
 	{
 		id: 2,
-		name: "Backend",
-		description: "",
-		htmlUrl: "https://github.com/orgs/org/teams/backend",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "2",
+			title: "Backend",
+			url: "https://github.com/orgs/org/teams/backend",
+		}),
 		organization: "org",
 		privacy: "SECRET",
 		membershipCount: 1,
@@ -95,17 +141,26 @@ const teams: TeamInfo[] = [
 			{
 				id: 3,
 				login: "jamie",
-				name: "Jamie",
-				avatarUrl: "",
-				htmlUrl: "https://github.com/jamie",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "3",
+					nativeLabel: "jamie",
+					title: "Jamie",
+					url: "https://github.com/jamie",
+				}),
 			},
 		],
 	},
 	{
 		id: 3,
-		name: "QA",
-		description: "",
-		htmlUrl: "https://github.com/orgs/org/teams/qa",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "3",
+			title: "QA",
+			url: "https://github.com/orgs/org/teams/qa",
+		}),
 		organization: "org",
 		privacy: "SECRET",
 		membershipCount: 0,
@@ -162,10 +217,12 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByText(
-				"Choose which teams and repositories count in workspace activity, and which labels count toward a team.",
+				"Choose which teams, groups, repositories and projects count in workspace activity. Use labels to limit which issues and code changes count.",
 			),
 		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Show QA in workspace activity" }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Show QA · GitHub in workspace activity" }),
+		);
 		await expect(args.onHideTeam).toHaveBeenCalledWith(3, false);
 	},
 });
@@ -177,7 +234,7 @@ export const NoMatches = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
 		await expect(search).toHaveFocus();
 		await expect(search).toHaveValue("");
-		await expect(canvas.getByRole("heading", { name: "Frontend" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /Frontend/u })).toBeVisible();
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" }, teams: [] } });
@@ -226,9 +283,9 @@ export const RefreshFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		await expect(canvas.getByRole("heading", { name: "Frontend" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /Frontend/u })).toBeVisible();
 		await expect(
-			canvas.getByRole("button", { name: "Configure labels for org/hephaestus" }),
+			canvas.getByRole("button", { name: "Configure labels for org/hephaestus · GitHub" }),
 		).toBeEnabled();
 	},
 });
@@ -239,4 +296,47 @@ export const MobileReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const SameNameOnDifferentServers = meta.story({
+	args: {
+		teams: ["code.example.org", "git.example.org"].map((host, i) => ({
+			id: i + 1,
+			slug: `platform-${i}`,
+			hidden: false,
+			membershipCount: 0,
+			repoPermissionCount: 1,
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "team",
+				id: String(i + 1),
+				title: "Platform",
+				host,
+				noun: { one: "group", many: "groups" },
+			}),
+			members: [],
+			labels: [],
+			repositories: [
+				{
+					id: i + 1,
+					hiddenFromContributions: false,
+					reference: exampleReference({
+						provider: "GITLAB",
+						kind: "scm.repository",
+						id: String(i + 1),
+						title: "platform/web",
+						host,
+					}),
+				},
+			],
+		})),
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(
+			canvas.getByRole("button", {
+				name: /^Hide platform\/web .*git\.example\.org from contributions/u,
+			}),
+		);
+		await expect(args.onToggleRepositoryVisibility).toHaveBeenCalledWith(2, 2, true);
+	},
 });

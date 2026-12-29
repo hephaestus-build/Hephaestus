@@ -18,9 +18,12 @@ import { PublicPersonDrawer } from "./PublicPersonDrawer";
 const workLog = {
 	status: "ready",
 	stale: false,
-	items: WORK_LOG.filter((item) =>
-		item.actions.every((action) => action.kind === "REVIEW_APPROVED"),
-	),
+	items: WORK_LOG.flatMap(({ id, work, actions, lastOccurredAt }) => {
+		const published = actions.filter(({ kind }) => kind === "REVIEW_APPROVED");
+		return work && published.length > 0
+			? [{ id, lastOccurredAt, actions: published, work: { reference: work.reference } }]
+			: [];
+	}),
 	hasMore: false,
 	isLoadingMore: false,
 	onLoadMore: fn(),
@@ -65,7 +68,6 @@ const meta = preview.meta({
 	args: {
 		stack: [],
 		onClose: fn(),
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		person: {
 			status: "ready",
@@ -79,7 +81,7 @@ const meta = preview.meta({
 				repositories: [
 					{
 						rowKey: "1",
-						repository: { key: hephaestusRepo.nameWithOwner, name: hephaestusRepo.name },
+						repository: { key: "hephaestus-build/Hephaestus", reference: hephaestusRepo.reference },
 						counts,
 					},
 				],
@@ -102,7 +104,7 @@ async function openPerson(
 	canvas: Pick<typeof screen, "getByRole">,
 	userEvent: Pick<typeof storyUserEvent, "click">,
 ) {
-	await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+	await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 	return within(await settledDrawerPanel());
 }
 
@@ -110,7 +112,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+		await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 		await expectActivityDrawerReflow(userEvent);
 	},
 });
@@ -120,13 +122,13 @@ export const Loading = meta.story({
 	args: { person: { status: "loading" }, seed: ada },
 	play: async ({ canvas, userEvent }) => {
 		const panel = await openPerson(canvas, userEvent);
-		await expect(panel.getByRole("heading", { level: 2, name: "Ada Lovelace" })).toBeVisible();
+		await expect(panel.getByRole("heading", { level: 2, name: /Ada Lovelace/u })).toBeVisible();
 		await panel.findByText("Loading this person’s activity…");
 		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });
 
-/** Without the person's own read, only their login shows, also when their timeline did load. */
+/** A failed person read withholds the identity and timeline, even if the timeline did load. */
 export const Failed = meta.story({
 	args: {
 		person: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },

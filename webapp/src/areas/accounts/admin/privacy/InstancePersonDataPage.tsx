@@ -1,6 +1,7 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { loginProvider } from "@/integrations/login";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -89,7 +90,7 @@ const STORE_STATE_LABELS = {
 } satisfies Record<PersonDataRequest["stores"][number]["state"], string>;
 
 function providerLabel(provider: PersonDataProvider): string {
-	return `${provider.type} · ${provider.serverUrl}`;
+	return `${loginProvider(provider.type).name} · ${provider.serverUrl}`;
 }
 
 /** The name of the account and the login of each identity, as far as Hephaestus knows them. */
@@ -215,9 +216,9 @@ export function InstancePersonDataPage({
 								<FieldDescription>Optional when you add a provider identity.</FieldDescription>
 							</Field>
 							{selection.identities.map((identity, index) => {
-								const isSlack =
-									providers.find((provider) => String(provider.id) === identity.providerId)
-										?.type === "SLACK";
+								const needsWorkspace = loginProvider(
+									providers.find((provider) => String(provider.id) === identity.providerId)?.type,
+								).workspaceId;
 								return (
 									<FieldSet key={identity.inputId} disabled={busy}>
 										<FieldLegend variant="label">Provider identity {index + 1}</FieldLegend>
@@ -251,7 +252,7 @@ export function InstancePersonDataPage({
 												onChange={(event) => updateIdentity(index, { subject: event.target.value })}
 											/>
 										</Field>
-										{isSlack && (
+										{needsWorkspace && (
 											<Field>
 												<FieldLabel>Slack workspace ID</FieldLabel>
 												<Input

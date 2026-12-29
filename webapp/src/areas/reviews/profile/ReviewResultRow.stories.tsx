@@ -1,5 +1,6 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
@@ -11,6 +12,7 @@ import {
 	detailFeedback,
 	detailResult,
 	listedResult,
+	ownFeedback,
 	metWithExample,
 	metWithoutSummary,
 	searchedAndFoundNothing,
@@ -103,6 +105,47 @@ const meta = preview.meta({
 			</div>
 		),
 	],
+});
+
+function CitationReader({ request, children }: OwnReaderProps) {
+	const { locator } = request;
+	const passage =
+		locator.piece === "CITATION" ? strength.evidence?.citations[locator.index]?.quote : undefined;
+	return children({
+		status: "ready",
+		piece:
+			passage == null
+				? { kind: "UNAVAILABLE" }
+				: {
+						kind: "QUOTE",
+						quote: passage,
+						omissions: ["The review kept the quote without the surrounding lines."],
+					},
+	});
+}
+
+/** An opened citation can return a quote alone. Only the selected citation is read. */
+export const OpenedCitation = meta.story({
+	args: { ownEvidence: true },
+	decorators: [
+		(Story) => (
+			<EvidenceReaderContext
+				value={{ workspaceSlug: "sample", reader: "author", Reader: CitationReader }}
+			>
+				<Story />
+			</EvidenceReaderContext>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByText(/without the surrounding lines/u)).toBeNull();
+		const first = canvas.getByRole("button", { name: "Show context for citation 1" });
+		const second = canvas.getByRole("button", { name: "Show context for citation 2" });
+		await userEvent.click(second);
+		await expect(await canvas.findByText(/without the surrounding lines/u)).toBeVisible();
+		await expect(first).toHaveAttribute("aria-expanded", "false");
+		await expect(second).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByText("agent.timeout: 90s", { selector: "blockquote" })).toBeVisible();
+	},
 });
 
 export const Default = meta.story({
@@ -574,5 +617,97 @@ export const LoadingDetail = meta.story({
 		const loading = canvasElement.querySelector("[aria-busy='true']");
 		await expect(loading).toHaveAttribute("aria-hidden", "true");
 		await expect(loading?.querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThan(3);
+	},
+});
+
+function LocatorReader({ request }: OwnReaderProps) {
+	return <code>{JSON.stringify(request.locator)}</code>;
+}
+const locatorScope = { workspaceSlug: "sample", reader: "author", Reader: LocatorReader };
+export const NoAccess = meta.story({
+	args: {
+		ownEvidence: true,
+		result: {
+			...detailResult,
+			item: { ...detailResult.item, reference: { availability: "UNAVAILABLE" } },
+		},
+	},
+	decorators: [
+		(Story) => (
+			<EvidenceReaderContext value={locatorScope}>
+				<Story />
+			</EvidenceReaderContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.queryByRole("button", {
+				name: /^Show (?:work details|context for|example in context|feedback text)/u,
+			}),
+		).toBeNull();
+	},
+});
+function repeatedQuotes(): ResultDetail {
+	const problem = detailResult.problems[0];
+	if (!problem) {
+		throw new Error("Missing problem");
+	}
+	const quoted = {
+		sourceKind: "scm.pull-request.core",
+		sourcePath: "owner/repo#1",
+		path: "inputs/context/metadata.json",
+		side: null,
+		commit: null,
+		startLine: 1,
+		endLine: 1,
+		quote: "Repeated quote",
+		verification: null,
+	};
+	const hidden = { ...quoted, quote: null };
+	const question = { openQuestion: "Is the limit documented?", wouldSettleIt: "The design notes." };
+	return {
+		...detailResult,
+		evidence: {
+			search: null,
+			inapplicability: null,
+			citations: [hidden, quoted, quoted],
+			openQuestions: [
+				{ ...question, citation: null },
+				{ ...question, citation: quoted },
+			],
+		},
+		problems: [{ ...problem, citations: [hidden, quoted] }],
+		example: { note: "The description names a limit.", citation: quoted },
+		feedback: [ownFeedback("on-work")],
+	};
+}
+export const RepeatedQuotes = meta.story({
+	args: { ownEvidence: true, result: repeatedQuotes() },
+	decorators: [
+		(Story) => (
+			<EvidenceReaderContext value={locatorScope}>
+				<Story />
+			</EvidenceReaderContext>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		const controls = canvas.getAllByRole("button", {
+			name: /^Show (?:work details|context for|example in context|feedback text)/u,
+		});
+		await expect(controls).toHaveLength(7);
+		for (const control of controls) {
+			await userEvent.click(control);
+		}
+		for (const locator of [
+			{ piece: "HEADER" },
+			{ piece: "PROBLEM", problemId: detailResult.problems[0]?.id, index: 1 },
+			{ piece: "QUESTION", index: 1 },
+			{ piece: "EXAMPLE" },
+			{ piece: "CITATION", index: 1 },
+			{ piece: "CITATION", index: 2 },
+			{ piece: "COMMENT" },
+		]) {
+			await expect(canvas.getByText(JSON.stringify(locator))).toBeVisible();
+		}
 	},
 });

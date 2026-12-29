@@ -1,5 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { refText } from "@/integrations/items/sentence";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -10,6 +12,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel, settledPopup } from "@/stories/overlay";
 import {
 	openProfileReview,
+	tracedMergeRequest,
 	reviewsLevel,
 	profileReviews,
 	runningProfileReview,
@@ -145,7 +148,7 @@ export const Default = meta.story({
 		await expect(args.onReviewNow).toHaveBeenCalledWith(openItem.id);
 
 		const [newest] = screen.getAllByRole("button", {
-			name: new RegExp(`^See the reviewed practices for ${openItem.label}, `, "u"),
+			name: new RegExp(`^See the reviewed practices for ${refText(openItem.reference)}, `, "u"),
 		});
 		if (!newest) {
 			throw new Error("Expected a row link per review.");
@@ -227,7 +230,7 @@ export const TrackAWorksReviews = meta.story({
 			table.getBoundingClientRect().top,
 		);
 		const tracks = screen.getAllByRole("button", {
-			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
+			name: new RegExp(`^Track this work: ${refText(openItem.reference)}, `, "u"),
 		});
 		// Each run's Track has a name of its own: the review's time follows the work.
 		await expect(new Set(tracks.map((track) => track.getAttribute("aria-label"))).size).toBe(
@@ -244,7 +247,7 @@ export const TrackAWorksReviews = meta.story({
 		}
 		await expect(
 			screen.queryByRole("button", {
-				name: new RegExp(`^Track this work: ${onceReviewed.review.item.label}, `, "u"),
+				name: new RegExp(`^Track this work: ${refText(onceReviewed.review.item.reference)}, `, "u"),
 			}),
 		).toBeNull();
 		const [first] = tracks;
@@ -289,7 +292,7 @@ export const TrackingAWork = meta.story({
 		await expect(within(bar).getByText("Tracking:")).toBeVisible();
 		await expect(screen.getByText("Review 2 of 2")).toBeVisible();
 		for (const toggle of screen.getAllByRole("button", {
-			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
+			name: new RegExp(`^Track this work: ${refText(openItem.reference)}, `, "u"),
 		})) {
 			await expect(toggle).toHaveAttribute("aria-pressed", "true");
 			await expect(toggle).toHaveAttribute("data-pressed");
@@ -390,18 +393,50 @@ export const ControlNamesStayUnique = meta.story({
 				review: {
 					...openProfileReview.review,
 					id: "00000000-0000-0000-0000-0000000003c2",
-					item: { ...openItem, id: "990001", container: "acme/other-service" },
+					item: {
+						...openItem,
+						id: "990001",
+						reference: {
+							...tracedMergeRequest.reference,
+							id: "990001",
+							place: exampleReference({
+								id: "service",
+								provider: "GITLAB",
+								kind: "scm.repository",
+								path: "acme/other-service",
+							}),
+							url: "https://gitlab.example.com/acme/other-service/-/merge_requests/1423",
+						},
+					},
 				},
 				positionOnWork: 1,
 				totalOnWork: 1,
 			},
-			// The same number in the same repository's name at another provider.
+			// The same number in the same repository's name on another host.
 			{
 				...openProfileReview,
 				review: {
 					...openProfileReview.review,
 					id: "00000000-0000-0000-0000-0000000003c3",
-					item: { ...openItem, id: "990002", provider: "GITHUB" },
+					item: {
+						...openItem,
+						id: "990002",
+						reference: exampleReference({
+							id: "1423",
+							kind: "scm.pull_request",
+							provider: "GITLAB",
+							host: "second.example.com",
+							nativeLabel: "!1423",
+							place: exampleReference({
+								id: "api",
+								provider: "GITLAB",
+								host: "second.example.com",
+								kind: "scm.repository",
+								path: "acme/api",
+							}),
+							url: "https://second.example.com/acme/api/-/merge_requests/1423",
+						}),
+					},
 				},
 				positionOnWork: 1,
 				totalOnWork: 1,

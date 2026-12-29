@@ -1,4 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
+import { refText } from "@/integrations/items/sentence";
+import { isAvailableReference } from "@/lib/item-reference";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ResultList } from "@/api/types.gen";
 import {
@@ -34,9 +37,9 @@ describe("filterObservations", () => {
 	});
 
 	it("matches the work's label, such as a pull request number", () => {
-		expect(ids(filterObservations(detailReviews, { query: older.item.label }))).toStrictEqual([
-			older.id,
-		]);
+		expect(
+			ids(filterObservations(detailReviews, { query: refText(older.item.reference, "short") })),
+		).toStrictEqual([older.id]);
 	});
 
 	it("matches the observation's words without case", () => {
@@ -61,7 +64,7 @@ describe("filterObservations", () => {
 describe("a link to one observation", () => {
 	it("sets the text to its work, narrows to that work by id and names it", () => {
 		expect(observationLinkFilter(detailResult)).toStrictEqual({
-			query: detailResult.item.label,
+			query: refText(detailResult.item.reference, "short"),
 			observationId: detailResult.id,
 			workId: detailResult.item.id,
 		});
@@ -90,21 +93,45 @@ describe("a link to one observation", () => {
 
 	it("matches its work exactly, not every work whose label contains it", () => {
 		const linked = observationLinkFilter(detailResult);
+		const { reference } = detailResult.item;
+		assert(isAvailableReference(reference));
+		assert(reference.nativeLabel !== undefined);
 		const sameNumberPlusOne: ResultList = {
 			...detailResult,
 			id: "00000000-0000-4000-8000-00000000c731",
-			item: { ...detailResult.item, id: "999999", label: `${detailResult.item.label}0` },
+			item: {
+				...detailResult.item,
+				id: "999999",
+				reference: { ...reference, id: "999999", nativeLabel: `${reference.nativeLabel}0` },
+			},
 		};
 		const sameLabelElsewhere: ResultList = {
 			...detailResult,
 			id: "00000000-0000-4000-8000-00000000c732",
-			item: { ...detailResult.item, id: "999998", container: "another/repository" },
+			item: {
+				...detailResult.item,
+				id: "999998",
+				reference: {
+					...reference,
+					id: "999998",
+					place: exampleReference({
+						id: "elsewhere",
+						provider: "GITHUB",
+						kind: "scm.repository",
+						path: "another/repository",
+					}),
+				},
+			},
 		};
 		expect(matchesObservation(detailResult, linked)).toBe(true);
 		expect(matchesObservation(sameNumberPlusOne, linked)).toBe(false);
 		expect(matchesObservation(sameLabelElsewhere, linked)).toBe(false);
 		// The reader's own text still searches as text.
-		expect(matchesObservation(sameNumberPlusOne, { query: detailResult.item.label })).toBe(true);
+		expect(
+			matchesObservation(sameNumberPlusOne, {
+				query: refText(detailResult.item.reference, "short"),
+			}),
+		).toBe(true);
 	});
 
 	it("does not count as a filter on its own", () => {

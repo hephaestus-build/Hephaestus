@@ -1,4 +1,9 @@
-import type { PracticeWorkflow, PracticeVersion, WorkflowPackage } from "@/api/types.gen";
+import type {
+	PracticeWorkflow,
+	PracticeVersion,
+	WorkflowPackage,
+	WorkOption,
+} from "@/api/types.gen";
 import type { WorkflowSetup } from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { itemKindLabel } from "@/lib/item-kinds";
@@ -54,7 +59,11 @@ function blocked(version: PracticeVersion) {
 	return version.status.blockedReason;
 }
 
-export function workflowPreview(preview: PracticeWorkflow, actions: Actions) {
+export function workflowPreview(
+	preview: PracticeWorkflow,
+	actions: Actions,
+	options: readonly WorkOption[] = [],
+) {
 	const { practiceSlug, expectedVersionId, current, candidate, previousUse, standardInstructions } =
 		preview;
 	const { onPublish, onUse, onSave } = actions;
@@ -114,7 +123,7 @@ export function workflowPreview(preview: PracticeWorkflow, actions: Actions) {
 					testState: current.status.testState,
 					blockedReason: blocked(current),
 					description: [
-						itemKindLabel(workflow?.itemKind),
+						itemKindLabel(workflow?.itemKind, 1, options),
 						workflow?.reason,
 						workflow?.workflowPackage?.steps.join(" → "),
 					]

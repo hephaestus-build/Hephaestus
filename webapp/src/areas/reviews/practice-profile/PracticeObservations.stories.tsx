@@ -2,7 +2,6 @@ import preview from "#.storybook/preview";
 
 import { expect, fn } from "storybook/test";
 
-import { withProvider } from "@/stories/decorators";
 import {
 	detailResult,
 	detailReviews,
@@ -21,7 +20,6 @@ import { PracticeObservations } from "./PracticeObservations";
 const meta = preview.meta({
 	component: PracticeObservations,
 	parameters: { layout: "padded" },
-	decorators: [withProvider("GITHUB")],
 	args: {
 		practice: focusedChanges,
 		feed: {

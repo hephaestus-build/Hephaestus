@@ -1,30 +1,32 @@
 import { Eye, EyeOff, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { ItemReference, RefGroup, useRefScope } from "@/integrations/items/ItemReference";
+import { describeText } from "@/integrations/items/ladder";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
-import type { LabelInfo, TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 export interface TeamCardProps {
 	team: TeamInfo;
-	memberCount: number;
-	labelFilter?: string;
 	headingLevel?: 2 | 3 | 4 | 5 | 6;
 	visibilityPending?: boolean;
 	onToggleVisibility: (hidden: boolean) => void;
-	getCatalogLabels: (repoId: number) => LabelInfo[];
 	children?: ReactNode;
 }
 
 export function TeamCard({
 	team,
-	memberCount,
 	headingLevel = 2,
 	visibilityPending,
 	onToggleVisibility,
 	children,
 }: TeamCardProps) {
+	const memberCount = team.members.length;
+	const scope = useRefScope();
+	const name = describeText(team.reference, "placed", undefined, scope);
 	const Heading = `h${headingLevel}` as const;
 
 	return (
@@ -35,47 +37,54 @@ export function TeamCard({
 						<div className="flex min-w-0 items-center gap-2">
 							<Heading
 								className={cn(
-									"truncate text-lg font-semibold",
+									"min-w-0 text-lg font-semibold",
 									team.hidden ? "text-muted-foreground" : "",
 								)}
-								title={team.name}
 							>
-								{team.name}
+								<ItemReference to={team.reference} level="named" />
 							</Heading>
-							{team.hidden && (
+							{isAvailableReference(team.reference) && team.hidden && (
 								<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
 									Hidden
 								</span>
 							)}
 						</div>
-						<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:gap-4">
-							<span className="flex items-center gap-1">
-								<Users className="h-3 w-3" /> {memberCount}{" "}
-								{memberCount === 1 ? "member" : "members"}
-							</span>
-							<span>
-								{team.repositories.length}{" "}
-								{team.repositories.length === 1 ? "repository" : "repositories"}
-							</span>
+						{isAvailableReference(team.reference) && (
+							<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:gap-4">
+								<span className="flex items-center gap-1">
+									<Users className="h-3 w-3" /> {memberCount}{" "}
+									{memberCount === 1 ? "member" : "members"}
+								</span>
+								{team.repositories.length > 0 && (
+									<span>
+										<RefGroup
+											items={team.repositories.map((repo) => repo.reference)}
+											variant="count"
+										/>
+									</span>
+								)}
+							</div>
+						)}
+					</div>
+					{isAvailableReference(team.reference) && (
+						<div className="flex items-center gap-1">
+							<Button
+								variant="ghost"
+								size="icon"
+								pending={visibilityPending}
+								aria-busy={visibilityPending}
+								data-agent-confirm={`Hides or shows ${name} in workspace activity.`}
+								onClick={() => onToggleVisibility(!team.hidden)}
+								title={
+									team.hidden
+										? `Show ${name} in workspace activity`
+										: `Hide ${name} from workspace activity`
+								}
+							>
+								{team.hidden ? <EyeOff /> : <Eye />}
+							</Button>
 						</div>
-					</div>
-					<div className="flex items-center gap-1">
-						<Button
-							variant="ghost"
-							size="icon"
-							pending={visibilityPending}
-							aria-busy={visibilityPending}
-							data-agent-confirm={`Hides or shows ${team.name} in workspace activity.`}
-							onClick={() => onToggleVisibility(!team.hidden)}
-							title={
-								team.hidden
-									? `Show ${team.name} in workspace activity`
-									: `Hide ${team.name} from workspace activity`
-							}
-						>
-							{team.hidden ? <EyeOff /> : <Eye />}
-						</Button>
-					</div>
+					)}
 				</div>
 			</CardHeader>
 			<CardContent>{children}</CardContent>

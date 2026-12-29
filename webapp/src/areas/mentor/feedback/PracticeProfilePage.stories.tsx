@@ -17,13 +17,13 @@ import { Stateful } from "@/stories/stateful";
 import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
-import { withStandardPage, withProvider } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { CopyOnTheWork } from "./CopyOnTheWork";
 import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
 const meta = preview.meta({
-	decorators: [withStandardPage, withProvider("GITHUB")],
+	decorators: [withStandardPage],
 	component: PracticeProfilePage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],

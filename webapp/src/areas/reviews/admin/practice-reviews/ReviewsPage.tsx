@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { describeText, referenceScope } from "@/integrations/items/ladder";
+import { isAvailableReference } from "@/lib/item-reference";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
@@ -11,7 +14,7 @@ import { ReviewIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { ITEM_KIND, itemName } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
@@ -34,12 +37,15 @@ export interface ReviewRequestActions {
 	isRequesting: (itemId: string) => boolean;
 }
 
-export function rowReviewRequest(
+function rowReviewRequest(
 	actions: ReviewRequestActions,
 	item: ItemRef,
 	activeItems: ReadonlySet<string>,
+	work: string,
 ): RowReviewRequest {
-	const work = itemName(item);
+	if (!isAvailableReference(item.reference)) {
+		return { work, blocked: REQUEST_BLOCKED.noWork };
+	}
 	if (!actions.canRequest(item)) {
 		return {
 			work,
@@ -100,6 +106,8 @@ export function ReviewsPage({
 	openReviewId,
 }: ReviewsPageProps) {
 	const rows = reviews.status === "ready" ? reviews.rows : [];
+	const references = rows.map(({ item }) => item.reference);
+	const scope = referenceScope(references);
 	const activeItems = activeItemsOf(rows);
 	const hasFilter = hasReviewFilter(search);
 	const reset = () => onSearchChange(clearedReviewFilters());
@@ -127,41 +135,50 @@ export function ReviewsPage({
 		results = (
 			<>
 				<ReviewListRefresh failure={reviews.refreshFailure} noun="reviews" />
-				<ReviewDayTable
-					aria-label={label}
-					timeLabel={TIME_LABEL}
-					columns={REVIEW_SUMMARY_COLUMNS}
-					reviews={rows}
-					dateOf={reviewListedDate}
-					reviewKey={(review) => review.id}
-					loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
-					renderRow={(review) => (
-						<ReviewSummaryRow
-							review={review}
-							open={review.id === openReviewId}
-							request={requestReview && rowReviewRequest(requestReview, review.item, activeItems)}
-						/>
-					)}
-					empty={
-						<EmptyState
-							variant="plain"
-							icon={<ReviewIcon />}
-							title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
-							description={
-								hasFilter
-									? "Change or clear the filters to see more."
-									: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
-							}
-							action={
-								hasFilter && (
-									<Button variant="outline" size="sm" onClick={reset}>
-										Clear all filters
-									</Button>
-								)
-							}
-						/>
-					}
-				/>
+				<ItemScope items={references}>
+					<ReviewDayTable
+						aria-label={label}
+						timeLabel={TIME_LABEL}
+						columns={REVIEW_SUMMARY_COLUMNS}
+						reviews={rows}
+						dateOf={reviewListedDate}
+						reviewKey={(review) => review.id}
+						loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
+						renderRow={(review) => {
+							const workName = describeText(review.item.reference, "short", undefined, scope);
+							return (
+								<ReviewSummaryRow
+									workName={workName}
+									review={review}
+									open={review.id === openReviewId}
+									request={
+										requestReview &&
+										rowReviewRequest(requestReview, review.item, activeItems, workName)
+									}
+								/>
+							);
+						}}
+						empty={
+							<EmptyState
+								variant="plain"
+								icon={<ReviewIcon />}
+								title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
+								description={
+									hasFilter
+										? "Change or clear the filters to see more."
+										: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
+								}
+								action={
+									hasFilter && (
+										<Button variant="outline" size="sm" onClick={reset}>
+											Clear all filters
+										</Button>
+									)
+								}
+							/>
+						}
+					/>
+				</ItemScope>
 				{rows.length > 0 && <LoadMore {...reviews} items="more reviews" />}
 			</>
 		);

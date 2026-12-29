@@ -64,7 +64,7 @@ export function useWorkspaceAccess() {
 
 	const membership = administrationTarget === undefined ? membershipQuery.data : undefined;
 	const role = membership?.role;
-	const provider = chromeWorkspace?.providerType;
+
 	const accessQuery = administrationTarget === undefined ? membershipQuery : administrationQuery;
 	// Pending while any failed read that Retry starts runs, whichever error shows meanwhile.
 	const retryPending =
@@ -85,8 +85,8 @@ export function useWorkspaceAccess() {
 		selfLogin:
 			chromeWorkspaceSlug === undefined || membershipQuery.isError
 				? username
-				: membership && (workspaceIdentity(membership.account, provider)?.login ?? undefined),
-		userName: membership && accountName(membership.account, provider),
+				: membership && (workspaceIdentity(membership.account)?.nativeLabel ?? undefined),
+		userName: membership && accountName(membership.account),
 		isLoading:
 			administrationTarget === undefined
 				? workspacesLoading || membershipQuery.isLoading

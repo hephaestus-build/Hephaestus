@@ -1,6 +1,7 @@
 import { AlertCircle, ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type {
+	ItemRef,
 	PracticeReviewScopePreview,
 	ReviewSettings,
 	WorkspaceReviewScope,
@@ -39,23 +40,16 @@ import {
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { describeRef, referenceScope } from "@/integrations/items/ladder";
 import { equalDraftValues } from "@/lib/equal-draft-values";
+import { isRemovedReference, isVisibleReference } from "@/lib/item-reference";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: TOption[] };
-
-/** A repository item of this workspace, as the item directory records it — current or retained. */
-export interface RepositoryOption {
-	itemId: string;
-	name: string;
-	/** When the workspace removed it; a removed repository keeps its item and its history. */
-	removedAt?: Date | null;
-	/** False where no repository record names the item, so `name` is only the kind's word. */
-	nameKnown?: boolean;
-}
 
 /**
  * The repositories loaded so far. The directory is paged, so an item missing here may be on a page
@@ -64,18 +58,30 @@ export interface RepositoryOption {
 export type RepositoryScopeOptions =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| { status: "ready"; options: RepositoryOption[]; total?: number; more?: MorePages };
+	| { status: "ready"; options: ItemRef[]; total?: number; more?: MorePages };
 
-export function isRemoved(option: Pick<RepositoryOption, "removedAt">): boolean {
-	return option.removedAt !== undefined && option.removedAt !== null;
+/** Keep workspace IDs for settings even when a source can no longer be named. */
+export function repositoryRows(items: readonly ItemRef[]) {
+	const references = items.map((item) => item.reference);
+	const scope = referenceScope(references);
+	const rows = items.map(({ id, reference, removedAt }) => {
+		const removed = removedAt != null || isRemovedReference(reference);
+		const description = isVisibleReference(reference)
+			? describeRef(reference, "named", scope)
+			: undefined;
+		return {
+			id,
+			reference,
+			removed,
+			name: description?.text ?? `Repository ${id}`,
+			details: description?.extra,
+		};
+	});
+	return { rows, references };
 }
 
-/** How a repository reads where its record may lack a name: never the bare kind's word twice. */
-export function repositoryLabel(
-	option: Pick<RepositoryOption, "itemId" | "name" | "nameKnown">,
-): string {
-	return option.nameKnown === false ? `Repository ${option.itemId}` : option.name;
-}
+export type RepositoryRow = ReturnType<typeof repositoryRows>["rows"][number];
+
 /** Members by account id. An unclaimed account is a member like any other. */
 export type PeopleScopeOptions = ScopeOptionState<FacetOption>;
 
@@ -140,10 +146,10 @@ export function WorkspacePracticeReviewScopeSettings({
 		description: "Your review scope draft will be lost if you leave.",
 	});
 
-	const repositoryOf = (itemId: string) =>
-		repositories.status === "ready"
-			? repositories.options.find((option) => option.itemId === itemId)
-			: undefined;
+	const { rows, references } = repositoryRows(
+		repositories.status === "ready" ? repositories.options : [],
+	);
+	const byItemId = new Map(rows.map((row) => [row.id, row]));
 	// Every page loaded: an item missing from them is in no repository record of this workspace.
 	const listComplete = repositories.status === "ready" && repositories.more?.hasMore !== true;
 	const repositoryIds = draft.selectedRepositories.map((repository) => repository.repositoryItemId);
@@ -151,11 +157,10 @@ export function WorkspacePracticeReviewScopeSettings({
 		repositories.status === "ready"
 			? {
 					status: "ready",
-					options: repositories.options.map((option) => ({
-						value: option.itemId,
-						label: isRemoved(option)
-							? `${repositoryLabel(option)} (removed)`
-							: repositoryLabel(option),
+					options: rows.map(({ id, reference, name, details, removed }) => ({
+						description: details,
+						value: id,
+						label: removed && !isRemovedReference(reference) ? `${name} (removed)` : name,
 					})),
 				}
 			: repositories,
@@ -172,6 +177,24 @@ export function WorkspacePracticeReviewScopeSettings({
 		(id) => ({ value: id, label: `Member ${id}` }),
 		(id) => ({ value: id, label: `Member ${id} (unavailable)` }),
 	);
+
+	const personById = new Map(personOptions.map((option) => [option.value, option]));
+	function selectedPersonLabel(accountId: string) {
+		const person = personById.get(accountId);
+		if (!person) {
+			return `Member ${accountId}`;
+		}
+		const namesakes = personOptions.filter(
+			(other) => other.value !== accountId && other.label === person.label,
+		);
+		if (namesakes.length === 0) {
+			return person.label;
+		}
+		const distinct =
+			person.description !== undefined &&
+			namesakes.every((other) => other.description !== person.description);
+		return `${person.label} (${distinct && person.description !== undefined ? person.description : `Member ${accountId}`})`;
+	}
 
 	// A selection counts as selected whatever its repository's state: the server decides what of it
 	// is reviewed, and the reader can see and remove every entry.
@@ -322,33 +345,30 @@ export function WorkspacePracticeReviewScopeSettings({
 						{draft.selectedRepositories.length === 0 ? (
 							<EmptySelection noun="repositories" allLabel="all monitored repositories" />
 						) : (
-							<ItemGroup>
-								{draft.selectedRepositories.map((repository) => (
-									<RepositoryScopeRow
-										key={repository.repositoryItemId}
-										name={repositoryLabel(
-											repositoryOf(repository.repositoryItemId) ?? {
-												itemId: repository.repositoryItemId,
-												name: "",
-												nameKnown: false,
-											},
-										)}
-										baseBranches={repository.baseBranches}
-										record={recordState(repositoryOf(repository.repositoryItemId), listComplete)}
-										disabled={busy}
-										onChange={(baseBranches) =>
-											setDraft({
-												...draft,
-												selectedRepositories: draft.selectedRepositories.map((entry) =>
-													entry.repositoryItemId === repository.repositoryItemId
-														? { ...entry, baseBranches }
-														: entry,
-												),
-											})
-										}
-									/>
-								))}
-							</ItemGroup>
+							<ItemScope items={references}>
+								<ItemGroup>
+									{draft.selectedRepositories.map((repository) => (
+										<RepositoryScopeRow
+											key={repository.repositoryItemId}
+											itemId={repository.repositoryItemId}
+											row={byItemId.get(repository.repositoryItemId)}
+											listComplete={listComplete}
+											baseBranches={repository.baseBranches}
+											disabled={busy}
+											onChange={(baseBranches) =>
+												setDraft({
+													...draft,
+													selectedRepositories: draft.selectedRepositories.map((entry) =>
+														entry.repositoryItemId === repository.repositoryItemId
+															? { ...entry, baseBranches }
+															: entry,
+													),
+												})
+											}
+										/>
+									))}
+								</ItemGroup>
+							</ItemScope>
 						)}
 					</div>
 				) : null}
@@ -405,9 +425,7 @@ export function WorkspacePracticeReviewScopeSettings({
 						) : (
 							<ul className="flex flex-wrap gap-2">
 								{draft.accountIds.map((accountId) => {
-									const label =
-										personOptions.find((option) => option.value === accountId)?.label ??
-										`Member ${accountId}`;
+									const label = selectedPersonLabel(accountId);
 									return (
 										<li key={accountId}>
 											<RemovableToken
@@ -583,22 +601,22 @@ function ScopeLabel({ id, label, summary }: { id: string; label: string; summary
 type RepositoryRecordState = "listed" | "removed" | "unnamed" | "unlisted" | "not-loaded";
 
 function recordState(
-	option: RepositoryOption | undefined,
+	option: RepositoryRow | undefined,
 	listComplete: boolean,
 ): RepositoryRecordState {
 	if (option === undefined) {
 		return listComplete ? "unlisted" : "not-loaded";
 	}
-	if (isRemoved(option)) {
+	if (option.removed) {
 		return "removed";
 	}
-	return option.nameKnown === false ? "unnamed" : "listed";
+	return isVisibleReference(option.reference) ? "listed" : "unnamed";
 }
 
 const RECORD_NOTES: Record<RepositoryRecordState, string | undefined> = {
 	listed: undefined,
 	removed: "The workspace removed this repository.",
-	unnamed: "No record names this repository.",
+	unnamed: "The repository name is unavailable.",
 	unlisted: "No record of this workspace has this repository.",
 	"not-loaded": "Not among the repositories loaded so far.",
 };
@@ -625,28 +643,36 @@ function branchesDescription(baseBranches: string[]): string {
 }
 
 function RepositoryScopeRow({
-	name,
+	itemId,
+	row,
+	listComplete,
 	baseBranches,
-	record,
 	disabled,
 	onChange,
 }: {
-	name: string;
+	itemId: string;
+	row?: RepositoryRow;
+	listComplete: boolean;
 	baseBranches: string[];
-	record: RepositoryRecordState;
 	disabled: boolean;
 	onChange: (next: string[]) => void;
 }) {
+	const name = row?.name ?? `Repository ${itemId}`;
+	const record = recordState(row, listComplete);
 	const editorId = useId();
 	return (
 		<Collapsible>
 			<Item variant="outline" size="sm" role="listitem" className="flex-wrap">
 				<ItemContent className="min-w-0">
 					<ItemTitle className="w-full min-w-0 gap-2">
-						<span className="truncate font-mono" title={name}>
-							{name}
-						</span>
-						{RECORD_BADGES[record] === undefined ? null : (
+						{row && isVisibleReference(row.reference) ? (
+							<ItemReference to={row.reference} level="placed" interactive={!row.removed} />
+						) : (
+							<span className="truncate font-mono" title={name}>
+								{name}
+							</span>
+						)}
+						{RECORD_BADGES[record] === undefined || isRemovedReference(row?.reference) ? null : (
 							<Badge variant="outline">{RECORD_BADGES[record]}</Badge>
 						)}
 					</ItemTitle>

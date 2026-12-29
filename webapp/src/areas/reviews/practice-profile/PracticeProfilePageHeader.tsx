@@ -1,5 +1,6 @@
 import { ArrowRightIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { entryLabel } from "@/lib/navigation-labels";
 
 import { cn } from "cn";
@@ -177,7 +178,12 @@ function LatestReviewChip({
 	const at = asDate(entry.at);
 	const progress =
 		running || attempt !== undefined ? reviewProgressWords(entry.progress) : undefined;
-	const work = showStatus ? `on ${entry.item.label}` : `after ${entry.item.label}`;
+	const work = (
+		<>
+			{showStatus ? "on" : "after"}{" "}
+			<ItemReference to={entry.item.reference} level="short" interactive={false} />
+		</>
+	);
 	const detail = stopped && !showStatus ? "stopped before it finished" : work;
 	const content = (
 		<>

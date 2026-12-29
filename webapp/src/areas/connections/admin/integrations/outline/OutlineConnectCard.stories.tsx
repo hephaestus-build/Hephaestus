@@ -2,6 +2,7 @@ import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	expectPendingKeepsFocus,
@@ -26,7 +27,7 @@ const meta = preview.meta({
 	component: OutlineConnectCard,
 	parameters: { layout: "centered" },
 	args: {
-		connected: false,
+		connection: undefined,
 		nextAction: "CONNECT",
 		onConnect: fn(),
 		disconnectEffects: DISCONNECT_EFFECTS.OUTLINE,
@@ -35,7 +36,18 @@ const meta = preview.meta({
 	},
 });
 
-const target = { connectionId: 7, etag: '"3"' };
+const connection = {
+	state: "ACTIVE",
+	displayName: "Acme Wiki",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "tool",
+		id: "7",
+		title: "Outline",
+		host: "wiki.example.org:8443",
+	}),
+} as const;
+const target = { connectionId: 7, reference: connection.reference, etag: '"3"' };
 
 /** A key Outline accepts, whose key metadata it also lets us read. */
 const healthyToken = {
@@ -48,7 +60,7 @@ const healthyToken = {
 
 /** Cold start — no prefilled server URL (a prefill would ship a self-host key to Outline Cloud). */
 export const Disconnected = meta.story({
-	args: { connected: false },
+	args: { connection: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
@@ -66,7 +78,7 @@ export const AfterSignIn = meta.story({
 
 /** Both fields have to be filled — the key alone leaves connect disabled. Enter then connects. */
 export const DisconnectedReadyToConnect = meta.story({
-	args: { connected: false },
+	args: { connection: undefined },
 	play: async ({ args, canvas }) => {
 		await userEvent.type(canvas.getByLabelText("API key"), "ol_api_secret{Enter}");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
@@ -85,7 +97,7 @@ export const DisconnectedReadyToConnect = meta.story({
 
 /** Edge: a non-https server URL surfaces the format error and keeps connect disabled. */
 export const InvalidServerUrl = meta.story({
-	args: { connected: false },
+	args: { connection: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByLabelText(/server url/iu));
 		await userEvent.paste("ftp://internal");
@@ -97,7 +109,7 @@ export const InvalidServerUrl = meta.story({
 /** Connect failed — the ProblemDetail message is anchored inline under the form. */
 export const ConnectError = meta.story({
 	args: {
-		connected: false,
+		connection: undefined,
 		errorMessage: "The Outline API rejected the key (401).",
 	},
 	play: async ({ canvas }) => {
@@ -112,7 +124,7 @@ export const ConnectError = meta.story({
  * it names the guide an operator follows to enable it.
  */
 export const NotEnabled = meta.story({
-	args: { connected: false, nextAction: "NONE", noActionReason: "NOT_ENABLED" },
+	args: { connection: undefined, nextAction: "NONE", noActionReason: "NOT_ENABLED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
@@ -126,10 +138,8 @@ export const NotEnabled = meta.story({
 /** The operator turned Outline off while it was connected: the card offers no action, because the server refuses each. */
 export const ConnectedButNotEnabled = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		nextAction: "NONE",
 		noActionReason: "NOT_ENABLED",
 	},
@@ -141,7 +151,7 @@ export const ConnectedButNotEnabled = meta.story({
 
 /** The data of the last connection is not erased yet, so the card offers no connect form. */
 export const StillErasing = meta.story({
-	args: { connected: false, nextAction: "NONE", noActionReason: "ERASING" },
+	args: { connection: undefined, nextAction: "NONE", noActionReason: "ERASING" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus is still erasing the data")).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
@@ -155,10 +165,8 @@ export const StillErasing = meta.story({
  */
 export const Connected = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
@@ -176,10 +184,8 @@ export const Connected = meta.story({
 /** The server does not answer at its address any more, so the card knows nothing about the key. It says how to follow. */
 export const ServerMoved = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		tokenState: {
 			status: "error",
 			error: new Error("Outline does not answer"),
@@ -198,10 +204,8 @@ export const ServerMoved = meta.story({
 /** A key created without an expiry — nothing to warn about, so it stays a muted fact. */
 export const TokenNeverExpires = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
 	},
 	play: async ({ canvas }) => {
@@ -216,10 +220,8 @@ export const TokenNeverExpires = meta.story({
  */
 export const TokenExpiringSoon = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: { ...healthyToken, expiresAt: daysAfter(5) },
 	},
 	play: async ({ canvas }) => {
@@ -233,10 +235,8 @@ export const TokenExpiringSoon = meta.story({
 /** Outline rejects the stored key: the mirror waits until an admin enters a new key, which keeps it. */
 export const TokenRejected = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: { accepted: false },
 	},
 	play: async ({ canvas }) => {
@@ -249,10 +249,8 @@ export const TokenRejected = meta.story({
 /** A new key replaces the stored one on the same connection; nothing is disconnected. */
 export const ReplaceKey = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 	},
 	play: async ({ args, canvas }) => {
@@ -267,10 +265,8 @@ export const ReplaceKey = meta.story({
 /** The replacement is under way: the field and the button wait for its answer. */
 export const ReplacingKey = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 		replaceTokenPending: true,
 	},
@@ -286,10 +282,8 @@ export const ReplacingKey = meta.story({
 /** The server refused the key and says why, under the field. */
 export const ReplaceKeyRefused = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 		replaceTokenError:
 			"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
@@ -306,10 +300,8 @@ export const ReplaceKeyRefused = meta.story({
  */
 export const TokenMetadataUnavailable = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: { accepted: true },
 	},
 	play: async ({ canvas }) => {
@@ -323,10 +315,8 @@ export const TokenMetadataUnavailable = meta.story({
 /** Connected — opening the disconnect dialog surfaces the erase warning + destructive confirm. */
 export const ConnectedDisconnectDialog = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
@@ -348,10 +338,9 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 	return (
 		<OutlineConnectCard
 			key={connected ? "acme" : "new"}
-			connected={connected}
+			connection={connected ? connection : undefined}
 			disconnectTarget={connected ? target : undefined}
-			connectionState={connected ? "ACTIVE" : undefined}
-			connectionLabel={connected ? "Acme Wiki" : undefined}
+
 			apiKeyStatus={connected ? healthyToken : undefined}
 			disconnectPending={state === "disconnecting"}
 			onConnect={fn()}
@@ -398,7 +387,7 @@ export const DisconnectByKeyboard = meta.story({
 /** A newer server can name an action that this build does not know: the card offers no connect form. */
 export const UnrecognizedNextAction = meta.story({
 	args: {
-		connected: false,
+		connection: undefined,
 		// @ts-expect-error A value that a newer server could send.
 		nextAction: "MIGRATE",
 	},
@@ -411,10 +400,8 @@ export const UnrecognizedNextAction = meta.story({
 /** A newer server can name a state that this build does not know: the card says so and claims nothing else. */
 export const ConnectedWithUnknownState = meta.story({
 	args: {
-		connected: true,
+		connection: { ...connection, state: "ARCHIVED" },
 		disconnectTarget: target,
-		connectionState: "ARCHIVED",
-		connectionLabel: "Acme Wiki",
 		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
@@ -426,9 +413,8 @@ export const ConnectedWithUnknownState = meta.story({
 
 export const CheckingKey = meta.story({
 	args: {
-		connected: true,
+		connection,
 		disconnectTarget: target,
-		connectionState: "ACTIVE",
 		tokenState: { status: "loading" },
 	},
 });
@@ -444,5 +430,12 @@ export const ConfirmAccess = meta.story({
 		await userEvent.type(canvas.getByLabelText("API key"), "example-key");
 		await userEvent.click(canvas.getByRole("button", { name: "Connect Outline" }));
 		await expectCredentialChallenge();
+	},
+});
+
+export const Unavailable = meta.story({
+	args: { connection: { ...connection, reference: { availability: "UNAVAILABLE" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/Acme Wiki/u)).toBeNull();
 	},
 });

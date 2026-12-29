@@ -62,7 +62,9 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 		refetchInterval: ({ state }) => syncPollInterval(state.data?.activeJob != null),
 	});
 	useQueryReadRefusal(options.queryKey, statusQuery.isError, statusQuery.error);
-	const status = connectionId == null ? undefined : retainedRead(statusQuery).data;
+	const reading = retainedRead(statusQuery).data;
+	const status =
+		connectionId != null && reading?.connectionId === connectionId ? reading : undefined;
 
 	const statusConnectionId = status?.connectionId;
 	const lastJobId = status?.lastJob?.id;

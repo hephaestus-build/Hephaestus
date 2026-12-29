@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import { practiceKindFilters } from "@/areas/practices/admin/practice-editor/constants";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ConfirmDialogContent, ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -17,13 +18,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import {
-	isKnownItemKind,
-	ITEM_KIND_VALUES,
-	itemKindLabel,
-	type KnownItemKind,
-} from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
+import { useWorkOptions } from "@/lib/work-options";
 
 import { catalogChangeCounts, needsReview } from "./catalog-entry-state";
 import { type CatalogSearch, catalogPracticeLevel } from "./catalog-search";
@@ -46,20 +42,6 @@ export interface CatalogPageProps {
 }
 
 type StatusFilter = "OFFERED" | "NOT_OFFERED" | "ALL";
-type KindFilter = KnownItemKind | "ALL";
-
-function kindFilters(
-	practices: readonly CatalogPractice[],
-	selected: KindFilter,
-): { value: KindFilter; label: string }[] {
-	const kinds = ITEM_KIND_VALUES.filter(
-		(kind) => kind === selected || practices.some((practice) => practice.kind === kind),
-	);
-	return [
-		{ value: "ALL", label: "All work" },
-		...kinds.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2) })),
-	];
-}
 
 const STATUS_FILTERS = [
 	{ value: "ALL", label: "All" },
@@ -87,11 +69,12 @@ export function CatalogPage({
 	onPlacePractice,
 	onResetOrder,
 }: CatalogPageProps) {
+	const options = useWorkOptions();
 	const [excludingGroup, setExcludingGroup] = useState<CatalogGroup | null>(null);
 	const [resettingOrder, setResettingOrder] = useState(false);
 	const query = search.q ?? "";
 	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
+	const kind = search.kind ?? "ALL";
 	const reviewOnly = search.review === true;
 	const needle = query.trim().toLowerCase();
 	const groupBySlug = new Map(groups.map((group) => [group.slug, group]));
@@ -201,7 +184,7 @@ export function CatalogPage({
 				/>
 				<CatalogFilters
 					search={search}
-					kinds={kindFilters(practices, kind)}
+					kinds={practiceKindFilters(practices, kind, options)}
 					onSearchChange={onSearchChange}
 				/>
 				{!catalogIsEmpty && (
@@ -273,11 +256,11 @@ function CatalogFilters({
 	onSearchChange,
 }: {
 	search: CatalogSearch;
-	kinds: { value: KindFilter; label: string }[];
+	kinds: { value: string; label: string }[];
 	onSearchChange: (search: CatalogSearch) => void;
 }) {
 	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
+	const kind = search.kind ?? "ALL";
 	return (
 		<div className="grid gap-2 sm:grid-cols-2 lg:flex lg:items-center">
 			{search.review && (
@@ -330,7 +313,7 @@ function CatalogFilters({
 				onValueChange={requireSelection((value) =>
 					onSearchChange({
 						...search,
-						kind: isKnownItemKind(value) ? value : undefined,
+						kind: value === "ALL" ? undefined : value,
 					}),
 				)}
 			>

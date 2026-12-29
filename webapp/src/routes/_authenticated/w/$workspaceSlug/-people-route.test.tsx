@@ -2,6 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { getAllTeamsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
@@ -29,9 +30,14 @@ const NONE = /No teams yet/u;
 function team(id: number, name: string, memberName: string): TeamInfo {
 	return {
 		id,
-		name,
 		description: "",
-		htmlUrl: `https://github.com/orgs/example/teams/team-${id}`,
+		reference: exampleReference({
+			kind: "team",
+			provider: "GITHUB",
+			id: String(id),
+			title: name,
+			url: `https://github.com/orgs/example/teams/team-${id}`,
+		}),
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 1,
@@ -44,9 +50,14 @@ function team(id: number, name: string, memberName: string): TeamInfo {
 			{
 				id,
 				login: `member-${id}`,
-				name: memberName,
-				avatarUrl: "",
-				htmlUrl: `https://github.com/member-${id}`,
+				reference: exampleReference({
+					kind: "person",
+					provider: "GITHUB",
+					id: String(id),
+					nativeLabel: `member-${id}`,
+					title: memberName,
+					url: `https://github.com/member-${id}`,
+				}),
 			},
 		],
 		hidden: false,
@@ -70,7 +81,7 @@ testReadRetry({
 	path: "/w/acme/people",
 	endpoint: "*/workspaces/acme/teams",
 	heading: "People",
-	loaded: { role: "heading", name: "Frontend" },
+	loaded: { role: "heading", name: /Frontend/u },
 	refusalTitle: "You do not have access to teams",
 	prepare: member,
 	success: () => HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
@@ -88,7 +99,7 @@ async function refreshWith(answer: () => Response) {
 		),
 	);
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
 	refreshing = true;
 	await act(async () =>
 		queryClient.invalidateQueries({
@@ -109,7 +120,7 @@ describe("a refresh of the teams page", () => {
 		const { succeed } = await refreshWith(() => new HttpResponse(null, { status: 503 }));
 
 		await screen.findByText(REFRESH_FAILED);
-		screen.getByRole("heading", { level: 2, name: "Frontend" });
+		screen.getByRole("heading", { level: 2, name: /Frontend/u });
 		screen.getByText("Jane Doe");
 		succeed();
 		const retryResponse = deferred<Response>();
@@ -117,11 +128,11 @@ describe("a refresh of the teams page", () => {
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		const retrying = await screen.findByRole("button", { name: "Retrying…" });
 		expect(retrying.getAttribute("aria-disabled")).toBe("true");
-		screen.getByRole("heading", { level: 2, name: "Frontend" });
+		screen.getByRole("heading", { level: 2, name: /Frontend/u });
 		screen.getByText("Jane Doe");
 		retryResponse.resolve(HttpResponse.json([team(1, "Frontend", "Jane Doe")]));
 		await waitFor(() => expect(screen.queryByText(REFRESH_FAILED)).toBeNull());
-		screen.getByRole("heading", { level: 2, name: "Frontend" });
+		screen.getByRole("heading", { level: 2, name: /Frontend/u });
 	});
 
 	it("never restores refused teams when the reset's read then fails with 503", async () => {
@@ -150,7 +161,7 @@ describe("a refresh of the teams page", () => {
 			}),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
 		await act(async () =>
 			queryClient.invalidateQueries({
 				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } }),
@@ -159,7 +170,7 @@ describe("a refresh of the teams page", () => {
 		);
 		await screen.findByText(FAILED);
 		expect(reads).toBe(3);
-		expect(screen.queryByRole("heading", { level: 2, name: "Frontend" })).toBeNull();
+		expect(screen.queryByRole("heading", { level: 2, name: /Frontend/u })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
 		expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
 		expect(screen.queryByText(NONE)).toBeNull();
@@ -176,7 +187,7 @@ describe("a refresh of the teams page", () => {
 			);
 
 			await waitFor(() =>
-				expect(screen.queryByRole("heading", { level: 2, name: "Frontend" })).toBeNull(),
+				expect(screen.queryByRole("heading", { level: 2, name: /Frontend/u })).toBeNull(),
 			);
 			expect(screen.queryByText("Jane Doe")).toBeNull();
 			expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
@@ -205,7 +216,7 @@ describe("the teams page", () => {
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(NONE)).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { level: 2, name: "Frontend" });
+		await screen.findByRole("heading", { level: 2, name: /Frontend/u });
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 
@@ -233,16 +244,16 @@ describe("the teams page", () => {
 			),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
 
 		await act(async () => router.history.push("/w/globex/people"));
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: "Frontend" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: /Frontend/u })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
 		expect(screen.queryByText(NONE)).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { level: 2, name: "Platform" });
+		await screen.findByRole("heading", { level: 2, name: /Platform/u });
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 });
@@ -280,6 +291,6 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } });
 	});
-	await screen.findByRole("heading", { level: 2, name: "Frontend" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual(["globex", "acme"]);
 });

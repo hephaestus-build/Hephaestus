@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { refText } from "@/integrations/items/sentence";
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
@@ -111,15 +112,17 @@ const [FIRST_PAGE, SECOND_PAGE] = twoCompleteReviews();
 function twoCompleteReviews(): [ReviewSummary, ReviewSummary] {
 	const complete = reviews.filter((review) => review.status === "COMPLETE");
 	const first = complete[0];
-	const second = complete.find((review) => review.item.label !== first?.item.label);
+	const second = complete.find((review) => review.item.id !== first?.item.id);
 	if (!first || !second) {
 		throw new Error("The fixture has fewer than two complete reviews of different items");
 	}
 	return [first, second];
 }
 
-function reviewLinkName(review: ReviewSummary): RegExp {
-	return new RegExp(`^Open review of ${review.item.label},`, "u");
+function reviewLinkName(review: ReviewSummary) {
+	const peers = reviews.map(({ item }) => item.reference);
+	const name = refText(review.item.reference, "short", undefined, peers);
+	return (label: string) => label.startsWith(`Open review of ${name},`);
 }
 
 /**
@@ -595,7 +598,11 @@ describe("practice review list routes", () => {
 		);
 		await screen.findByText("No reviews match these filters", undefined, ROUTE_RENDER_WAIT);
 		// The scope names the review it narrows to by its work.
-		await screen.findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			refText(scopedReview.item.reference, "short"),
+			{ exact: false },
+			ROUTE_RENDER_WAIT,
+		);
 
 		const requested = reviewUrls.at(-1);
 		expect(requested?.searchParams.has("personId")).toBe(false);

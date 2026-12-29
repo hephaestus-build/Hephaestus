@@ -25,9 +25,9 @@ export interface FirstReviewInput {
 	finishedWithoutObservations?: ProfileReviewRef;
 	/** Whether any review has recorded something about the reader's work. */
 	reviewed: boolean;
-	/** The way to the reader's AI choice; absent where they cannot change it, such as in a user view. */
+	/** The way to the reader's AI choice; absent where they cannot change it. */
 	aiChoiceLink?: (label: string) => ReactElement;
-	/** The way to ask for a review of the reader's work; absent where they cannot ask, such as in a user view. */
+	/** The way to ask for a review of the reader's work; absent where they cannot ask. */
 	requestReviewLink?: ReactElement;
 	/**
 	 * Links to settings that can unblock reviews. Omit these for members without admin access.

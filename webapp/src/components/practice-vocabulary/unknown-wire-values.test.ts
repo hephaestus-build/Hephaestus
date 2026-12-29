@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkOption } from "@/api/types.gen";
-import { itemKindLabel, itemKindNoun, itemName, workKindChoices } from "@/lib/item-kinds";
+import { itemKindLabel, itemKindNoun, workKindChoices } from "@/lib/item-kinds";
 
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
@@ -25,7 +25,6 @@ describe("a value this build has no words for", () => {
 		expect(itemKindLabel(unknownKind, 2)).toBe("Other work");
 		expect(itemKindNoun(unknownKind, 1)).toBe("piece of work");
 		expect(itemKindNoun(unknownKind, 3)).toBe("pieces of work");
-		expect(itemName({ kind: unknownKind, label: "T-88" })).toBe("Other work");
 	});
 
 	it("names a read source generically", () => {
@@ -38,10 +37,13 @@ describe("the words for a kind of work", () => {
 		const document = {
 			kind: "docs.document",
 			provider: "OUTLINE",
+			group: "Documents",
+			sources: [],
 			name: { one: "document", many: "documents" },
 			part: { one: "section", many: "sections" },
 			events: [],
 			roles: ["AUTHOR"],
+			peopleRoles: [],
 			onWork: [],
 		} satisfies WorkOption;
 		const chapter = {
@@ -50,54 +52,39 @@ describe("the words for a kind of work", () => {
 			name: { one: "chapter", many: "chapters" },
 		} satisfies WorkOption;
 		const options = [document, chapter];
-		const row = { kind: document.kind, label: "Methods" };
-
 		expect(workKindChoices(options)).toStrictEqual(["docs.document"]);
-		expect(itemName({ ...row, provider: chapter.provider }, options)).toBe("Chapter");
-		expect(itemName({ ...row, provider: document.provider }, options)).toBe("Document");
-		expect(itemName(row, options)).toBe("Document");
+		expect(itemKindLabel(document.kind, 1, [chapter])).toBe("Chapter");
+		expect(itemKindLabel(document.kind, 1, [document])).toBe("Document");
+		expect(itemKindLabel(document.kind, 1, options)).toBe(
+			itemKindLabel(document.kind, 1, [chapter, document]),
+		);
 	});
 
-	it("says pull or merge request until the provider decides", () => {
-		expect(itemKindNoun("scm.pull_request", 1)).toBe("pull or merge request");
-		expect(itemKindNoun("scm.pull_request", 2, "GITHUB")).toBe("pull requests");
-		expect(itemKindNoun("scm.pull_request", 1, "GITLAB")).toBe("merge request");
-		expect(itemKindLabel("scm.pull_request", 1, "GITLAB")).toBe("Merge request");
-		expect(itemKindLabel("scm.pull_request", 2)).toBe("Pull or merge requests");
-	});
-
-	it("names numbered work the way its provider writes it, and other work by its kind", () => {
-		expect(itemName({ kind: "scm.pull_request", provider: "GITHUB", label: "#1423" })).toBe(
-			"Pull request #1423",
-		);
-		expect(itemName({ kind: "scm.pull_request", provider: "GITLAB", label: "!1423" })).toBe(
-			"Merge request !1423",
-		);
-		expect(itemName({ kind: "scm.issue", provider: "GITLAB", label: "#7" })).toBe("Issue #7");
-		expect(itemName({ kind: "docs.document", label: "Onboarding", provider: "OUTLINE" })).toBe(
-			"Document",
-		);
+	it("names the collective across tools and the native kind for one tool", () => {
+		const change = {
+			kind: "scm.pull_request",
+			group: "Code changes",
+			provider: "GITLAB",
+			sources: [],
+			events: [],
+			roles: [],
+			peopleRoles: [],
+			onWork: [],
+			name: { one: "merge request", many: "merge requests" },
+			part: { one: "line", many: "lines" },
+		} satisfies WorkOption;
+		const options = [
+			change,
+			{ ...change, provider: "GITHUB", name: { one: "pull request", many: "pull requests" } },
+		];
+		expect(itemKindNoun(change.kind, 1)).toBe("code change");
+		expect(itemKindLabel(change.kind, 2, options)).toBe("Code changes");
+		expect(itemKindLabel(change.kind, 1, [change])).toBe("Merge request");
 	});
 
 	it("names work whose kind is missing as reviewed work", () => {
 		expect(itemKindLabel(undefined)).toBe("Reviewed work");
 		expect(itemKindNoun(undefined, 2)).toBe("pieces of reviewed work");
-	});
-});
-
-describe("the words for the kinds a scan and a reviewer read", () => {
-	it("names a pull request review by its provider's noun", () => {
-		expect(itemKindLabel("scm.pull_request_review", 1, "GITHUB")).toBe("Pull request review");
-		expect(itemKindLabel("scm.pull_request_review", 1, "GITLAB")).toBe("Merge request review");
-	});
-
-	it("names a repository and a file by their labels", () => {
-		expect(
-			itemName({ kind: "scm.repository", provider: "GITHUB", label: "ls1intum/Hephaestus" }),
-		).toBe("Repository ls1intum/Hephaestus");
-		expect(itemName({ kind: "scm.file", provider: "GITLAB", label: "src/app.ts" })).toBe(
-			"File src/app.ts",
-		);
 	});
 });
 

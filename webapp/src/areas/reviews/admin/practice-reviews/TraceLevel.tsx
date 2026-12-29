@@ -11,15 +11,15 @@ import {
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
 import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
+
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { TRACE_COVERS, TRACE_STAGE_LABELS } from "./lineage-story";
 import { Step } from "./LineageStep";
 import type { RecordRef } from "./review-layers";
 import type { TraceNode } from "./review-trace";
-import { ReviewItemLabel } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewLineageGraph } from "./ReviewLineageGraph";
 import type { TraceDisplay } from "./trace-display";
@@ -193,10 +193,7 @@ function UnreviewedTrace({
 				</li>
 				<Step dot={{ tone: "outline" }} data-step="work">
 					<span className="block px-1.5 py-1">
-						<ReviewItemLabel item={item} className="font-medium" />
-						{hasText(item.title) && (
-							<span className="block break-words text-muted-foreground">{item.title}</span>
-						)}
+						<ItemReference to={item.reference} level="placed" />
 					</span>
 				</Step>
 				<Step dot={{ tone: "outline", hollow: true }} at={event.occurredAt} data-step="moment">

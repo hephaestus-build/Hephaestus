@@ -5,7 +5,6 @@ import type { PanelState } from "@/lib/panel-state";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { OUTLINE_COLLECTION_READERS } from "@/areas/connections/admin/integrations/outline/outline-collection-readers";
-import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +21,7 @@ import {
 import { SearchInput } from "@/components/ui/input-group";
 import { Listbox, ListboxItem } from "@/components/ui/listbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
@@ -285,7 +285,11 @@ function CollectionPicker({
 								>
 									{checked && <CheckIcon className="size-3.5" />}
 								</span>
-								<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
+								<OutlineCollectionIcon
+									name={candidate.name}
+									icon={candidate.icon}
+									color={candidate.color}
+								/>
 								<span className="min-w-0 flex-1">
 									<span className="block truncate text-sm font-medium">{label}</span>
 									{hasText(candidate.urlId) && (

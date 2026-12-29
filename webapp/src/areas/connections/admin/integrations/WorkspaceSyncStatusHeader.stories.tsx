@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,6 +16,7 @@ const baseStatus: ConnectionSyncStatus = {
 	connectionId: 7,
 	connectionState: "ACTIVE",
 	kind: "GITHUB",
+	reference: exampleReference({ provider: "GITHUB", kind: "tool", id: "7", title: "GitHub" }),
 	health: "HEALTHY",
 	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
 	backfillSupported: true,
@@ -47,6 +49,12 @@ const meta = preview.meta({
 	component: WorkspaceSyncStatusHeader,
 	parameters: { layout: "padded" },
 	args: {
+		entry: {
+			kind: "GITHUB",
+			connectionId: 7,
+			connectionState: "ACTIVE",
+			reference: baseStatus.reference,
+		},
 		state: { status: "ready" },
 		label: "GitHub",
 		status: baseStatus,
@@ -76,12 +84,29 @@ export const NoSync = meta.story({
 /** The operator turned the integration off while it was connected: the last sync stays, and no health shows. */
 export const NotEnabled = meta.story({
 	args: {
+		entry: {
+			kind: "SLACK",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
+		},
 		label: "Slack",
 		nextAction: "NONE",
 		notEnabled: true,
 		status: {
 			...baseStatus,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
 			backfillSupported: false,
 			freshness: "UNKNOWN",
 			nextScheduledSyncAt: undefined,
@@ -184,10 +209,27 @@ export const NeverSynced = meta.story({
 
 export const NothingToSyncYet = meta.story({
 	args: {
+		entry: {
+			kind: "SLACK",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
+		},
 		label: "Slack",
 		status: {
 			...baseStatus,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
 			health: "HEALTHY",
 			backfillSupported: false,
 			lastSuccessfulSyncAt: undefined,
@@ -196,7 +238,7 @@ export const NothingToSyncYet = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/no resources to sync yet/iu);
+		canvas.getByText(/no channels to sync yet/iu);
 		await expect(canvas.queryByText(/never synced/iu)).not.toBeInTheDocument();
 		await expect(
 			canvas.getByRole("status", { name: "Connection health: Not synced yet" }),
@@ -221,9 +263,27 @@ export const NoWebhookEventsYet = meta.story({
 
 export const WebhookNotTracked = meta.story({
 	args: {
+		entry: {
+			kind: "GITLAB",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "tool",
+				id: "7",
+				title: "GitLab",
+			}),
+			scope: { one: "project", many: "projects" },
+		},
+		label: "GitLab",
 		status: {
 			...baseStatus,
 			kind: "GITLAB",
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "tool",
+				id: "7",
+				title: "GitLab",
+			}),
 			webhookRegistered: undefined,
 			lastEventProcessedAt: undefined,
 		},
@@ -238,10 +298,27 @@ export const WebhookNotTracked = meta.story({
 
 export const NoDiagnosticsAtAll = meta.story({
 	args: {
+		entry: {
+			kind: "SLACK",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
+		},
 		label: "Slack",
 		status: {
 			...baseStatus,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
 			backfillSupported: false,
 			rateLimit: undefined,
 			webhookRegistered: undefined,
@@ -278,10 +355,27 @@ export const RateLimitResetTooltip = meta.story({
 
 export const RateLimitThrottled = meta.story({
 	args: {
+		entry: {
+			kind: "SLACK",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
+		},
 		label: "Slack",
 		status: {
 			...baseStatus,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
 			health: "DEGRADED",
 			backfillSupported: false,
 			rateLimit: { observedAt: minutesBefore(1), throttledUntil: minutesAfter(10) },
@@ -405,10 +499,27 @@ export const Cancelling = meta.story({
 
 export const Slack = meta.story({
 	args: {
+		entry: {
+			kind: "SLACK",
+			connectionId: 7,
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
+		},
 		label: "Slack",
 		status: {
 			...baseStatus,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
 			backfillSupported: false,
 			rateLimit: undefined,
 			webhookRegistered: undefined,
@@ -458,7 +569,12 @@ export const Loading = meta.story({
 });
 
 export const Missing = meta.story({
-	args: { status: undefined, isConnectionActive: false, syncRun: { historyHref } },
+	args: {
+		entry: undefined,
+		status: undefined,
+		isConnectionActive: false,
+		syncRun: { historyHref },
+	},
 });
 
 export const LoadError = meta.story({
@@ -563,5 +679,49 @@ export const StoppingUnsupportedBackfill = meta.story({
 		await expect(
 			canvas.queryByRole("button", { name: /check and retry/iu }),
 		).not.toBeInTheDocument();
+	},
+});
+
+export const FailureAfterSuccessfulSync = meta.story({
+	args: {
+		status: {
+			...baseStatus,
+			health: "FAILED",
+			lastJob: {
+				...runningJob,
+				status: "FAILED",
+				finishedAt: minutesBefore(1),
+				errorSummary: "Access expired.",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText(/Last synced/u);
+		canvas.getByText(/Last reconciliation failed/u);
+		canvas.getByText(/Access expired/u);
+	},
+});
+
+export const AdministrationDuringStatusFailure = meta.story({
+	args: {
+		status: undefined,
+		state: {
+			status: "error",
+			failedQuery: "status",
+			error: new Error("Unavailable"),
+			onRetry: fn(),
+			pending: false,
+		},
+		actions: (
+			<a href="https://code.example.org:8443/settings/installations/12">
+				Manage installation on GitHub
+			</a>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: "Manage installation on GitHub" }),
+		).toHaveAttribute("href", "https://code.example.org:8443/settings/installations/12");
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
 	},
 });

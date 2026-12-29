@@ -130,7 +130,7 @@ export const ReviewInProgress = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Review running/u })).toBeVisible();
-		await expect(canvas.getByText("on #905")).toBeVisible();
+		await expect(canvas.getByText(/#905/u)).toBeVisible();
 	},
 });
 
@@ -301,7 +301,7 @@ export const MobileReflow = meta.story({
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		const title = canvas.getByText("Latest review");
-		const work = canvas.getByText(/after #releases/u);
+		const work = canvas.getByText("after");
 		await expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(18);
 		await expect(work.scrollWidth).toBeLessThanOrEqual(work.clientWidth);
 		await expect(work.getBoundingClientRect().top).toBeGreaterThan(

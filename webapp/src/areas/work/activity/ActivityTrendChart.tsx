@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { formatNumber } from "@/lib/numbers";
 import { capitalise, hasText } from "@/lib/text";
 
 import { BAR_RADIUS, BarTooltip, MAX_BAR_SIZE } from "@/components/patterns/metrics/bar-chart";
@@ -36,23 +36,22 @@ import {
 	ACTIVITY_KIND_DEFS,
 	type ActivityCategoryDef,
 } from "./activity-kind-defs";
-import { ACTIVITY_TONES, markTone } from "./activity-tones";
+import { ACTIVITY_TONES } from "./activity-tones";
 
 export interface ActivityTrendChartProps {
 	state: ActivityCategoryChartState;
-	providerType: ProviderType;
 }
 
 /**
  * A category over the range, grown out of its tile: its figures first — the total, the average per
  * bucket, the busiest bucket and the change on the period before — then one small chart per kind,
- * each a single series in the kind's tone on a scale shared by every row, since they count the
+ * each a single series on a scale shared by every row, since they count the
  * same unit. Small multiples rather than stacks or groups: kinds in one bar hide each other's
- * shape, grouped bars for thirty days are too thin to read, and an approval's green beside a
- * change request's red is a pair a red-green colour-blind reader cannot tell apart. Every value is
+ * shape, grouped bars for thirty days are too thin to read, and separate rows are legible
+ * without distinguishing colours. Every value is
  * also in the table under the charts, which is the path that needs no pointer.
  */
-export function ActivityTrendChart({ state, providerType }: ActivityTrendChartProps) {
+export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
 	const nowMs = useNow();
 	const summaryId = useId();
 	if (state.status === "error") {
@@ -100,12 +99,15 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 	return (
 		<div aria-busy={state.stale || undefined} className="space-y-5" data-stale={state.stale}>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-				<Figure term={capitalise(def.headline.qualifier ?? "total")} value={String(headline)} />
+				<Figure
+					term={capitalise(def.headline.qualifier ?? "total")}
+					value={formatNumber(headline)}
+				/>
 				<Figure term="Average per week" value={averagePerBucket(headline, chart.weeks.length)} />
 				{busiest && (
 					<Figure
 						term="Busiest week"
-						value={String(busiest.count)}
+						value={formatNumber(busiest.count)}
 						note={label(busiest.week.start)}
 					/>
 				)}
@@ -125,17 +127,16 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 							label={label}
 							plot={plottedKinds.includes(series.kind)}
 							nowMs={nowMs}
-							providerType={providerType}
 							last={series.kind === lastPlottedKind}
 						/>
 					))}
 				</ul>
 				{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
 				<figcaption id={summaryId} className="sr-only">
-					{countedWeeksSummary(chart.total, chart.weeks, span, def.headline.noun(providerType))}
+					{countedWeeksSummary(chart.total, chart.weeks, span, def.headline.noun)}
 				</figcaption>
 			</figure>
-			<BucketTable def={def} chart={chart} span={span} providerType={providerType} />
+			<BucketTable def={def} chart={chart} span={span} />
 		</div>
 	);
 }
@@ -145,7 +146,7 @@ function signed(difference: number): string {
 	if (difference === 0) {
 		return "0";
 	}
-	return difference > 0 ? `+${difference}` : `−${-difference}`;
+	return difference > 0 ? `+${formatNumber(difference)}` : `−${formatNumber(-difference)}`;
 }
 
 /** One figure: what it is, muted, over its value, strong. */
@@ -178,7 +179,6 @@ function KindRow({
 	label,
 	plot,
 	nowMs,
-	providerType,
 	last,
 }: {
 	series: ActivityCategoryChart["kinds"][number];
@@ -187,26 +187,23 @@ function KindRow({
 	label: (start: Date) => string;
 	plot: boolean;
 	nowMs: number;
-	providerType: ProviderType;
 	last: boolean;
 }) {
 	const def = definitionFor(ACTIVITY_KIND_DEFS, series.kind, UNKNOWN_ACTIVITY_KIND_DEF);
-	const Icon = def.icon(providerType);
-	// The icon keeps the kind's own colour, as everywhere else; only its bars take a mark tone.
-	const tone = ACTIVITY_TONES[markTone(def.tone)];
+	const Icon = def.icon;
 	const rows = weeks.flatMap((week) =>
 		week.kinds
 			.filter(({ kind }) => kind === series.kind)
 			.map(({ count }) => ({ start: week.start.getTime(), count })),
 	);
-	const config = { count: { label: def.label, color: tone.fill } } satisfies ChartConfig;
+	const config = { count: { label: def.label, color: def.fill } } satisfies ChartConfig;
 	const total = series.count;
 	return (
 		<li className="space-y-1">
 			<p className="flex items-center gap-2 text-sm">
-				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[def.tone].text)} />
+				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[def.tone])} />
 				{def.label}
-				<span className="font-semibold text-foreground tabular-nums">{total}</span>
+				<span className="font-semibold text-foreground tabular-nums">{formatNumber(total)}</span>
 			</p>
 			{plot && (
 				<ChartContainer
@@ -242,7 +239,7 @@ function KindRow({
 								y={scaleMax}
 								stroke="var(--color-border)"
 								label={{
-									value: scaleMax,
+									value: formatNumber(scaleMax),
 									position: "right",
 									className: "fill-muted-foreground text-xs tabular-nums",
 								}}
@@ -254,7 +251,7 @@ function KindRow({
 						/>
 						<Bar
 							dataKey="count"
-							fill={tone.fill}
+							fill={def.fill}
 							radius={BAR_RADIUS}
 							maxBarSize={MAX_BAR_SIZE}
 							isAnimationActive={false}
@@ -274,18 +271,16 @@ function BucketTable({
 	def,
 	chart,
 	span,
-	providerType,
 }: {
 	def: ActivityCategoryDef;
 	chart: ActivityCategoryChart;
 	span: DateSpan | undefined;
-	providerType: ProviderType;
 }) {
 	return (
 		<Collapsible>
 			<CollapsibleSummary>Show as table</CollapsibleSummary>
 			<CollapsibleContent className="pt-2">
-				<Table bordered aria-label={`${def.label(providerType)} by week`}>
+				<Table bordered aria-label={`${def.label} by week`}>
 					<TableHeader>
 						<TableRow variant="static">
 							<TableHead pinned>
@@ -324,7 +319,7 @@ function BucketTable({
 function CountCell({ count }: { count: number }) {
 	return (
 		<TableCell numeric className={cn(count === 0 && "text-muted-foreground")}>
-			{count}
+			{formatNumber(count)}
 		</TableCell>
 	);
 }

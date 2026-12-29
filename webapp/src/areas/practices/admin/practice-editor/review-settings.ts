@@ -6,7 +6,6 @@ import type {
 	ReadSourceOption,
 	ReviewOn,
 } from "@/api/types.gen";
-import { itemKindRank } from "@/lib/item-kinds";
 
 export type ReadNeed = PracticeReadSource["need"];
 export type ReadChoice = ReadNeed | "NOT_USED";
@@ -51,14 +50,6 @@ export function itemTypeFor(
 	kind: string | undefined,
 ): PracticeItemTypeOption | undefined {
 	return definitionOptions.itemTypes.find((option) => option.kind === kind);
-}
-
-export function orderedItemTypes(
-	definitionOptions: PracticeDefinitionOptions,
-): PracticeItemTypeOption[] {
-	return [...definitionOptions.itemTypes].sort(
-		(left, right) => itemKindRank(left.kind) - itemKindRank(right.kind),
-	);
 }
 
 export const REVIEW_ON_ID_PREFIX = "practice-review-on";

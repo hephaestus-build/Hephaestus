@@ -1,5 +1,12 @@
 import { CircleAlertIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import {
+	describeText,
+	referenceScope,
+	emptyScope,
+	type RefIndex,
+} from "@/integrations/items/ladder";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import {
@@ -58,26 +65,30 @@ export interface ProblemRowsProps {
 
 export function ProblemRows({ state, loadingMore }: ProblemRowsProps) {
 	const rows = state.status === "ready" ? state.problems : [];
+	const references = rows.map(({ item }) => item.reference);
+	const scope = referenceScope(references);
 	return (
-		<RecordResults
-			state={state}
-			aria-label={LIST_LABEL}
-			columns={PROBLEM_COLUMNS}
-			words={PROBLEM_WORDS}
-		>
-			{(empty) => (
-				<RecordDayTable
-					aria-label={LIST_LABEL}
-					columns={PROBLEM_COLUMNS}
-					rows={rows}
-					dateOf={(problem) => problem.recordedAt}
-					rowKey={(problem) => problem.id}
-					renderRow={(problem) => <ProblemRow problem={problem} />}
-					empty={empty}
-					loadingMore={loadingMore}
-				/>
-			)}
-		</RecordResults>
+		<ItemScope items={references}>
+			<RecordResults
+				state={state}
+				aria-label={LIST_LABEL}
+				columns={PROBLEM_COLUMNS}
+				words={PROBLEM_WORDS}
+			>
+				{(empty) => (
+					<RecordDayTable
+						aria-label={LIST_LABEL}
+						columns={PROBLEM_COLUMNS}
+						rows={rows}
+						dateOf={(problem) => problem.recordedAt}
+						rowKey={(problem) => problem.id}
+						renderRow={(problem) => <ProblemRow problem={problem} scope={scope} />}
+						empty={empty}
+						loadingMore={loadingMore}
+					/>
+				)}
+			</RecordResults>
+		</ItemScope>
 	);
 }
 
@@ -96,15 +107,15 @@ function placeOf(problem: ReviewProblem) {
 
 export interface ProblemRowProps {
 	problem: ReviewProblem;
+	scope?: RefIndex;
 }
 
-export function ProblemRow({ problem }: ProblemRowProps) {
+export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 	const today = new Date(useNow());
 	const tracked = useTracked({ kind: "result", id: problem.resultId });
 	const summary = problem.evidenceHidden ? HIDDEN_SUMMARY : problem.summary;
 	const place = placeOf(problem);
-	const { container, label } = problem.item;
-	const work = container === undefined ? label : `${container} ${label}`;
+	const work = describeText(problem.item.reference, "placed", undefined, scope);
 	const name = `${summary}, ${problem.practiceName}, ${work}, ${formatDayTime(problem.recordedAt, today)}`;
 	return (
 		<PracticeTableRow

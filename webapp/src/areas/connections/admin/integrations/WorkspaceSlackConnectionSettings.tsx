@@ -1,9 +1,13 @@
 import { CalendarClockIcon, ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
+import type {
+	ConnectionProblem,
+	DisconnectEffects,
+	IntegrationCatalogEntry,
+} from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { SlackIcon } from "@/components/icons/brand";
+import { setupSource } from "@/areas/connections/lib/settings";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,14 +20,8 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -31,6 +29,8 @@ import { formatDate } from "@/lib/dates";
 import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
+
+const SlackIcon = setupSource("SLACK").mark;
 
 /** Takes focus when an erasure removes the controls that started it: the card stays and offers to connect. */
 const SLACK_HEADING_ID = "slack-connection-heading";
@@ -67,6 +67,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 	  }
 	| {
 			state: "connected";
+			reference: IntegrationCatalogEntry["reference"];
 			problem?: ConnectionProblem;
 			scopeCheck: SlackScopeCheck;
 			/**
@@ -93,7 +94,7 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 					className="flex items-center gap-2"
 					render={
 						<h2>
-							<SlackIcon className="size-4" />
+							{SlackIcon && <SlackIcon aria-hidden className="size-4" />}
 							Slack integration
 						</h2>
 					}
@@ -272,6 +273,7 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
+	reference,
 	problem,
 	scopeCheck,
 	onReconnect,
@@ -293,11 +295,10 @@ function SlackConnected({
 		<>
 			<CardContent>
 				<Item variant="outline" size="sm">
-					<ItemMedia variant="icon">
-						<SlackIcon />
-					</ItemMedia>
 					<ItemContent>
-						<ItemTitle>Slack workspace</ItemTitle>
+						<ItemTitle>
+							<ItemReference to={reference} level="placed" interactive={false} />
+						</ItemTitle>
 						<ItemDescription className={status === "connected" ? "line-clamp-2" : undefined}>
 							{status === "scopes-missing" ? (
 								<MissingScopes scopes={missingScopes} />

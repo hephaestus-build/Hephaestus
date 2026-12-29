@@ -1,5 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useState } from "react";
+import type { WorkOption } from "@/api/types.gen";
+import { useWorkOptions } from "@/lib/work-options";
 
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
@@ -242,7 +244,7 @@ function ScopePills({
 		onClear: () => onChange({ reviewId: undefined, resultId: undefined, itemId: undefined }),
 	};
 	const referencePills = [
-		...referenceScopePills(scope, onChange),
+		...referenceScopePills(scope, onChange, useWorkOptions()),
 		...(recordPill ? [recordPill] : []),
 	];
 	const notApplied = [...pills, ...referencePills].filter((pill) => !applies.includes(pill.facet));
@@ -345,6 +347,7 @@ function scopePills(
 function referenceScopePills(
 	scope: ReviewScope,
 	onChange: (patch: Partial<ReviewScope>) => void,
+	options: readonly WorkOption[],
 ): ScopePill[] {
 	const pills: ScopePill[] = [];
 	if (scope.itemKind !== undefined) {
@@ -352,7 +355,7 @@ function referenceScopePills(
 			key: "kind",
 			facet: "kind",
 			title: "Kind",
-			value: itemKindLabel(scope.itemKind, 2),
+			value: itemKindLabel(scope.itemKind, 2, options),
 			onClear: () => onChange({ itemKind: undefined }),
 		});
 	}

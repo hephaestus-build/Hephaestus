@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 
 import { ActivityCountCell } from "./ActivityCountCell";
@@ -21,13 +21,13 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: ActivityCountCell,
 	decorators: [withStandardPage],
-	args: { category: "pull-requests", counts, providerType: "GITHUB" },
+	args: { category: "pull-requests", counts },
 });
 
-/** Opened, then merged: each part in its provider icon and colour, named by its phrase. */
+/** Opened, then merged: each part with its own icon, named by its phrase. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("img", { name: /^4 pull requests opened$/iu })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: /^4 code changes opened$/iu })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: /^3 .*merged/iu })).toBeVisible();
 	},
 });
@@ -58,13 +58,5 @@ export const PeopleHelped = meta.story({
 		const helped = canvas.getByRole("img", { name: "Reviewed the work of 9 people" });
 		await userEvent.hover(helped);
 		await expect(await settledPopup()).toHaveTextContent("Reviewed the work of 9 people");
-	},
-});
-
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("img", { name: /merge requests? opened$/iu })).toBeVisible();
 	},
 });

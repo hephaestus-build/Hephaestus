@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { readyOverview, OVERVIEW, WORK_LOG } from "@/stories/activity-story-data";
+import { ada, readyOverview, OVERVIEW, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
@@ -36,8 +36,8 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Work", depth: 0 }], onClose: fn() },
 		category: "reviews",
-		description: "Last 30 days · Ada Lovelace",
-		providerType: "GITHUB",
+		period: { kind: "preset", preset: "30d" },
+		person: ada,
 		chart: categoryChartStateOf(readyOverview(OVERVIEW), "reviews"),
 		workLog: {
 			status: "ready",
@@ -48,7 +48,7 @@ const meta = preview.meta({
 			onLoadMore: fn(),
 			copy,
 		},
-		subject: { people: "one", login: "ada" },
+		subject: { people: "one", userId: ada.id },
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
@@ -76,7 +76,8 @@ export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2, name: "Reviews" })).toBeVisible();
-		await expect(panel.getByText("Last 30 days · Ada Lovelace")).toBeVisible();
+		await expect(panel.getByText(/^Last 30 days/u)).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^Ada Lovelace/u })).toBeVisible();
 		await expect(panel.getByRole("figure")).toHaveAccessibleName(/reviewed\. Busiest week/u);
 		await userEvent.click(panel.getByRole("button", { name: "Copy as text" }));
 		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());

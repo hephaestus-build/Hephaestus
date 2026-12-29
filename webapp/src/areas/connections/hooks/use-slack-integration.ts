@@ -27,7 +27,7 @@ import {
 	type DisconnectTarget,
 	disconnectTargetOf,
 } from "@/areas/connections/lib/disconnect-target";
-import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { liveConnectionId, selectedConnection } from "@/areas/connections/lib/live-connection";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -35,7 +35,10 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 /** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
 export function useSlackIntegration(
 	workspaceSlug: string,
-	{ confirmsConnect = false }: { confirmsConnect?: boolean } = {},
+	{
+		confirmsConnect = false,
+		connectionId: selectedId,
+	}: { confirmsConnect?: boolean; connectionId?: number } = {},
 ) {
 	const queryClient = useQueryClient();
 
@@ -51,11 +54,12 @@ export function useSlackIntegration(
 	// the connection owns stays actionable.
 	const connectionRetained = catalogQuery.isRefetchError && problemIsRetryable(catalogQuery.error);
 	const catalog = !catalogQuery.isError || connectionRetained ? catalogQuery.data : undefined;
-	const entry = catalog?.find((e) => e.kind === "SLACK");
+	const entry = selectedConnection(catalog, selectedId, (e) => e.kind === "SLACK");
 	const connectionId = liveConnectionId(entry);
 	const hasConnection = connectionId !== undefined;
 	// The server refuses each action on Slack while the instance has it turned off.
 	const isConnectionActive =
+		hasConnection &&
 		entry?.connectionState === "ACTIVE" &&
 		entry.credentialsStored &&
 		entry.noActionReason !== "NOT_ENABLED";
@@ -69,8 +73,7 @@ export function useSlackIntegration(
 		isConnectionActive,
 		nextAction: entry?.nextAction,
 		connectionReads: [catalogQuery],
-		resourceNoun: "channel",
-		resourceNounPlural: "channels",
+		entry,
 		expectedClassKeys: ["messages"],
 	});
 
@@ -295,6 +298,7 @@ export function useSlackIntegration(
 		if (isConnectionActive) {
 			return {
 				state: "connected",
+				reference: entry.reference,
 				problem: entry.problem,
 				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
 					status: "ready" as const,
@@ -328,6 +332,8 @@ export function useSlackIntegration(
 	}
 
 	return {
+		entry,
+		selectionMissing: catalogQuery.isSuccess && entry === undefined,
 		cleanupConnectionId: entry?.connectionId,
 		connectionId,
 		hasConnection,
@@ -352,7 +358,8 @@ export function useSlackIntegration(
 			hasSlackConnection: isConnectionActive,
 			channels: isConnectionActive ? (channels.data ?? []) : [],
 			state: isConnectionActive ? channels.state : { status: "ready" },
-			channelCandidates: candidatesQuery.isError ? [] : (candidatesQuery.data ?? []),
+			channelCandidates:
+				!isConnectionActive || candidatesQuery.isError ? [] : (candidatesQuery.data ?? []),
 			candidatesLoading: candidatesQuery.isLoading,
 			candidatesFailure: candidatesQuery.isError
 				? {

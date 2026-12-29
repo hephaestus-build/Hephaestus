@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { visibleTeamTree } from "./visible-team-tree";
 
 function team(id: number, name: string, parentId?: number, hidden = false) {
-	return { id, name, parentId, hidden };
+	return {
+		id,
+		parentId,
+		hidden,
+		reference: exampleReference({ provider: "GITHUB", kind: "team", id: String(id), title: name }),
+	};
 }
 
-const names = (teams: { name: string }[] | undefined) =>
-	(teams ?? []).map((candidate) => candidate.name);
+const names = (teams: ReturnType<typeof team>[] | undefined) =>
+	(teams ?? []).map((candidate) => candidate.reference.title);
 
 describe("visibleTeamTree", () => {
 	it("re-parents a team under a hidden middle ancestor onto the nearest visible one", () => {

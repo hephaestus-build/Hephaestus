@@ -31,7 +31,6 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { asDate, formatDate } from "@/lib/dates";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -92,7 +91,7 @@ function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	return date ? formatDate(date) : "–";
 }
 
-const SKELETON_COLUMNS = ["w-28", "w-24", "w-16", "w-14", "w-20", "w-8", "w-20", null];
+const SKELETON_COLUMNS = ["w-28", "w-24", "w-16", "w-20", "w-8", "w-20", null];
 
 function WorkspacesTableHeader() {
 	return (
@@ -101,7 +100,6 @@ function WorkspacesTableHeader() {
 				<TableHead scope="col">Name</TableHead>
 				<TableHead scope="col">Short name</TableHead>
 				<TableHead scope="col">Status</TableHead>
-				<TableHead scope="col">Provider</TableHead>
 				<TableHead scope="col">Owner</TableHead>
 				<TableHead scope="col" className="text-right">
 					Members
@@ -179,7 +177,14 @@ export function AdminWorkspacesTable({
 				<TableBody>
 					{workspaces.map((ws) => (
 						<TableRow key={ws.id}>
-							<TableCell className="font-medium">{ws.displayName}</TableCell>
+							<TableCell className="font-medium">
+								{ws.displayName}
+								{hasText(ws.accountLogin) && (
+									<div className="text-xs font-normal text-muted-foreground">
+										<bdi>{ws.accountLogin}</bdi>
+									</div>
+								)}
+							</TableCell>
 							<TableCell className="font-mono text-xs text-muted-foreground">
 								{ws.workspaceSlug}
 							</TableCell>
@@ -192,15 +197,6 @@ export function AdminWorkspacesTable({
 									}
 									wrap
 								/>
-							</TableCell>
-							<TableCell>
-								{hasText(ws.providerType) ? (
-									<Badge variant="outline">
-										{getProviderLabel(ws.providerType, "Another provider")}
-									</Badge>
-								) : (
-									<span className="text-muted-foreground">—</span>
-								)}
 							</TableCell>
 							<TableCell className="text-muted-foreground">
 								{ws.hasOwner || ws.status === "PURGED" ? (

@@ -130,6 +130,36 @@ export const CommentOnTheWork = meta.story({
 	},
 });
 
+/** Each posted comment keeps its own destination. */
+export const SeveralComments = meta.story({
+	args: {
+		trace: feedbackOnFirst({
+			comments: [
+				{
+					kind: "SUMMARY",
+					state: "POSTED",
+					postedAt: after(200),
+					url: "https://github.com/orbit/app/pull/42#issuecomment-1",
+				},
+				{
+					kind: "SUMMARY",
+					state: "POSTED",
+					postedAt: after(201),
+					url: "https://github.com/orbit/app/pull/42#issuecomment-2",
+				},
+			],
+		}),
+	},
+	play: async ({ canvas }) => {
+		const row = rowOf(canvas, first.practiceName);
+		for (const index of [1, 2]) {
+			await expect(
+				row.getByRole("link", { name: new RegExp(`^Open comment ${index}`, "u") }),
+			).toHaveAttribute("href", `https://github.com/orbit/app/pull/42#issuecomment-${index}`);
+		}
+	},
+});
+
 /** One comment is on the work and another failed, so the feedback neither arrived nor failed as a whole. */
 export const FeedbackPartlyDelivered = meta.story({
 	args: { trace: feedbackOnFirst({ state: "FAILED" }) },

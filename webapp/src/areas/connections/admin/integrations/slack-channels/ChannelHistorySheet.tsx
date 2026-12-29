@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { ArrowRightIcon, HistoryIcon } from "lucide-react";
+import { refText } from "@/integrations/items/sentence";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
@@ -31,7 +32,7 @@ export interface ChannelHistorySheetProps {
 
 export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelHistorySheetProps) {
 	const open = channel != null;
-	const label = channel ? (channel.channelName ?? channel.slackChannelId) : "";
+	const label = channel ? refText(channel.reference) : "";
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
@@ -39,7 +40,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 				<SheetHeader>
 					<SheetTitle>Consent history</SheetTitle>
 					<SheetDescription>
-						Every recorded consent change for #{label}, newest first.
+						Every recorded consent change for {label}, newest first.
 					</SheetDescription>
 				</SheetHeader>
 

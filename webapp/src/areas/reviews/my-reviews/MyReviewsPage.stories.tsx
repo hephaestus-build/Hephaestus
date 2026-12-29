@@ -14,7 +14,7 @@ const { item, review } = ownItemTrace;
 const row: MyReview = {
 	reviewId: review.id,
 	itemId: item.id,
-	label: item.label,
+	reference: item.reference,
 	createdAt: review.createdAt,
 	status: "COMPLETE",
 };

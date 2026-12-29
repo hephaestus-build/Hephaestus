@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 import type { Contributor } from "@/api/types.gen";
-import { GitHubIcon } from "@/components/icons/brand";
 import { ContributorGrid } from "@/components/patterns/content/ContributorGrid";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { getInitials } from "@/lib/avatar";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -56,6 +56,8 @@ export function Contributors({
 	);
 }
 
+const GitHubMark = providerGrammar({ kinds: [] }).source({ provider: "GITHUB" }).mark;
+
 function Lead({ member }: { member: TeamMember }) {
 	const { name, role, avatarUrl, login, crop, htmlUrl, websiteUrl } = member;
 	return (
@@ -68,7 +70,7 @@ function Lead({ member }: { member: TeamMember }) {
 				<h3 className="font-semibold">{name}</h3>
 				<p className="text-sm text-muted-foreground">{role}</p>
 				<p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-					<ProfileLink href={htmlUrl} icon={<GitHubIcon className="size-3.5" />}>
+					<ProfileLink href={htmlUrl} icon={GitHubMark && <GitHubMark aria-hidden size={14} />}>
 						@{login}
 					</ProfileLink>
 					<ProfileLink href={websiteUrl} icon={<GlobeIcon className="size-3.5" />}>

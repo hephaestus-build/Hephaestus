@@ -51,7 +51,6 @@ import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { loadedPages } from "@/runtime/tanstack-query/list-pages";
@@ -232,20 +231,20 @@ export function useActivityPerson({
 /** Open work is now, not a period, so it reads nothing until it knows whose it is. */
 export function useOpenWork({
 	workspaceSlug,
-	login,
+	enabled,
 }: {
 	workspaceSlug: string;
-	login: string | undefined;
+	enabled: boolean;
 }): OpenWorkState {
 	const options = getOpenWorkOptions({ path: { workspaceSlug } });
 	const query = useQuery({
 		...options,
-		queryFn: login === undefined ? skipToken : options.queryFn,
+		enabled,
 	});
-	if (login === undefined) {
+	if (!enabled) {
 		return { status: "loading" };
 	}
-	return panelState(query, (openWork) => ({ status: "ready" as const, openWork, login }));
+	return panelState(query, (openWork) => ({ status: "ready" as const, openWork }));
 }
 
 type ActivityWorkRequest = ActivityRequest &
@@ -255,11 +254,10 @@ type ActivityWorkRequest = ActivityRequest &
 		| { own?: false; workspace?: false; userId: number | undefined }
 	) & {
 		kinds?: readonly ActivityKind[];
-		/** How a copy of the timeline reads: its heading's words before the period, and its provider. */
+		/** How a copy of the timeline reads: its heading's words before the period. */
 		copy: {
 			/** Whose work, and of which category: "Reviews · Ada Lovelace". */
 			title: string;
-			providerType: ProviderType;
 			/** Several people's timeline, whose copied lines say whose work each was. */
 			people: boolean;
 		};
@@ -382,7 +380,6 @@ function useWorkCopy({
 				status: "ready",
 				copy: workLogMarkdown(data.content, {
 					title: `${copy.title}, ${periodDays(period, data.to)}`,
-					provider: copy.providerType,
 					people: copy.people,
 					timeZone: browserTimeZone(),
 					coverage: data.coverage,

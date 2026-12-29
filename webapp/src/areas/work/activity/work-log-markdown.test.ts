@@ -1,34 +1,37 @@
 import { describe, expect, it } from "vitest";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { workLogMarkdown, workLogTitle } from "./work-log-markdown";
 
-const person = (login: string, name: string): UserInfo => ({
-	id: login.length,
+const person = (login: string, title: string): UserInfo => ({
+	id: login === "ada" ? 1 : 2,
 	login,
-	name,
-	avatarUrl: "",
-	htmlUrl: `https://github.com/${login}`,
+	reference: exampleReference({
+		kind: "person",
+		provider: "GITHUB",
+		id: login,
+		nativeLabel: login,
+		title,
+	}),
 });
 
-const repository = {
-	id: 1,
-	name: "Hephaestus",
-	nameWithOwner: "hephaestus-build/Hephaestus",
-	htmlUrl: "https://github.com/hephaestus-build/Hephaestus",
-	hiddenFromContributions: false,
-};
-
+const reference = exampleReference({
+	kind: "scm.pull_request",
+	provider: "GITHUB",
+	id: "1",
+	nativeLabel: "#123",
+	title: "Group the timeline by work",
+	path: "hephaestus-build/Hephaestus",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/123",
+});
 const pullRequest: WorkItem = {
 	id: 1,
 	type: "PULL_REQUEST",
-	number: 123,
-	title: "Group the timeline by work",
+	reference,
 	state: "MERGED",
 	isDraft: false,
-	htmlUrl: "https://github.com/hephaestus-build/Hephaestus/pull/123",
-	repository,
 };
 
 const reviewed: ActivityWork = {
@@ -61,7 +64,7 @@ describe("workLogMarkdown", () => {
 	it("writes one linked line per piece of work, with what happened on it in words", () => {
 		const { text, count } = workLogMarkdown([reviewed, gone], {
 			title: "Reviews, 21–27 September 2026",
-			provider: "GITHUB",
+
 			people: false,
 			...scope,
 		});
@@ -72,8 +75,8 @@ describe("workLogMarkdown", () => {
 				"2 items. Days are in Europe/Berlin time.",
 				"Only repositories that you may read are included.",
 				"",
-				"- [Group the timeline by work](https://github.com/hephaestus-build/Hephaestus/pull/123) · hephaestus-build/Hephaestus#123 · approved, 3 comments on code",
-				"- A pull request that is no longer available · closed",
+				"- [Group the timeline by work #123 · hephaestus-build/Hephaestus · GitHub](https://github.com/hephaestus-build/Hephaestus/pull/123) · approved, 3 comments on code",
+				"- A code change that is no longer available · closed",
 			].join("\n"),
 		);
 		expect(count).toBe(2);
@@ -82,7 +85,7 @@ describe("workLogMarkdown", () => {
 	it("says when the history of a repository is not complete yet", () => {
 		const { text, html } = workLogMarkdown([reviewed], {
 			title: "Activity",
-			provider: "GITHUB",
+
 			people: false,
 			...scope,
 			coverage: { completeRepositories: 1, totalRepositories: 2 },
@@ -93,38 +96,80 @@ describe("workLogMarkdown", () => {
 		expect(html).toContain(missing);
 	});
 
-	it("names whose work it was on several people's timeline, and GitLab's own reference", () => {
-		const { text } = workLogMarkdown([reviewed], {
-			title: "Activity, 27 September 2026",
+	it("keeps the native label, source and destination of each item in a mixed timeline", () => {
+		const mergeRequest = exampleReference({
+			kind: "scm.pull_request",
 			provider: "GITLAB",
-			people: true,
-			...scope,
+			host: "gitlab.example",
+			id: "2",
+			title: "Build",
+			nativeLabel: "!123",
+			path: "group/repo",
+			url: "https://gitlab.example/group/repo/-/merge_requests/123",
 		});
-		expect(text.split("\n").at(-1)).toBe(
-			"- [Group the timeline by work](https://github.com/hephaestus-build/Hephaestus/pull/123) · hephaestus-build/Hephaestus!123 · approved, 3 comments on code · Ada Lovelace, Bob Brenner",
+		const { text, html } = workLogMarkdown(
+			[
+				reviewed,
+				{ ...reviewed, id: "work:2", work: { ...pullRequest, id: 2, reference: mergeRequest } },
+			],
+			{ title: "Activity", people: true, ...scope },
 		);
+		for (const copy of [text, html]) {
+			expect(copy).toContain(
+				"Group the timeline by work #123 · hephaestus-build/Hephaestus · GitHub",
+			);
+			expect(copy).toContain("Build !123 · group/repo · GitLab · gitlab.example");
+			expect(copy).toContain("https://gitlab.example/group/repo/-/merge_requests/123");
+			expect(copy).toContain("approved, 3 comments on code · Ada Lovelace ada, Bob Brenner bob");
+		}
 	});
 
-	it("escapes someone else's words, and leaves the reference plain", () => {
+	it("withholds links when work is unavailable, removed or indistinguishable", () => {
+		const references: WorkItem["reference"][] = [
+			{ availability: "UNAVAILABLE" },
+			{ ...reference, id: "3", availability: "REMOVED", title: "Deleted" },
+			reference,
+			{ ...reference, id: "2" },
+		];
+		const { text, html } = workLogMarkdown(
+			references.map((ref, index) => ({
+				...reviewed,
+				id: String(index),
+				work: { ...pullRequest, reference: ref },
+			})),
+			{ title: "Activity", people: false, ...scope },
+		);
+		for (const copy of [text, html]) {
+			expect(copy).toContain("Work unavailable");
+			expect(copy).toContain("Deleted");
+			expect(copy).toContain("1 of 2");
+			expect(copy).not.toContain("https://");
+		}
+	});
+
+	it("escapes titles and paths in the same link", () => {
 		const { text } = workLogMarkdown(
 			[
 				{
 					...reviewed,
 					work: {
 						...pullRequest,
-						title: "Fix [WIP] *all* ~~old~~ <script> links &amp; `code`",
-						repository: { ...repository, nameWithOwner: "my_org/my_repo" },
+						reference: {
+							...reference,
+							title: "Fix [WIP] *all* ~~old~~ <script> links &amp; `code`",
+							path: "my_org/my_repo",
+						},
 					},
 				},
 			],
-			{ title: "Reviews · Ada_Lovelace", provider: "GITHUB", people: false, ...scope },
+			{ title: "Reviews · Ada_Lovelace", people: false, ...scope },
 		);
 		const [heading, ...rest] = text.split("\n");
 		const line = rest.at(-1);
 		expect(line).toBe(
-			String.raw`- [Fix \[WIP\] \*all\* \~\~old\~\~ \<script\> links \&amp; \`code\`](https://github.com/hephaestus-build/Hephaestus/pull/123) · my_org/my_repo#123 · approved, 3 comments on code`,
+			String.raw`- [Fix \[WIP\] \*all\* \~\~old\~\~ \<script\> links \&amp; \`code\` #123 · my\_org/my\_repo · GitHub](https://github.com/hephaestus-build/Hephaestus/pull/123) · approved, 3 comments on code`,
 		);
-		// Someone else's words are escaped wherever they appear; the reference stays plain.
+
 		expect(heading).toBe(String.raw`## Reviews · Ada\_Lovelace`);
 	});
 
@@ -135,22 +180,30 @@ describe("workLogMarkdown", () => {
 				{
 					...reviewed,
 					id: "work:2",
-					work: { ...pullRequest, htmlUrl: undefined, title: "Fix *all*" },
+					work: {
+						...pullRequest,
+						reference: { ...reference, id: "2", url: undefined, title: "Fix *all*" },
+					},
 				},
 			],
-			{ title: "Activity", provider: "GITHUB", people: true, ...scope },
+			{ title: "Activity", people: true, ...scope },
 		);
 		const [linked, unlinked] = text.split("\n").slice(-2);
 		expect(linked).toContain(String.raw`· Sam \*Star\* O\_Neil`);
-		expect(unlinked).toMatch(/^- Fix \\\*all\\\* · /u);
+		expect(unlinked).toMatch(/^- Fix \\\*all\\\* #123 · /u);
 	});
 
 	it("leaves an ampersand that starts no entity alone", () => {
 		const { text } = workLogMarkdown(
-			[{ ...reviewed, work: { ...pullRequest, title: "Search & replace" } }],
-			{ title: "Activity", provider: "GITHUB", people: false, ...scope },
+			[
+				{
+					...reviewed,
+					work: { ...pullRequest, reference: { ...reference, title: "Search & replace" } },
+				},
+			],
+			{ title: "Activity", people: false, ...scope },
 		);
-		expect(text).toContain("[Search & replace](");
+		expect(text).toContain("[Search & replace #123");
 	});
 
 	it("escapes everything a title or an address could inject into the HTML", () => {
@@ -160,20 +213,23 @@ describe("workLogMarkdown", () => {
 					...reviewed,
 					work: {
 						...pullRequest,
-						title: `<img src=x onerror="alert(1)"> & 'more'`,
-						htmlUrl: `https://example.com/"><script>alert(1)</script>`,
+						reference: {
+							...reference,
+							title: `<img src=x onerror="alert(1)"> & 'more'`,
+							url: `https://example.com/"><script>alert(1)</script>`,
+						},
 					},
 				},
 			],
-			{ title: "<b>Team</b>", provider: "GITHUB", people: false, ...scope },
+			{ title: "<b>Team</b>", people: false, ...scope },
 		);
 		expect(html).toBe(
 			[
 				"<h2>&lt;b&gt;Team&lt;/b&gt;</h2>",
 				NOTES,
-				'<ul><li><a href="https://example.com/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">',
-				"&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;more&#39;</a>",
-				" · hephaestus-build/Hephaestus#123 · approved, 3 comments on code</li></ul>",
+				'<ul><li><a href="https://example.com/%22%3E%3Cscript%3Ealert(1)%3C/script%3E">',
+				"&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;more&#39; #123 · hephaestus-build/Hephaestus · GitHub</a>",
+				" · approved, 3 comments on code</li></ul>",
 			].join(""),
 		);
 	});
@@ -181,19 +237,19 @@ describe("workLogMarkdown", () => {
 	it("writes the same list as HTML for a rich paste", () => {
 		const { html } = workLogMarkdown([gone], {
 			title: "Activity",
-			provider: "GITHUB",
+
 			people: false,
 			...scope,
 		});
 		expect(html).toBe(
-			`<h2>Activity</h2>${NOTES}<ul><li>A pull request that is no longer available · closed</li></ul>`,
+			`<h2>Activity</h2>${NOTES}<ul><li>A code change that is no longer available · closed</li></ul>`,
 		);
 	});
 
 	it("counts a repeated lifecycle event in words", () => {
 		const { text } = workLogMarkdown(
 			[{ ...reviewed, actions: [{ kind: "REVIEW_COMMENTED", count: 2 }] }],
-			{ title: "Activity", provider: "GITHUB", people: false, ...scope },
+			{ title: "Activity", people: false, ...scope },
 		);
 		expect(text).toContain("· commented 2 times");
 	});

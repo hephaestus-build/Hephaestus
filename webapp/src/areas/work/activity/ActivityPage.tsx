@@ -6,7 +6,6 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import type { ActivityPeriod } from "./activity-period";
@@ -16,16 +15,15 @@ import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
 import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
 
-/** Whose activity the page reads: the account's login in this workspace, once the membership says. */
+/** Whose activity the page reads: the membership determines which account prompt applies. */
 export type ActivityAccount =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** The workspace knows no provider account for this person. `settingsLink` leads to where one is connected. */
-	| { status: "none"; settingsLink: ReactElement }
-	| { status: "ready"; login: string };
+	| { status: "none"; settingsLink?: ReactElement }
+	| { status: "ready" };
 
 export interface ActivityPageProps {
-	providerType: ProviderType;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
@@ -43,7 +41,6 @@ export interface ActivityPageProps {
  * the period adds up to, by kind of work and by repository, then the timeline of the work you did.
  */
 export function ActivityPage({
-	providerType,
 	account,
 	period,
 	onPeriodChange,
@@ -75,23 +72,24 @@ export function ActivityPage({
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}
-					title={providerType === "UNKNOWN" ? "No activity to show" : "No connected account"}
+					title={settingsLink ? "No connected account" : "No code activity to show"}
 					description={
-						providerType === "UNKNOWN"
-							? undefined
-							: `Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`
+						settingsLink
+							? "Connect an account you use for code changes to see your activity."
+							: "Activity here covers code changes, reviews and issues."
 					}
-					action={providerType === "UNKNOWN" ? undefined : settingsLink}
+					action={settingsLink}
 				/>
 			</PageLayout>
 		);
 	}
-	const login = account.status === "ready" ? account.login : undefined;
+	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
+	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
 	return (
 		<PageLayout>
 			{header}
 			{notice}
-			<OpenWorkSections state={openWork} providerType={providerType} reviewNow={reviewNow} />
+			<OpenWorkSections state={openWork} reviewNow={reviewNow} />
 			<PersonActivitySections
 				level={2}
 				period={period}
@@ -105,11 +103,10 @@ export function ActivityPage({
 						}
 					/>
 				}
-				summary={<ActivityTiles state={overview} providerType={providerType} />}
+				summary={<ActivityTiles state={overview} />}
 				repositories={memberRepositoryState(overview)}
 				workLog={timeline}
-				providerType={providerType}
-				subject={{ people: "one", login }}
+				subject={{ people: "one", userId }}
 			/>
 		</PageLayout>
 	);

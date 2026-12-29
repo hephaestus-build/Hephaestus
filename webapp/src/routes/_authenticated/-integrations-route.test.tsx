@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
@@ -49,6 +50,7 @@ function failureRedirect(reason = "connected_elsewhere") {
 
 const SLACK: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
+	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
 	nextAction: "CONNECT",
 	managedAtProvider: false,
@@ -67,6 +69,7 @@ const CONNECTED_SLACK: Wire<IntegrationCatalogEntry> = {
 const CONNECTED_GITHUB: Wire<IntegrationCatalogEntry> = {
 	...CONNECTED_SLACK,
 	kind: "GITHUB",
+	reference: exampleWireReference({ provider: "GITHUB", kind: "tool", id: "7", title: "GitHub" }),
 	displayName: "GitHub",
 	managedAtProvider: true,
 	credentialsStored: false,
@@ -77,6 +80,8 @@ function mockIntegrationPage(entry = SLACK) {
 	const workspace = {
 		...listed,
 		kind: entry.kind === "SLACK" ? undefined : entry.kind,
+		hasRoster: true,
+		hasScmIdentity: true,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -102,11 +107,12 @@ function mockIntegrationPage(entry = SLACK) {
 				connectionId: 7,
 				connectionState: "ACTIVE",
 				kind: entry.kind,
+				reference: entry.reference,
 				health: "HEALTHY",
 				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
 				freshness: "NEVER",
-			} satisfies ConnectionSyncStatus),
+			} satisfies Wire<ConnectionSyncStatus>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/sync/resources", () =>
 			HttpResponse.json([]),

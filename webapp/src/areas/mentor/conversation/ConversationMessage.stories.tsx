@@ -3,6 +3,8 @@ import { expect, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { header } from "@/integrations/citations/fixtures";
+import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
 import { formatTime } from "@/lib/dates";
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -13,11 +15,22 @@ import {
 	ANSWER,
 	ANSWER_WITH_FEEDBACK,
 	DEVELOPER,
+	EARLIER_RESULT_ID,
 	QUESTION,
 	SLACK_ANSWER,
 	SLACK_QUESTION,
 	WORKSPACE_SLUG,
 } from "./fixtures";
+
+function EarlierResult({ request, children }: OwnReaderProps) {
+	return children({
+		status: "ready",
+		piece:
+			request.resultId === EARLIER_RESULT_ID && request.locator.piece === "HEADER"
+				? header
+				: { kind: "UNAVAILABLE" },
+	});
+}
 
 const meta = preview.meta({
 	component: ConversationMessage,
@@ -26,7 +39,11 @@ const meta = preview.meta({
 	decorators: [
 		(Story) => (
 			<div className="max-w-3xl">
-				<Story />
+				<EvidenceReaderContext
+					value={{ workspaceSlug: WORKSPACE_SLUG, reader: "owner", Reader: EarlierResult }}
+				>
+					<Story />
+				</EvidenceReaderContext>
 			</div>
 		),
 	],
@@ -145,12 +162,15 @@ export const FeedbackLinks = meta.story({
 			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
 		).toBeVisible();
 		await expect(canvas.getByText(/explained its decision well/u, { selector: "p" })).toBeVisible();
-		// The problem and the feedback name their work; the result names none.
+		// Only the problem and the feedback name an item in the conversation entry.
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
 			"/w/aet/feedback/421",
 			"/w/aet/feedback/433",
 		]);
+		await expect(canvas.queryByRole("figure")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show reviewed work" }));
+		await expect(await canvas.findByRole("figure")).toHaveTextContent(header.source.title);
 	},
 });
 
@@ -203,10 +223,27 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	},
 });
 
+export const UnavailableObservation = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...ANSWER_WITH_FEEDBACK,
+			text: "",
+			links: [{ id: EARLIER_RESULT_ID, kind: "RESULT", available: false }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
 /** Without the workspace, Hephaestus's words stay, and nothing links. */
 export const FeedbackLinksUnlinked = meta.story({
 	args: { message: ANSWER_WITH_FEEDBACK },
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Show reviewed work" })).toBeNull();
 		await expect(
 			canvas.getByText(/but not why it beat invalidating on write/u, { selector: "p" }),
 		).toBeVisible();

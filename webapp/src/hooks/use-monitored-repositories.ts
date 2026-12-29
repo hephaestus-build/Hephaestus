@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { listReviewItemsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 import { readRetry } from "@/lib/panel-state";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
@@ -12,7 +13,7 @@ const PICKER_PAGE_SIZE = 100;
 export type MonitoredRepositoryOptions =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| { status: "ready"; options: { itemId: string; name: string }[] };
+	| { status: "ready"; options: { itemId: string; reference: ProviderReference }[] };
 
 /** Every repository the workspace monitors, read while a picker chooses one of them. */
 export function useMonitoredRepositories(
@@ -36,15 +37,14 @@ export function useMonitoredRepositories(
 		return { status: "loading" };
 	}
 	// A repository the workspace removed keeps its item, but the workspace no longer monitors it.
-	// One with no record behind it has only the kind's word for a label.
 	const monitored = new Map(
 		loadedPages(query.data)
 			.flatMap((page) => page.content)
-			.filter((item) => item.removedAt === undefined)
-			.map((item) => [item.id, item.provider === undefined ? `Repository ${item.id}` : item.label]),
+			.filter((item) => item.removedAt === undefined && isAvailableReference(item.reference))
+			.map((item) => [item.id, item.reference]),
 	);
 	return {
 		status: "ready",
-		options: [...monitored].map(([itemId, name]) => ({ itemId, name })),
+		options: [...monitored].map(([itemId, reference]) => ({ itemId, reference })),
 	};
 }

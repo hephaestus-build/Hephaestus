@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { address } from "@/lib/external-address";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
 import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
@@ -21,12 +23,13 @@ import {
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
+import { refText } from "@/integrations/items/sentence";
 import { formatDateTime } from "@/lib/dates";
-import { itemKindLabel, itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -36,9 +39,8 @@ import {
 	SheetStatusLine,
 	SheetTechnical,
 } from "./RecordSheet";
-import { RequestReviewAction } from "./RequestReviewAction";
+import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel, reviewLevel } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkReviewList, type WorkReviewListProps } from "./WorkReviewList";
 
@@ -132,8 +134,7 @@ export function WorkLevel({
 					)}
 				</div>
 			}
-			title={item && (item.title ?? item.label)}
-			description={item && <ReviewItemLink item={item} />}
+			title={item && <ItemReference to={item.reference} level="rich" />}
 		/>
 	);
 	if (state.status !== "ready" || item === undefined) {
@@ -159,6 +160,7 @@ export function WorkLevel({
 			</>
 		);
 	}
+	const { reference } = item;
 	const history: SheetEvent[] = [
 		...reviews.map((review) => reviewEvent(review)),
 		...events.map((event) => itemEvent(event, eventLabel, workspaceSlug)),
@@ -177,17 +179,7 @@ export function WorkLevel({
 						foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}
 					>
 						<DescriptionList variant="grid">
-							<DescriptionListRow label="Kind">
-								{itemKindLabel(item.kind, 1, item.provider)}
-							</DescriptionListRow>
-							{hasText(item.container) && !item.label.includes(item.container) && (
-								<DescriptionListRow label="Where">{item.container}</DescriptionListRow>
-							)}
-							{hasText(item.path) && (
-								<DescriptionListRow label="Path">
-									<code className="break-all">{item.path}</code>
-								</DescriptionListRow>
-							)}
+							<WorkLocation reference={reference} />
 							{hasText(item.parentId) && (
 								<DescriptionListRow label="Part of">
 									<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
@@ -268,10 +260,10 @@ export function WorkLevel({
 					<RequestReviewAction
 						label="Request review"
 						request={{
-							work: itemName(item),
+							work: refText(reference, "short"),
 							onRequest: onRequestReview,
 							requesting,
-							blocked: requestBlocked,
+							blocked: isAvailableReference(reference) ? requestBlocked : REQUEST_BLOCKED.noWork,
 						}}
 					/>
 				</DrawerFooter>
@@ -300,12 +292,13 @@ function eventsFigure(events: readonly ItemEvent[]): string {
 
 function FactValue({ fact }: { fact: ItemFact }) {
 	const value = hasText(fact.value) ? fact.value : "None";
-	return hasText(fact.url) ? (
-		<InlineLink href={fact.url} external className="break-all">
+	const href = address(fact.url ?? undefined)?.href;
+	return href === undefined ? (
+		<span className="break-words">{value}</span>
+	) : (
+		<InlineLink href={href} external className="break-all">
 			{value}
 		</InlineLink>
-	) : (
-		<span className="break-words">{value}</span>
 	);
 }
 
@@ -366,4 +359,27 @@ function reviewEvent(review: ReviewRef): SheetEvent {
 			</>
 		),
 	};
+}
+
+function WorkLocation({ reference }: { reference: ItemRef["reference"] }) {
+	if (!isVisibleReference(reference)) {
+		return null;
+	}
+	return (
+		<>
+			{" "}
+			<DescriptionListRow label="Kind">{capitalise(reference.noun.one)}</DescriptionListRow>
+			{reference.place && (
+				<DescriptionListRow label="Where">
+					<ItemReference to={reference.place} level="named" />
+				</DescriptionListRow>
+			)}
+			{(reference.place === undefined || isVisibleReference(reference.place)) &&
+				hasText(reference.path) && (
+					<DescriptionListRow label="Path">
+						<code className="break-all">{reference.path}</code>
+					</DescriptionListRow>
+				)}
+		</>
+	);
 }

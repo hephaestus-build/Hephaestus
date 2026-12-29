@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/table";
 
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
-import { FeedbackText } from "@/components/practice-vocabulary/FeedbackText";
+import { FeedbackText } from "@/integrations/items/FeedbackText";
 import type { GroupMark } from "@/components/practice-vocabulary/group-visuals";
 import type { SortDirection } from "./practice-group-list-order";
 import type { StandingScope } from "./practice-group-standing-defs";

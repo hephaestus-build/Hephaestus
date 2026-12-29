@@ -1,7 +1,7 @@
 {
 	"waitForCapacity": "Hephaestus is answering other questions. Yours starts when one finishes.",
 	"waitingToStart": "Waiting to start…",
-	"answeringInSlack": "Answering in Slack…",
+	"answeringIn": "Answering in {source}…",
 	"conversation.stage.thinking": "Thinking…",
 	"writing": "Writing…",
 	"leaveNote": "You can leave. The answer stays here.",

@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { exampleWireReference, exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	AccountAiChoice,
@@ -311,7 +312,7 @@ export const accountHandlers = [
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
 				displayName: "LRZ",
-				providerType: "GITLAB",
+				sites: [],
 				practicesEnabled: true,
 			}),
 		]),
@@ -379,6 +380,12 @@ export const accountHandlers = [
 				id: 3,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
+				reference: exampleWireReference({
+					provider: "SLACK",
+					kind: "person",
+					id: "U0OCTO",
+					title: "Octo in Slack",
+				}),
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
 			},
@@ -441,7 +448,8 @@ const workspace = {
 	workspaceAddress: `https://hephaestus.build/w/${WORKSPACE}`,
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
-	providerType: "GITHUB",
+	hasScmIdentity: true,
+	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
 	status: "ACTIVE",
@@ -456,6 +464,7 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
+		reference: exampleWireReference({ provider: "GITHUB", kind: "connection", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
 		credentialsStored: false,
@@ -465,6 +474,7 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
+		reference: exampleWireReference({ provider: "SLACK", kind: "connection", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -474,6 +484,7 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
+		reference: exampleWireReference({ provider: "OUTLINE", kind: "connection", id: "3" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -498,6 +509,7 @@ const gitLabIntegrations = integrations.map((entry) =>
 	entry.kind === "GITHUB"
 		? {
 				...entry,
+				reference: exampleWireReference({ provider: "GITLAB", kind: "connection", id: "1" }),
 				kind: "GITLAB",
 				displayName: "GitLab",
 				managedAtProvider: false,
@@ -512,9 +524,10 @@ const INTEGRATION_FAMILY: Record<string, string> = {
 };
 
 const connections = integrations.map(
-	({ kind, displayName, connectionId, connectionState }) =>
+	({ kind, displayName, connectionId, connectionState, reference }) =>
 		({
 			id: connectionId,
+			reference,
 			kind,
 			family: INTEGRATION_FAMILY[kind] ?? "SCM",
 			displayName,
@@ -527,12 +540,26 @@ const connections = integrations.map(
 
 const appRepository = {
 	id: 300,
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "300",
+		path: "acme/app",
+		title: "app",
+		url: "https://github.com/acme/app",
+	}),
 	name: "app",
 	nameWithOwner: "acme/app",
 	htmlUrl: "https://github.com/acme/app",
 	hiddenFromContributions: false,
 };
-const bugLabel = { id: 9, name: "bug", color: "d73a4a", repository: appRepository };
+const bugLabel = {
+	id: 9,
+	reference: exampleWireReference({ provider: "GITHUB", kind: "scm.label", id: "9", title: "bug" }),
+	name: "bug",
+	color: "d73a4a",
+	repository: appRepository,
+};
 const teams: TeamInfo[] = mockTeams.map((team, index) =>
 	index === 0
 		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
@@ -544,7 +571,13 @@ const slackChannels = [
 		id: "s1",
 		slackChannelId: "C0DEV",
 		slackTeamId: "T0ACME",
-		channelName: "dev",
+		reference: exampleWireReference({
+			provider: "SLACK",
+			kind: "chat.channel",
+			id: "C0DEV",
+			nativeLabel: "#dev",
+			title: "dev",
+		}),
 		consentState: "ACTIVE",
 		consentAnnouncedAt: CREATED,
 		createdAt: CREATED,
@@ -553,7 +586,13 @@ const slackChannels = [
 		id: "s2",
 		slackChannelId: "C0OPS",
 		slackTeamId: "T0ACME",
-		channelName: "ops",
+		reference: exampleWireReference({
+			provider: "SLACK",
+			kind: "chat.channel",
+			id: "C0OPS",
+			nativeLabel: "#ops",
+			title: "ops",
+		}),
 		consentState: "PAUSED",
 		consentAnnouncedAt: CREATED,
 		createdAt: CREATED,
@@ -565,7 +604,12 @@ const outlineCollections = [
 		id: "o1",
 		collectionId: "col-1",
 		urlId: "handbook",
-		name: "Handbook",
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "docs.collection",
+			id: "col-1",
+			title: "Handbook",
+		}),
 		description: null,
 		color: null,
 		icon: null,
@@ -582,7 +626,12 @@ const outlineCollections = [
 		id: "o2",
 		collectionId: "col-2",
 		urlId: "archive",
-		name: "Archive",
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "docs.collection",
+			id: "col-2",
+			title: "Archive",
+		}),
 		description: null,
 		color: null,
 		icon: null,
@@ -703,6 +752,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
 			HttpResponse.json({
 				id: Number(params.connectionId),
+				reference: exampleWireReference({ provider: "GITLAB", kind: "connection", id: "1" }),
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
@@ -718,6 +768,8 @@ export function workspaceHandlers() {
 			HttpResponse.json({
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
+				reference: integrations.find((entry) => entry.connectionId === Number(params.connectionId))
+					?.reference ?? { availability: "UNAVAILABLE" },
 				health: "HEALTHY",
 				kind:
 					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
@@ -739,7 +791,19 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([{ slackChannelId: "C0NEW", channelName: "design", member: true }]),
+			HttpResponse.json([
+				{
+					slackChannelId: "C0NEW",
+					reference: exampleWireReference({
+						provider: "SLACK",
+						kind: "chat.channel",
+						id: "C0NEW",
+						nativeLabel: "#design",
+						title: "design",
+					}),
+					member: true,
+				},
+			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/outline/collections", () =>
 			HttpResponse.json(outlineCollections),
@@ -785,6 +849,7 @@ export function workspaceHandlers() {
 				{
 					connectionId: 1,
 					displayName: "GitHub",
+					reference: exampleReference({ provider: "GITHUB", kind: "connection", id: "1" }),
 					providerType: "GITHUB",
 					available: true,
 					linked: true,

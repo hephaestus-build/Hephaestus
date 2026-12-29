@@ -19,6 +19,7 @@ import {
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
+import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -161,18 +162,24 @@ function Observation({ result, onWork, onPracticePage }: TracedObservation) {
 				</InlineLink>
 			)}
 			{onWork.map((feedback) => {
-				const posted = feedback.comments.find((comment) => hasText(comment.url));
+				const posted = [
+					...new Set(
+						feedback.comments.flatMap(({ state, url }) =>
+							state === "POSTED" ? (address(url ?? undefined)?.href ?? []) : [],
+						),
+					),
+				];
 				return (
 					<span key={feedback.id} className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
 						<InlineLink render={<DetailStackLink entry={feedbackLevel(feedback.id)} />}>
 							Feedback on the work: {deliveryLabel(feedback).toLowerCase()}
 						</InlineLink>
-						{hasText(posted?.url) && (
-							<InlineLink href={posted.url} external>
-								Open the comment
+						{posted.map((href, index) => (
+							<InlineLink key={href} href={href} external>
+								{posted.length === 1 ? "Open the comment" : `Open comment ${index + 1}`}
 							</InlineLink>
-						)}
-						{posted === undefined &&
+						))}
+						{posted.length === 0 &&
 							feedback.comments.some((comment) => comment.state === "REMOVED") && (
 								<span>Comment removed</span>
 							)}

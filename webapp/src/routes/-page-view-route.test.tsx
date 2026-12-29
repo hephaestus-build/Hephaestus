@@ -4,7 +4,7 @@ import { http, type HttpHandler, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
-import { ownMembership } from "@/mocks/fixtures/workspaces";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { NOTHING_OPEN, OPEN_WORK } from "@/stories/activity-story-data";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
@@ -101,6 +101,28 @@ describe("the tab that an entry opens", () => {
 			expect(router.state.location.search).toMatchObject({ view });
 		},
 	);
+
+	it("opens the workspace without requesting own activity when there is no code identity", async () => {
+		const reads: string[] = [];
+		const { router } = openAs(
+			"MEMBER",
+			WORK,
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+			),
+			http.get("*/workspaces/acme/activity/me", ({ request }) => {
+				reads.push(request.url);
+				return HttpResponse.json(ownActivity);
+			}),
+			http.get("*/workspaces/acme/activity/me/open-work", ({ request }) => {
+				reads.push(request.url);
+				return HttpResponse.json(OPEN_WORK);
+			}),
+		);
+		await tabsOf("Work");
+		expect(router.state.location.search).toMatchObject({ view: "workspace" });
+		expect(reads).toStrictEqual([]);
+	});
 
 	it("is their own when the read fails", async () => {
 		const { router } = openAs(

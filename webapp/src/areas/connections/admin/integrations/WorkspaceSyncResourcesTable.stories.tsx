@@ -1,6 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SyncResourceState } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,12 @@ const resources: SyncResourceState[] = [
 	{
 		id: 1,
 		externalId: "ls1intum/Artemis",
-		name: "ls1intum/Artemis",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/Artemis",
+			title: "ls1intum/Artemis",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(minutesBefore(4), "FRESH", 3),
 		state: "SYNCED",
@@ -49,7 +55,12 @@ const resources: SyncResourceState[] = [
 	{
 		id: 2,
 		externalId: "ls1intum/Athena",
-		name: "ls1intum/Athena",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/Athena",
+			title: "ls1intum/Athena",
+		}),
 		type: "REPOSITORY",
 		counts: [
 			{
@@ -79,7 +90,12 @@ const resources: SyncResourceState[] = [
 	{
 		id: 3,
 		externalId: "ls1intum/Aeolus",
-		name: "ls1intum/Aeolus",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/Aeolus",
+			title: "ls1intum/Aeolus",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(minutesBefore(150), "STALE"),
 		state: "SYNCED",
@@ -91,7 +107,12 @@ const resources: SyncResourceState[] = [
 	{
 		id: 4,
 		externalId: "ls1intum/new-repo",
-		name: "ls1intum/new-repo",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/new-repo",
+			title: "ls1intum/new-repo",
+		}),
 		type: "REPOSITORY",
 		counts: [],
 		state: "PENDING",
@@ -100,7 +121,12 @@ const resources: SyncResourceState[] = [
 	{
 		id: 5,
 		externalId: "ls1intum/legacy-mirror",
-		name: "ls1intum/legacy-mirror",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/legacy-mirror",
+			title: "ls1intum/legacy-mirror",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(daysBefore(11), "VERY_STALE"),
 		state: "SYNCED",
@@ -114,7 +140,12 @@ const channels: SyncResourceState[] = [
 	{
 		id: 10,
 		externalId: "C0123ABCD",
-		name: "#engineering",
+		reference: exampleReference({
+			kind: "chat.channel",
+			provider: "SLACK",
+			id: "C0123ABCD",
+			nativeLabel: "#engineering",
+		}),
 		type: "CHANNEL",
 		// Slack withholds message counts.
 		counts: [],
@@ -125,7 +156,12 @@ const channels: SyncResourceState[] = [
 	{
 		id: 11,
 		externalId: "C0456EFGH",
-		name: "#design",
+		reference: exampleReference({
+			kind: "chat.channel",
+			provider: "SLACK",
+			id: "C0456EFGH",
+			nativeLabel: "#design",
+		}),
 		type: "CHANNEL",
 		counts: [],
 		state: "PAUSED",
@@ -138,7 +174,12 @@ const collections: SyncResourceState[] = [
 	{
 		id: 20,
 		externalId: "col_handbook",
-		name: "Engineering Handbook",
+		reference: exampleReference({
+			kind: "docs.collection",
+			provider: "OUTLINE",
+			id: "col_handbook",
+			title: "Engineering Handbook",
+		}),
 		type: "COLLECTION",
 		counts: [
 			{
@@ -158,7 +199,12 @@ const collections: SyncResourceState[] = [
 	{
 		id: 21,
 		externalId: "col_archive",
-		name: "Archived Notes",
+		reference: exampleReference({
+			kind: "docs.collection",
+			provider: "OUTLINE",
+			id: "col_archive",
+			title: "Archived Notes",
+		}),
 		type: "COLLECTION",
 		counts: [
 			{
@@ -182,7 +228,12 @@ const zeroCommentsFleet: SyncResourceState[] = [
 	{
 		id: 30,
 		externalId: "acme/api",
-		name: "acme/api",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "acme/api",
+			title: "acme/api",
+		}),
 		type: "REPOSITORY",
 		counts: [
 			{
@@ -212,7 +263,12 @@ const zeroCommentsFleet: SyncResourceState[] = [
 	{
 		id: 31,
 		externalId: "acme/web",
-		name: "acme/web",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "acme/web",
+			title: "acme/web",
+		}),
 		type: "REPOSITORY",
 		counts: [
 			{
@@ -245,7 +301,12 @@ const divergent: SyncResourceState[] = [
 	{
 		id: 40,
 		externalId: "ls1intum/Artemis",
-		name: "ls1intum/Artemis",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "ls1intum/Artemis",
+			title: "ls1intum/Artemis",
+		}),
 		type: "REPOSITORY",
 		counts: [
 			{
@@ -279,7 +340,12 @@ const manyRepos: SyncResourceState[] = Array.from({ length: 71 }, (_, index) => 
 		return {
 			id: 1000 + index,
 			externalId: "ls1intum/legacy-mirror",
-			name: "ls1intum/legacy-mirror",
+			reference: exampleReference({
+				kind: "scm.repository",
+				provider: "GITHUB",
+				id: "ls1intum/legacy-mirror",
+				title: "ls1intum/legacy-mirror",
+			}),
 			type: "REPOSITORY",
 			counts: scmCounts(daysBefore(9), "VERY_STALE"),
 			state: "SYNCED",
@@ -292,7 +358,12 @@ const manyRepos: SyncResourceState[] = Array.from({ length: 71 }, (_, index) => 
 	return {
 		id: 1000 + index,
 		externalId: `ls1intum/service-${suffix}`,
-		name: `ls1intum/service-${suffix}`,
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: `ls1intum/service-${suffix}`,
+			title: `ls1intum/service-${suffix}`,
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(minutesBefore(4 + index), "FRESH"),
 		state: "SYNCED",
@@ -307,7 +378,13 @@ const longNames: SyncResourceState[] = [
 		id: 200,
 		externalId:
 			"a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
-		name: "a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
+			title:
+				"a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(minutesBefore(30), "FRESH"),
 		state: "SYNCED",
@@ -321,7 +398,12 @@ const facetMix = [
 	{
 		id: 50,
 		externalId: "acme/fresh-service",
-		name: "acme/fresh-service",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "acme/fresh-service",
+			title: "acme/fresh-service",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(minutesBefore(4), "FRESH"),
 		state: "SYNCED",
@@ -332,7 +414,12 @@ const facetMix = [
 	{
 		id: 51,
 		externalId: "acme/stale-service",
-		name: "acme/stale-service",
+		reference: exampleReference({
+			kind: "scm.repository",
+			provider: "GITHUB",
+			id: "acme/stale-service",
+			title: "acme/stale-service",
+		}),
 		type: "REPOSITORY",
 		counts: scmCounts(daysBefore(11), "VERY_STALE"),
 		state: "SYNCED",
@@ -354,7 +441,12 @@ function FacetFallbackHarness(
 		{
 			id: 60,
 			externalId: "acme/fresh-service",
-			name: "acme/fresh-service",
+			reference: exampleReference({
+				kind: "scm.repository",
+				provider: "GITHUB",
+				id: "acme/fresh-service",
+				title: "acme/fresh-service",
+			}),
 			type: "REPOSITORY",
 			counts: scmCounts(minutesBefore(4), "FRESH"),
 			state: "SYNCED",
@@ -365,7 +457,12 @@ function FacetFallbackHarness(
 		{
 			id: 61,
 			externalId: "acme/stale-service",
-			name: "acme/stale-service",
+			reference: exampleReference({
+				kind: "scm.repository",
+				provider: "GITHUB",
+				id: "acme/stale-service",
+				title: "acme/stale-service",
+			}),
 			type: "REPOSITORY",
 			counts: scmCounts(daysBefore(11), "VERY_STALE"),
 			state: "SYNCED",
@@ -399,8 +496,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		state: { status: "ready" },
-		resourceNoun: "repository",
-		resourceNounPlural: "repositories",
+		entry: { kind: "GITHUB", scope: { one: "repository", many: "repositories" } },
 		expectedClassKeys: SCM_CLASS_KEYS,
 	},
 });
@@ -408,7 +504,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { resources },
 	play: async ({ canvas }) => {
-		for (const name of ["Issues", "PRs", "Reviews", "Comments", "Commits"]) {
+		for (const name of ["Issues", "Pull requests", "Reviews", "Comments", "Commits"]) {
 			canvas.getByRole("columnheader", { name });
 		}
 		canvas.getByRole("columnheader", { name: "Last synced" });
@@ -428,7 +524,9 @@ export const WatermarkDivergence = meta.story({
 		canvas.getByLabelText(/last synced longer ago/u);
 
 		await userEvent.hover(canvas.getByText(/ago$/u));
-		await expectSettledVisible(await screen.findByText("Pull requests"));
+		await expectSettledVisible(
+			within(await screen.findByRole("dialog", { name: "Last synced" })).getByText("Pull requests"),
+		);
 	},
 });
 
@@ -467,7 +565,12 @@ export const NeverSynced = meta.story({
 			{
 				id: 300,
 				externalId: "hephaestustest/fresh-clone",
-				name: "hephaestustest/fresh-clone",
+				reference: exampleReference({
+					kind: "scm.repository",
+					provider: "GITHUB",
+					id: "hephaestustest/fresh-clone",
+					title: "hephaestustest/fresh-clone",
+				}),
 				type: "REPOSITORY",
 				counts: [],
 				state: "PENDING",
@@ -476,7 +579,7 @@ export const NeverSynced = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("0 Issues");
+		canvas.getByText("Issues count unavailable");
 
 		canvas.getByText("Never");
 		await userEvent.click(canvas.getByText("Never"));
@@ -500,7 +603,7 @@ export const RowHover = meta.story({
 		await userEvent.click(canvas.getByText("ls1intum/Artemis"));
 		await expect(await screen.findByRole("dialog", { name: "ls1intum/Artemis" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText("Records"));
-		await expectSettledVisible(await screen.findByText(/no backfill has run/iu));
+		await expectSettledVisible(await screen.findByText(/no backfill date is available/iu));
 	},
 });
 
@@ -511,8 +614,7 @@ export const RowHover = meta.story({
 export const SlackChannels = meta.story({
 	args: {
 		resources: channels,
-		resourceNoun: "channel",
-		resourceNounPlural: "channels",
+		entry: { kind: "SLACK", scope: { one: "channel", many: "channels" } },
 		expectedClassKeys: [],
 	},
 	play: async ({ canvas }) => {
@@ -524,15 +626,18 @@ export const SlackChannels = meta.story({
 		canvas.getByText("All channels");
 
 		const firstRow = canvas.getByRole("row", { name: /#design/u });
-		within(firstRow).getByRole("button", { name: /very stale/iu });
+		const timestamp = within(firstRow).getByRole("button", { name: /very stale/iu });
+		await userEvent.click(timestamp);
+		const popup = await screen.findByRole("dialog", { name: "Last synced" });
+		await expect(popup).not.toHaveTextContent(/has not synced yet/u);
+		await expect(popup).toHaveTextContent(/\d{2}:\d{2}:\d{2}/u);
 	},
 });
 
 export const OutlineCollections = meta.story({
 	args: {
 		resources: collections,
-		resourceNoun: "collection",
-		resourceNounPlural: "collections",
+		entry: { kind: "OUTLINE", scope: { one: "collection", many: "collections" } },
 		expectedClassKeys: ["documents"],
 	},
 	play: async ({ canvas }) => {
@@ -558,7 +663,12 @@ export const EachFreshness = meta.story({
 			(freshness, index): SyncResourceState => ({
 				id: index + 1,
 				externalId: `acme/${freshness}`,
-				name: `acme/${freshness}`,
+				reference: exampleReference({
+					kind: "scm.repository",
+					provider: "GITHUB",
+					id: `acme/${freshness}`,
+					title: `acme/${freshness}`,
+				}),
 				type: "REPOSITORY",
 				counts: [],
 				state: "SYNCED",
@@ -577,6 +687,7 @@ export const EachFreshness = meta.story({
 			expect.stringMatching(/^acme\/UNKNOWN(?!.*[Ss]tale)/u),
 		]);
 		canvas.getByRole("radio", { name: "Needs attention (3)" });
+		canvas.getByRole("radio", { name: "Fresh (1)" });
 		const name = canvas.getByRole("columnheader", { name: /repository/iu });
 		const toggle = within(name).getByRole("button");
 		await userEvent.click(toggle);
@@ -614,7 +725,12 @@ export const FilteredRepository = meta.story({
 		resources: ["acme/platform/api", "acme/platform/app", "acme/staging/api"].map(
 			(name, index): SyncResourceState => ({
 				id: index + 1,
-				name,
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "scm.repository",
+					id: name,
+					title: name,
+				}),
 				externalId: name,
 				type: "REPOSITORY",
 				state: "SYNCED",
@@ -628,9 +744,9 @@ export const FilteredRepository = meta.story({
 	render: renderWithSearch,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("searchbox")).toHaveValue("acme/platform/api");
-		canvas.getByRole("cell", { name: "acme/platform/api" });
-		await expect(canvas.queryByRole("cell", { name: "acme/platform/app" })).toBeNull();
-		await expect(canvas.queryByRole("cell", { name: "acme/staging/api" })).toBeNull();
+		canvas.getByRole("cell", { name: /acme\/platform\/api/u });
+		await expect(canvas.queryByRole("cell", { name: /acme\/platform\/app/u })).toBeNull();
+		await expect(canvas.queryByRole("cell", { name: /acme\/staging\/api/u })).toBeNull();
 	},
 });
 
@@ -777,5 +893,55 @@ export const RefreshRetrying = meta.story({
 			"true",
 		);
 		canvas.getByText("ls1intum/Artemis");
+	},
+});
+
+export const GitLabProject = meta.story({
+	args: {
+		entry: { kind: "GITLAB", scope: { one: "project", many: "projects" } },
+		resources: [
+			{
+				id: 50,
+				externalId: "acme/mobile/app",
+				type: "REPOSITORY",
+				counts: scmCounts(minutesBefore(4), "FRESH"),
+				state: "SYNCED",
+				lastSyncedAt: minutesBefore(4),
+				freshness: "FRESH",
+				reference: exampleReference({
+					provider: "GITLAB",
+					kind: "scm.repository",
+					id: "50",
+					host: "code.example.org:8443",
+					title: "acme/mobile/app",
+				}),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		canvas.getByRole("columnheader", { name: "Merge requests" });
+		canvas.getByLabelText("Search projects");
+		await expect(canvas.queryByText("Pull requests")).toBeNull();
+	},
+});
+export const UnavailableReference = meta.story({
+	args: {
+		resources: [
+			{
+				id: 51,
+				externalId: "hidden/restricted",
+				type: "REPOSITORY",
+				counts: [],
+				state: "PENDING",
+				freshness: "UNKNOWN",
+				reference: { availability: "UNAVAILABLE" },
+			},
+		],
+	},
+	play: async ({ canvas, userEvent: interaction }) => {
+		await expect(canvas.queryByText("hidden/restricted")).toBeNull();
+		canvas.getByText("Unknown");
+		await interaction.type(canvas.getByLabelText("Search repositories"), "hidden");
+		await expect(canvas.getByText(/No repositories match/u)).toBeVisible();
 	},
 });

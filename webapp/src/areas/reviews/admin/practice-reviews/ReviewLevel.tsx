@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	FeedbackCheck,
@@ -66,9 +67,9 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
+import { refText } from "@/integrations/items/sentence";
 import { accountName } from "@/lib/account-name";
 import { durationBetween, durationText } from "@/lib/dates";
-import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
@@ -77,6 +78,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
@@ -88,7 +90,7 @@ import {
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
-import { RequestReviewAction } from "./RequestReviewAction";
+import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel, resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
@@ -103,7 +105,6 @@ import {
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
 import { ReviewCalls, type ReviewCallsProps } from "./ReviewCalls";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewPracticeList } from "./ReviewPracticeList";
@@ -141,7 +142,10 @@ export interface ReviewLevelProps {
 }
 
 function kindLabel(review: ReviewDetail): string {
-	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
+	const { reference } = review.item;
+	return isVisibleReference(reference)
+		? `Review of the ${reference.noun.one}`
+		: "Review of the work";
 }
 
 export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
@@ -212,8 +216,7 @@ export function ReviewLevel({
 			kind="review"
 			loading={state.status === "loading"}
 			chips={review && <ReviewStatusLine review={review} />}
-			title={review && (review.item.title ?? itemName(review.item))}
-			description={review && <ReviewItemLink item={review.item} />}
+			title={review && <ItemReference to={review.item.reference} level="rich" />}
 		/>
 	);
 	if (review === undefined) {
@@ -332,10 +335,12 @@ export function ReviewLevel({
 						<RequestReviewAction
 							label="Request another review"
 							request={{
-								work: itemName(review.item),
+								work: refText(review.item.reference, "short"),
 								onRequest: onRequestReview,
 								requesting: requestingReview,
-								blocked: requestBlocked,
+								blocked: isAvailableReference(review.item.reference)
+									? requestBlocked
+									: REQUEST_BLOCKED.noWork,
 							}}
 						/>
 					)}

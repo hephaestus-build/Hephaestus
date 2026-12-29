@@ -1,8 +1,8 @@
 import type { EvidenceCitation, ItemRef, Problem, ResultDetail } from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { ITEM_KIND, type ItemProvider } from "@/lib/item-kinds";
+import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that
@@ -22,21 +22,43 @@ export interface FeedbackExample {
 
 const DAY_MS = 86_400_000;
 
-/** How the provider names a piece of work: #34 on GitHub, !34 on GitLab. */
-function exampleWorkLabel(number: number, provider: ItemProvider | undefined): string {
-	return `${provider === "GITLAB" ? "!" : "#"}${number}`;
-}
-
-/** A made-up pull request or merge request, with no address: nothing in the example opens. */
-function exampleWork(number: number, provider: ItemProvider | undefined): ItemRef {
-	return {
-		id: `example-${number}`,
-		kind: ITEM_KIND.pullRequest,
-		provider: provider ?? "GITHUB",
-		label: exampleWorkLabel(number, provider),
-		container: "example/web-shop",
-	};
-}
+// These are the two fictional pull requests in the lesson. Neither points to a live workspace.
+const origin = { sourceKey: "example-shop", provider: "GITHUB", name: "GitHub" };
+const place = {
+	availability: "AVAILABLE",
+	id: "example-repository",
+	kind: "scm.repository",
+	origin,
+	noun: { one: "repository", many: "repositories" },
+	path: "example/web-shop",
+} as const;
+const pullRequest = {
+	availability: "AVAILABLE",
+	kind: ITEM_KIND.pullRequest,
+	origin,
+	place,
+	noun: { one: "pull request", many: "pull requests" },
+} as const;
+const coupon = {
+	id: "example-28",
+	kind: ITEM_KIND.pullRequest,
+	reference: {
+		...pullRequest,
+		id: "example-28",
+		nativeLabel: "#28",
+		title: "Fix the coupon check",
+	},
+} satisfies ItemRef;
+const work = {
+	id: "example-34",
+	kind: ITEM_KIND.pullRequest,
+	reference: {
+		...pullRequest,
+		id: "example-34",
+		nativeLabel: "#34",
+		title: "Fix rounding of discounts in the cart total",
+	},
+} satisfies ItemRef;
 const PRACTICE = { slug: "example-tests", name: "Include tests with the change" };
 const TESTING = { slug: "example-testing", name: "Testing your changes", color: "amber" };
 
@@ -87,18 +109,9 @@ function result(
 	};
 }
 
-/**
- * The example, dated a few days before `now` so it reads as recent. It takes the time and the provider
- * from its caller, so it reads no clock during render and names the work as the reader's forge does.
- */
-export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExample {
+/** The example is dated a few days before the reader opened it. */
+export function feedbackExample(now: Date): FeedbackExample {
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
-	const label = (number: number) => exampleWorkLabel(number, provider);
-	const coupon = exampleWork(28, provider);
-	const work = {
-		...exampleWork(34, provider),
-		title: "Fix rounding of discounts in the cart total",
-	};
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 
 	const missingTest: Problem = {
@@ -132,7 +145,7 @@ export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExa
 			practiceName: PRACTICE.name,
 			group: { ...TESTING, icon: Icon },
 			headline: "Bug fixes arrive without a test that would catch the bug again",
-			body: `${label(28)} fixed the coupon check and ${label(34)} fixed how discounts round. Neither added a test that fails without the fix, so the same bug can come back without anyone noticing.`,
+			body: `${coupon.reference.nativeLabel} fixed the coupon check and ${work.reference.nativeLabel} fixed how discounts round. Neither added a test that fails without the fix, so the same bug can come back without anyone noticing.`,
 			reviewedWork: [
 				{ ref: coupon, date: daysAgo(12), outcome: "NOT_MET" },
 				{ ref: work, date: daysAgo(5), outcome: "NOT_MET" },

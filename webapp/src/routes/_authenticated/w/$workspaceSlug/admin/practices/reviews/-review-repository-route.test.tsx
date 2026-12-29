@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ItemRef } from "@/api/types.gen";
 import { repositoryReview } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
@@ -16,9 +17,13 @@ const STARTED = repositoryReview({ status: "QUEUED" });
 const REPOSITORY: ItemRef = {
 	id: "300",
 	kind: "scm.repository",
-	label: "acme/parser",
-	provider: "GITHUB",
-	url: "https://github.com/acme/parser",
+	reference: exampleReference({
+		id: "300",
+		kind: "scm.repository",
+		title: "acme/parser",
+		provider: "GITHUB",
+		url: "https://github.com/acme/parser",
+	}),
 };
 
 interface SentRequest {
@@ -78,7 +83,7 @@ describe("review a repository", () => {
 
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
-		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
+		await user.click(await screen.findByRole("option", { name: /acme\/parser/u }));
 		await user.click(dialog.getByRole("button", { name: "Review repository" }));
 		await dialog.findByText(/^Enter an amount in US dollars/u);
 		expect(sent).toStrictEqual([]);
@@ -102,7 +107,7 @@ describe("review a repository", () => {
 
 		const dialog = await openDialog(user);
 		await user.click(dialog.getByRole("combobox"));
-		await user.click(await screen.findByRole("option", { name: "acme/parser" }));
+		await user.click(await screen.findByRole("option", { name: /acme\/parser/u }));
 		await user.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "5");
 		await user.click(dialog.getByRole("button", { name: "Review repository" }));
 		await dialog.findByText(refusal);

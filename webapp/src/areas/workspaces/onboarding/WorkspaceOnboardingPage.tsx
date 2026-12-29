@@ -2,14 +2,18 @@ import { CheckIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
+import { isVisibleReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
-import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
+import {
+	linkAvailable,
+	onboardingNames,
+	openRequiredLinks,
+} from "@/areas/workspaces/lib/onboarding-links";
 import { AI_CONNECTION_PLATFORM_META } from "@/components/icons/ai-connection-platform-logos";
 import { AI_MODEL_BRAND_META } from "@/components/icons/ai-model-brand-logos";
 import { AiMark } from "@/components/icons/AiMark";
-import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -35,6 +39,7 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 
 import { AiChoiceField } from "@/components/practice-vocabulary/AiChoiceField";
 
@@ -103,7 +108,8 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 		leaveLabel = "Skipping…";
 	}
 
-	const accountsRequired = links.some((link) => link.required && link.available);
+	const accountsRequired = links.some((link) => link.required && linkAvailable(link));
+	const linkName = onboardingNames(links);
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -164,7 +170,12 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										id={`${id}-accounts`}
 										title={
 											<span className="flex items-start gap-3">
-												<StepMarker icon={Link2Icon} done={links.every((link) => link.linked)} />
+												<StepMarker
+													icon={Link2Icon}
+													done={links.every(
+														(link) => isVisibleReference(link.reference) && link.linked,
+													)}
+												/>
 												<span className="min-w-0">Connect your accounts</span>
 											</span>
 										}
@@ -175,51 +186,66 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										}
 									>
 										<ItemGroup variant="outline">
-											{links.map((link) => {
-												const Icon = getProviderIcon(link.providerType);
-												const team = hasText(link.teamName) ? ` for ${link.teamName}` : "";
-												const rowDescription =
-													!link.available && !link.linked
-														? `Unavailable right now${team}. You can continue without it.`
-														: `${link.required ? "Required" : "Optional"}${team}`;
-												const descriptionId = `${id}-link-${link.connectionId}`;
-												return (
-													<Item key={link.connectionId} variant="row" role="listitem">
-														<ItemMedia variant="icon">
-															<Icon />
-														</ItemMedia>
-														<ItemContent>
-															<ItemTitle className="break-words">{link.displayName}</ItemTitle>
+											<ItemScope items={links.map((link) => link.reference)}>
+												{links.map((link) => {
+													const available = linkAvailable(link);
+													const visible = isVisibleReference(link.reference);
+													const team =
+														visible && hasText(link.teamName) ? ` for ${link.teamName}` : "";
+													const rowDescription =
+														!available && (!visible || !link.linked)
+															? `Unavailable right now${team}. You can continue without it.`
+															: `${link.required ? "Required" : "Optional"}${team}`;
+													const descriptionId = `${id}-link-${link.connectionId}`;
+													return (
+														<Item key={link.connectionId} variant="row" role="listitem">
+															<ItemContent>
+																<ItemTitle className="break-words">
+																	{visible ? (
+																		<ItemReference
+																			to={link.reference}
+																			level="named"
+																			interactive={false}
+																		/>
+																	) : (
+																		linkName(link)
+																	)}
+																</ItemTitle>
 
-															<ItemDescription id={descriptionId}>{rowDescription}</ItemDescription>
-														</ItemContent>
-														<ItemActions>
-															{link.linked ? (
-																<Badge variant="secondary">
-																	<CheckIcon aria-hidden="true" /> Connected
-																</Badge>
-															) : (
-																<Button
-																	type="button"
-																	variant="outline"
-																	disabled={
-																		!link.available || !hasText(link.registrationId) || saving
-																	}
-																	aria-describedby={descriptionId}
-																	aria-label={`${changed ? "Save and connect" : "Connect"} ${link.displayName}`}
-																	onClick={() => {
-																		if (hasText(link.registrationId)) {
-																			state.onLink(link.registrationId, draft?.choice);
-																		}
-																	}}
-																>
-																	{changed ? "Save and connect" : "Connect"}
-																</Button>
+																<ItemDescription id={descriptionId}>
+																	{rowDescription}
+																</ItemDescription>
+															</ItemContent>
+															{visible && (
+																<ItemActions>
+																	{link.linked ? (
+																		<Badge variant="secondary">
+																			<CheckIcon aria-hidden="true" /> Connected
+																		</Badge>
+																	) : (
+																		<Button
+																			type="button"
+																			variant="outline"
+																			disabled={
+																				!available || !hasText(link.registrationId) || saving
+																			}
+																			aria-describedby={descriptionId}
+																			aria-label={`${changed ? "Save and connect" : "Connect"} ${linkName(link)}`}
+																			onClick={() => {
+																				if (available && hasText(link.registrationId)) {
+																					state.onLink(link.registrationId, draft?.choice);
+																				}
+																			}}
+																		>
+																			{changed ? "Save and connect" : "Connect"}
+																		</Button>
+																	)}
+																</ItemActions>
 															)}
-														</ItemActions>
-													</Item>
-												);
-											})}
+														</Item>
+													);
+												})}
+											</ItemScope>
 										</ItemGroup>
 									</Section>
 								</>
@@ -319,7 +345,7 @@ function memberSetupState(
 	const changed = choice !== data?.aiChoice;
 	const links = data?.links ?? [];
 	const openRequired = openRequiredLinks(links);
-	const openRequiredNames = joinNames(openRequired.map((link) => link.displayName));
+	const openRequiredNames = joinNames(openRequired.map(onboardingNames(links)));
 	const requiredSatisfied = openRequired.length === 0;
 	const canSubmit =
 		choice === undefined ? firstVisit : changed || (firstVisit && requiredSatisfied);

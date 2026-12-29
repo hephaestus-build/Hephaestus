@@ -9,8 +9,11 @@ import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
 
-import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-kind-defs";
 import { ACTIVITY_PRESETS, DEFAULT_ACTIVITY_PRESET, EARLIEST_CUSTOM_DAY } from "./activity-period";
+
+export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "issues"] as const;
+
+export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
 /** Your Activity opens one category of your own activity: `activity:reviews`. */
 export const SELF_ACTIVITY_LEVEL_KINDS = ["activity"] as const;
@@ -86,7 +89,7 @@ function levelTarget(
 }
 
 function isActivityCategory(value: string): value is ActivityCategory {
-	return (ACTIVITY_CATEGORIES as readonly string[]).includes(value);
+	return ACTIVITY_CATEGORIES.some((category) => category === value);
 }
 
 /** A day of a custom range, as the calendar offers them; any other day drops to the preset. */
@@ -132,7 +135,7 @@ const peopleSearchSchema = periodSearchSchema.extend({
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
-/** Public people open only their published pull request, review and issue details. */
+/** Public people open only their published code change, review and issue details. */
 export const PUBLIC_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
 
 export function parsePublicActivityStack(raw: string[] | undefined): ActivityStackEntry[] {

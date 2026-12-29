@@ -11,7 +11,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { STORY_NOW } from "@/stories/story-clock";
 
@@ -30,7 +30,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		state: categoryChartStateOf(readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY), "reviews"),
-		providerType: "GITHUB",
 	},
 });
 
@@ -49,7 +48,7 @@ export const Default = meta.story({
 		await expect(figure(canvasElement, "vs the previous 30 days")).toBe("−3");
 		const chart = canvas.getByRole("figure");
 		await expect(canvas.getByText("Weeks use UTC.")).toBeVisible();
-		await expect(chart).toHaveAccessibleName(/^12 pull requests reviewed\. Busiest week .+, \d+$/u);
+		await expect(chart).toHaveAccessibleName(/^12 code changes reviewed\. Busiest week .+, \d+$/u);
 		// One chart per kind, each headed by its name and total.
 		const rows = within(chart).getAllByRole("listitem");
 		await expect(rows.map((row) => row.firstElementChild?.textContent)).toStrictEqual([
@@ -84,7 +83,7 @@ export const AsTable = meta.story({
 			0,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
-		const table = canvas.getByRole("table", { name: "Pull requests by week" });
+		const table = canvas.getByRole("table", { name: "Code changes by week" });
 		const [header, ...rows] = within(table).getAllByRole("row");
 		// Opened, merged and closed are steps of one lifecycle: they add up to no total.
 		await expect(
@@ -103,7 +102,7 @@ export const AsTable = meta.story({
 	},
 });
 
-/** Reviews count pull requests, not verdicts, so their table carries its own column for them. */
+/** Reviews count code changes, not verdicts, so their table carries its own column for them. */
 export const ReviewsAsTable = meta.story({
 	decorators: [
 		(Story) => (
@@ -206,7 +205,7 @@ export const Empty = meta.story({
 	args: { state: categoryChartStateOf(readyOverview(QUIET_OVERVIEW, "30d"), "reviews") },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		const chart = canvas.getByRole("figure");
-		await expect(chart).toHaveAccessibleName("0 pull requests reviewed");
+		await expect(chart).toHaveAccessibleName("0 code changes reviewed");
 		await expect(figure(canvasElement, "Busiest week")).toBeUndefined();
 		await expect(within(chart).getAllByText("None in this range")).toHaveLength(1);
 		await expect(
@@ -231,17 +230,6 @@ export const Empty = meta.story({
 					.map((cell) => cell.textContent),
 			),
 		).toStrictEqual(Array.from({ length: QUIET_OVERVIEW.weeks.length * 4 }, () => "0"));
-	},
-});
-
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: {
-		providerType: "GITLAB",
-		state: categoryChartStateOf(
-			readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY),
-			"pull-requests",
-		),
 	},
 });
 

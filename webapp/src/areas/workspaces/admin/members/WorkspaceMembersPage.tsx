@@ -39,7 +39,7 @@ interface WorkspaceMembersPageProps {
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
 	pendingRoleAccountId?: string;
-	providerLabel?: string;
+	hasRoster?: boolean;
 	onFollowProvider?: (member: WorkspaceMemberRow) => void;
 	pendingFollowAccountId?: string;
 	onRemove?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
@@ -64,7 +64,7 @@ export function WorkspaceMembersPage({
 	onRoleChange,
 	assignableRoles,
 	pendingRoleAccountId,
-	providerLabel,
+	hasRoster,
 	onFollowProvider,
 	pendingFollowAccountId,
 	onRemove,
@@ -167,7 +167,7 @@ export function WorkspaceMembersPage({
 						onRoleChange={onRoleChange}
 						assignableRoles={assignableRoles}
 						pendingRoleAccountId={pendingRoleAccountId}
-						providerLabel={providerLabel}
+						hasRoster={hasRoster}
 						onFollowProvider={onFollowProvider}
 						pendingFollowAccountId={pendingFollowAccountId}
 						onRemove={onRemove}

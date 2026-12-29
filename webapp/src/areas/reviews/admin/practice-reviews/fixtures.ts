@@ -46,10 +46,12 @@ import type {
 	ReviewSummary,
 	ReviewTiming,
 	ReviewTrace,
+	ReviewTraceComment,
 	ReviewCost,
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
+import { isVisibleReference } from "@/lib/item-reference";
 import {
 	definitionOf,
 	chosenFeedbackMode,
@@ -57,6 +59,7 @@ import {
 	OWN_ORIGIN,
 	practiceVersion,
 } from "@/mocks/fixtures/practice";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	REVIEW_RANGE_DEFS,
@@ -91,7 +94,7 @@ import type { DeliveredCounts } from "./delivery-breakdown";
 import type { OutcomeScope } from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";
 
-type Provider = AccountRef["identities"][number]["provider"];
+type Provider = Parameters<typeof exampleReference>[0]["provider"];
 
 function account(
 	id: string,
@@ -104,9 +107,13 @@ function account(
 		displayName,
 		status,
 		identities: identities.map(([provider, login]) => ({
-			provider,
-			login,
-			displayName,
+			reference: exampleReference({
+				provider,
+				id,
+				kind: "account",
+				title: displayName,
+				nativeLabel: login,
+			}),
 		})),
 	};
 }
@@ -128,7 +135,7 @@ function developerOf(owner: AccountRef): ReviewPerson {
 		accountId: owner.id,
 		displayName: owner.displayName ?? null,
 		avatarUrl: null,
-		providerLogin: owner.identities[0]?.login ?? null,
+		identities: owner.identities.map(({ reference }) => reference),
 	};
 }
 
@@ -167,8 +174,13 @@ export const pullRequestReviewItem = itemRef({
 	kind: ITEM_KIND.pullRequestReview,
 	provider: "GITHUB",
 	parentId: reviewItem.id,
-	label: "Review on #1423",
-	container: "ls1intum/Hephaestus",
+	nativeLabel: "Review on #1423",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 	url: "https://github.com/ls1intum/Hephaestus/pull/1423#pullrequestreview-2481001",
 });
 
@@ -176,7 +188,7 @@ export const scannedRepository = itemRef({
 	id: "300",
 	kind: ITEM_KIND.repository,
 	provider: "GITHUB",
-	label: "ls1intum/Hephaestus",
+	nativeLabel: "ls1intum/Hephaestus",
 	url: "https://github.com/ls1intum/Hephaestus",
 });
 
@@ -186,9 +198,14 @@ const scannedFile = (id: string, path: string) =>
 		kind: ITEM_KIND.file,
 		provider: "GITHUB",
 		parentId: scannedRepository.id,
-		label: path.slice(path.lastIndexOf("/") + 1),
+		nativeLabel: path.slice(path.lastIndexOf("/") + 1),
 		path,
-		container: "ls1intum/Hephaestus",
+		place: exampleReference({
+			provider: "GITHUB",
+			kind: "scm.repository",
+			id: "ls1intum/Hephaestus",
+			path: "ls1intum/Hephaestus",
+		}),
 		url: `https://github.com/ls1intum/Hephaestus/blob/main/${path}`,
 	});
 
@@ -207,9 +224,14 @@ const webhookRetryPullRequest = itemRef({
 	id: "44",
 	kind: ITEM_KIND.pullRequest,
 	provider: "GITHUB",
-	label: "#1431",
+	nativeLabel: "#1431",
 	title: "Retry webhook deliveries with backoff instead of dropping them",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 	url: "https://github.com/ls1intum/Hephaestus/pull/1431",
 });
 
@@ -217,9 +239,14 @@ const leagueColumnsPullRequest = itemRef({
 	id: "45",
 	kind: ITEM_KIND.pullRequest,
 	provider: "GITHUB",
-	label: "#1436",
+	nativeLabel: "#1436",
 	title: "Drop the unused league columns",
-	container: "ls1intum/Hephaestus",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "ls1intum/Hephaestus",
+		path: "ls1intum/Hephaestus",
+	}),
 	url: "https://github.com/ls1intum/Hephaestus/pull/1436",
 });
 
@@ -227,9 +254,14 @@ const invoiceBackfillMergeRequest = itemRef({
 	id: "46",
 	kind: ITEM_KIND.pullRequest,
 	provider: "GITLAB",
-	label: "!91",
+	nativeLabel: "!91",
 	title: "Backfill the invoice sequence table",
-	container: "platform/billing-service",
+	place: exampleReference({
+		provider: "GITLAB",
+		kind: "scm.repository",
+		id: "platform/billing-service",
+		path: "platform/billing-service",
+	}),
 	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/91",
 });
 
@@ -437,6 +469,7 @@ interface DecisionSpec {
 
 interface FeedbackSpec {
 	id: string;
+	commentUrl?: string;
 	body?: string;
 	destination: Destination;
 	state: FeedbackState;
@@ -616,6 +649,7 @@ export const PRACTICE_PAGE_TEXT = "The runbook's first step is the one a tired r
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
 	body: LONG_BODY,
+	commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481933",
 	destination: "ON_WORK",
 	state: "DELIVERED",
 	composedAt: "2026-07-28T13:41:00Z",
@@ -890,6 +924,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "You kept the controller focused and moved the caching decision into the service, which is what lets the rest of this be tested without HTTP.",
 				destination: "ON_WORK",
 				state: "DELIVERED",
+				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481934",
 				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
@@ -907,6 +942,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The lookup collapses two different failures into one 404. Worth splitting before this merges.",
 				destination: "ON_WORK",
 				state: "REPLACED",
+				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481931",
 				composedAt: "2026-07-28T09:12:00Z",
 				deliveredAt: "2026-07-28T09:12:20Z",
 				from: ["66666666-6666-6666-6666-666666666666"],
@@ -1384,6 +1420,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The dashboard says outbox and the config says retry-buffer. Picking one and using it in both places would save the next admin a search.",
 				destination: "ON_WORK",
 				state: "DELIVERED",
+				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1431#discussion_r2481935",
 				composedAt: "2026-07-29T08:18:00Z",
 				deliveredAt: "2026-07-29T08:18:40Z",
 				anchoredAt: {
@@ -1526,7 +1563,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						citations: [
 							cited(
 								"scm.repository.file",
-								scannedFiles[0].path ?? "",
+								scannedFiles[0].reference.path ?? "",
 								'log.debug("giving up after {} attempts", attempts);',
 								74,
 							),
@@ -1852,7 +1889,8 @@ function locationOf(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback["loc
 			return "PRACTICE_PAGES";
 		}
 		case "ON_WORK": {
-			const { provider } = review.item;
+			const { reference } = review.item;
+			const provider = isVisibleReference(reference) ? reference.origin.provider : undefined;
 			return provider === "GITHUB" || provider === "GITLAB" ? provider : "OTHER_WORK";
 		}
 		case "CONVERSATION": {
@@ -1903,7 +1941,7 @@ function copySpecsOf(spec: FeedbackSpec): CopySpec[] {
 	}
 }
 
-function copiesOf(review: ReviewSpec, spec: FeedbackSpec): FeedbackCopy[] {
+function copiesOf(spec: FeedbackSpec): FeedbackCopy[] {
 	const composed = new Date(spec.composedAt);
 	const delivered = at(spec.deliveredAt) ?? new Date(composed.getTime() + 30_000);
 	return copySpecsOf(spec).map((copy, position) => {
@@ -1924,10 +1962,7 @@ function copiesOf(review: ReviewSpec, spec: FeedbackSpec): FeedbackCopy[] {
 			writeStartedAt: started ? composed : null,
 			postedAt: posted ? delivered : null,
 			externalRef: posted && onWork ? ref : null,
-			externalUrl:
-				posted && onWork && hasText(review.item.url)
-					? `${review.item.url}#issuecomment-${ref}`
-					: null,
+			externalUrl: posted && onWork && position === 0 ? (spec.commentUrl ?? null) : null,
 			stopReason: copy.state === "WITHHELD" ? (spec.stopReason ?? null) : null,
 			lastError: copy.lastError ?? null,
 			readback: null,
@@ -2105,7 +2140,7 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		deliveredAt: at(spec.deliveredAt),
 		...preview(spec),
 		resultCount: spec.from.length,
-		copyCounts: copyCountsOf(copiesOf(review, spec)),
+		copyCounts: copyCountsOf(copiesOf(spec)),
 		withdrawn: spec.withdrawn === true,
 	};
 }
@@ -2128,7 +2163,7 @@ export function feedbackDetail(
 ): ReviewFeedbackDetail {
 	const feedbackId = typeof input === "string" ? input : "dddddddd-2222-2222-2222-222222222222";
 	const { review, item } = feedbackSpec(feedbackId);
-	const copies = copiesOf(review, item);
+	const copies = copiesOf(item);
 	const basis: FeedbackBasis[] = item.from.map((resultId, ordinal) => {
 		const source = resultSpec(resultId);
 		const position = item.fromProblem?.[resultId];
@@ -2453,7 +2488,7 @@ export function withheldReview<T extends ReviewSummary>(
 	review: T,
 	contentState: "HIDDEN" | "UNAVAILABLE",
 ): T {
-	const { id, kind, provider, removedAt } = review.item;
+	const { id, kind, removedAt } = review.item;
 	const hidden = contentState === "HIDDEN";
 	const times = hidden
 		? {
@@ -2473,9 +2508,8 @@ export function withheldReview<T extends ReviewSummary>(
 		item: {
 			id,
 			kind,
-			provider,
+			reference: { availability: "UNAVAILABLE" },
 			removedAt: hidden && removedAt ? utcDayOf(removedAt) : removedAt,
-			label: "Captured board",
 		},
 		itemVersion: null,
 		startedBy: null,
@@ -2656,17 +2690,19 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 					deliveredAt: feedback.deliveredAt,
 					text: null,
 					textHidden: false,
-					comments:
-						feedback.state === "DELIVERED"
+					comments: feedbackDetail(feedback.id).copies.flatMap<ReviewTraceComment>((copy) =>
+						copy.state === "POSTED" &&
+						(copy.kind === "SUMMARY" || copy.kind === "LINE_NOTE" || copy.kind === "FILE_NOTE")
 							? [
 									{
-										kind: "SUMMARY" as const,
-										state: "POSTED" as const,
-										postedAt: feedback.deliveredAt,
-										url: `${review.item.url ?? ""}#issuecomment-1`,
+										kind: copy.kind,
+										state: "POSTED",
+										postedAt: copy.postedAt,
+										url: copy.externalUrl,
 									},
 								]
 							: [],
+					),
 				})),
 				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, resultIds }) => ({
 					id: feedback.id,
@@ -2869,9 +2905,17 @@ export function manyMembers(count: number): WorkspaceMembership[] {
 					source.account.displayName === undefined
 						? undefined
 						: `${source.account.displayName} ${cycle}`,
-				identities: source.account.identities.map((identity) => ({
-					...identity,
-					login: identity.login === undefined ? undefined : `${identity.login}-${cycle}`,
+				identities: source.account.identities.map(({ reference }) => ({
+					reference: isVisibleReference(reference)
+						? {
+								...reference,
+								id: accountId,
+								nativeLabel:
+									reference.nativeLabel === undefined
+										? undefined
+										: `${reference.nativeLabel}-${cycle}`,
+							}
+						: reference,
 				})),
 			},
 		};
@@ -3245,10 +3289,18 @@ export const mergedPullRequestFacts: ItemFacts = {
 		{ name: "State", value: "Merged", url: null },
 		{ name: "Author", value: "ada", url: "https://github.com/ada" },
 		{ name: "Branch", value: "feature/retry-service → main", url: null },
-		{ name: "Head", value: "27f4e88c", url: `${reviewItem.url ?? ""}/commits/27f4e88c` },
+		{
+			name: "Head",
+			value: "27f4e88c",
+			url: "https://github.com/ls1intum/Hephaestus/commit/27f4e88c",
+		},
 		{ name: "Size", value: "+120 −30 in 7 files", url: null },
 		{ name: "Commits", value: "3", url: null },
-		{ name: "Checks", value: "Failing", url: `${reviewItem.url ?? ""}/checks` },
+		{
+			name: "Checks",
+			value: "Failing",
+			url: "https://github.com/ls1intum/Hephaestus/pull/1423/checks",
+		},
 		{ name: "Merged", value: "7 Aug 2026, 10:02", url: null },
 	],
 };

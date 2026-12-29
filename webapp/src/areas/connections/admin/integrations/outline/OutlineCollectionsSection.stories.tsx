@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
@@ -32,7 +33,12 @@ const meta = preview.meta({
 const engineering: OutlineCollection = {
 	id: "1",
 	collectionId: "col-engineering",
-	name: "Engineering",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.collection",
+		id: "col-engineering",
+		title: "Engineering",
+	}),
 	urlId: "engineering-4nZ3x",
 	color: "#4E5C6E",
 	icon: null,
@@ -50,7 +56,12 @@ const engineering: OutlineCollection = {
 const decisions: OutlineCollection = {
 	id: "2",
 	collectionId: "col-decisions",
-	name: "Architecture Decisions",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.collection",
+		id: "col-decisions",
+		title: "Architecture Decisions",
+	}),
 	urlId: "adr-9kQ2p",
 	icon: "📐",
 	color: null,

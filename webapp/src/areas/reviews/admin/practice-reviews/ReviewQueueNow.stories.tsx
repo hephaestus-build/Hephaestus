@@ -120,7 +120,7 @@ export const Busy = meta.story({
 			);
 		await expect(lefts(2).size).toBe(1);
 		// A queued review opens its sheet over the page.
-		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "#1423" }))).toEqual([
+		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /Hephaestus#1423/u }))).toEqual([
 			"review:0c0c0c0c-0000-4000-8000-000000000001",
 		]);
 		// The link names no count: it opens reviews by status, which need not add up to the figures.

@@ -1,6 +1,7 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
+import { refText } from "@/integrations/items/sentence";
 import { currentDefinition } from "@/lib/practice-definition";
 
 import {
@@ -283,7 +284,7 @@ function traceTitle(
 	practice: string | undefined,
 ): string {
 	const item = lineage?.nodes.find((node) => node.kind === "ITEM")?.item ?? undefined;
-	const work = item?.label ?? "the work";
+	const work = item ? refText(item.reference, "short") : "the work";
 	switch (record.kind) {
 		case "review": {
 			return `Review of ${work}`;
@@ -302,7 +303,7 @@ function traceTitle(
 			return `Feedback on ${work}`;
 		}
 		case "item": {
-			return item?.title ?? item?.label ?? PRACTICE_REVIEW_LEVEL_LABELS.item;
+			return item ? refText(item.reference, "named") : PRACTICE_REVIEW_LEVEL_LABELS.item;
 		}
 		case "practice": {
 			return practice ?? PRACTICE_REVIEW_LEVEL_LABELS.practice;
