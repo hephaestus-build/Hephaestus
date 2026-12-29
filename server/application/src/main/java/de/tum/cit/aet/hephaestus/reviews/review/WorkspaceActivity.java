@@ -24,8 +24,9 @@ public class WorkspaceActivity {
     }
 
     @Transactional(readOnly = true)
-    public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
-        var days = runs.runDays(workspaceId, start, end).stream()
+    public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end, boolean hourly) {
+        String unit = hourly ? "hour" : "day";
+        var days = runs.runDays(workspaceId, start, end, unit).stream()
                 .map(row -> new MentoringActivityDTO.RunDay(
                         row.getDay(),
                         row.getOperation(),
@@ -41,7 +42,7 @@ public class WorkspaceActivity {
                 .filter(day -> day.operation().equals("TURN"))
                 .mapToLong(MentoringActivityDTO.RunDay::amount)
                 .sum();
-        var tests = runs.practiceTests(workspaceId, start, end);
+        var tests = runs.practiceTests(workspaceId, start, end, unit);
         return new MentoringActivityDTO(
                 runs.databaseClock(),
                 turns,

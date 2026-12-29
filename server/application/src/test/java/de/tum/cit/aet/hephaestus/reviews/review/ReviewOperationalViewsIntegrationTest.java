@@ -115,6 +115,15 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRejectUnknownIntervalsAndHourlyRequestsThatCoverSeveralUtcDays() {
+        get("/overview" + RANGE + "&bucket=MINUTE").expectStatus().isBadRequest();
+        get("/overview" + RANGE + "&bucket=HOUR").expectStatus().isBadRequest();
+        get("/overview?bucket=HOUR&from=2026-03-10T23:59:00Z&to=2026-03-11T00:01:00Z")
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
     void shouldFilterTheReviewListAndItsTabCountByWorkKind() {
         data.operationalResult(scenario, ResultOutcome.MET, FROM.plusSeconds(1));
 

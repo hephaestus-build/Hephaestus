@@ -5348,6 +5348,18 @@ export const zReviewBucketBreakdown = z.object({
 				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 		)
 		.optional(),
+	resultsByPractice: z
+		.record(
+			z.string(),
+			z.record(
+				z.string(),
+				z
+					.int()
+					.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+					.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+			),
+		)
+		.optional(),
 	reviews: z
 		.record(
 			z.string(),
@@ -5369,7 +5381,7 @@ export const zReviewBucketBreakdown = z.object({
 });
 
 /**
- * One UTC day, week or month of workspace activity.
+ * One UTC hour, day, week or month of workspace activity.
  */
 export const zReviewBucket = z.object({
 	breakdown: zReviewBucketBreakdown.nullable(),
@@ -7423,7 +7435,10 @@ export const zTeamSummary = z.object({
 	privacy: zTeamPrivacy.optional(),
 });
 
-export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
+/**
+ * The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones
+ */
+export const zTimeBucketSize = z.enum(["HOUR", "DAY", "WEEK", "MONTH"]);
 
 /**
  * Counts for one window, including all live results.

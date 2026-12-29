@@ -57,21 +57,22 @@ public class LlmUsageService {
     }
 
     @Transactional(readOnly = true)
-    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory) {
-        var models = usageRepository.periodModels(workspaceId, range.from(), range.to()).stream()
-                .map(row -> new PeriodUsageDTO.Model(
-                        row.getDay(),
-                        row.getOperation(),
-                        row.getFunding(),
-                        row.getModel(),
-                        row.getConfirmedUsd(),
-                        row.getUnmeasured(),
-                        row.getInputTokens(),
-                        row.getOutputTokens(),
-                        row.getCacheReadTokens(),
-                        row.getCacheWriteTokens(),
-                        row.getReasoningTokens()))
-                .toList();
+    public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory, boolean hourly) {
+        var models =
+                usageRepository.periodModels(workspaceId, range.from(), range.to(), hourly ? "hour" : "day").stream()
+                        .map(row -> new PeriodUsageDTO.Model(
+                                row.getDay(),
+                                row.getOperation(),
+                                row.getFunding(),
+                                row.getModel(),
+                                row.getConfirmedUsd(),
+                                row.getUnmeasured(),
+                                row.getInputTokens(),
+                                row.getOutputTokens(),
+                                row.getCacheReadTokens(),
+                                row.getCacheWriteTokens(),
+                                row.getReasoningTokens()))
+                        .toList();
         var totals = models.stream()
                 .collect(Collectors.groupingBy(PeriodUsageDTO.Model::funding, TreeMap::new, Collectors.toList()))
                 .entrySet()

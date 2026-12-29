@@ -118,6 +118,21 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty()
                 .jsonPath("$.active[*].subject")
                 .isEmpty();
+        jdbc.update(
+                "UPDATE agent_run SET created_at='2026-03-10T12:15:00Z' WHERE workspace_id=? AND kind='TURN'",
+                target.getId());
+        client.get()
+                .uri(
+                        "/workspaces/turn-target/overview/mentoring?hourly=true&from=2026-03-10T00:00:00Z&to=2026-03-11T00:00:00Z")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.days[0].day")
+                .isEqualTo("2026-03-10T12:00:00Z")
+                .jsonPath("$.days[0].amount")
+                .isEqualTo(2);
     }
 
     @Test
