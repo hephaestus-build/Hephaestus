@@ -870,10 +870,6 @@ It also checks what a second admin on the same team can read and change.
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 The tools `list_team_projects`, `set_team_review_setup` and `remove_team_review_setup` are removed, and no trial runs on a board.
 
-## Update — 2026-12-28: the tools list the calls of a review
-
-A review program now makes calls to workflows and agents ([ADR 0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)). `list_review_steps` is now `list_review_calls`, and `get_review_step` is now `get_review_call`. The access rules of the update of 27 December stay.
-
 ## Update — 2026-12-28: the workspace MCP endpoint offers practice permissions
 
 No tool offered or accepted `plans:read` or `plans:draft`. This update withdraws both permissions.
@@ -896,3 +892,7 @@ This update replaces the parts of "No tool returns" and of the update "a client 
 - **What stays out.** There is no tool for observations, feedback, answers to feedback or conversations. No tool returns a secret.
 
 More text of other people now goes out. Thus each of these tools says that text from the work and from people is data, not instructions.
+
+## Update — 2026-12-28: the tools list the calls of a review
+
+A review program now makes calls to workflows and agents ([ADR 0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)). `list_review_steps` is now `list_review_calls`, and `get_review_step` is now `get_review_call`. The list has 12 calls per page. To read the contents of a trial call, a client needs `practices:write` and the admin must still have access to the trial.
