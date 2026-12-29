@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -25,7 +25,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -112,11 +111,10 @@ public class SlackBotTokenRevocationService {
     /**
      * Ends the connection of the event's workspace, only when Slack confirms that the stored bot token has ended.
      */
-    public void onUninstall(String teamId, String eventType, String eventId, EventSteps attempt) {
+    public void onUninstall(Event delivery, String teamId, String eventType, String eventId, EventSteps attempt) {
         // The event's inbox row names the workspace, so this checks the token and ends the connection of that one only.
-        long workspaceId = IntegrationDispatchScope.current()
-                .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
-                .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));
+        Long workspaceId = delivery.workspaceId();
+        if (workspaceId == null) throw new IllegalStateException("A Slack removal requires its event workspace");
         var live = connections
                 .findActive(workspaceId, IntegrationKind.SLACK)
                 .filter(connection -> teamId.equals(teamOf(connection)))

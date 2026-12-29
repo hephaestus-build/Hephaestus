@@ -39,7 +39,7 @@ describe("documentOutline", () => {
 		expect(documentOutline("Last updated: 2026-12-04 (section 3).").intro).toBe(
 			"Last updated: 2026-12-04 (section 3).",
 		);
-		expect(documentOutline("Last updated versions appear here.").facts.updated).toBeUndefined();
+		expect(documentOutline("Last updated versions appear here.").updated).toBeUndefined();
 	});
 
 	it("reads no heading inside a code block", () => {
@@ -56,29 +56,12 @@ describe("documentOutline", () => {
 		expect(sections[0]?.markdown).toContain("[a]: https://orbit.example");
 	});
 
-	it("reads the date, the operator and the contact that the document states", () => {
-		const { facts } = documentOutline(
-			"_Last updated: 2026-12-04._\n\nWrite to [us](mailto:other@orbit.example).\n\n## 1. Controller\n\nThe controller is:\n\nOrbit Labs GmbH  \nMusterstraße 1\n\n[privacy@orbit.example](mailto:privacy@orbit.example)\n",
+	it("reads only a date that stands above the first section", () => {
+		expect(documentOutline("# Notice\n\nLast updated: 2026-11-03\n\n## Data\n").updated).toBe(
+			"3 November 2026",
 		);
-		expect(facts).toStrictEqual({
-			updated: "4 December 2026",
-			responsible: "Orbit Labs GmbH",
-			contact: "privacy@orbit.example",
-		});
-	});
-
-	it("prefers the address below a heading about the contact", () => {
-		const { facts } = documentOutline(
-			"## Controller\n\nOrbit Labs GmbH  \nhello@orbit.example\n\n### Privacy contact\n\nWrite to privacy@orbit.example.\n",
-		);
-		expect(facts.contact).toBe("privacy@orbit.example");
-	});
-
-	it("leaves out a fact that the document does not state", () => {
-		expect(documentOutline("Text.\n\n## Data\n\nWe keep it.\n").facts).toStrictEqual({
-			updated: undefined,
-			responsible: undefined,
-			contact: undefined,
-		});
+		expect(
+			documentOutline("Text.\n\n## History\n\nLast updated: 2026-11-03\n").updated,
+		).toBeUndefined();
 	});
 });

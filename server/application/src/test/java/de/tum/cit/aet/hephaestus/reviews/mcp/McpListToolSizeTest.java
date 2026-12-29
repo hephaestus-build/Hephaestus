@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -39,12 +40,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -80,8 +78,26 @@ class McpListToolSizeTest {
                 .mapToObj(index -> ListReviewsTool.row(JSON, summary(practices(PRACTICES))))
                 .toList();
 
-        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
+        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true, List.of())))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAFullPageOfDisputesInTheBudget() {
+        var match = new ReviewSignals.Match(
+                UUID.randomUUID(),
+                AT,
+                "COMPLETE",
+                Long.toString(Long.MAX_VALUE),
+                SLUG,
+                Long.toString(Long.MAX_VALUE),
+                "DONE",
+                "JUDGED",
+                UUID.randomUUID(),
+                "COULD_NOT_DETERMINE",
+                UUID.randomUUID());
+        var page = new ReviewSignals.Page(Collections.nCopies(ListReviewsTool.PAGE_SIZE, match), List.of(), 0, true);
+        assertThat(McpResultSize.bytes(page)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
     @Test
@@ -237,35 +253,46 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfStepsInTheBudgetAndPageThem() {
-        // A path has at most 512 characters and a name 64.
-        var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
-                .mapToObj(index -> new ReviewStepDTO(
+        var rows = IntStream.range(0, ListReviewCallsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
+                        "a".repeat(64),
                         UUID.randomUUID(),
                         Integer.MAX_VALUE,
-                        "p".repeat(512),
-                        "p".repeat(512),
-                        "n".repeat(64),
-                        "l".repeat(80),
                         ReviewStepKind.WORKFLOW,
-                        new ReviewStepPracticeDTO("s".repeat(64), "n".repeat(255)),
-                        ReviewStepView.State.INTERRUPTED,
-                        ReviewStepReason.SOURCE_UNAVAILABLE,
+                        List.of("s".repeat(64)),
+                        "p".repeat(128),
+                        "l".repeat(512),
+                        ReviewStepView.State.STOPPED,
+                        null,
+                        null,
+                        null,
                         AT,
                         AT,
-                        ReviewStepContents.UNAVAILABLE))
+                        AT,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        null,
+                        Integer.MAX_VALUE,
+                        null,
+                        ReviewCallDTO.ContentState.KEPT))
                 .toList();
-        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.HIDDEN, rows);
+        var found = new ReviewCallsDTO(UUID.randomUUID(), ReviewContentState.SHOWN, rows, List.of());
 
-        var first = ListReviewStepsTool.page(found, 0);
-        var last = ListReviewStepsTool.page(found, 1);
+        var first = ListReviewCallsTool.page(found, 0);
+        var last = ListReviewCallsTool.page(found, 1);
 
-        assertThat(first.steps()).hasSize(ListReviewStepsTool.PAGE_SIZE);
+        assertThat(first.calls()).hasSize(ListReviewCallsTool.PAGE_SIZE).allSatisfy(step -> {
+            assertThat(step.practiceSlugs()).containsExactly("s".repeat(64));
+            assertThat(step.label()).isEqualTo("l".repeat(512));
+        });
         assertThat(first.hasMore()).isTrue();
         assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
-        assertThat(last.steps()).hasSize(3);
+        assertThat(last.calls()).hasSize(3);
         assertThat(last.hasMore()).isFalse();
-        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).steps()).isEmpty();
+        assertThat(ListReviewCallsTool.page(found, Integer.MAX_VALUE).calls()).isEmpty();
     }
 
     @Test
@@ -357,7 +384,7 @@ class McpListToolSizeTest {
                 1,
                 status,
                 status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewItemCountsDTO(1, 1, 0, 0, 0),
+                new ReviewItemCountsDTO(1, 1, 0, 0),
                 new ReviewResultCountsDTO(1, 0, 0, 0),
                 PracticeLevel.ITEM);
     }

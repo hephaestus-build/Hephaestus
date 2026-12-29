@@ -9,7 +9,6 @@ import {
 	useLocation,
 	useMatch,
 	useMatches,
-	useMatchRoute,
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
@@ -21,6 +20,7 @@ import {
 	type RefObject,
 	Suspense,
 	useEffect,
+	useEffectEvent,
 	useImperativeHandle,
 	useRef,
 	useState,
@@ -41,10 +41,9 @@ import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
 import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
 import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
-import { SendFeedbackContext } from "@/components/patterns/navigation/shell/send-feedback";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import type { ShellSearch } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
@@ -60,7 +59,6 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
-import { currentEntry } from "@/lib/commands/navigation-entry";
 import { pageOf } from "@/lib/commands/page-view";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { type SettingsView, settingsIn, settingsViewOf } from "@/lib/commands/settings-pages";
@@ -196,7 +194,6 @@ function AppLayout({
 			loadCommandPalette().catch(() => undefined);
 		},
 	};
-	const sendFeedback = () => actions.current?.sendFeedback();
 	let header: ReactNode;
 	if (!isAuthenticated) {
 		header = <PublicHeaderContainer />;
@@ -244,14 +241,15 @@ function AppLayout({
 					{isAuthenticated && (
 						<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
 					)}
-					{isAuthenticated && <SettingsOverlay menuButton={menuButton} />}
+					{/* The settings page is the same dialog on its own. */}
+					{isAuthenticated && !isSettingsRoute(pathname) && (
+						<SettingsOverlay menuButton={menuButton} />
+					)}
 					{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
 					{surface === "standard" ? (
 						<StandardPageSurface className="flex-1">
 							<PageSectionContainer>
-								<SendFeedbackContext value={isAuthenticated ? sendFeedback : undefined}>
-									<Outlet />
-								</SendFeedbackContext>
+								<Outlet />
 							</PageSectionContainer>
 						</StandardPageSurface>
 					) : (
@@ -342,6 +340,11 @@ function SettingsOverlay({ menuButton }: { menuButton: RefObject<HTMLButtonEleme
 	);
 }
 
+/** The settings page, whose address has a section but no `settings` parameter of its own. */
+function isSettingsRoute(pathname: string): boolean {
+	return /^\/settings(?:\/|$)/u.test(pathname);
+}
+
 /** The instance console and a workspace's console: the notice of a restore is for everyone else. */
 function isAdminConsoleRoute(pathname: string): boolean {
 	return /^\/admin(?:\/|$)/u.test(pathname) || /^\/w\/[^/]+\/admin(?:\/|$)/u.test(pathname);
@@ -398,10 +401,13 @@ function showFeedbackUnavailable() {
 }
 
 function ProductFeedbackControls({
+	ready,
 	workspaceSlug,
 	returnFocus,
 	ref,
 }: {
+	/** The workspace is known. Until then a link to the form waits, because the form starts again with the workspace. */
+	ready: boolean;
 	workspaceSlug?: string;
 	returnFocus: RefObject<HTMLElement | null>;
 	/** Help and Search run the same action as the keyboard shortcut. */
@@ -420,6 +426,24 @@ function ProductFeedbackControls({
 					setComposerLoaded(true);
 				};
 	useImperativeHandle(ref, () => openComposer);
+	// An address with `sendFeedback=true` opens the form. The parameter goes away, so a reload does not open it again.
+	const { sendFeedback: asked } = Route.useSearch();
+	const navigate = useNavigate();
+	const answer = useEffectEvent(() => {
+		openComposer();
+		void navigate({
+			to: ".",
+			search: (previous) => ({ ...previous, sendFeedback: undefined }),
+			hash: true,
+			replace: true,
+			resetScroll: false,
+		});
+	});
+	useEffect(() => {
+		if (asked === true && ready) {
+			answer();
+		}
+	}, [asked, ready]);
 	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
 		if (!isInModalDialog(event)) {
 			openComposer();
@@ -453,7 +477,13 @@ function ProductFeedbackControls({
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	validateSearch: (
 		search,
-	): { login?: boolean; chromeWorkspace?: string; settings?: SettingsView } => ({
+	): {
+		login?: boolean;
+		chromeWorkspace?: string;
+		settings?: SettingsView;
+		sendFeedback?: boolean;
+	} => ({
+		sendFeedback: search.sendFeedback === true || undefined,
 		settings: settingsViewOf(search.settings),
 		chromeWorkspace:
 			typeof search.chromeWorkspace === "string" && search.chromeWorkspace.trim().length > 0
@@ -620,7 +650,7 @@ function ShellOverlays({
 	menuButton: RefObject<HTMLButtonElement | null>;
 }) {
 	const { getUserId } = useAuth();
-	const { chromeWorkspaceSlug } = useWorkspaceAccess();
+	const { chromeWorkspaceSlug, isLoading: workspaceLoading } = useActiveWorkspaceSlug();
 	const pageWorkspaceSlug = usePageConversation();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -673,6 +703,7 @@ function ShellOverlays({
 			/>
 			<ProductFeedbackControls
 				key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
+				ready={!workspaceLoading}
 				workspaceSlug={chromeWorkspaceSlug}
 				returnFocus={menuButton}
 				ref={openFeedback}
@@ -772,7 +803,6 @@ function AppSidebarContainer({
 }) {
 	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin } = useAuth();
 	const navigate = useNavigate();
-	const matchRoute = useMatchRoute();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
 	const {
@@ -795,22 +825,23 @@ function AppSidebarContainer({
 	let areaNavigation: ReactNode;
 	if (/^\/admin(?:\/|$)/u.test(pathname)) {
 		areaNavigation = (
-			<AreaNavigation
-				filterLabel="Filter instance administration"
-				groups={instanceGroups(chromeWorkspaceSlug, waitingReports, (entries) =>
-					currentEntry(
-						entries,
-						({ to, params }, fuzzy) =>
-							matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
-					),
-				)}
-			/>
+			<InstanceNavigation workspaceSlug={chromeWorkspaceSlug} waitingReports={waitingReports} />
 		);
 	}
 
 	return (
 		<AppSidebar
-			brand={{ home: homeOf(chromeWorkspaceSlug), search }}
+			brand={{
+				home: homeOf(chromeWorkspaceSlug),
+				environment: environment.deployment.nameBesideProduction !== undefined && (
+					<EnvironmentBadge
+						name={environment.deployment.nameBesideProduction}
+						build={environment.build}
+						isAppAdmin={isAppAdmin}
+					/>
+				),
+				search,
+			}}
 			area={areaNavigation}
 			account={
 				<AccountMenu
@@ -830,13 +861,10 @@ function AppSidebarContainer({
 						getStarted: isMember && (
 							<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="menu" />
 						),
+						build: environment.build,
 						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
 					}}
 					onSendFeedback={() => actions.current?.sendFeedback()}
-					running={{
-						environmentName: environment.deployment.nameBesideProduction,
-						build: environment.build,
-					}}
 					onSignOut={() => {
 						void logout();
 					}}
@@ -908,6 +936,7 @@ function PublicLoginOverlay() {
 	return (
 		<LoginDialog
 			open={Boolean(open) && !isAuthenticated}
+			host={window.location.host}
 			options={providers}
 			onSignIn={(registrationId) => login(registrationId, returnTo)}
 			onDevSignIn={async (username) => devLogin(username, returnTo)}

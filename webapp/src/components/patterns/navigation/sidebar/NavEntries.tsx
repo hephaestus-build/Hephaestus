@@ -32,52 +32,46 @@ export interface NavEntriesProps {
 	mark?: EntryMark;
 }
 
-export function NavEntries({ showLabel = false, ...list }: NavEntriesProps) {
-	return (
-		<SidebarGroup>
-			{showLabel && <SidebarGroupLabel>{list.label}</SidebarGroupLabel>}
-			<NavList {...list} />
-		</SidebarGroup>
-	);
-}
-
-/** The entries alone, for a part of the sidebar with its own spacing. */
-export function NavList({
+export function NavEntries({
 	label,
+	showLabel = false,
 	entries,
 	siblings = entries,
 	mark,
-}: Omit<NavEntriesProps, "showLabel">) {
+}: NavEntriesProps) {
 	const matchRoute = useMatchRoute();
 	const current = currentEntry(
 		siblings,
 		({ to, params }, fuzzy) => matchRoute({ to, params, fuzzy, includeSearch: false }) !== false,
 	);
 	return (
-		<SidebarMenu aria-label={label}>
-			{entries.map(({ id, link }) => {
-				const Icon = pageIcons[id];
-				return (
-					<NavItem
-						key={id}
-						label={entryLabel(id)}
-						icon={Icon && <Icon aria-hidden />}
-						link={link}
-						active={current?.id === id}
-						mark={mark?.id === id ? mark : undefined}
-						agentConfirm={
-							id === "ask-hephaestus"
-								? "Opens your conversation with Hephaestus and marks its answers read."
-								: undefined
-						}
-					/>
-				);
-			})}
-		</SidebarMenu>
+		<SidebarGroup>
+			{showLabel && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
+			<SidebarMenu aria-label={label}>
+				{entries.map(({ id, link }) => {
+					const Icon = pageIcons[id];
+					return (
+						<NavItem
+							key={id}
+							label={entryLabel(id)}
+							icon={Icon && <Icon aria-hidden />}
+							link={link}
+							active={current?.id === id}
+							mark={mark?.id === id ? mark : undefined}
+							agentConfirm={
+								id === "ask-hephaestus"
+									? "Opens your conversation with Hephaestus and marks its answers read."
+									: undefined
+							}
+						/>
+					);
+				})}
+			</SidebarMenu>
+		</SidebarGroup>
 	);
 }
 
-export interface NavItemProps {
+interface NavItemProps {
 	label: string;
 	icon: ReactNode;
 	link: LinkOptions;
@@ -87,8 +81,7 @@ export interface NavItemProps {
 	agentConfirm?: string;
 }
 
-/** One row of the sidebar: the workspace's entries and those of a second sidebar look the same. */
-export function NavItem({ label, icon, link, active, mark, agentConfirm }: NavItemProps) {
+function NavItem({ label, icon, link, active, mark, agentConfirm }: NavItemProps) {
 	const fullName = mark ? `${label}, ${mark.label}` : label;
 	return (
 		<SidebarMenuItem>

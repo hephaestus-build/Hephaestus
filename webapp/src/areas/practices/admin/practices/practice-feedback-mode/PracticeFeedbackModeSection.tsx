@@ -21,6 +21,7 @@ import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -325,7 +326,7 @@ export function PracticeFeedbackModeSection({
 			)}
 			{tree.status === "ready" && (
 				<>
-					<div className="sticky top-0 z-20 space-y-3 border-b bg-background/95 py-3 ps-(--navigation-button-inset,0px) backdrop-blur supports-backdrop-filter:bg-background/80">
+					<StickyBar className="z-20 space-y-3">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<FeedbackModeSummary
 								counts={feedbackModeCounts(tree.rollup)}
@@ -353,7 +354,7 @@ export function PracticeFeedbackModeSection({
 							}}
 							onClear={() => setSelected(new Set())}
 						/>
-					</div>
+					</StickyBar>
 
 					{buckets.length === 0 ? (
 						<EmptyState
@@ -365,7 +366,11 @@ export function PracticeFeedbackModeSection({
 							}
 						/>
 					) : (
-						<Accordion value={openValue} onValueChange={setOpenGroups} className="space-y-2">
+						<Accordion
+							value={openValue}
+							onValueChange={setOpenGroups}
+							className="space-y-2 [&_:focus]:scroll-mt-28"
+						>
 							{buckets.map((bucket) => (
 								<GroupSection
 									key={bucket.key}

@@ -141,7 +141,7 @@ class ReviewToolsContentStateTest {
                 s.audience(),
                 s.coverage(),
                 s.change(),
-                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),
+                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
                 List.of());
     }
 }

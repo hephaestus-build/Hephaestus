@@ -39,9 +39,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -66,7 +65,7 @@ class ScanBudgetTest extends BaseUnitTest {
             policy,
             admission,
             monthly,
-            new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)));
+            new PracticeReviewProperties(5, null, 12, 16000));
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
     private final ScanExecutionSnapshot scan = scanFor(assignment);
 
@@ -83,7 +82,6 @@ class ScanBudgetTest extends BaseUnitTest {
                 Set.of(selected.id().practiceId()),
                 2,
                 0,
-                0,
                 0);
     }
 
@@ -94,7 +92,7 @@ class ScanBudgetTest extends BaseUnitTest {
                         assignment.id().reviewId(), 41, assignment.id().itemId()),
                 assignment.item(),
                 assignment.version(),
-                null,
+                List.of(),
                 "program",
                 new PinnedPractice(
                         41,

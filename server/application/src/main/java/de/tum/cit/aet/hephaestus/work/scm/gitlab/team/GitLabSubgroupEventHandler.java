@@ -4,13 +4,13 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.dto.GitLabSubgroupEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventHandling;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import java.util.Objects;
 import java.util.Optional;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabSubgroupEventHandler extends WorkEventHandling<GitLabSubgroupEventDTO> {
+public class GitLabSubgroupEventHandler extends GitLabEventHandling<GitLabSubgroupEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSubgroupEventHandler.class);
 
@@ -77,7 +77,7 @@ public class GitLabSubgroupEventHandler extends WorkEventHandling<GitLabSubgroup
                 event.groupId(),
                 event.parentGroupId());
 
-        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
+        Optional<GitLabEventPreparation.AdmittedRoute> route = GitLabEventPreparation.current();
         if (route.isEmpty()) {
             log.warn("Skipped subgroup event: reason=noAdmittedRoute, groupId={}", event.groupId());
             return;
@@ -92,9 +92,9 @@ public class GitLabSubgroupEventHandler extends WorkEventHandling<GitLabSubgroup
      * it is gone, so a deleted subgroup's team stays until the next full team sync, which removes teams GitLab no longer
      * lists.
      */
-    private void applyReportedGroup(GitLabEventInterceptor.AdmittedRoute route, long groupId) {
+    private void applyReportedGroup(GitLabEventPreparation.AdmittedRoute route, long groupId) {
         GitLabDescendantGroupResponse reported =
-                GitLabEventInterceptor.reportedGroup().orElse(null);
+                GitLabEventPreparation.reportedGroup().orElse(null);
         if (reported == null
                 || groupId == route.groupId()
                 || !route.contains(reported.fullPath())

@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -239,9 +239,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
             Map.entry(
-                    W + "/my-reviews/{reviewId}/steps",
+                    W + "/my-reviews/{reviewId}/calls",
                     "The names, states and times of the steps of the person's own review, without contents"
                             + " (ReviewStepsReadIntegrationTest)."),
+            Map.entry(
+                    W + "/my-reviews/{reviewId}/calls/{callId}",
+                    "Only the person can open their own Practice page call. A board review has no Practice page call."),
             Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
@@ -848,7 +851,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             String boardKey) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES =
-                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "stepId");
+                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "callId");
 
         /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
         static final Map<String, String> SAMPLE = sample();
@@ -862,11 +865,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "resultId",
                     "problemId",
                     "feedbackId",
+                    "callId",
                     "boardKey",
                     "trialId",
                     "pairingId",
                     "versionId",
-                    "stepId",
                     "comparisonId")) sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("url", "https://github.com/owner/standing/pull/1");
@@ -973,7 +976,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
-                "stepId", step(twinResult, "read", PERSONAL),
+                "callId", step(twinResult, "read", PERSONAL),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
@@ -1027,7 +1030,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
         shared.put("itemId", Long.toString(review.itemId()));
-        shared.put("stepId", step(review.resultId(), "read-board", BOARD));
+        shared.put("callId", step(review.resultId(), "read-board", BOARD));
         shared.put("comparisonId", UUID.randomUUID().toString());
         shared.put("url", workUrl);
         shared.put("versionId", review.versionId().toString());
@@ -1055,8 +1058,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         basis.getWorkspaceId(),
                         data.job(basis),
                         path,
-                        ReviewStepStatus.SUCCEEDED,
-                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                        ReviewStepView.State.SUCCEEDED,
+                        "{\"label\":\"%s\",\"answer\":\"%s\"}".formatted(marker, marker))
                 .toString();
     }
 
@@ -1174,7 +1177,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         ProcessingStatus.PENDING,
                         Instant.now(),
                         Instant.now(),
-                        null,
                         null,
                         null,
                         "canary-standing")))))

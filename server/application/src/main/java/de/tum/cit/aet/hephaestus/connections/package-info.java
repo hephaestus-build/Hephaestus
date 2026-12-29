@@ -31,8 +31,8 @@
             "workspaces::authority-spi",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::dto",
-            "workspaces::events",
             "workspaces::spi",
             "workspaces::validation",
         })

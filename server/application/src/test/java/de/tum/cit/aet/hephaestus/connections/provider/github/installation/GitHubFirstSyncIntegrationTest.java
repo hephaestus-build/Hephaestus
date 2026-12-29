@@ -29,12 +29,20 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService;
+import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -44,26 +52,28 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -74,6 +84,17 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** Every way to a source connection starts exactly one sync of the workspace. */
+@MockitoBean(
+        types = {
+            GitHubDataSyncService.class,
+            GitHubDeletionSweepService.class,
+            GitHubHeadCheckRunsReread.class,
+            GitHubIssueDependencySyncService.class,
+            GitHubIssueTypeSyncService.class,
+            GitHubSubIssueSyncService.class,
+            GitHubTeamSyncService.class,
+            GitLabInitializationService.class
+        })
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
@@ -81,26 +102,20 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
     private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
-    /** One thread, so a second request leaves a second job. Two threads could let the job lock hide it. */
     @TestBean(name = "monitoringExecutor")
-    private @Nullable ThreadPoolTaskExecutor monitoringExecutor;
+    private AsyncTaskExecutor monitoringExecutor;
 
-    static ThreadPoolTaskExecutor monitoringExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(1);
-        executor.setMaxPoolSize(1);
-        executor.setThreadNamePrefix("test-monitoring-");
-        executor.initialize();
-        return executor;
+    static AsyncTaskExecutor monitoringExecutor() {
+        return new TaskExecutorAdapter(new SyncTaskExecutor());
     }
 
     @MockitoSpyBean
     private GitHubAppTokenService appTokens;
 
-    @MockitoBean
+    @Autowired
     private GitHubDataSyncService dataSync;
 
-    @MockitoBean
+    @Autowired
     private GitLabInitializationService gitLabInitialization;
 
     @Autowired
@@ -141,6 +156,12 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private FailedEventPublications failedPublications;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private RecordedConnections recordedConnections;
@@ -291,8 +312,39 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         lifecycle.resumeWorkspace(slug);
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertJobs(connected(), INITIAL, INITIAL);
+        verify(dataSync, times(2)).syncAllRepositories(eq(connected()), any());
         assertThat(monitored()).containsExactly(login + "/website");
+    }
+
+    @Test
+    void shouldRequestTheRosterAfterAWaitingBackfillOnResume() throws Exception {
+        event("created", false);
+        long id = connected();
+        String slug = workspaces.findById(id).orElseThrow().getWorkspaceSlug();
+        jdbc.update("""
+                INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source, status, created_at, cancel_requested)
+                SELECT workspace_id, connection_id, kind, 'BACKFILL', 'MANUAL', 'PENDING', now(), false
+                FROM sync_job WHERE workspace_id = ?
+                """, id);
+        lifecycle.suspendWorkspace(slug);
+        lifecycle.resumeWorkspace(slug);
+        assertJobs(id, INITIAL, "BACKFILL");
+
+        jdbc.update(
+                "UPDATE sync_job SET status = 'SUCCEEDED', finished_at = now() WHERE workspace_id = ? AND type = 'BACKFILL'",
+                id);
+        var retry = ResubmissionOptions.defaults().withMinAge(Duration.ZERO);
+        try (var _ = RunningMigration.start(dataSource)) {
+            DuePublications.age(jdbc, WorkspaceResumedEvent.class);
+            failedPublications.resubmit(retry);
+            assertJobs(id, INITIAL, "BACKFILL");
+        }
+        DuePublications.age(jdbc, WorkspaceResumedEvent.class);
+        failedPublications.resubmit(retry);
+
+        assertJobs(id, INITIAL, "BACKFILL", INITIAL);
+        verify(dataSync, times(2)).syncAllRepositories(eq(id), any());
     }
 
     /** The resume makes the workspace active, but its sync cannot start before GitHub ends the suspension. */
@@ -322,13 +374,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldReconcileOnceWhenTheServerStartsWithAnActiveConnection() throws Exception {
+    void shouldNotStartAnotherSyncWhenTheServerStartsWithAnActiveConnection() throws Exception {
         event("created", false);
         assertJobs(connected(), INITIAL);
 
         startServer();
 
-        assertJobs(connected(), INITIAL, "RECONCILIATION");
+        assertJobs(connected(), INITIAL);
     }
 
     /** GitHub ended the suspension while no server ran. The end of the pause has its own sync, so the start adds none. */
@@ -490,8 +542,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void startServer(WorkspaceProvisioningHook... hooks) {
-        new WorkspaceStartupListener(activation, new TaskExecutorAdapter(new SyncTaskExecutor()), List.of(hooks))
-                .onApplicationReady();
+        new WorkspaceStartupListener(activation, monitoringExecutor, List.of(hooks)).onApplicationReady();
     }
 
     /** GitHub lists the one installation. */
@@ -511,9 +562,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
     }
 
-    /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */
-    private void assertJobs(long workspaceId, String... types) throws Exception {
-        Objects.requireNonNull(monitoringExecutor).submit(() -> {}).get(30, TimeUnit.SECONDS);
+    /** The shared test executor runs the requested syncs inline. */
+    private void assertJobs(long workspaceId, String... types) {
         assertThat(jdbc.queryForList(
                         "SELECT type FROM sync_job WHERE workspace_id = ? ORDER BY id", String.class, workspaceId))
                 .containsExactly(types);

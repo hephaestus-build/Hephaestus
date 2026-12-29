@@ -39,7 +39,7 @@ The [operator guide](/admin/instance-admin) owns console tasks.
 This page owns authorization, routing, and persistence implementation.
 
 The admin area has a **sidebar of its own** (the `area` prop of `AppSidebar`).
-It has its own "Back to app" header, with no workspace switcher, as in the GitLab/Grafana "admin area" pattern.
+Its header names the area and leads back to the app. It has no workspace switcher.
 The account menu at the foot of the sidebar, which each signed-in page has, holds an `app_admin`-gated **"Instance administration"** entry.
 Thus, a newly bootstrapped admin with **zero workspaces** can reach it.
 
@@ -120,9 +120,9 @@ The rule also covers `WORKSPACE_LLM_CONNECTION`, `WORKSPACE_TOKEN` and mutations
 
 | Action | Refusal on the auth trail |
 | --- | --- |
-| Create a workspace with a token | `WORKSPACE_CREATION_WITH_TOKEN` |
+| Create a workspace with a token or without Git | `WORKSPACE_CREATION_WITH_TOKEN` |
 | Connect or reconnect with a token or an Outline API key | `WORKSPACE_TOKEN_CONNECTION` |
-| Replace a token or an Outline API key | `WORKSPACE_TOKEN_REPLACEMENT` |
+| Replace a token or an Outline API key, or create or replace an invitation link | `WORKSPACE_TOKEN_REPLACEMENT` |
 
 The connection handler declares `INLINE_CREDENTIAL`.
 The interceptor asks for a recent sign-in when the request supplies a token or key.
@@ -216,27 +216,26 @@ audit trails say so.
 
 `WorkspaceContextFilter` makes this decision once per request.
 A route that refuses elevation answers first, as [Workspace context](./workspace-context.mdx#authorization) describes, and records nothing.
-For a non-member, it records the workspace in `WorkspaceElevationContext`, a request-local `ThreadLocal`.
+For a non-member, it records the workspace in `workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
 The same `finally` clears it and the workspace context.
 It is deliberately not inheritable, so a background executor task starts unelevated.
-Downstream code reads the flag from this context, not an argument.
 
 The owner appointment route also records the workspace in this context, for an instance admin who is a member too.
 Only instance-admin authority makes that change.
 
-`ConfigAuditActor` explains the actor-attribution reason: a producer can neither forget the flag nor assert one it did not earn.
+When Accounts writes a row for a workspace, it asks Workspaces through `ElevatedAccess` whether the request reached that workspace by elevation.
+A producer cannot omit the flag or claim elevation it did not earn.
 
 - `auth_event` gains a **`WORKSPACE_ELEVATION`** row.
   It marks an access *window*, not a request.
-  `WorkspaceElevationAuditAdapter` de-duplicates per `(account, workspace)` for 15 minutes in a bounded per-process cache.
+  `WorkspaceElevationRecorder` de-duplicates per `(account, workspace)` for 15 minutes in a bounded per-process cache.
   Thus, workspace reads do not obscure the role-change events that the viewer exists to show.
-  The adapter claims the cache only after it writes the row.
+  The recorder adds the window to the cache only after it writes the row.
   Eviction or a second replica can add a duplicate marker.
   An extra window marker is harmless, but a lost marker is not.
 - `config_audit_event` gains **`elevated_via_instance_admin`** per row, resolved for that row's own `workspaceId`.
   Thus, an instance-scoped change with no workspace never gets the wrong tag.
-  The adapter does not de-duplicate configuration changes.
-  Each carries its own bit.
+  Each configuration change carries its own flag.
 
 Both admin consoles surface it, and `GET /admin/audit/export` carries it alongside the viewed-user identifier in CSV exports.
 

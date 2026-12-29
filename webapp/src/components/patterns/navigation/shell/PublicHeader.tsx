@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 
 import { cn } from "cn";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { Button } from "@/components/ui/button";
 import { FOCUS_RING } from "@/components/ui/focus";
 import type { Session } from "@/runtime/auth/AuthContext";
@@ -24,8 +23,8 @@ export function PublicHeader({
 	onRetrySession,
 }: PublicHeaderProps) {
 	return (
-		<header className={PAGE_GUTTERS}>
-			<div className="mx-auto flex h-16 max-w-6xl items-center gap-2">
+		<header>
+			<div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
 				<Link
 					to="/"
 					preload={session === "unchecked" ? false : undefined}

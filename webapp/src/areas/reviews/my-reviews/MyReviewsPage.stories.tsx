@@ -1,7 +1,12 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
-import { reviewSteps } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
+import {
+	callDetails,
+	callJournal,
+	reviewCall,
+	reviewCalls,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { MyReviewsPage } from "./MyReviewsPage";
 
@@ -73,8 +78,8 @@ export const Running = meta.story({
 		await expect(canvas.queryByText("Met")).not.toBeInTheDocument();
 	},
 });
-/** The steps come one after the other while the review runs. */
-export const RunningWithSteps = meta.story({
+/** The page lists calls while the review is still running. */
+export const RunningWithCalls = meta.story({
 	args: {
 		detail: {
 			status: "ready",
@@ -95,12 +100,28 @@ export const RunningWithSteps = meta.story({
 				},
 			},
 		},
-		steps: { status: "ready", steps: reviewSteps },
+		calls: {
+			status: "ready",
+			journal: callJournal(
+				trace.review.id,
+				reviewCalls.map((call) => ({
+					...call,
+					contentState: "HIDDEN",
+					modelName: null,
+					attempt: null,
+					modelCalls: null,
+					inputTokens: null,
+					cachedTokens: null,
+					outputTokens: null,
+					refusedAnswers: null,
+				})),
+			),
+		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Steps" })).toBeVisible();
-		await expect(canvas.getByRole("list", { name: "Steps" })).toHaveTextContent(
-			/read-linked-issue/u,
+		await expect(await canvas.findByRole("heading", { name: "Review calls" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Review calls" })).toHaveTextContent(
+			/Check issue link/u,
 		);
 	},
 });
@@ -196,5 +217,56 @@ export const RequestStatus = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The review is running.")).toBeVisible();
 		await expect(canvas.queryByText(/Observations appear/u)).not.toBeInTheDocument();
+	},
+});
+
+export const FeedbackWritingFailed = meta.story({
+	args: {
+		detail: {
+			status: "ready",
+			data: { ...trace, live: { ...trace.live, feedbackWriting: "FAILED" } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No feedback was written for this review.")).toBeVisible();
+	},
+});
+
+export const PersonalFeedbackFailed = meta.story({
+	args: {
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				review: {
+					...trace.review,
+					feedbackAfterReview: { work: "FEEDBACK", personal: "NOT_WRITTEN" },
+				},
+				live: { ...trace.live, feedbackWriting: "FAILED" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus could not write your personal feedback."),
+		).toBeVisible();
+	},
+});
+
+const privateCall = reviewCall("Write practice page feedback");
+export const OwnFeedbackCall = meta.story({
+	args: {
+		calls: { status: "ready", journal: callJournal(trace.review.id, [privateCall]) },
+		callDetail: {
+			selected: privateCall.id,
+			onSelect: fn(),
+			state: { status: "ready", call: callDetails(privateCall) },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("button", { name: "Call details for Write practice page feedback" }),
+		).toBeVisible();
 	},
 });

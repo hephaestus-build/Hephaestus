@@ -145,6 +145,7 @@ function loginProvider(registrationId: string, displayName: string, enabled: boo
 		registrationId,
 		displayName,
 		type: "oidc",
+		use: "SIGN_IN",
 		baseUrl: `https://${registrationId}.example.test`,
 		redirectUri: `https://app.example.test/login/oauth2/code/${registrationId}`,
 		scopes: "openid profile",
@@ -376,7 +377,13 @@ export const accountHandlers = [
 	http.get("*/user/identities", () =>
 		HttpResponse.json([
 			...linkedIdentities,
-			{ id: 3, providerType: "SLACK", subject: "U0OCTO", displayName: "Octo in Slack" },
+			{
+				id: 3,
+				providerType: "SLACK",
+				use: "LINK_ONLY",
+				subject: "U0OCTO",
+				displayName: "Octo in Slack",
+			},
 		] satisfies Wire<IdentityView>[]),
 	),
 	http.get(`*/mcp/oauth/requests/${MCP_REQUEST}`, () =>
@@ -754,6 +761,9 @@ export function workspaceHandlers() {
 					availability: "AVAILABLE",
 				},
 			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: false }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),

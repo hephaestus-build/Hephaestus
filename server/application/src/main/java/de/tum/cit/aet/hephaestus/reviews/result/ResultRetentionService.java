@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -39,6 +40,7 @@ public class ResultRetentionService {
     private final ReviewRepository reviews;
     private final ResultRepository results;
     private final FeedbackErasure erasure;
+    private final PrivateFeedbackCalls privateCalls;
     private final ScanReportService reports;
     private final ScanReportRepository reportRows;
     private final FeedbackRetentionProperties retention;
@@ -97,6 +99,7 @@ public class ResultRetentionService {
                     throw new IllegalStateException("The retained result is missing.");
                 reports.eraseResultReferences(workspaceId, ids);
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
+                privateCalls.clearEarlierResults(workspaceId, deleted);
                 return results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
             });
         } while (erased != null && erased == RESULT_BATCH);

@@ -1,6 +1,5 @@
 import { KeyRound, Plus } from "lucide-react";
 import type { LoadState } from "@/lib/panel-state";
-import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import {
@@ -68,10 +67,6 @@ interface LoginProvidersTableProps {
 
 const SKELETON_COLUMNS = ["w-40", "w-20", "w-60", "w-9", null];
 
-function connectsOnly(provider: LoginProviderView) {
-	return LINK_ONLY_PROVIDER_TYPES.has(provider.type);
-}
-
 /** Copy the redirect URI when you register a provider. Before disabling or deleting it, check how many accounts would lose their only sign-in method. */
 export function LoginProvidersTable({
 	providers,
@@ -94,7 +89,8 @@ export function LoginProvidersTable({
 	const disabling = confirming?.removal === "disable" ? target : undefined;
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
-	const showAccounts = target !== undefined && !connectsOnly(target);
+	// If the server omits the use, still check which accounts would lose access.
+	const showAccounts = target !== undefined && target.use !== "LINK_ONLY";
 	const accountsPending = showAccounts && dependentAccounts.status === "loading";
 	const isDeletePending = deleting !== undefined && pending.changes.has(deleting.registrationId);
 
@@ -169,7 +165,7 @@ export function LoginProvidersTable({
 										<Badge variant="secondary">
 											{getProviderLabel(provider.type, "Another provider")}
 										</Badge>
-										{connectsOnly(provider) && (
+										{provider.use === "LINK_ONLY" && (
 											<div className="mt-1 text-xs text-muted-foreground">Connect only</div>
 										)}
 									</TableCell>
@@ -198,9 +194,9 @@ export function LoginProvidersTable({
 
 												aria-label={provider.displayName}
 												data-agent-confirm={
-													connectsOnly(provider)
-														? `Turns new account connections with ${provider.displayName} on or off for everyone.`
-														: `Turns sign-in with ${provider.displayName} on or off for everyone.`
+													provider.use === "SIGN_IN"
+														? `Turns sign-in with ${provider.displayName} on or off for everyone.`
+														: `Turns new account connections with ${provider.displayName} on or off for everyone.`
 												}
 												// The switch shows the saved value, so it refuses the change and asks for it instead.
 												onCheckedChange={(checked, details) => {
@@ -242,9 +238,9 @@ export function LoginProvidersTable({
 				subject={disabling ?? null}
 				title={(provider) => `Disable provider “${provider.displayName}”?`}
 				description={(provider) =>
-					connectsOnly(provider)
-						? "People cannot connect new accounts until you enable this provider again. Existing accounts stay connected."
-						: "People cannot sign in or connect accounts with this provider until you enable it again. Existing accounts stay connected."
+					provider.use === "SIGN_IN"
+						? "People cannot sign in or connect accounts with this provider until you enable it again. Existing accounts stay connected."
+						: "People cannot connect new accounts until you enable this provider again. Existing accounts stay connected."
 				}
 				details={
 					showAccounts
@@ -272,9 +268,9 @@ export function LoginProvidersTable({
 							Delete provider “{deleting?.displayName}”?
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							{deleting && connectsOnly(deleting)
-								? "People can no longer connect accounts with this provider."
-								: "People who sign in with this provider will need another way to sign in."}{" "}
+							{deleting?.use === "SIGN_IN"
+								? "People who sign in with this provider will need another way to sign in."
+								: "People can no longer connect accounts with this provider."}{" "}
 							No accounts are deleted. If the server configuration still lists the provider,
 							restarting the server can add and enable it again. To keep it off, disable it instead.
 						</AlertDialogDescription>

@@ -12,7 +12,7 @@ import { CreateWorkspacePage } from "./CreateWorkspacePage";
  */
 const meta = preview.meta({
 	component: CreateWorkspacePage,
-	args: { state: { status: "ready", providers: ["github", "gitlab"] } },
+	args: { onCreate: fn(), state: { status: "ready", providers: ["github", "gitlab"] } },
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
 	tags: ["page"],
@@ -21,13 +21,15 @@ const meta = preview.meta({
 /** Both providers. Each link is named by the text on its card, the provider first. */
 export const GitHubAndGitLab = meta.story({
 	play: async ({ canvas }) => {
-		const gitlab = canvas.getByRole("link", { name: /^GitLab Connect with an access token/u });
+		const gitlab = canvas.getByRole("link", {
+			name: /^Start with GitLab Connect with an access token/u,
+		});
 		await expect(gitlab).toHaveAttribute("href", "/workspaces/new/gitlab");
 		await expect(gitlab).toHaveAccessibleName(
-			"GitLab Connect with an access token and select a group to monitor.",
+			"Start with GitLab Connect with an access token and select a group to monitor.",
 		);
 		await expect(
-			canvas.getByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+			canvas.getByRole("link", { name: /^Start with GitHub Install the Hephaestus GitHub App/u }),
 		).toHaveAttribute("href", "/workspaces/new/github");
 	},
 });
@@ -37,10 +39,10 @@ export const GitLabOnly = meta.story({
 	args: { state: { status: "ready", providers: ["gitlab"] } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: /^GitLab Connect with an access token/u }),
+			canvas.getByRole("link", { name: /^Start with GitLab Connect with an access token/u }),
 		).toBeVisible();
 		await expect(
-			canvas.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+			canvas.queryByRole("link", { name: /^Start with GitHub Install the Hephaestus GitHub App/u }),
 		).toBeNull();
 	},
 });
@@ -50,9 +52,7 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const NoProviders = meta.story({
 	args: { state: { status: "ready", providers: [] } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("No providers are available. Contact an instance admin."),
-		).toBeVisible();
+		await expect(canvas.getByText("Start without code")).toBeVisible();
 	},
 });
 
@@ -90,3 +90,17 @@ export const OnAPhone = meta.story({
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
+
+export const WithoutCode = meta.story({
+	args: { state: { status: "ready", providers: [] } },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Start without code/u }));
+		await userEvent.type(canvas.getByRole("textbox", { name: /Display name/u }), "Design studio");
+		await expect(canvas.getByRole("textbox", { name: /Short name/u })).toHaveValue("design-studio");
+		await userEvent.click(canvas.getByRole("button", { name: "Create workspace" }));
+		await expect(args.onCreate).toHaveBeenCalledWith({
+			displayName: "Design studio",
+			workspaceSlug: "design-studio",
+		});
+	},
+});

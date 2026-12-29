@@ -1,13 +1,7 @@
-import {
-	BotIcon,
-	ClipboardListIcon,
-	ClockIcon,
-	type LucideIcon,
-	SendIcon,
-	ZapIcon,
-} from "lucide-react";
+import { ClipboardListIcon, ClockIcon, type LucideIcon, SendIcon, ZapIcon } from "lucide-react";
 
 import { cn } from "cn";
+import { AgentIcon } from "@/components/icons/concept-icons";
 import { type BadgeVariant, statusToneClass } from "@/components/patterns/status/status-def";
 
 import {
@@ -21,8 +15,8 @@ export const SPAN_ICONS: Record<TraceSpanKind, LucideIcon> = {
 	asked: ZapIcon,
 	queue: ClockIcon,
 	preparation: ClipboardListIcon,
-	execution: BotIcon,
-	run: BotIcon,
+	execution: AgentIcon,
+	run: AgentIcon,
 	delivery: SendIcon,
 };
 

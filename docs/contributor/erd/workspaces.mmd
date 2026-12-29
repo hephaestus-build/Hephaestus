@@ -44,17 +44,11 @@ erDiagram
         BIGINT version "NOT NULL"
     }
 
-    ReviewScopeRepository {
-        BIGINT workspace_id PK,FK
-        BIGINT repository_monitor_id PK,FK
-        JSONB base_branches "NOT NULL"
-    }
-
     Workspace {
         BIGINT id PK
-        VARCHAR(120) account_login "NOT NULL"
+        VARCHAR(120) account_login
         BIGINT organization_id FK,UK
-        VARCHAR(10) account_type "NOT NULL"
+        VARCHAR(10) account_type
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(120) display_name "NOT NULL"
         VARCHAR(64) slug UK "NOT NULL"
@@ -82,6 +76,13 @@ erDiagram
         TIMESTAMPTZ deletion_requested_at
     }
 
+    WorkspaceJoinLink {
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
+    }
+
     WorkspaceOnboardingSetting {
         BIGINT workspace_id PK,FK
         BOOLEAN enabled "NOT NULL"
@@ -103,12 +104,12 @@ erDiagram
 
     Account["Account · Accounts"]
     Organization["Organization · Work"]
-    RepositoryToMonitor["RepositoryToMonitor · Work"]
 
     %% Relationships
     %% One-to-One relationships
     Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
+    Workspace ||--|| WorkspaceJoinLink : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
     %% One-to-Many relationships
@@ -116,10 +117,6 @@ erDiagram
     Account ||--o{ Membership : belongs_to
     Workspace ||--o{ Membership : belongs_to
     Workspace ||--o{ WorkspaceSlugHistory : has
-
-    %% Many-to-Many relationships
-    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
-    Workspace }o--o{ ReviewScopeRepository : reviewed
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -129,5 +126,4 @@ erDiagram
 
     class Account referenceEntity
     class Organization referenceEntity
-    class RepositoryToMonitor referenceEntity
     class Workspace primaryEntity

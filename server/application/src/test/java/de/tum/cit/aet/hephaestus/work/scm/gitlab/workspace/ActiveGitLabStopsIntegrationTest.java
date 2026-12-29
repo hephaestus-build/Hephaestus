@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,7 +107,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         connect.withToken(
                 workspace.getId(),
                 new GitLabConfig(server, 42L, null),
-                workspace.getAccountLogin(),
+                Objects.requireNonNull(workspace.getAccountLogin()),
                 "synthetic-first",
                 UUID.randomUUID().toString());
 

@@ -17,11 +17,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -50,10 +52,12 @@ final class PlainCode {
                     LocalDate.class,
                     ZoneId.class,
                     UUID.class,
+                    Collection.class,
                     List.class,
                     Set.class,
                     Map.class,
-                    Optional.class)
+                    Optional.class,
+                    BooleanSupplier.class)
             .map(Class::getName)
             .collect(Collectors.toSet());
 

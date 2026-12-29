@@ -151,7 +151,12 @@ describe("the settings over a page", () => {
 			http.get("*/identity-providers", () =>
 				HttpResponse.json([
 					...identityProviders,
-					{ registrationId: "slack", displayName: "Slack", providerType: "SLACK" },
+					{
+						registrationId: "slack",
+						displayName: "Slack",
+						providerType: "SLACK",
+						use: "LINK_ONLY",
+					},
 				]),
 			),
 		);
@@ -263,6 +268,24 @@ describe("the settings on their own", () => {
 		openPage(path);
 		await section(name);
 		await waitFor(() => expect(shownAddress()).toBe(address));
+	});
+
+	it("opens one dialog when the address asks for the settings twice", async () => {
+		openPage("/settings/security?settings=privacy");
+		await section("Security");
+		expect(screen.getAllByRole("dialog")).toHaveLength(1);
+	});
+
+	it("opens over the member's page from a link to the start page", async () => {
+		server.use(
+			// What the page below shows is not the subject.
+			http.get("*/workspaces/acme/activity/*", () => new HttpResponse(null, { status: 404 })),
+			http.get("*/workspaces/acme/activity/me/*", () => new HttpResponse(null, { status: 404 })),
+			http.get("*/workspaces/acme/conversation", () => new HttpResponse(null, { status: 404 })),
+		);
+		const router = openPage("/?settings=privacy");
+		await section("Privacy");
+		expect(router.state.location.pathname).toBe("/w/acme/work");
 	});
 
 	it("closes to the start page, because no page is open below", async () => {

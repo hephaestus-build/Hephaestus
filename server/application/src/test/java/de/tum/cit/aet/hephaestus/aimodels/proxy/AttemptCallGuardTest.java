@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -53,13 +52,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -96,19 +93,10 @@ class AttemptCallGuardTest extends BaseUnitTest {
     private final JsonMapper mapper = new JsonMapper();
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ReviewSnapshot scan;
-    private static final PracticeReviewProperties PRACTICE_REVIEW =
-            new PracticeReviewProperties(5, null, 36, 48_000, 342_000, Duration.ofMinutes(10));
     private final AttemptCallGuard guard = new AttemptCallGuard(
             CallOwnerFixtures.owners(
                     ReviewCallFixtures.limits(
-                            jobs,
-                            runs,
-                            reviews,
-                            budget,
-                            new GatewayLimits(10000, 120, 1000),
-                            PRACTICE_REVIEW,
-                            usage,
-                            leaseRow),
+                            jobs, runs, reviews, budget, new GatewayLimits(10000, 120, 1000), usage, leaseRow),
                     MentorCallFixtures.calls(
                             mentorCalls,
                             mock(MentorDispatchFence.class),
@@ -269,7 +257,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     /** A call that names no practice. */
     private Optional<AttemptCallLimits.Hold> acquire(ProxyRouting route, byte[] body) {
-        return guard.acquire(route, body, null);
+        return guard.acquire(route, body);
     }
 
     private void refused(String json) {
@@ -378,31 +366,8 @@ class AttemptCallGuardTest extends BaseUnitTest {
                         scan.origin(),
                         scan.rolloutRevision(),
                         scan.practices(),
-                        scan.invocations(),
                         scan.eventId(),
                         scan.evidenceExpiresAt())));
-    }
-
-    @Test
-    void shouldRefuseOnlyTheCallThatNamesAPracticeWithoutAModel() {
-        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
-        var practice = scan.practices().getFirst();
-        ordinaryReview();
-        assertThat(guard.acquire(route(), body, practice.practiceId()))
-                .as("its method has the review model")
-                .containsSame(AttemptCallLimits.Hold.NONE);
-
-        practices(withoutModel(practice, practice.practiceId()));
-        ordinaryReview();
-
-        assertThatThrownBy(() -> guard.acquire(route(), body, practice.practiceId()))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.PRACTICE_WITHOUT_MODEL);
-                });
-        // The composer names no practice, and a name that the review does not have refuses nothing.
-        assertThat(acquire(route(), body)).containsSame(AttemptCallLimits.Hold.NONE);
-        assertThat(guard.acquire(route(), body, practice.practiceId() + 1)).containsSame(AttemptCallLimits.Hold.NONE);
     }
 
     @Test
@@ -444,62 +409,15 @@ class AttemptCallGuardTest extends BaseUnitTest {
                 List.of(practices));
     }
 
-    private long loopCalls() {
-        return (long) job.getInput().assignments().size() * PRACTICE_REVIEW.practiceModelCalls();
-    }
-
-    private long loopOutputTokens() {
-        return (long) job.getInput().assignments().size() * PRACTICE_REVIEW.practiceOutputTokens();
-    }
-
-    private long loopInputTokens() {
-        return (long) job.getInput().assignments().size() * PRACTICE_REVIEW.practiceInputTokens();
-    }
-
-    private void refusedForWork(ProxyRouting route) {
-        assertThatThrownBy(() -> acquire(route, "{}".getBytes(StandardCharsets.UTF_8)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
-                });
-    }
-
+    /** The journal bounds the agents of a review, and the workspace's budget its cost: its practices give it no share. */
     @Test
-    void shouldServeAReviewThatStaysWithinTwiceWhatItsLoopMaySpend() {
+    void shouldServeAnOrdinaryReviewWhateverWorkItHasDone() {
         ordinaryReview();
-        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
-        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
-        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
+        calls = 10_000;
+        outputTokens = 10_000_000;
+        inputTokens = 100_000_000;
 
         assertThat(acquire(route(), "{}".getBytes(StandardCharsets.UTF_8))).containsSame(AttemptCallLimits.Hold.NONE);
-    }
-
-    @Test
-    void shouldRefuseADirectCallPastTwiceTheCallsOrTokensThatTheLoopMaySpend() {
-        ordinaryReview();
-        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls();
-        refusedForWork(route());
-
-        calls = 0;
-        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens();
-        refusedForWork(route());
-
-        outputTokens = 0;
-        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens();
-        refusedForWork(route());
-    }
-
-    @Test
-    void shouldCountOneBudgetForEachPracticeOfATeamsWork() {
-        ordinaryReview(new ItemRef(1, 7, new ItemKind("design.board"), 9L, null, null));
-        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
-        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
-        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
-
-        assertThat(acquire(route(), "{}".getBytes(StandardCharsets.UTF_8))).containsSame(AttemptCallLimits.Hold.NONE);
-
-        calls++;
-        refusedForWork(route());
     }
 
     private static final UUID MENTOR_ATTEMPT = UUID.fromString("2d0b4f8e-5a3c-4f3b-9a51-0c7d6e9f1b22");

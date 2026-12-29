@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Section } from "@/components/patterns/page/Section";
-import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { REPOSITORY_URL } from "@/lib/source-links";
@@ -17,76 +16,64 @@ const NEW_ISSUE = `${REPOSITORY_URL}/issues/new?template=bug.yml`;
 
 export interface AccessibilityPageProps {
 	reader: SiteReader;
-	/** The statement of the operator. Without one, the page shows what the project knows. */
+	/** The statement of the operator, who answers for this server. */
 	state: LegalContentState;
-	/** Opens the feedback form of the app. Absent for a visitor, who has none. */
-	onReport?: () => void;
 }
 
 /**
- * How to report a barrier, privately first, and then the statement of the operator. Where there is
- * none, the page says what the last audit of the project found. That is the short form of the
- * statement in `docs/user/accessibility.mdx`, which owns the facts. Change both together.
+ * The statement of the operator, how to ask for help, and what the project tested. The last part is the
+ * short form of `docs/user/accessibility.mdx`, which owns the facts. Change both together.
  */
-export function AccessibilityPage({ reader, state, onReport }: AccessibilityPageProps) {
+export function AccessibilityPage({ reader, state }: AccessibilityPageProps) {
+	const outline = publishedOutline(state);
 	const imprint = (
 		<InlineLink tone="prose" render={<Link to="/imprint" />}>
 			{PAGE_LABELS.imprint}
 		</InlineLink>
 	);
 	return (
-		<SiteDocument
-			page="accessibility"
-			reader={reader}
-			lead="How to report a barrier, and which ones we know."
-		>
+		<SiteDocument page="accessibility" reader={reader}>
+			{outline === undefined ? (
+				<OperatorText page="accessibility" reader={reader} state={state} />
+			) : (
+				<OperatorNotice outline={outline} title={outline.title ?? "Accessibility statement"} />
+			)}
 			<Section size="lg" title="Report a barrier">
-				<p>
-					Say which page you used, what you tried to do and what stopped you. Include your browser
-					and any assistive technology you used.
-				</p>
-				{onReport === undefined ? (
-					<p>Write privately to the operator of this server: {imprint}.</p>
+				{outline === undefined ? (
+					<p>
+						Look in the {imprint} for the server operator’s contact details. If you cannot find
+						them, ask whoever shared this address how to reach the operator.
+					</p>
 				) : (
-					<>
-						<Button onClick={onReport}>Report a barrier</Button>
-						<p>
-							The admins of this server read your report, with your name and email address. You can
-							also write to the operator: {imprint}.
-						</p>
-					</>
+					<p>Look for a contact in this server’s accessibility statement or in the {imprint}.</p>
 				)}
 				<p>
-					You can also{" "}
-					<InlineLink tone="prose" external href={NEW_ISSUE}>
-						report a barrier on GitHub
-					</InlineLink>
-					. GitHub reports are public, so leave out private details.
+					Say which page you used, what you tried to do and what stopped you. You can ask for
+					another way to complete the task. If you can, include your browser version and any
+					assistive technology you used.
 				</p>
 			</Section>
-			<Statement reader={reader} state={state} />
+			<Section size="lg" title="What the project tested">
+				<p>
+					The Hephaestus project has not established conformance with WCAG 2.2 Level AA. The
+					automated checks on 3 October 2026 covered the web app as it was then. They did not
+					include screen readers.
+				</p>
+				<p>
+					<DocLink doc="accessibility">Project accessibility statement</DocLink>
+				</p>
+			</Section>
+			<Section size="lg" title="Report a bug to the project">
+				<p>
+					This GitHub issue will be public. Leave out personal details and private workspace data,
+					including in screenshots.
+				</p>
+				<p>
+					<InlineLink tone="prose" external href={NEW_ISSUE}>
+						Open a public issue on GitHub
+					</InlineLink>
+				</p>
+			</Section>
 		</SiteDocument>
-	);
-}
-
-function Statement({ reader, state }: Pick<AccessibilityPageProps, "reader" | "state">) {
-	const outline = publishedOutline(state);
-	if (outline !== undefined) {
-		return <OperatorNotice outline={outline} title={outline.title ?? "Accessibility statement"} />;
-	}
-	if (state.status === "loading") {
-		return <OperatorText name="accessibility statement" reader={reader} state={state} />;
-	}
-	return (
-		<Section size="lg" title="Accessibility status">
-			<p>
-				Hephaestus has not established WCAG 2.2 Level AA conformance. On 3 October 2026, scripts
-				checked 51 pages and three keyboard tasks. The audit did not test screen readers. Some forms
-				left buttons disabled without saying which field was missing.
-			</p>
-			<p>
-				<DocLink doc="accessibility">Accessibility statement</DocLink>
-			</p>
-		</Section>
 	);
 }

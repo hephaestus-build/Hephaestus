@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;

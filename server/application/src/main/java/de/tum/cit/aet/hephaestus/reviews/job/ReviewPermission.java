@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -92,7 +93,13 @@ public class ReviewPermission {
     public record Never(Why why, @Nullable EndReason cause) implements Decision {
         @Override
         public RunOwner.Answer answer() {
-            return new RunOwner.End(cause);
+            // The run owner needs these causes to cancel the job and writes a generic stop message.
+            return new RunOwner.End(
+                    switch (why) {
+                        case ERASED -> EndReason.PERSON_GONE;
+                        case UNATTRIBUTED -> EndReason.UNATTRIBUTED;
+                        default -> cause;
+                    });
         }
     }
 
@@ -125,14 +132,6 @@ public class ReviewPermission {
     public Decision ask(AgentRunRef run) {
         return timed(
                 "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, policy::permitsSharedWork)));
-    }
-
-    /**
-     * As {@link #ask}, for a step of a claim that only withholds feedback. The claim calls no model, so what keeps the
-     * models from the work does not end it: that is the cause that it records. Every other reason still ends it.
-     */
-    Decision askToWithhold(AgentRunRef run) {
-        return timed("plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, null)));
     }
 
     /**
@@ -196,7 +195,11 @@ public class ReviewPermission {
         // A job under erasure is refused before its assignments are read: erasure can remove its review first.
         if (reads.jobHeld().test(job.id())) return new Never(Why.ERASED, null);
         var state = assignments.caseState(job.workspaceId(), job.reviewId());
-        if (state == SavedTrialInputs.State.PAUSED) return new Later(WaitReason.PAUSED);
+        // The claim applies the time limit for a refused tool. A running job cannot send work while it is refused.
+        if (state == SavedTrialInputs.State.PAUSED
+                || state == SavedTrialInputs.State.LIVE_PAUSED
+                || (state == SavedTrialInputs.State.REFUSED && job.status() != ReviewJobStatus.QUEUED))
+            return new Later(WaitReason.PAUSED);
         if (state == SavedTrialInputs.State.GONE) return new Never(Why.GONE, null);
         List<ReviewAssignmentSnapshot> assigned;
         try {

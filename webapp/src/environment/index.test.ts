@@ -7,6 +7,7 @@ const record = {
 	xsrfCookieName: "__Host-XSRF-TOKEN",
 	deploymentEnvironment: "staging",
 	commit: "a".repeat(40),
+	startedAt: "2026-12-29T09:15:00.123456Z",
 	browserFaultReports: true,
 	pageExperienceMetrics: true,
 	pageTools: true,
@@ -75,6 +76,17 @@ describe("deployment name beside production", () => {
 		const { deployment } = await environmentFor({ ...record, deploymentEnvironment });
 
 		expect(deployment.nameBesideProduction).toBe(name);
+	});
+});
+
+describe("development server", () => {
+	it("names the branch and the commit of its checkout", async () => {
+		vi.resetModules();
+		document.head.innerHTML =
+			'<meta name="hephaestus-branch" content="feat/x"><meta name="hephaestus-commit" content="abc1234">';
+		const { default: environment } = await import("./index");
+
+		expect(environment.build).toMatchObject({ branch: "feat/x", commit: "abc1234" });
 	});
 });
 

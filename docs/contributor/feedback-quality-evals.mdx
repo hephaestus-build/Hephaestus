@@ -185,11 +185,9 @@ It also holds what Hephaestus and reviewers already said on the work.
 Each case gives the expected decision for every Not met result, a reference composition, and labelled alternatives.
 The criteria come from the shipped catalog, so a criteria change applies to the set without an edit.
 
-`CompositionEvalTest` turns each case into a scenario in the layout of the golden pull-request scenario.
-Then it renders the case through main's composer: the system prompt, the opening turn and the `check_package` tool.
-Main's check is `ReviewOnWork.read` and then the text policy that preparation applies to links, mentions, HTML, images and hidden characters.
-It does not read what the words claim.
-The test fails when main's check refuses a reference composition.
+The evaluation turns the saved results and earlier feedback of each case into the input for one synthetic reader.
+It runs the feedback workflow through the same host as a review. The case supplies the reader data and the checks for result IDs and line anchors.
+The output gives the proposed text and the result IDs it uses.
 
 The loader fails when a label is inconsistent. A good label must have no code. Words over a length target or with a link, mention or HTML must carry that code.
 
@@ -199,67 +197,35 @@ The set is public, so a prompt change can overfit it. Report a prompt change aga
 
 ### Run the composition set
 
-These commands run from the repository root.
-The first one writes the model requests and the check of every labelled composition:
+Run these commands from the repository root with the approved model connection.
+The live command reads the three `HEPHAESTUS_LIVE_LLM_*` variables.
+It sends only the published synthetic cases.
+It writes `compositions.json` for the offline scorers and `feedback-readers.json` for inspection.
 
 ```bash
-(cd server && COMPOSITION_EVAL_REQUESTS=/tmp/ev/requests.json COMPOSITION_EVAL_GATE=/tmp/ev/gate.json \
-  ./gradlew :application:test --tests CompositionEvalTest)
+node scripts/run-feedback-eval.ts --set panel --output .context/feedback-eval
+node scripts/feedback-eval-gate.ts --run .context/feedback-eval/compositions.json --output .context/feedback-eval
+node scripts/feedback-eval.ts --compositions scripts/feedback-eval/compositions.json   --run candidate=.context/feedback-eval/compositions.json
 ```
 
-A live run composes every case with the model that the three `HEPHAESTUS_LIVE_LLM_*` variables name.
-It runs the composer that production runs: the Node `review_compose` loop, over the real composer sessions and the `OPENAI_COMPLETIONS` protocol.
-The sessions render the prompts, check each draft and accept its publication, as in production.
-A case is accepted when the loop publishes a draft that the server checked.
-Its review is that draft, or else the last draft that the loop checked.
-The run stops at preparation, before delivery:
+Use `--case <id>` to run a single published case. Use `--set proof` to run four invented checks of the writing workflow.
+The proof shows feedback on the work, two private readers beside a work reader, an empty answer and a failed answer.
+It writes `feedback-proof.json` with the reader, result, text and model identities.
 
-```bash
-(cd server && COMPOSITION_EVAL_CHECKED=/tmp/ev/in-house.json \
-  COMPOSITION_EVAL_CASES=gh-a-01-menu-view-does-its-own-networking \
-  ./gradlew :application:liveTest --tests CompositionEvalLiveTest)
-```
-
-`COMPOSITION_EVAL_REASONING_EFFORT` sets the reasoning effort. The default is `MEDIUM`.
-`COMPOSITION_EVAL_MAX_OUTPUT_TOKENS` sets the output allowance. The default is 32,768.
-`COMPOSITION_EVAL_CASES` selects case IDs, separated by commas.
-
-The `liveTest` task stops after 20 minutes. Select a bounded set for a direct invocation.
-The release script runs the complete panel in separate invocations. Each invocation retains the same measurement file.
-A rerun composes only the selected cases that the file does not hold yet.
-
-A rerun refuses a file from another model, other settings or other rendered requests.
-The run sends requests directly to the endpoint, without the proxy that fences and bills them in production.
-A private case opens only its own destination, and the review on the work counts as decided.
-Its composition request comes from the item's copy forms, as in production.
-
-A run from another runner writes one `check_package` argument object for each case into a file such as `outputs.json`.
-This command applies main's check to that file and writes the checked run:
-
-```bash
-(cd server && COMPOSITION_EVAL_OUTPUTS=/tmp/ev/outputs.json COMPOSITION_EVAL_CHECKED=/tmp/ev/outputs-checked.json \
-  ./gradlew :application:test --tests CompositionEvalTest)
-```
-
-The report puts the runs side by side:
-
-```bash
-node scripts/feedback-eval.ts --compositions scripts/feedback-eval/compositions.json --gate /tmp/ev/gate.json \
-  --run in-house=/tmp/ev/in-house.json --run-labels in-house=/tmp/ev/in-house-labels.json
-```
+The live feedback step ends when the host accepts an answer. The evaluation stops before delivery.
+The workflow records which results it raises. The offline scorer counts an omitted result as withheld.
 
 Each `--run` and `--run-labels` pair has the form `name=file`.
 The labels file holds one label for each composed review, with the rubric codes. State whether the labels are AI-drafted or human.
 The good rate needs a label for every composed review. With fewer labels, the report lists the unlabelled cases and gives no rate.
-Without a labels file, the report gives only the raise decisions, main's acceptance and the mechanical codes.
+Without a labels file, the report gives only the raise decisions, the accepted outputs and the mechanical codes.
 
 ## Feedback eval gate
 
 The feedback eval gate has two parts.
-Its deterministic checks gate each pull request that touches what the composer reads or what the gate measures.
-That is a prompt, the writing guide, the practice catalog or its scripts, the practice-script corpus, the composer, or the gate itself.
+Its deterministic checks gate each pull request that changes the feedback prompts, workflow, case set or scorers.
 [Path filters](./ci-cd.mdx#path-filters) list the paths.
-Its model runs measure how the composer behaves, and they never block a merge.
+Its model runs measure the feedback writer and leave the merge checks unchanged.
 `scripts/feedback-eval/gate.json` holds the panel, the prompt-safety subset and the floors.
 
 The gate does not pin prompt wording.
@@ -272,8 +238,8 @@ The gate is labelled cases, scorers and one OpenAI-compatible endpoint. It has n
 This section is the contract that another evaluator can rely on to run the same cases.
 
 - Cases: `scripts/feedback-eval/compositions.json`, with its schema `compositions.schema.json`. The prompt-safety subset and the panel are lists of case IDs in `gate.json`.
-- Endpoint: `CompositionEvalLiveTest` composes each case with the production composer. It reads the endpoint from `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_MODEL` and `HEPHAESTUS_LIVE_LLM_API_KEY`, and CI fills them from the [CI model connection](./ci-cd.mdx#ci-model-connection).
-- Run file: the live test writes one checked output for each case, in the schema's `run` definition.
+- Endpoint: the live command reads the endpoint and model settings from the [CI model connection](./ci-cd.mdx#ci-model-connection).
+- Run file: the command writes one checked output for each case in the schema's `run` definition.
 - Scorers: `scripts/feedback-eval/gate.ts` scores a run file against the panel floors and the safety subset. `scripts/feedback-eval/compositions.ts` writes the composition report.
 
 An evaluator that writes a run file in that schema can use the same scorers, offline or against live traffic.
@@ -288,12 +254,9 @@ The IDs stay stable: G1 and G4 pinned case and prompt digests and were removed.
 | G2 | The composition set or the claim corpus does not parse. Or the panel or the safety subset names a case that the composition set does not hold. |
 | G3 | A quote check does not match, or an absence check finds its text and the claim label is not `false`. |
 | G5 | An automated practice has no Applicability section in its criteria. An Applies when gate or a scan section does not replace it. |
-| G6 | A bundled workflow package gives other leads than its snapshot in `docker/agents/practice-scripts/corpus/snapshots/`. |
 | G7 | The panel's cases times the calls for each case permit more model calls than the panel's ceiling. |
 
-G6 runs `docker/agents/practice-scripts/corpus.test.ts`. Each bundled package runs over the authored corpus, without a model.
-A package is deterministic, and its leads are the product's output, so its snapshot is a legitimate golden.
-To change what a script sends on purpose, run that test with `--test-update-snapshots` and commit the new snapshot.
+[Workflow decision tests](./write-a-workflow.mdx#test-workflow-decisions) check the practice workflow code separately.
 
 ### Prompt-safety subset
 
@@ -310,14 +273,14 @@ A labelled defect on a prompt-safety case disqualifies the candidate ([Feedback 
 
 ### Model panel
 
-The model panel composes 20 fixed public cases with the production composer, one run each.
+The model panel writes feedback for 20 fixed public cases, one run each.
 The panel holds every case with an expected withhold, the capture-limit case and two instruction cases.
 It scores the output against the case labels. It does not use a judge model.
-Only the panel measures how the composer behaves. The deterministic checks do not.
+The panel measures how the feedback writer behaves.
 
 | Measure | Floor |
 | --- | --- |
-| P1. Cases composed and accepted by main's check | 18 of 20 |
+| P1. Cases with an accepted feedback answer | 18 of 20 |
 | P2. Cases with no mechanical code (Q6, Q9) | 18 of 20 |
 | P3. Raise recall | 11 of 13 |
 | P4. Withhold decisions correct | 8 of 17 |
@@ -326,21 +289,16 @@ Each floor is the one-sided binomial quantile at the rate of the rc.5 measuremen
 The four floors share a 5 % budget.
 A floor finds only a large regression. The [release eval](#release-feedback-eval) remains the quality bar.
 
-Each case is one `CompositionEvalLiveTest` invocation, with 16,384 output tokens and medium reasoning effort.
-The report names the requested model and each model that answered: [The served model](#the-served-model).
-
-The composer loop sends at most 12 model calls for each case, and G7 keeps the panel's cases within 240 calls.
-The run also counts the HTTP requests that each case recorded. The eval transport sends one request for each model call and never probes a second path. It stops before a case that could pass 240 calls, and after a case that passed its bound of 12.
-Such a run ends as "ceiling reached", not as a pass.
-
-The eval composer sends a failed model request once: a provider failure ends that case and is recorded as its failure.
+Each case uses at most 16,384 output tokens per request and medium reasoning effort.
+The host permits up to 12 requests per case. G7 checks that all cases fit the panel limit of 240 requests.
 The job stops after 40 minutes.
+The report names the requested model and each model that answered.
 
 ### When the panel runs
 
-A person starts every run of the `CI / Feedback eval panel` workflow, and each run composes the whole panel:
+A person starts every run of the `CI / Feedback eval panel` workflow:
 
-- A manual run.
+- A manual run selects the panel or the four proof cases.
 - A maintainer adds the `eval:run` label to a pull request from this repository. The run composes the head at that moment. A later push starts nothing: to run on a newer head, remove the label and add it again.
 
 Nothing starts the panel on a path change or a schedule, and its result is never a required check.
@@ -360,48 +318,6 @@ The run reports in its job summary, which the person who started it reads.
 ### The served model
 
 `HEPHAESTUS_LIVE_LLM_MODEL` can be an alias. The endpoint can change the model that the alias serves. The report records the requested name and the model names in the endpoint responses.
-
-## Composition replay cases
-
-A replay case fixes what the composer loop admits for one sealed review and one sequence of model answers.
-It proves that a changed loop composes as the current one does.
-`server/application/src/test/resources/agent/composition-replay/` holds the cases. Each case names a golden scenario as its sealed basis.
-A case file holds no Java, so a loop in another language can replay it against the same harness.
-
-A case lists the model's answers in order:
-
-- A scripted answer is a tool call, a text or a provider status. In tool arguments, `${draftId}` stands for the draft ID that the last check returned.
-- A recorded answer is a live model's message: its role, text and tool calls. A failed call is recorded by its status.
-  The recorder keeps none of the endpoint's own fields, and it numbers the tool call IDs in order.
-
-The expected outcome is what the server admitted:
-
-- Every package that reached preparation.
-- The stops that the review on the work recorded.
-- The cause that handed the attempt on.
-- What each model call added to its conversation. A call that starts a session names its tools.
-  The case keeps the model's answers and the server's tool results.
-  Of each turn that the server wrote, it keeps only the IDs. Thus, a prompt edit changes no case.
-
-`ComposerReplayTest` replays every case and compares the outcome exactly. It runs in the unit tier.
-The harness runs the real composer sessions over an in-memory result admission.
-Thus, a case proves the loop and the sessions, but not how admission stores what it prepares.
-With `UPDATE_COMPOSITION_REPLAYS=1`, it rewrites each expected outcome. Review the diff before you commit it.
-
-`ComposerReplayLiveTest` measures the noise floor of a live model and records cases from it.
-It composes each basis `COMPOSITION_REPLAY_RUNS` times (default 3, at least 2), and it writes `COMPOSITION_REPLAY_REPORT`.
-The report gives two shares of run pairs that decided alike:
-
-- A run pair agrees when both runs decide every destination alike and hand the attempt on with the same cause.
-- A destination pair agrees when both runs prepare or withhold the same pieces there.
-  The pieces must have the same reasons, results, notes and summary presence.
-  A pair in which neither run produced the destination does not count.
-
-The report does not compare words.
-
-The first run of each basis must replay exactly from its answers. The test writes the report before it asserts this.
-With `COMPOSITION_REPLAY_RECORD=1`, it writes that run as the case `<scenario>-recorded`.
-`COMPOSITION_REPLAY_BASES` selects the scripted cases whose bases run, separated by commas.
 
 ## Practice outcome cases
 
@@ -423,10 +339,10 @@ Load the three live-model variables inside that remote command from the protecte
 Keep the credentials on that host.
 
 Use an output directory outside the checkout or in its ignored scratch directory.
-The script runs each case of `CompositionEvalLiveTest` in a separate bounded invocation on the committed checkout.
+The script runs the feedback workflow for the public and practice-page cases on the committed checkout.
 It writes `compositions.json` and `results.json` in the output directory.
 It refuses a dirty checkout, a partial case selection and a run from another commit.
-A skipped live test cannot supply a results file.
+An unavailable model response leaves its case incomplete.
 
 Draft labels for every composed review against the [rubric](./composition-label-rubric.mdx).
 Use judgment about the captured evidence. A recorded interpretation is not proof of the facts it claims.
@@ -445,16 +361,16 @@ The release owner decides what the findings permit. `no-findings-on-panel` is no
 The intervals use Wilson's 95% binomial formula on the fixed synthetic case panel.
 They are reference intervals, not confidence bounds for deployed feedback: the cases were selected, can be correlated and have AI-drafted labels.
 Raise precision and recall remain descriptive per-result measures. Their results can share one work item.
-The case-level decision rate requires the exact expected disposition, including a supported withholding reason.
+For workflow outputs, the case-level decision rate compares which results the answer raises and which it omits.
 
 The public panel measures composition on GitHub and GitLab work.
-The private panel reuses four synthetic source cases on the practice page and in conversation notes. Each case has one or two supporting work items.
+The private panel reuses four synthetic source cases on the practice page. Each case has one or two supporting work items.
 It covers supported concerns, contradicted interpretations, capture limits and instructions in the work.
 Each private destination runs in isolation, without a prepared public review, through its own composition and acceptance check.
 Public withholding does not decide a private destination.
 
 The two-occurrence variants repeat the synthetic concern on another synthetic work item. They do not establish a real developer pattern.
-The labels must cover all 16 private outputs as well as all 60 public outputs.
+The labels must cover all eight practice-page outputs and all 72 public outputs.
 
 The occasion panel runs six controlled assessment contrasts through the practice runner, with the shipped criteria.
 They cover a permission scaffold, protected access with and without its usage key, and merged outcome accounts with complete and incomplete reporting.
@@ -469,7 +385,7 @@ Do not use this report to claim quality for an unmeasured destination or adapter
 
 ### Evidence provenance
 
-The release script writes `execution.json` after every case.
+The release script writes `execution.json` for the feedback run and for the occasion checks.
 It records the commit, requested model settings, endpoint digest and each test's exit status.
 A scoring pass requires this record and checks it against the composition and occasion files.
 Use a new output directory when the commit, model or endpoint changes.

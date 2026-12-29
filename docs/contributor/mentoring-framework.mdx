@@ -80,7 +80,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Part | Status |
 | --- | --- |
 | Practice reviews that record observations with cited evidence | Exists |
-| Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
+| Feedback on the work and on the Practice profile | Exists. Hephaestus writes for each reader and place in a separate call. Today this runs in the review job, after the observations are saved. A person can ask about the saved observations and feedback in a conversation. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | The mentor writes one feedback for everybody on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
@@ -111,7 +111,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | --- | --- |
 | Who do I talk to? | Hephaestus. You have one private conversation in each workspace. |
 | Does a review post comments? | No. A review returns observations, and the server seals them. The review posts nothing. |
-| Who writes the copy on my pull request? | The composer. It works on the shared thread of that pull request, and it cannot read your private data. |
+| Who writes the copy on my pull request? | The feedback step writes it from results that can appear on that work and from earlier public feedback. |
 | Does a review result interrupt my conversation? | No. A result shows on its item card at once. A question gets its own answer, and background work does not hold it back. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
 | What if the model is down? | Two hours after the seal, a copy that is not posting is withheld. Nothing is posted in its place. |
@@ -119,25 +119,24 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 
 ### From the seal to the person
 
-The server seals the observations before it prepares feedback (ADR 0160).
-One composition run writes feedback for a person. A separate call writes feedback for a board.
+The server saves the observations before the feedback step reads them.
+The feedback step makes one call for each reader and place. A separate call writes feedback for a board.
 
 ```mermaid
 flowchart TD
-  accTitle: From the seal to feedback
-  accDescr: The server seals the results. For a person, one composition run can prepare feedback on the work, on the Practice profile and in conversation. For a board, the mentor runtime writes the board feedback.
-  W[Work] -->|review| S[Sealed results]
-  S -->|person| P[One composition run]
-  P --> O[Copy on the work]
-  P --> A[Practice profile]
-  P --> U[Conversation]
+  accTitle: From results to feedback
+  accDescr: Separate feedback calls can write on the work and on a person's Practice profile. A conversation reads saved observations and feedback on request. The mentor runtime writes feedback for a board.
+  W[Work] --> S[Saved observations]
+  S --> O[Copy on the work]
+  S --> A[Practice profile]
+  S --> U[Conversation on request]
   S -->|board| M[Mentor runtime]
   M --> D[Board feedback]
 ```
 
-1. **A review produces observations.** The server checks the evidence and stores the results in one transaction at the seal.
-2. **The result is available at once.** The planned item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
-3. **The seal chooses one producer, once** (ADR 0160). The server checks who can receive feedback at each destination. It can withhold feedback and keep the observations.
+1. **A review produces observations.** The server checks and saves the observations for each practice.
+2. **The result is available before feedback.** The planned item card shows it. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
+3. **The server selects the eligible readers and places.** It can withhold feedback and keep the observations.
 
 ### The concepts
 
@@ -157,7 +156,7 @@ Each concept links to the one entry that defines it.
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
-| [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | One composition run prepares feedback for a person. |
+| [Feedback workflow](./practice-review-pipeline.mdx#feedback-producer-at-seal) | Separate calls prepare feedback on the work and on the Practice profile. |
 | [Mentoring Plan](#mentoring-plans) | Workspace admins prepare and publish plans on a page. The people of a plan see it on **Mentoring plans**, and change its milestones for themselves. No message uses a plan yet. |
 
 ### The trust commitments
@@ -488,7 +487,7 @@ Each record that arrives has **Keep out of this space**.
 
 ### Three writers, one rule each
 
-Today one composition run writes all three destinations ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
+The feedback step writes the feedback on the work and on the Practice profile ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 The design splits the work between a review, the composer and the mentor runtime (ADR 0121, ADR 0160).
 
 | Writer | Writes | Never writes |

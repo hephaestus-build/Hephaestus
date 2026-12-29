@@ -1,23 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import {
-	BookOpenIcon,
-	BrainCircuitIcon,
-	ChevronDownIcon,
-	DownloadIcon,
-	Trash2Icon,
-} from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { cn } from "cn";
+import { ChevronDownIcon, DownloadIcon, Trash2Icon } from "lucide-react";
+import { type ReactElement, type ReactNode, useId } from "react";
 
-import { Section } from "@/components/patterns/page/Section";
+import { AiIcon } from "@/components/icons/concept-icons";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { Button } from "@/components/ui/button";
-import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import {
 	SectionIndex,
@@ -26,11 +23,9 @@ import {
 	SectionIndexLink,
 } from "@/components/ui/section-index";
 import { settingsAddress, settingsLink } from "@/lib/commands/settings-pages";
-import { docUrl } from "@/lib/docs-url";
-import { hasText } from "@/lib/text";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
-	type DocumentFacts,
 	type DocumentOutline,
 	type DocumentSection,
 	publishedOutline,
@@ -52,58 +47,65 @@ export interface PrivacyPageProps {
 	state: LegalContentState;
 }
 
-/** First what a person can do about their data, then what the operator has to say about it. */
+/** The operator's notice first, because they answer for the data, and beside it what a person can do here. */
 export function PrivacyPage({ reader, state }: PrivacyPageProps) {
 	const outline = publishedOutline(state);
 	return (
-		<SiteDocument
-			page="privacy"
-			reader={reader}
-			width="document"
-			lead="What happens with your data on this server, and what you can do."
-		>
-			<YourData reader={reader} />
+		<SiteDocument page="privacy" reader={reader} width="document">
 			{outline === undefined ? (
-				<Section size="lg" title={NOTICE} className={TEXT_COLUMN}>
-					<OperatorText
-						name="privacy notice"
-						reader={reader}
-						state={state}
-						askInstead="Ask the person who gave you access who is responsible for your data."
-					/>
-				</Section>
+				<div className={cn("space-y-6", TEXT_COLUMN)}>
+					<OperatorText page="privacy" reader={reader} state={state}>
+						<p>
+							Hephaestus can read your work in a connected project even if you have never signed in.
+							You can ask the operator for a copy of your data or for erasure without an account.
+						</p>
+						<p>
+							Look for contact details in the{" "}
+							<InlineLink tone="prose" render={<Link to="/imprint" />}>
+								{PAGE_LABELS.imprint}
+							</InlineLink>
+							. If you cannot find them, ask the organization that shared this address for its
+							privacy contact.
+						</p>
+					</OperatorText>
+					<YourData reader={reader} />
+				</div>
 			) : (
-				<Notice {...outline} />
+				<Notice reader={reader} outline={outline} />
 			)}
 		</SiteDocument>
 	);
 }
 
-function YourData({ reader }: { reader: SiteReader }) {
+/** Links, and no heading: between the title of the notice and its sections, a heading would take the sections. */
+function YourData({ reader, className }: { reader: SiteReader; className?: string }) {
+	const labelId = useId();
+	const visitor = reader === "signed-out";
 	// Signed out, the address of the setting leads through the sign-in and comes back to it.
-	const open = reader === "signed-out" ? settingsAddress : settingsLink;
+	const open = visitor ? settingsAddress : settingsLink;
 	return (
-		<Section size="lg" title="Your data" className={TEXT_COLUMN}>
+		<nav aria-labelledby={labelId} className={cn("space-y-3 text-sm", className)}>
+			<div>
+				<p id={labelId} className={sectionTitleVariants({ size: "sm" })}>
+					Your data
+				</p>
+				{visitor && <p className="mt-1 text-muted-foreground">Sign in to open these settings.</p>}
+			</div>
 			<ItemGroup variant="outline" render={<ul />}>
-				<DataLink
-					icon={<BookOpenIcon />}
-					// oxlint-disable-next-line hephaestus/new-tab-link-says-so -- The mark stands in the title.
-					link={<a href={docUrl("privacy")} target="_blank" rel="noopener noreferrer" />}
-				>
-					What Hephaestus knows about you
-					<OutboundMark />
-				</DataLink>
-				<DataLink icon={<BrainCircuitIcon />} link={<Link {...open("ai", "ai-choice")} />}>
+				<DataLink icon={<AiIcon />} link={<Link {...open("ai", "ai-choice")} />}>
 					Your AI choice
 				</DataLink>
 				<DataLink icon={<DownloadIcon />} link={<Link {...open("account", "export")} />}>
-					Export data
+					Export account data
 				</DataLink>
 				<DataLink icon={<Trash2Icon />} link={<Link {...open("account", "delete-account")} />}>
 					Delete account
 				</DataLink>
 			</ItemGroup>
-		</Section>
+			<p>
+				<DocLink doc="privacy">How Hephaestus uses your data</DocLink>
+			</p>
+		</nav>
 	);
 }
 
@@ -121,28 +123,31 @@ function DataLink({
 			<Item size="sm" render={link}>
 				<ItemMedia variant="icon">{icon}</ItemMedia>
 				<ItemContent>
-					<ItemTitle>
-						<span>{children}</span>
-					</ItemTitle>
+					<ItemTitle>{children}</ItemTitle>
 				</ItemContent>
 			</Item>
 		</li>
 	);
 }
 
-/** The operator's text with its contents at the start and its facts at the end, or both above it. */
-function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
+/** The operator's text, with its contents at the start and your data at the end, or both above its sections. */
+function Notice({ reader, outline }: { reader: SiteReader; outline: DocumentOutline }) {
+	const { title = NOTICE, updated, intro, introHeadings, sections } = outline;
 	const long = sections.length > 1;
 	return (
 		<SectionIndex>
 			<div
 				ref={scrollToFragment}
-				className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-6 @5xl/surface:grid-cols-[minmax(0,1fr)_var(--container-xl)_minmax(0,1fr)] @5xl/surface:gap-y-3"
+				className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-8 @5xl/surface:grid-cols-[minmax(0,1fr)_var(--container-xl)_minmax(0,1fr)]"
 			>
-				<div className="@5xl/surface:col-start-2">
-					<NoticeTitle title={title} updated={facts.updated} />
+				<div className="space-y-3 @5xl/surface:col-start-2">
+					<NoticeTitle title={title} updated={updated} />
+					{intro !== "" && <OperatorDocument headings={introHeadings}>{intro}</OperatorDocument>}
 				</div>
-				<Facts {...facts} />
+				<YourData
+					reader={reader}
+					className="@5xl/surface:col-start-3 @5xl/surface:row-span-2 @5xl/surface:row-start-1"
+				/>
 				{long && (
 					<nav
 						aria-label="Contents"
@@ -152,7 +157,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 							{sections.map(({ id, label }) => (
 								<li key={id}>
 									<SectionIndexLink targetId={id} className="block">
-										<span className="block border-s py-1.5 ps-3 text-pretty text-muted-foreground hover:text-foreground in-aria-[current=location]:border-foreground in-aria-[current=location]:font-medium in-aria-[current=location]:text-foreground">
+										<span className="block border-s py-1.5 ps-3 text-pretty text-muted-foreground hover:text-foreground in-aria-[current=location]:border-foreground in-aria-[current=location]:text-foreground">
 											{label}
 										</span>
 									</SectionIndexLink>
@@ -162,12 +167,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 					</nav>
 				)}
 				{long && <ContentsBar sections={sections} />}
-				<SectionIndexBody className="min-w-0 @5xl/surface:col-start-2">
-					{intro !== "" && (
-						<div>
-							<OperatorDocument>{intro}</OperatorDocument>
-						</div>
-					)}
+				<SectionIndexBody className="min-w-0 @5xl/surface:col-start-2 [&_a]:scroll-mt-20">
 					{sections.map((section) => (
 						<OperatorSection key={section.id} section={section} />
 					))}
@@ -180,10 +180,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 /** Stays at the top while the reader scrolls: it names the present section and opens the list. */
 function ContentsBar({ sections }: { sections: readonly DocumentSection[] }) {
 	return (
-		<nav
-			aria-label="Contents"
-			className="sticky top-0 z-10 bg-background py-2 ps-(--navigation-button-inset,0px) @5xl/surface:hidden"
-		>
+		<StickyBar render={<nav aria-label="Contents" />} className="@5xl/surface:hidden">
 			<DropdownMenu>
 				<DropdownMenuTrigger render={<Button variant="outline" className="w-full" />}>
 					<SectionIndexCurrent render={<span className="min-w-0 truncate" />}>
@@ -199,29 +196,6 @@ function ContentsBar({ sections }: { sections: readonly DocumentSection[] }) {
 					))}
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</nav>
-	);
-}
-
-function Facts({ responsible, contact }: DocumentFacts) {
-	if (!hasText(responsible) && !hasText(contact)) {
-		return null;
-	}
-	return (
-		<DescriptionList
-			variant="grid"
-			className="grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] @5xl/surface:col-start-3 @5xl/surface:row-span-2 @5xl/surface:row-start-1"
-		>
-			{hasText(responsible) && (
-				<DescriptionListRow label="Responsible">{responsible}</DescriptionListRow>
-			)}
-			{hasText(contact) && (
-				<DescriptionListRow label="Contact">
-					<InlineLink tone="prose" href={`mailto:${contact}`}>
-						{contact}
-					</InlineLink>
-				</DescriptionListRow>
-			)}
-		</DescriptionList>
+		</StickyBar>
 	);
 }

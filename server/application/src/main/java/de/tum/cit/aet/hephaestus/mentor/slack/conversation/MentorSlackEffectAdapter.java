@@ -38,7 +38,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -82,7 +83,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     private final ObjectProvider<SlackHephaestusUiLinks> links;
     private final ObjectProvider<MentorEffectProof> runtime;
     private final ModelLinkHosts linkHosts;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final MentorSlackWire wire;
@@ -93,7 +94,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ObjectProvider<SlackHephaestusUiLinks> links,
             ObjectProvider<MentorEffectProof> runtime,
             ModelLinkHosts linkHosts,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             ObjectMapper mapper,
             Clock clock,
             PlatformTransactionManager transactions) {
@@ -249,10 +250,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     private boolean workspaceActive(long workspace) {
-        return workspaces
-                .findState(workspace)
-                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                .isPresent();
+        return workspaces.find(workspace).filter(WorkspaceFacts::active).isPresent();
     }
 
     private ActionResult post(
@@ -359,10 +357,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             if (open == null) return Optional.empty();
             blocks.add(open);
         }
-        blocks.addAll(SlackConversationPosts.aiLabelBlocks(workspaces
-                .findById(workspace)
-                .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
-                .orElse(null)));
+        blocks.addAll(SlackConversationPosts.aiLabelBlocks(
+                workspaces.find(workspace).map(WorkspaceFacts::displayName).orElse(null)));
         return Optional.of(new Rendered(List.copyOf(blocks), ANSWERED));
     }
 
@@ -375,7 +371,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         String url = ui == null
                 ? ""
                 : workspaces
-                        .findById(workspace)
+                        .find(workspace)
                         .map(summary -> ui.conversationUrl(summary.slug()))
                         .orElse("");
         if (url.isBlank()) return Optional.empty();

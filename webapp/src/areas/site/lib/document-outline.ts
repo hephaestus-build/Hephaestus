@@ -22,14 +22,8 @@ export interface DocumentOutline {
 	/** The headings in the text above the first section. */
 	introHeadings: DocumentHeading[];
 	sections: DocumentSection[];
-	facts: DocumentFacts;
-}
-
-/** What a reader looks for first. A fact that the document does not state in a known form is absent. */
-export interface DocumentFacts {
-	updated?: string;
-	responsible?: string;
-	contact?: string;
+	/** The date above the first section, where the document states it in a known form. */
+	updated: string | undefined;
 }
 
 const FENCE = /^\s*(?:```|~~~)/u;
@@ -41,14 +35,8 @@ const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S+/u;
 const UPDATED =
 	/^[\W_]*last updated:?[\W_]*(?=[\p{L}\p{N} ,./-]*\d)(?<date>[\p{L}\p{N}][\p{L}\p{N} ,./-]*[\p{L}\p{N}])/imu;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
-const RESPONSIBLE = /controller|responsib/iu;
-/** A heading about whom to contact, with the text below it. */
-const CONTACT = /^#{2,6}[^\n]*\bcontact\b[^\n]*\n(?<text>(?:(?!#)[^\n]*(?:\n|$))*)/imu;
-/** The first line of an address, which Markdown breaks with two spaces or a backslash. */
-const ADDRESS = /^(?<name>\S.*?)(?: {2,}|\\)$/mu;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/u;
 
-/** What the page needs of an operator's Markdown to give it one title, its contents and its facts. */
+/** What the page needs of an operator's Markdown to give it one title, its contents and its date. */
 export function documentOutline(markdown: string): DocumentOutline {
 	const title = TITLE.exec(markdown)?.groups?.title?.trim();
 	const text = title === undefined ? markdown : markdown.replace(TITLE, "");
@@ -85,10 +73,7 @@ export function documentOutline(markdown: string): DocumentOutline {
 		intro: withoutDate(whole(intro)),
 		introHeadings,
 		sections: sections.map(({ lines, ...section }) => ({ ...section, markdown: whole(lines) })),
-		facts: factsOf(
-			text,
-			sections.find(({ label }) => RESPONSIBLE.test(label))?.lines.join("\n") ?? "",
-		),
+		updated: updatedOf(whole(intro)),
 	};
 }
 
@@ -99,16 +84,10 @@ export function publishedOutline(state: LegalContentState): DocumentOutline | un
 		: undefined;
 }
 
-function factsOf(text: string, responsible: string): DocumentFacts {
+function updatedOf(text: string): string | undefined {
 	const updated = UPDATED.exec(text)?.groups?.date;
 	const day = updated !== undefined && ISO_DATE.test(updated) ? asDate(updated) : undefined;
-	const name = ADDRESS.exec(responsible)?.groups?.name;
-	return {
-		updated: day === undefined ? updated : formatCalendarDate(day),
-		responsible: name === undefined ? undefined : plainText(name),
-		// An organization can have a general address and one for questions about the notice.
-		contact: EMAIL.exec(`${CONTACT.exec(text)?.groups?.text ?? ""}\n${responsible}`)?.[0],
-	};
+	return day === undefined ? updated : formatCalendarDate(day);
 }
 
 /** The text without a line that holds only the date, which the page shows below the title. */

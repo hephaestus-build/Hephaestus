@@ -24,7 +24,6 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { DotSeparator } from "@/components/ui/separator";
 import {
 	SidebarMenu,
 	SidebarMenuButton,
@@ -40,7 +39,6 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { HelpEntries, type HelpEntriesProps, Keys } from "./HelpEntries";
-import { RunningVersion, type RunningVersionProps } from "./RunningVersion";
 
 export interface AccountMenuProps {
 	name?: string;
@@ -55,7 +53,6 @@ export interface AccountMenuProps {
 	waitingReports?: number;
 	help: HelpEntriesProps;
 	onSendFeedback: () => void;
-	running: RunningVersionProps;
 	/** The row, where focus returns from what the menu opened. */
 	ref?: Ref<HTMLButtonElement>;
 	onSignOut: () => void;
@@ -72,7 +69,6 @@ export function AccountMenu({
 	waitingReports = 0,
 	help,
 	onSendFeedback,
-	running,
 	ref,
 	onSignOut,
 }: AccountMenuProps) {
@@ -223,21 +219,6 @@ export function AccountMenu({
 									<LogOutIcon aria-hidden />
 									<span>Sign out</span>
 								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-								<DropdownMenuGroup aria-label="This server">
-									<div className="flex items-center justify-between gap-2">
-										<div className="flex shrink-0 items-center">
-											<DropdownMenuItem variant="quiet" render={<Link to="/privacy" />}>
-												{PAGE_LABELS.privacy}
-											</DropdownMenuItem>
-											<DotSeparator muted />
-											<DropdownMenuItem variant="quiet" render={<Link to="/imprint" />}>
-												{PAGE_LABELS.imprint}
-											</DropdownMenuItem>
-										</div>
-										<RunningVersion {...running} />
-									</div>
-								</DropdownMenuGroup>
 							</>
 						)}
 					</DropdownMenuContent>

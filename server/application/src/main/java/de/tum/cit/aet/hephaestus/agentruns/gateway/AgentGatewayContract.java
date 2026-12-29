@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.headers.Header;
@@ -172,10 +171,11 @@ final class AgentGatewayContract implements OpenApiCustomizer {
 
     /** The bounds that the filter chains of the model gateway put on each route; a test holds the two together. */
     private @Nullable BodyLimit bodyLimit(String path) {
-        if (path.equals(RUN_ROUTES + "runtime/result"))
-            return new BodyLimit(SandboxOutputArchive.MAX_OUTPUT_BYTES, false);
+        if (path.equals(RUN_ROUTES + "review/evidence") || path.startsWith(RUN_ROUTES + "review/results/"))
+            return new BodyLimit(GatewayLimits.MAX_REVIEW_ANSWER_BYTES, false);
         if (path.equals(TURN_ROUTES + "partial")) return new BodyLimit(GatewayLimits.MAX_TURN_UPDATE_BYTES, false);
-        if (path.startsWith(RUN_ROUTES + "steps/")) return new BodyLimit(GatewayLimits.MAX_STEP_BYTES, false);
+        if (path.equals(RUN_ROUTES + "review/calls") || path.startsWith(RUN_ROUTES + "review/calls/"))
+            return new BodyLimit(GatewayLimits.MAX_REVIEW_CALL_BYTES, false);
         if (path.startsWith(TURN_ROUTES) || path.startsWith(MODEL_ROUTES))
             return new BodyLimit(limits.maxRequestBytes(), true);
         return null;

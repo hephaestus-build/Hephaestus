@@ -110,3 +110,19 @@ export async function loginAsDevAdmin(page: Page, username = "e2e"): Promise<voi
 		await page.waitForURL((url) => url.pathname !== "/consent");
 	}
 }
+
+/**
+ * Waits until every animation that ends has ended: contrast measured mid-fade is the fade's. A spinner
+ * or a skeleton loops and never ends.
+ */
+export async function motionEnded(page: Page) {
+	await page.waitForFunction(() =>
+		document.getAnimations().every(
+			(animation) =>
+				// A scroll-driven animation, such as a scroll fade, follows its scroller and never ends.
+				animation.timeline !== document.timeline ||
+				animation.playState !== "running" ||
+				animation.effect?.getComputedTiming().iterations === Infinity,
+		),
+	);
+}

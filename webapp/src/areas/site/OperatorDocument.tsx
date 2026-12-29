@@ -163,7 +163,7 @@ export function OperatorNotice({ outline, title }: OperatorNoticeProps) {
 		<div ref={scrollToFragment}>
 			{title !== undefined && (
 				<div className="mb-3">
-					<NoticeTitle title={title} updated={outline.facts.updated} />
+					<NoticeTitle title={title} updated={outline.updated} />
 				</div>
 			)}
 			{outline.intro !== "" && (

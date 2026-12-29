@@ -40,6 +40,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 public final class RuntimeJobTestData {
     /** How long a fixture's lease lasts unless the test sets another. */
@@ -71,6 +72,7 @@ public final class RuntimeJobTestData {
         job.setWorkspaceId(workspaceId);
         if (job.getReviewId() == null) job.setReviewId(UUID.randomUUID());
         if (job.getRunId() == null) job.setRunId(UUID.randomUUID());
+        if (job.getConfigSnapshot() == null) job.setConfigSnapshot(JsonNodeFactory.instance.objectNode());
         if (job.getInput() == null)
             job.setInput(new ReviewJobInput(1, List.of(new ReviewAssignmentId(job.getReviewId(), 1, 1))));
     }
@@ -219,7 +221,7 @@ public final class RuntimeJobTestData {
                     mapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
             jdbc.update(
                     "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail)"
-                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1','{\"developerId\":null}' FROM item"
+                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1',NULL FROM item"
                             + " WHERE id=? AND workspace_id=?",
                     job.getReviewId(),
                     practice.getId(),

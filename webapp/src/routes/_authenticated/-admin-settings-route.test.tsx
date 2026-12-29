@@ -382,7 +382,7 @@ describe("silent mode", () => {
 const ACTIVITY = "*/admin/settings/public-activity";
 const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
-const USAGE_SWITCH = "Publish Hephaestus in numbers";
+const USAGE_SWITCH = "Publish statistics";
 
 /** The public usage policy without a withdrawal. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
@@ -564,7 +564,7 @@ describe("public activity pages", () => {
 	});
 });
 
-describe("Hephaestus in numbers", () => {
+describe("Statistics", () => {
 	it("publishes only after a question, turns off while the read after the change is open, and links the page in About without reading the figures", async () => {
 		const user = userEvent.setup();
 		serve("get", SILENT_MODE, ok(engaged(1)));
@@ -608,7 +608,7 @@ describe("Hephaestus in numbers", () => {
 		reads.answer = ok(usagePolicy(true));
 		await act(async () => queryClient.invalidateQueries());
 		await act(async () => router.navigate({ to: "/about" }));
-		const link = await screen.findByRole("link", { name: "Hephaestus in numbers" });
+		const link = await screen.findByRole("link", { name: "Statistics" });
 		expect(link.getAttribute("href")).toBe("/usage");
 		expect(figures.requests).toStrictEqual([]);
 	});

@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -26,18 +24,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
@@ -51,9 +42,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     private ItemRepository items;
 
     @Autowired
-    private ResultRepository results;
-
-    @Autowired
     private EndedVersionResultSweeper sweeper;
 
     @Autowired
@@ -64,9 +52,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private BoardStorageData boards;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     private Scenario scm;
 
@@ -94,25 +79,29 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         boards.expire(expired);
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", removed.boardId());
         double successes = runs("success");
+        double affected = affectedRows();
 
         sweeper.sweepNow();
 
         for (Result gone : new Result[] {ofDeleted, ofExpired, ofRemovedBoard}) {
             assertThat(rows("result", "id", gone.getId())).isZero();
             assertThat(rows("problem", "result_id", gone.getId())).isZero();
-            assertThat(rows("review_item", "result_id", gone.getId())).isZero();
+            assertThat(rows("review_item", "review_id", gone.getReviewId())).isZero();
             assertThat(rows("review", "id", gone.getReviewId())).isOne();
         }
         for (Result kept : new Result[] {ofAvailable, theirResult, ofWork}) {
             assertThat(rows("result", "id", kept.getId())).isOne();
-            assertThat(rows("review_item", "result_id", kept.getId())).isOne();
+            assertThat(rows("review_item", "review_id", kept.getReviewId())).isOne();
         }
         assertThat(runs("success")).isEqualTo(successes + 1);
+        assertThat(affectedRows()).isGreaterThan(affected);
+        double afterCleanup = affectedRows();
 
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+        assertThat(affectedRows()).isEqualTo(afterCleanup);
     }
 
     @Test
@@ -139,82 +128,40 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     void shouldClearWhatCanStillQuoteAnEndedVersionAndKeepTheRest() {
         BoardWork board = boardWork(scm);
         UUID ended = version(board);
-        UUID staged = stagedReview(board, ended, "STAGED", null);
-        UUID refused = stagedReview(board, ended, "WITHHELD", "ROLE_UNAVAILABLE");
-        UUID settled = job(scm.workspace().getId(), staged, "DONE");
+        UUID refused = pendingReview(board, ended, "WITHHELD", "ROLE_UNAVAILABLE");
+        UUID settled = job(scm.workspace().getId(), refused, "DONE");
         UUID available = version(board);
-        UUID ofAvailable = stagedReview(board, available, "STAGED", null);
+        UUID ofAvailable = pendingReview(board, available, "LISTED", null);
         UUID kept = job(scm.workspace().getId(), ofAvailable, "DONE");
         end(ended);
         double successes = runs("success");
 
         sweeper.sweepNow();
 
-        assertThat(reducedTo(staged, "WITHHELD", "VERSION_UNAVAILABLE")).isTrue();
-        assertThat(reducedTo(refused, "WITHHELD", "ROLE_UNAVAILABLE")).isTrue();
-        assertThat(rows("review_job", "output IS NULL AND capture IS NOT NULL AND id", settled))
-                .isOne();
-        assertThat(rows(
-                        "review_item",
-                        "state = 'STAGED' AND staged_payload->'candidate'->>'summary' IS NOT NULL AND review_id",
-                        ofAvailable))
+        assertThat(rows("review_job", "output IS NULL AND id", settled)).isOne();
+        assertThat(rows("review_item", "state = 'LISTED' AND review_id", ofAvailable))
                 .isOne();
         assertThat(rows("review_job", "output IS NOT NULL AND id", kept)).isOne();
         assertThat(runs("success")).isEqualTo(successes + 1);
     }
 
-    /** A cancelled job stores no output, so the copy of the work that it kept is all that still quotes the version. */
     @Test
-    void shouldDeleteTheCopyThatACancelledJobKeptOfAnEndedVersion() {
-        BoardWork board = boardWork(scm);
-        UUID ended = version(board);
-        UUID cancelled = cancelledJobWithCopy(stagedReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
-        UUID unsettled = cancelledJobWithCopy(stagedReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "PENDING");
-        UUID ofAvailable = cancelledJobWithCopy(stagedReview(board, version(board), "STAGED", null), "DONE");
-        end(ended);
-
-        // The first run also clears the staged content. The next ones find a review that holds only the copy.
-        sweeper.sweepNow();
-
-        assertThat(rows("review_composition_basis", "job_id", cancelled)).isZero();
-        assertThat(rows("review_composition_basis", "job_id", unsettled))
-                .as("a job that is not settled keeps its copy")
-                .isOne();
-        assertThat(rows("review_composition_basis", "job_id", ofAvailable))
-                .as("the version is still available")
-                .isOne();
-
-        keepCopy(cancelled);
-        sweeper.sweepNow();
-        assertThat(rows("review_composition_basis", "job_id", cancelled))
-                .as("a copy alone makes the review due")
-                .isZero();
-    }
-
-    /** A job without an output can still store why it ended, or how its measurement ended. */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "outcome = 'AUTHORITY_CHANGED'",
-                "measured_status = 'TIMED_OUT', measured_error = 'The container timed out.'"
-            })
-    void shouldClearTheOutcomeAndTheMeasurementOfAnEndedVersionWithoutAnOutput(String stored) {
+    void shouldClearTheOutcomeOfAnEndedVersionWithoutAnOutput() {
         BoardWork board = boardWork(scm);
         UUID ended = version(board);
         UUID settled =
-                job(scm.workspace().getId(), stagedReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
-        UUID kept = job(scm.workspace().getId(), stagedReview(board, version(board), "STAGED", null), "DONE");
+                job(scm.workspace().getId(), pendingReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
+        UUID kept = job(scm.workspace().getId(), pendingReview(board, version(board), "LISTED", null), "DONE");
         end(ended);
-        // The first run also clears the staged content. The next one finds a review that holds only these columns.
         sweeper.sweepNow();
         for (UUID job : List.of(settled, kept))
-            jdbc.sql("UPDATE review_job SET output = NULL, " + stored + " WHERE id = :id")
+            jdbc.sql("UPDATE review_job SET output = NULL, outcome = 'AUTHORITY_CHANGED' WHERE id = :id")
                     .param("id", job)
                     .update();
 
         sweeper.sweepNow();
 
-        String held = "num_nonnulls(output, outcome, measured_status, measured_error) > 0 AND id";
+        String held = "outcome IS NOT NULL AND id";
         assertThat(rows("review_job", held, settled)).isZero();
         assertThat(rows("review_job", held, kept))
                 .as("the version is still available")
@@ -259,68 +206,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(rows("review_job", "output IS NULL AND id", job)).isOne();
     }
 
-    @Test
-    void shouldKeepAResultThatAReuseTookWhileTheRunDeletes() throws Exception {
-        BoardWork board = boardWork(scm);
-        UUID version = version(board);
-        Result result = boardResult(board, version.toString());
-        var reuser =
-                data.activeReview(board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
-        submitted(reuser.getId());
-        end(version);
-        double incomplete = runs("incomplete");
-        var reused = new CountDownLatch(1);
-        var commit = new CountDownLatch(1);
-
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var capture = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                jdbc.sql("UPDATE review_item SET state = 'REUSED', result_id = :result WHERE review_id = :review")
-                        .param("result", result.getId())
-                        .param("review", reuser.getId())
-                        .update();
-                reused.countDown();
-                await(commit);
-            }));
-            try {
-                assertThat(reused.await(10, TimeUnit.SECONDS)).isTrue();
-                var sweep = executor.submit(sweeper::sweepNow);
-                // The run cannot see the reuse yet, and its result lock waits for it.
-                assertThatThrownBy(() -> sweep.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                commit.countDown();
-                capture.get(10, TimeUnit.SECONDS);
-                sweep.get(30, TimeUnit.SECONDS);
-            } finally {
-                commit.countDown();
-            }
-        }
-
-        assertThat(rows("result", "id", result.getId())).isOne();
-        assertThat(rows("review_item", "review_id", reuser.getId())).isOne();
-        assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
-    }
-
-    @Test
-    void shouldNeverReuseAResultAcrossSubmittedVersions() {
-        BoardWork board = boardWork(scm);
-        UUID first = version(board);
-        Result ofFirst = boardResult(board, first.toString());
-        var next =
-                data.activeReview(board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
-        submitted(next.getId());
-        Result ofWork = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
-        var laterWork = data.activeReview(scm, developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
-
-        assertThat(reusable(next.getId(), ofFirst, UUID.randomUUID().toString()))
-                .as("another version of the board")
-                .isFalse();
-        assertThat(reusable(next.getId(), ofFirst, first.toString()))
-                .as("the same version")
-                .isTrue();
-        assertThat(reusable(laterWork.getId(), ofWork, Objects.requireNonNull(laterWork.getItemVersion())))
-                .as("another version of other work stays reusable")
-                .isTrue();
-    }
-
     private record BoardWork(Scenario scenario, long boardId) {}
 
     /** A captured board, and the item row that its reviews key on. */
@@ -356,8 +241,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_version WHERE id = ?", version);
     }
 
-    /** A review of the version with a staged candidate and copied evidence, and no result. */
-    private UUID stagedReview(BoardWork work, UUID version, String state, @Nullable String reason) {
+    /** A review of the version with a listed or withheld practice, and no result. */
+    private UUID pendingReview(BoardWork work, UUID version, String state, @Nullable String reason) {
         long developer = developer(work.scenario());
         UUID review = data.activeReview(work.scenario(), developer, ReviewStatus.QUEUED, Instant.now(), developer)
                 .getId();
@@ -366,11 +251,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .param("version", version.toString())
                 .param("id", review)
                 .update();
-        jdbc.sql("UPDATE review_item SET state = :state, reason = :reason, staged_attempt = 0,"
-                        + " staged_payload = jsonb_build_object('digest', 'd',"
-                        + " 'candidate', jsonb_build_object('summary', 'a quote'),"
-                        + " 'evidence', jsonb_build_object('file', 'a copy'), 'reason', CAST(:reason AS text))"
-                        + " WHERE review_id = :review")
+        jdbc.sql("UPDATE review_item SET state = :state, reason = :reason WHERE review_id = :review")
                 .param("state", state)
                 .param("reason", reason)
                 .param("review", review)
@@ -395,17 +276,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         return review;
     }
 
-    private boolean reducedTo(UUID review, String state, String reason) {
-        return jdbc.sql("SELECT state = :state AND reason = :reason AND staged_payload = jsonb_build_object("
-                        + "'digest', 'd', 'candidate', NULL, 'evidence', '{}'::jsonb, 'reason', CAST(:reason AS text))"
-                        + " FROM review_item WHERE review_id = :review")
-                .param("state", state)
-                .param("reason", reason)
-                .param("review", review)
-                .query(Boolean.class)
-                .single();
-    }
-
     private UUID job(long workspaceId, UUID review, String processing) {
         UUID job = UUID.randomUUID();
         UUID run = RuntimeJobTestData.insertRun(jdbc, workspaceId, review, "FAILED", 0);
@@ -424,49 +294,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         return job;
     }
 
-    private UUID cancelledJobWithCopy(UUID review, String processing) {
-        UUID job = job(scm.workspace().getId(), review, processing);
-        jdbc.sql("UPDATE review_job SET status = 'CANCELLED', output = NULL WHERE id = :id")
-                .param("id", job)
-                .update();
-        keepCopy(job);
-        return job;
-    }
-
-    /** The job's original composition inputs, with a file of the work that its review read. */
-    private void keepCopy(UUID job) {
-        jdbc.sql("INSERT INTO review_composition_basis(job_id, workspace_id, admission_attempt, basis_version,"
-                        + " basis_digest, copy_id, expires_at, copies, tools, payload) VALUES (:job, :ws, 0, 2, :digest,"
-                        + " :copy, now() + interval '1 day', '[]'::jsonb, '[]'::jsonb,"
-                        + " '{\"files\":{\"board\":\"a quote\"}}'::jsonb)")
-                .param("job", job)
-                .param("ws", scm.workspace().getId())
-                .param("digest", "b".repeat(64))
-                .param("copy", UUID.randomUUID())
-                .update();
-    }
-
-    private boolean reusable(UUID review, Result candidate, String version) {
-        return results.findReuseCandidate(
-                        candidate.getWorkspaceId(),
-                        review,
-                        candidate.getPracticeId(),
-                        List.of(Objects.requireNonNull(candidate.getPracticeVersionId())),
-                        candidate.getItemId(),
-                        version,
-                        candidate.getDeveloperId())
-                .isPresent();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("The latch stayed closed");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
-
     private static long developer(Scenario s) {
         return Objects.requireNonNull(s.account().getId());
     }
@@ -480,6 +307,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .param("id", id)
                 .query(Long.class)
                 .single();
+    }
+
+    private double affectedRows() {
+        var counter = registry.find(CoreMetrics.PRIVACY_JOB_AFFECTED)
+                .tag("job", "board_result_cleanup")
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private double runs(String outcome) {

@@ -48,6 +48,9 @@ async function expectStillPicture({ canvasElement, canvas }: StoryContext<Hephae
 /** The living flame replaces the still picture, moves for a moment and rests. Point at it to wake it. */
 export const Default = meta.story({ play: expectStillPicture });
 
+/** Faces the text on its left, as on the About page. */
+export const Mirrored = meta.story({ args: { mirrored: true }, play: expectStillPicture });
+
 export const DarkBackground = meta.story({
 	render: (args) => (
 		<div className="dark">

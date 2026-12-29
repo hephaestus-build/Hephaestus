@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +26,7 @@ import org.mockito.Answers;
 public final class ScmFeedbackFixtures {
     private static final String SERVER_URL = "https://github.com";
     private static final AtomicLong NEXT = new AtomicLong(100);
+    static final WorkspaceAddress ADDRESSES = slug -> "https://hephaestus.example/w/" + slug;
 
     private ScmFeedbackFixtures() {}
 
@@ -68,14 +71,16 @@ public final class ScmFeedbackFixtures {
     public static ScmCommentFormatter formatter(String slug) {
         return new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug));
+                workspaces(slug),
+                ADDRESSES);
     }
 
     /** Writes a footer in the form that v1.0.0-rc.1 posted: today's words, without the disclosure marker above them. */
     public static ScmCommentFormatter formatterBeforeDisclosureMarker(String slug) {
         return new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug)) {
+                workspaces(slug),
+                ADDRESSES) {
             @Override
             public Footer footer(CommentTarget.Item item) {
                 var footer = super.footer(item);
@@ -88,10 +93,11 @@ public final class ScmFeedbackFixtures {
         };
     }
 
-    private static WorkspaceSummaryQuery workspaces(String slug) {
-        return mock(WorkspaceSummaryQuery.class, call -> {
-            if (call.getMethod().getName().equals("findById"))
-                return Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(call.getArgument(0), slug, "Team"));
+    private static Workspaces workspaces(String slug) {
+        return mock(Workspaces.class, call -> {
+            if (call.getMethod().getName().equals("find"))
+                return Optional.of(
+                        new WorkspaceFacts(call.getArgument(0), slug, "Team", false, WorkspaceFacts.State.ACTIVE));
             return Answers.RETURNS_DEFAULTS.answer(call);
         });
     }

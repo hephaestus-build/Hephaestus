@@ -11,7 +11,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -234,24 +235,28 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
     @Test
     void shouldKeepTheSameResolvedLinksWhileRenderingSeveralCopies() {
         var slug = new AtomicReference<>("team");
-        var workspaces = mock(WorkspaceSummaryQuery.class);
-        when(workspaces.findById(1L))
-                .thenAnswer(call -> Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, slug.get(), "Team")));
+        var workspaces = mock(Workspaces.class);
+        when(workspaces.find(1L))
+                .thenAnswer(call ->
+                        Optional.of(new WorkspaceFacts(1L, slug.get(), "Team", false, WorkspaceFacts.State.ACTIVE)));
         var formatter = new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces);
+                workspaces,
+                ScmFeedbackFixtures.ADDRESSES);
         var footer = formatter.footer(item());
         slug.set("renamed");
         assertThat(footer.summary(ScmFeedbackFixtures.summary("Words", null))).contains("/w/team/feedback/42");
         assertThat(footer.appendLineNotePrompt("Other words"))
                 .contains("/w/team/feedback/42")
                 .doesNotContain("/w/renamed/");
-        verify(workspaces, times(1)).findById(1L);
+        verify(workspaces, times(1)).find(1L);
     }
 
     private static ScmCommentFormatter formatter(String webappUrl) {
         return new ScmCommentFormatter(
-                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)), teamWorkspace());
+                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)),
+                teamWorkspace(),
+                slug -> webappUrl.replaceAll("/+$", "") + "/w/" + slug);
     }
 
     @Test
@@ -278,10 +283,10 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         return new CommentTarget.Item(1L, 42L, "scm.pull_request");
     }
 
-    private static WorkspaceSummaryQuery teamWorkspace() {
-        WorkspaceSummaryQuery workspaces = mock(WorkspaceSummaryQuery.class);
-        when(workspaces.findById(anyLong()))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "team", "Team")));
+    private static Workspaces teamWorkspace() {
+        Workspaces workspaces = mock(Workspaces.class);
+        when(workspaces.find(anyLong()))
+                .thenReturn(Optional.of(new WorkspaceFacts(1L, "team", "Team", false, WorkspaceFacts.State.ACTIVE)));
         return workspaces;
     }
 }

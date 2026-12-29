@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -31,7 +31,7 @@ export const NotPublishedVisitor = meta.story({
 	args: { reader: "signed-out", state: NOT_PUBLISHED },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
-		await expect(canvas.getByText(/has not published its imprint yet/u)).toBeVisible();
+		await expect(canvas.getByText("The imprint is unavailable on this server.")).toBeVisible();
 	},
 });
 
@@ -54,7 +54,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { reader: "signed-out", state: { status: "error" } },
+	args: { reader: "signed-out", state: { status: "error", onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the imprint");
 	},

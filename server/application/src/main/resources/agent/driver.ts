@@ -50,7 +50,7 @@ export type KindRunner = (run: RunContext) => Promise<RunOutcome>;
 export interface DriverOptions {
 	gatewayUrl: string;
 	token: string;
-	/** The runner of each run kind that this sandbox's kind drives, by the kind's name (`REVIEW_COMPOSE`). */
+	/** The runner of each run kind that this sandbox's kind drives, by the kind's name (`REVIEW`). */
 	kinds: Readonly<Record<string, KindRunner>>;
 	/** Aborted on SIGTERM: the driver stops the current run and pulls no more. */
 	signal: AbortSignal;

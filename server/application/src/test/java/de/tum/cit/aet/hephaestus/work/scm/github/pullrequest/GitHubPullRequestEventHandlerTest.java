@@ -49,7 +49,7 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         new ClassPathResource("github/pull_request.review_requested.json").getInputStream(),
                         GitHubPullRequestEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-01T23:31:41Z");
-        when(contextFactory.forWebhookEvent(event))
+        when(contextFactory.forWebhookEvent(any(), eq(event)))
                 .thenReturn(Optional.of(ProcessingContext.forWebhook(
                         1L, new Repository(), "review_requested", IdentityProviderType.GITHUB)));
         when(transactionTemplate.execute(any()))

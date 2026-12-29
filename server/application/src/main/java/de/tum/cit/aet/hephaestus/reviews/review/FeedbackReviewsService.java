@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Collection;
 import java.util.List;
@@ -64,12 +63,8 @@ class FeedbackReviewsService implements FeedbackReviews {
     private CommentedReview.Did did(Review review) {
         var counts = memberships.stateCounts(review.getWorkspaceId(), review.getId());
         boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
-        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
-            return review.getStopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED
-                    ? CommentedReview.Did.WRITING_UNCONFIRMED
-                    : CommentedReview.Did.REVIEWED;
-        return complete && counts.getReused() > 0 && counts.getReused() == counts.getListed()
-                ? CommentedReview.Did.KEPT_EVERY_RESULT
+        return counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL)
+                ? CommentedReview.Did.REVIEWED
                 : CommentedReview.Did.NOT_REVIEWED;
     }
 

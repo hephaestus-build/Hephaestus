@@ -51,7 +51,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -862,7 +862,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                    'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, id.toString(), item, base.getReviewId(), workspace);
         // The personal original ends, so the board's copy is the only current result of its practice and item.

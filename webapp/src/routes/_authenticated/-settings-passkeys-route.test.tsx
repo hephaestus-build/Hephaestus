@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -146,6 +147,18 @@ async function passkeys() {
 }
 
 describe("passkeys on the settings page", () => {
+	it("tells a person without an admin role that their passkeys could not be read", async () => {
+		server.use(
+			http.get("*/user", () =>
+				HttpResponse.json({ ...currentUser, appRole: "USER", roles: ["ROLE_USER"] }),
+			),
+			http.get("*/user/passkeys", () => HttpResponse.json({ status: 403 }, { status: 403 })),
+		);
+		renderRouteAt("/settings/security");
+		const region = await screen.findByRole("region", { name: "Passkeys" }, ROUTE_RENDER_WAIT);
+		await within(region).findByRole("alert");
+	});
+
 	it("asks for a confirmation before a second passkey is added, and starts no enrollment", async () => {
 		const account = servePasskeys(false);
 		renderRouteAt("/settings/security");

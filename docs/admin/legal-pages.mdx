@@ -6,9 +6,7 @@ page_type: how-to
 
 Publish your own pages before you collect data or give people access to your instance.
 Each page has its own Markdown file.
-If the app cannot load a file, it looks for the placeholder for that page.
-For a missing imprint or privacy notice, the app tells the reader that the text is missing.
-For a missing accessibility statement, the app shows the results of the project audit.
+If a file is absent or the request fails, the page gives other ways to get help.
 
 | Page | File | What the reader needs |
 | --- | --- | --- |
@@ -85,13 +83,11 @@ Last updated: [YYYY-MM-DD]
 6. Give the notice to people whose work you collect, including people who never sign in.
    A link on the sign-in page does not reach them.
 
-The privacy page can show the controller and privacy contact above the notice.
-Keep the `## Who is responsible?` heading and the backslash after the controller name.
-Put the privacy email address first in that section.
-If you add a separate contact section, the app uses the first email address there instead.
+Put the controller and the private contact in the introduction, above the first section.
+Link from there to the section about rights.
 
 ```md title="privacy.md"
-[Organization] runs Hephaestus at [address] to [purpose].
+[Organization] runs Hephaestus at [address] to [purpose]. The controller is [controller name].
 It reads [connected sources] and can process your work even if you never sign in.
 [Who can see your work and feedback, where comments appear and which AI providers receive data.]
 [Main retention periods and choices.]
@@ -209,6 +205,7 @@ Give a way to report a barrier outside the app and without a GitHub account.
 
 ```md title="accessibility.md"
 This statement covers [service and address].
+[Private contact for barriers and requests for an alternative]
 
 Last updated: [YYYY-MM-DD]
 
@@ -293,10 +290,10 @@ Allow time for the change to reach each Pod.
 
 ## The first-login screen
 
-The first-login screen shows the terms of use and links to `/privacy` and `/imprint`.
+The first-login screen shows the terms of use and links to **Privacy**, **Imprint** and **Accessibility**.
 When the person selects **Save and continue**, Hephaestus records the acceptance of **I accept the terms of use**.
 The record names the notice version shown.
-The record does not show whether the person opened either link.
+The record does not show which links the person opened.
 [Your data in Hephaestus](/user/privacy#signing-in-and-choosing-research-participation) describes the screen for the person who answers it.
 
 ## The optional research question

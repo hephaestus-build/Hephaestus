@@ -40,7 +40,7 @@ public class ThreadItemDescriptor implements ItemDescriptor {
         return List.of(new ItemEventDefinition(
                 ThreadEvents.SETTLED,
                 "Discussion settled",
-                Set.of(),
+                ItemEventDefinition.Trigger.SCHEDULED,
                 ItemVersionScheme.CONTENT_DIGEST,
                 true,
                 true,
@@ -87,7 +87,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(),
-                false);
+                Set.of());
     }
 }

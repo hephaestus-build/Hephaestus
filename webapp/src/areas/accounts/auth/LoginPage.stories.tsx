@@ -9,13 +9,14 @@ const meta = preview.meta({
 	component: LoginPage,
 	tags: ["page"],
 	args: {
+		host: "hephaestus.example.org",
 		onSignIn: fn(),
 		onDevSignIn: fn(async () => undefined),
 		options: {
 			status: "ready",
 			providers: [
-				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB" },
-				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+				{ registrationId: "github", displayName: "GitHub", providerType: "GITHUB", use: "SIGN_IN" },
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB", use: "SIGN_IN" },
 			],
 		},
 	},
@@ -25,24 +26,20 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
-		await expect(screen.getByRole("link", { name: /privacy notice/iu })).toHaveAttribute(
+		await expect(screen.getByRole("link", { name: /^Privacy/u })).toHaveAttribute(
 			"href",
 			"/privacy",
 		);
-		await expect(screen.getByRole("link", { name: /imprint/iu })).toHaveAttribute(
+		await expect(screen.getByRole("link", { name: /^Imprint/u })).toHaveAttribute(
 			"href",
 			"/imprint",
 		);
-		await expect(screen.getByRole("link", { name: /privacy notice/iu })).toHaveAttribute(
+		await expect(screen.getByRole("link", { name: /^Privacy/u })).toHaveAttribute(
 			"target",
 			"_blank",
 		);
 		// A first-contact page says that Hephaestus is software and can be wrong.
-		await expect(screen.getByText(/AI can make mistakes/u)).toBeVisible();
-		await expect(screen.getByRole("link", { name: /Who can see what/u })).toHaveAttribute(
-			"href",
-			expect.stringMatching(/\/user\/privacy#who-can-see-what$/u),
-		);
+		await expect(screen.getByText(/can make mistakes/u)).toBeVisible();
 	},
 });
 /** After the person deleted their own account: the notice stays until they leave the page. */
@@ -51,7 +48,7 @@ export const AccountDeleted = meta.story({
 	play: async () => {
 		const notice = await screen.findByRole("note");
 		await expect(notice).toHaveTextContent("Your account is deleted");
-		await expect(notice).toHaveTextContent("nobody can sign in to this account again");
+		await expect(notice).toHaveTextContent("Nobody can sign in to this account again");
 		await expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
 	},
 });
@@ -67,7 +64,14 @@ export const DevelopmentSignIn = meta.story({
 	args: {
 		options: {
 			status: "ready",
-			providers: [{ registrationId: "dev", displayName: "Development", providerType: "DEV" }],
+			providers: [
+				{
+					registrationId: "dev",
+					displayName: "Development",
+					providerType: "DEV",
+					use: "DEV_SIGN_IN",
+				},
+			],
 		},
 	},
 });
@@ -86,6 +90,7 @@ export const Narrow = meta.story({
 					registrationId: "university-gitlab",
 					displayName: "Technical University of Munich — Research GitLab",
 					providerType: "GITLAB",
+					use: "SIGN_IN",
 				},
 			],
 		},
@@ -105,7 +110,7 @@ export const AccountErasureNeedsAdmin = meta.story({
 	args: { notice: "account-erasure-needs-admin" },
 	play: async () => {
 		await expect(screen.getByRole("note")).toHaveTextContent(
-			"Your deletion request needs an administrator",
+			"Your deletion request needs an instance admin",
 		);
 	},
 });

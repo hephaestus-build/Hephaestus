@@ -27,7 +27,13 @@ export function useLegalContent(page: LegalPageId): LegalContentState {
 		retry: false,
 	});
 	if (query.isError) {
-		return { status: "error" };
+		return {
+			status: "error",
+			onRetry: () => {
+				query.refetch().catch(() => undefined);
+			},
+			pending: query.isFetching,
+		};
 	}
 	return query.isPending ? { status: "loading" } : { status: "ready", content: query.data };
 }

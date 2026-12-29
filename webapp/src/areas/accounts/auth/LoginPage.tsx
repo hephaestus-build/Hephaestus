@@ -4,12 +4,11 @@ import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notic
 
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { hasText } from "@/lib/text";
-import { FeedbackTrustNote } from "./FeedbackTrustNote";
 
 // Never display raw OAuth error parameters; they can contain provider details. A `Map` rather than
 // an object literal, so a code of `__proto__` cannot reach an inherited value.
@@ -39,22 +38,23 @@ const ACCOUNT_DELETION_COPY = {
 	"account-deleted": {
 		title: "Your account is deleted",
 		description:
-			"You’re signed out on all devices. Hephaestus is erasing your personal data, and nobody can sign in to this account again.",
+			"You’re signed out on all devices. Nobody can sign in to this account again. Hephaestus has started erasing your personal data.",
 	},
 	"account-erasure-pending": {
 		title: "Your deletion request was accepted",
-		description:
-			"You’re signed out on all devices. Hephaestus will finish erasing your personal data when it can.",
+		description: "You’re signed out on all devices. Your data erasure is still pending.",
 	},
 	"account-erasure-needs-admin": {
-		title: "Your deletion request needs an administrator",
+		title: "Your deletion request needs an instance admin",
 		description:
-			"You’re signed out on all devices. Contact your instance administrator to finish erasing your personal data.",
+			"You’re signed out on all devices. Contact an instance admin to finish erasing your personal data.",
 	},
 } satisfies Record<AccountDeletionNotice, { title: string; description: string }>;
 
 export interface LoginPageProps extends SignInButtonsProps {
 	title?: string;
+	/** The address of this server. */
+	host: string;
 	error?: string;
 	/** Something the reader must know before signing in, such as their own account deletion. */
 	notice?: AccountDeletionNotice;
@@ -63,11 +63,12 @@ export interface LoginPageProps extends SignInButtonsProps {
 /**
  * The standalone sign-in surface, for the visitors the dialog cannot serve: a shared or bookmarked
  * link, a reload, and the return trip from a provider. All of them came here to pick a provider, so
- * the page holds that choice, one line that says what Hephaestus is, and the note that its feedback
- * can be wrong, for a visitor who has not seen the landing page.
+ * the page holds that choice, the address of the server, and the note that Hephaestus is AI and can be
+ * wrong, for a visitor who has not seen the landing page.
  */
 export function LoginPage({
 	title = "Sign in to Hephaestus",
+	host,
 	error,
 	notice,
 	...signIn
@@ -76,32 +77,24 @@ export function LoginPage({
 	const errorCopy = hasText(error) ? (ERROR_COPY.get(error) ?? GENERIC_ERROR) : undefined;
 
 	return (
-		<div className="flex min-h-svh flex-col items-center justify-center gap-8 bg-sidebar p-6">
+		<div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-6">
 			<Link
 				to="/"
 				aria-label="Hephaestus home"
-				className={cn(
-					"flex items-center gap-2 rounded-sm font-medium hover:opacity-80",
-					FOCUS_RING,
-				)}
+				className={cn("rounded-xl hover:opacity-80", FOCUS_RING)}
 			>
-				<HephaestusLogo markClassName="size-10" wordmarkClassName="text-2xl" />
+				<HephaestusMark size={88} />
 			</Link>
 
-			<Card className="w-full max-w-md">
-				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
-				<CardHeader>
-					<h1 className="text-2xl type-display">{title}</h1>
-					<CardDescription>
-						Hephaestus is an open-source AI mentor built to make mentoring available to more people.
-					</CardDescription>
-					{/* A first-contact page says that Hephaestus is software and can be wrong (ADR 0124). */}
-					<FeedbackTrustNote className="text-sm text-muted-foreground" />
-				</CardHeader>
+			<div className="w-full max-w-sm space-y-6">
+				<header className="space-y-1.5 text-center">
+					<h1 className="text-2xl type-display text-balance">{title}</h1>
+					<p className="text-sm wrap-anywhere text-muted-foreground">{host}</p>
+				</header>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error
 				    lands in it or nothing is announced, and as a flex or space-y sibling its empty box
 				    would still claim a slot and push the buttons down on every ordinary sign-in. */}
-				<CardContent>
+				<div>
 					{/* A note, not a live region: it is on the page from the first render, and it stays
 					    until the reader leaves, because a deletion notice must not leave on a timer. */}
 					{noticeCopy ? (
@@ -119,9 +112,10 @@ export function LoginPage({
 						) : null}
 					</div>
 					<SignInButtons {...signIn} />
-					<SignInNotice className="mt-4" />
-				</CardContent>
-			</Card>
+				</div>
+				<SignInNotice className="text-center" />
+			</div>
+			<LegalLinks className="justify-center" />
 		</div>
 	);
 }

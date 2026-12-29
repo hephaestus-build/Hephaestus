@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -137,7 +137,7 @@ public class GitLabDeletionSweepService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
-    private final WorkspaceActorSelector actorSelector;
+    private final RepositorySources repositorySources;
     private final GitLabOrganizationLinkService organizationLinkService;
 
     public GitLabDeletionSweepService(
@@ -147,7 +147,7 @@ public class GitLabDeletionSweepService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
-            WorkspaceActorSelector actorSelector,
+            RepositorySources repositorySources,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
@@ -171,7 +171,7 @@ public class GitLabDeletionSweepService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
-        this.actorSelector = actorSelector;
+        this.repositorySources = repositorySources;
         this.organizationLinkService = organizationLinkService;
     }
 
@@ -284,8 +284,8 @@ public class GitLabDeletionSweepService {
         var cancellation = new GitLabSyncReports.Cancellation(handle);
         // Only the connected instance's rows: another instance can host a project at the same path, and this
         // scope's credentials list only its own.
-        List<Repository> repositories = actorSelector
-                .connectedProviderId(scopeId)
+        List<Repository> repositories = repositorySources
+                .providerId(scopeId)
                 .map(providerId -> repositoryRepository.findAllByWorkspaceMonitorsOnProvider(scopeId, providerId))
                 .orElseGet(List::of);
         if (repositories.isEmpty()) {

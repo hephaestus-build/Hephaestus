@@ -1,29 +1,14 @@
-import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGunzip } from "node:zlib";
 
 import {
 	discoverCapabilities,
-	present,
 	fetchGatewayInput,
-	recordProgramFailure,
+	GatewayInputRefusedError,
 } from "./gateway-capabilities.ts";
-import { upload } from "./gateway-run.ts";
-import { takeCredential, toolEnvironment } from "./pi-agent-sandbox.ts";
-import { parseProxyClaim } from "./pi-provider.ts";
-
-/**
- * The exit when the workspace cannot be prepared for a cause that another attempt meets again, once the server has the
- * report of it (SandboxLayout.EXIT_WORKSPACE_UNPREPARED). The server then records it and does not retry. Any other
- * failure, and one whose report did not arrive, exits 1 and is retried.
- */
-export const EXIT_WORKSPACE_UNPREPARED = 44;
-
 /**
  * A cause that another attempt meets again: an archive past its budget, corrupt gzip or tar, or a change view that fails.
  * A signal or a process that could not start says nothing about the archive: it retries.
@@ -66,7 +51,7 @@ export async function downloadWorkspace(
 			if (!response.ok || !response.body) {
 				retryable = response.status === 425 || response.status >= 500;
 				await response.body?.cancel();
-				throw new Error(`Workspace download refused: ${response.status}`);
+				throw new GatewayInputRefusedError(response.status);
 			}
 			const length = response.headers.get("content-length");
 			const expected = length !== null && /^[0-9]+$/u.test(length) ? Number(length) : Number.NaN;
@@ -169,122 +154,4 @@ export async function extract(
 		}
 	});
 	await extracted.promise;
-}
-
-/** Staged for a review; a host has none. */
-const CHANGE_VIEW = "/workspace/pi-change-view.js";
-
-/** Runs before the loop or the tools start: see pi-change-view.ts. A failure here is a failure to capture. */
-function deriveChangeView(): void {
-	if (!existsSync(CHANGE_VIEW)) {
-		return;
-	}
-	const view = spawnSync("node", [CHANGE_VIEW], {
-		cwd: "/workspace",
-		env: toolEnvironment(process.env),
-		stdio: "inherit",
-	});
-	if (view.status === null) {
-		throw new Error(`The change view stopped: ${String(view.error ?? view.signal)}`);
-	}
-	if (view.status !== 0) {
-		throw new WorkspaceUnpreparedError(`The change view failed: ${String(view.status)}`);
-	}
-}
-
-/** The run's claim, its gateway and its deadline: without them nothing can report a failure, so the attempt retries. */
-function runInputs() {
-	const claim = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
-	const endpoint = process.env.SANDBOX_RUNTIME_URL;
-	if (!present(endpoint)) {
-		throw new Error("The runtime endpoint is required");
-	}
-	const token = takeCredential();
-	const workDeadline = Number(process.env.SANDBOX_WORK_DEADLINE_MS);
-	if (!Number.isSafeInteger(workDeadline) || workDeadline <= 0) {
-		throw new Error("The workspace requires its admitted work deadline");
-	}
-	return { claim, endpoint, token, workDeadline };
-}
-
-/** Two zero blocks: an empty tar archive, the result of an attempt that measured nothing. */
-const EMPTY_ARCHIVE = Buffer.alloc(1024);
-
-/**
- * Reports a workspace that no attempt can prepare as the attempt's result with its exit code, on the route that a
- * measured result takes, so that the server records it before the sandbox ends the run.
- */
-export async function reportUnprepared(
-	endpoint: string,
-	token: string,
-	claim: Readonly<Record<string, string>>,
-	uploadDeadline: number,
-): Promise<void> {
-	const directory = await mkdtemp(path.join(tmpdir(), "gateway-unprepared-"));
-	try {
-		const archive = path.join(directory, "result.tar");
-		await writeFile(archive, EMPTY_ARCHIVE);
-		await upload(new URL(`${endpoint}/result`), token, archive, uploadDeadline, undefined, {
-			...claim,
-			"x-sandbox-exit-code": String(EXIT_WORKSPACE_UNPREPARED),
-			"x-sandbox-timed-out": "false",
-		});
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-}
-
-async function main(): Promise<number> {
-	const { claim, endpoint, token, workDeadline } = runInputs();
-	try {
-		await prepare(claim, endpoint, token, workDeadline);
-		return 0;
-	} catch (error) {
-		if (!(error instanceof WorkspaceUnpreparedError)) {
-			throw error;
-		}
-		console.error(error);
-		const uploadDeadline = Number(process.env.SANDBOX_UPLOAD_DEADLINE_MS);
-		await reportUnprepared(
-			endpoint,
-			token,
-			claim,
-			Number.isSafeInteger(uploadDeadline) ? uploadDeadline : workDeadline,
-		);
-		return EXIT_WORKSPACE_UNPREPARED;
-	}
-}
-
-async function prepare(
-	claim: Readonly<Record<string, string>>,
-	endpoint: string,
-	token: string,
-	workDeadline: number,
-): Promise<void> {
-	const signal = AbortSignal.timeout(Math.max(0, workDeadline - Date.now()));
-	const directory = await mkdtemp("/workspace/.gateway-download-");
-	try {
-		const archive = path.join(directory, "workspace.tar");
-		await downloadWorkspace(
-			endpoint,
-			{ Authorization: `Bearer ${token}`, ...claim },
-			archive,
-			signal,
-		);
-		await extract(archive);
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-	deriveChangeView();
-}
-
-if (import.meta.main) {
-	try {
-		process.exitCode = await main();
-	} catch (error) {
-		// Also a cause no attempt meets again whose report did not arrive: the server then retries the attempt.
-		console.error(error);
-		recordProgramFailure("init", error);
-		process.exitCode = 1;
-	}
 }

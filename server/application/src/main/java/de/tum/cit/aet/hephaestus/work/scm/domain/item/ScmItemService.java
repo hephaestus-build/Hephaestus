@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -26,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -62,6 +63,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -75,9 +77,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     // Bound both blob volume and manifest entries before the runner loads them into its fixed heap.
     static final long MAX_SCAN_BYTES = 8 * 1024 * 1024;
     static final int MAX_SCAN_FILES = 2_000;
+    private final PersonDataCopyRecorder personCopies;
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
-    private final RepositoryRepository repositoryRows;
     private final ScmWorkLookup workLookup;
     /**
      * The pinned snapshot of an issue, a pull request or a review, once per read-only snapshot: a fingerprint read pins
@@ -115,11 +117,19 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
     }
 
-    /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */
+    /**
+     * Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. A commit never
+     * changes, so a pin at one that the mirror holds fetches nothing, and a caller that holds a transaction may ask for
+     * it. If the mirror lacks the commit, that caller gets {@link ItemCaptureCode#VERSION_UNAVAILABLE}.
+     */
     @Override
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
-        if (ScmRepositoryAccess.readsMirror(item.kind()))
-            repositories.sync(transactions.read(() -> repositories.remote(item)));
+        if (ScmRepositoryAccess.readsMirror(item.kind())) {
+            var remote = transactions.read(() -> repositories.remote(item));
+            if (requested == null
+                    || (!TransactionSynchronizationManager.isActualTransactionActive()
+                            && !repositories.holds(remote, item, requested))) repositories.sync(remote);
+        }
         return transactions.read(() -> pinItem(item, requested));
     }
 
@@ -146,13 +156,13 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (work.getDeleted()) throw gone();
         Long repositoryId = work.getRepositoryId();
         if (repositoryId == null) throw gone();
-        authorize(item, repositoryRows.findById(repositoryId).orElseThrow(ScmItemService::gone));
+        authorize(item, repositories.require(repositoryId));
         String base = objectId(work.getBaseRefOid());
         String head = objectId(work.getHeadRefOid());
         String title = title(work.getTitle());
         var version = ScmVersion.pullRequest(base, head, title, work.getBody());
         var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                head, title, work.getBody(), items.closingIssues(sourceId));
+                repositoryId, head, title, work.getBody(), items.closingIssues(sourceId));
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
@@ -396,8 +406,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
-        Repository repository =
-                repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemService::gone);
+        Repository repository = repositories.require(Objects.requireNonNull(item.sourceId()));
         WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
@@ -435,9 +444,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                                 Objects.requireNonNull(
                                         requested.baseVersion(), "File version has no repository version"),
                                 null));
-        Repository repository = repositoryRows
-                .findById(Objects.requireNonNull(parent.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+        Repository repository = repositories.require(Objects.requireNonNull(parent.sourceId()));
         var key = repositories.remote(item.workspaceId(), repository).key();
         var inventory = tree.inventory(key, holder.version().value());
         var file = inventory.stream()
@@ -601,9 +608,10 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         ItemRef holder = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? items.parent(pinned.item(), ScmItemEvents.REPOSITORY)
                 : pinned.item();
-        Repository repository = repositoryRows
-                .findById(Objects.requireNonNull(holder.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+        Repository repository = repositories.require(Objects.requireNonNull(holder.sourceId()));
+        long repositoryId = Objects.requireNonNull(repository.getId());
+        CapturedReferences.repository(repositoryId);
+        personCopies.recordRepository(repositoryId);
         var key = repositories.remote(holder.workspaceId(), repository).key();
         String sha = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? Objects.requireNonNull(pinned.version().baseVersion())

@@ -64,11 +64,17 @@ describe("app chrome on a route with no workspace in the URL", () => {
 		expect(activity.getAttribute("href")).toBe("/w/acme/work");
 	});
 
-	it("keeps Activity reachable from the instance console through Back to app", async () => {
+	it("keeps Activity reachable from the instance console through the way back", async () => {
 		const user = userEvent.setup();
 		renderRouteAt("/admin");
 
-		await user.click(await screen.findByRole("link", { name: "Back to app" }, ROUTE_RENDER_WAIT));
+		await user.click(
+			await screen.findByRole(
+				"link",
+				{ name: "Instance administration: back to app" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
 
 		const activity = await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
 		expect(activity.getAttribute("href")).toBe("/w/acme/work");

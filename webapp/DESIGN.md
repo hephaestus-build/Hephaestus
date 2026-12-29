@@ -574,6 +574,22 @@ Only `DrawerBody` scrolls.
   A picture summary, such as a ring and its counts, can sit beside the title.
   It wraps below the title below `sm`.
 
+### Content under a fixed edge
+
+Never cut a line of text with an edge that nobody can see.
+
+- **A control that stays at the top of a page** is a `StickyBar`. The text fades out below it.
+- **The body of a dialog, a drawer, a sheet or the sidebar** has `SCROLL_EDGES`. An edge fades only while more content is behind it.
+- **A line or a ground of its own** makes the edge visible. A table header and a dialog footer have one, so they need no fade.
+
+Do not blur text behind text.
+The floating navigation button on a phone has a solid ground.
+
+### The current entry of a list
+
+Mark the current entry of an outline with color and a line or a ground, not with a heavier weight.
+A heavier label is wider: it can wrap in another place, and the list moves while the reader scrolls.
+
 ### Guarded levels
 
 A level whose kind is in the host's `guardedKinds` closes **straight to the URL, without the exit
@@ -735,6 +751,13 @@ in a sentence instead.
 
 A server value that this build does not recognize uses `definitionFor` and a neutral unknown state.
 Keep its meaning unknown instead of choosing a known status as a fallback.
+
+## Icons of concepts
+
+A concept of the product has one icon, and the icon has one meaning.
+`src/components/icons/concept-icons.ts` holds them: AI, a review, a practice, a conversation with Hephaestus, a connection.
+The sidebar, Search, empty states and settings import them from there.
+Each navigation icon has its label beside it, or a tooltip while the sidebar is folded.
 
 ## Field orientation
 

@@ -14,10 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -56,6 +58,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -263,7 +266,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                         review,
                                         workspaceId,
                                         false,
-                                        3L)))
+                                        3L),
+                                CommentRead.UNCONFIRMED))
                         .isNotNull();
             return review.getId();
         }));
@@ -348,7 +352,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 workspaceId,
                                 true,
-                                2L)))
+                                2L),
+                        CommentRead.UNCONFIRMED))
                 .isNotNull();
     }
 
@@ -629,9 +634,18 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         long replyAuthorId = author(3, "reply-author");
         var people = people(replyAuthorId, new AtomicBoolean());
 
-        assertThat(syncDiscussion(prId, List.of(root(), reply()), people, mock(GitLabUserService.class), mock()))
+        String body = "Already running.\n"
+                + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspaceId, "diff sync fixture"));
+        var answer = new HashMap<>(reply());
+        answer.put("body", body);
+        assertThat(syncDiscussion(prId, List.of(root(), answer), people, mock(GitLabUserService.class), mock()))
                 .isEqualTo(2);
 
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? AND native_id=31",
+                        String.class,
+                        prId))
+                .containsExactly(body);
         assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForList(
@@ -797,7 +811,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                     review,
                                     workspaceId,
                                     false,
-                                    3L)))
+                                    3L),
+                            CommentRead.UNCONFIRMED))
                     .isNotNull();
             return review.getId();
         }));
@@ -926,6 +941,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);
         when(response.field("project.mergeRequest.id")).thenReturn(parentId);
+        when(response.field("project.mergeRequest.diffHeadSha")).thenReturn(mock(ClientResponseField.class));
         when(parentId.getValue()).thenReturn("gid://gitlab/MergeRequest/1");
         when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
         when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.composer.ReviewOnWorkRepeatsTest;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
@@ -789,7 +788,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                                         "show_feedback",
                                         "Shown",
                                         false)),
-                        null,
                         null));
 
         List<ConversationLinkDTO> links = timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
@@ -992,13 +990,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     position,
                     List.of(new FeedbackCompositionTrace.Support(
                             notes.get(index).getId(), null))));
-            // Hephaestus resolved the first two notes' threads on GitLab, where it never reopens one.
+            // Hephaestus resolved the first two notes' threads on GitLab.
             if (position < 3) jdbc.update("""
                         WITH decision AS (
                           INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
                           VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
-                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,reopens,provider)
-                        SELECT workspace_id,id,1,true,true,true,false,'GITLAB' FROM decision
+                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,provider)
+                        SELECT workspace_id,id,1,true,true,true,'GITLAB' FROM decision
                         """, UUID.randomUUID(), workspace.getId(), itemId, thread, copyId);
         }
         jdbc.update(
@@ -1034,7 +1032,9 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
         assertThat(prior.path("body").isNull()).isTrue();
         assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
-        ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+        assertThat(prior.path("copies").get(0).path("cites").values())
+                .singleElement()
+                .satisfies(cite -> assertThat(cite.path("identity").asString()).isEqualTo("key:missing-test"));
     }
 
     @Test

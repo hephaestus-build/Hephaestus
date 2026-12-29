@@ -31,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Review scenarios on real monitored provider work, for readers that check an item's sources. */
 @TestComponent
@@ -71,6 +72,15 @@ public class MonitoredPullRequestData {
         return pullRequest(seed, provider, author);
     }
 
+    /** Another pull request through the same repository connection and author. */
+    @Transactional
+    public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
+        var first = pulls.findById(Objects.requireNonNull(seed.item().getSourceId()))
+                .orElseThrow();
+        return pullRequest(
+                seed, Objects.requireNonNull(first.getRepository()), first.getAuthor(), first.getNumber() + 1);
+    }
+
     /** {@code seed} on an open pull request of a monitored repository of {@code provider}, with no connection. */
     ReviewIntegrationData.Scenario pullRequest(
             ReviewIntegrationData.Scenario seed, IdentityProvider provider, @Nullable User author) {
@@ -88,16 +98,21 @@ public class MonitoredPullRequestData {
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+        return pullRequest(seed, repository, author, 1);
+    }
+
+    private ReviewIntegrationData.Scenario pullRequest(
+            ReviewIntegrationData.Scenario seed, Repository repository, @Nullable User author, int number) {
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProviderId(Objects.requireNonNull(provider.getId()));
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNumber(1);
+        pull.setNumber(number);
         pull.setTitle("Standing work");
         pull.setBody("A monitored change.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/1");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + number);
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
         pull.setHeadRefOid("a".repeat(40));

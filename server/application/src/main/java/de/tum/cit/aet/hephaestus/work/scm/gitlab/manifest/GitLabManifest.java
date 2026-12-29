@@ -52,21 +52,19 @@ public class GitLabManifest implements IntegrationManifest {
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.REPOSITORY,
                         ScmItemEvents.FILE),
-                Map.of(
-                        ScmItemEvents.PULL_REQUEST,
-                        Set.of(
-                                ScmItemEvents.PULL_REQUEST_OPENED,
-                                ScmItemEvents.PULL_REQUEST_READY,
-                                ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
-                                ScmItemEvents.PULL_REQUEST_EDITED,
-                                ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                                ScmItemEvents.PULL_REQUEST_MERGED,
-                                ScmItemEvents.PULL_REQUEST_CLOSED),
-                        ScmItemEvents.ISSUE,
-                        Set.of(ScmItemEvents.ISSUE_OPENED, ScmItemEvents.ISSUE_UPDATED, ScmItemEvents.ISSUE_CLOSED),
+                Map.ofEntries(
+                        Map.entry(ScmItemEvents.PULL_REQUEST_OPENED, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_READY, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_EDITED, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, Set.of("issue", "merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_MERGED, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_CLOSED, Set.of("merge_request")),
+                        Map.entry(ScmItemEvents.ISSUE_OPENED, Set.of("issue")),
+                        Map.entry(ScmItemEvents.ISSUE_UPDATED, Set.of("issue")),
+                        Map.entry(ScmItemEvents.ISSUE_CLOSED, Set.of("issue")),
                         // Only a comment on a diff line has a version: GitLab does not name the commit of an approval.
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
-                        Set.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)),
+                        Map.entry(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED, Set.of("merge_request", "note"))),
                 Map.of(
                         ScmItemEvents.PULL_REQUEST,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),

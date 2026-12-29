@@ -37,6 +37,7 @@ export function WorkspaceRemoveMemberDialog({
 				[
 					`${name} loses access to this workspace, and Hephaestus stops sending them practice feedback here.`,
 					"Their history stays recorded, and you can add them back on this page.",
+					"Any current invitation link stops working for everyone.",
 					providerLabel === undefined
 						? null
 						: `If they are still a member in ${providerLabel}, the next sync adds them back.`,

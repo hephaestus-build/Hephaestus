@@ -2,7 +2,7 @@
   "groups": [
     {
       "name": "hephaestus.sync",
-      "description": "Provider-agnostic sync scheduler settings (run-on-startup, cron, cooldown, backfill, filters)"
+      "description": "Sync schedule, cooldown, backfill, filters and GitLab sync at server start"
     },
     {
       "name": "hephaestus.integration.github.sync",
@@ -167,7 +167,7 @@
     {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
-      "description": "Turns on Hephaestus in numbers, the public page of instance totals released once each half-year, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
+      "description": "Turns on the Statistics page, the public page of instance totals released once each half-year, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
       "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
     },
     {

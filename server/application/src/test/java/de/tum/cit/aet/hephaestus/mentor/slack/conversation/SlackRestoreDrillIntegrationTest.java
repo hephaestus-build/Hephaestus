@@ -44,7 +44,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +105,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ObjectMapper mapper;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaceSummaries;
+    private Workspaces workspaceSummaries;
 
     @Autowired
     private OutboundEgressGuard guard;
@@ -355,7 +355,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(
                                 ConversationLedgerFixtures.piId(), "Your reviews explain their decisions.")),
-                        null,
                         null,
                         null,
                         null));

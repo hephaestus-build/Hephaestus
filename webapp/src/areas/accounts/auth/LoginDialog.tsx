@@ -1,5 +1,7 @@
 import { SignInButtons, type SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
 import { SignInNotice } from "@/areas/accounts/auth/SignInNotice";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import {
 	Dialog,
 	DialogBody,
@@ -8,15 +10,16 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { FEEDBACK_TRUST } from "./feedback-trust";
 
 interface LoginDialogProps extends SignInButtonsProps {
 	open: boolean;
+	/** The address of this server. */
+	host: string;
 	onClose: () => void;
 }
 
 /** Offers the same sign-in methods as LoginPage without leaving the current page. */
-export function LoginDialog({ open, onClose, ...signIn }: LoginDialogProps) {
+export function LoginDialog({ open, host, onClose, ...signIn }: LoginDialogProps) {
 	return (
 		<Dialog
 			open={open}
@@ -26,19 +29,19 @@ export function LoginDialog({ open, onClose, ...signIn }: LoginDialogProps) {
 				}
 			}}
 		>
-			<DialogContent>
-				<DialogHeader className="pe-8">
-					<DialogTitle>Sign in to Hephaestus</DialogTitle>
-					{/* A first-contact surface says that Hephaestus is software and can be wrong (ADR 0124). The
-					    privacy link is in the sign-in notice below. */}
-					<DialogDescription>
-						Hephaestus is an open-source AI mentor built to make mentoring available to more people.{" "}
-						{FEEDBACK_TRUST}
-					</DialogDescription>
+			<DialogContent
+				// The placeholder is no tab stop, so the default would pass it over. It gives its focus to the first provider.
+				initialFocus={signIn.options.status === "loading" ? "[aria-busy=true]" : undefined}
+			>
+				<DialogHeader className="items-center px-12 pt-4 text-center">
+					<HephaestusMark size={72} />
+					<DialogTitle className="mt-2 text-xl">Sign in to Hephaestus</DialogTitle>
+					<DialogDescription>{host}</DialogDescription>
 				</DialogHeader>
-				<DialogBody className="space-y-4">
+				<DialogBody className="space-y-5">
 					<SignInButtons {...signIn} />
-					<SignInNotice />
+					<SignInNotice className="text-center" />
+					<LegalLinks className="justify-center" />
 				</DialogBody>
 			</DialogContent>
 		</Dialog>

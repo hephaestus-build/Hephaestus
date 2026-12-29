@@ -1,6 +1,6 @@
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import { PanelLeftIcon, SearchIcon, XIcon } from "lucide-react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cn } from "cn";
 import { HephaestusWordmark } from "@/components/brand/HephaestusLogo";
@@ -29,6 +29,8 @@ export interface ShellSearch {
 export interface SidebarBrandProps {
 	/** Where the mark and the name lead. */
 	home: LinkOptions;
+	/** The badge of a server that is not production. */
+	environment?: ReactNode;
 	search: ShellSearch;
 }
 
@@ -37,7 +39,7 @@ export interface SidebarBrandProps {
  * button that opens the sidebar again, and turns into the sidebar icon on hover, focus and touch. Search has
  * no button there: its shortcut still opens it.
  */
-export function SidebarBrand({ home, search }: SidebarBrandProps) {
+export function SidebarBrand({ home, environment, search }: SidebarBrandProps) {
 	const { isMobile, state } = useSidebar();
 	const folded = state === "collapsed" && !isMobile;
 	return (
@@ -60,6 +62,7 @@ export function SidebarBrand({ home, search }: SidebarBrandProps) {
 					<HephaestusWordmark className="text-base" />
 				</Link>
 			)}
+			{!folded && environment}
 			<div className={cn("flex shrink-0 items-center", folded ? "absolute start-0" : "ms-auto")}>
 				{!folded && <SearchButton {...search} />}
 				{isMobile ? <CloseButton /> : <ToggleButton folded={folded} />}

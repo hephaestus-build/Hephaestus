@@ -11,20 +11,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
@@ -35,8 +33,9 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
@@ -47,48 +46,35 @@ import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -97,9 +83,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
-
-    @Autowired
-    private RunModelUsage modelUsage;
 
     @Autowired
     private SqlStatementCounter statements;
@@ -212,30 +195,15 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var copy = inputs.captured(next).orElseThrow();
         try (var reused = files.reuse(next, kept, Map.of(), copy.unreadIssues(), copy.readiness(), null)
                 .orElseThrow()) {
-            var admission = context.getBean(ResultAdmissionService.class);
-            var preparation = preparation(
-                    mock(DefaultReviewExecutionHandler.class),
-                    admission,
-                    mock(PracticePiAdapter.class),
-                    new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP));
-            preparation.persistPreparedEvidence(
-                    next.getId(),
-                    RuntimeJobTestData.fence(jdbc, next),
-                    next.getWorkspaceId(),
-                    next.getAttempt(),
-                    reused);
+            new AttemptProvenance(jobs, transactions, new JsonMapper(), mock(ReviewInputFiles.class))
+                    .recordUnmeasured(next, RuntimeJobTestData.fence(jdbc, next), reused);
             var identity = new ResultAdmissionService.AdmissionIdentity(
                     next.getId(), next.getWorkspaceId(), next.getAttempt(), next.getRunId());
-            var receipt = admission.stage(
+            saveAnswers(
                     identity,
-                    new AdmissionRequestDTO(
-                            SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                            next.getReviewId(),
-                            next.getId(),
-                            next.getAttempt(),
+                    ReviewAnswerFixtures.answers(
                             List.of(),
-                            List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
-            assertThat(receipt.practiceSlug()).isEqualTo(slug);
+                            List.of(ReviewAnswerFixtures.failure(slug, ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))));
         }
     }
 
@@ -265,7 +233,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     /** Asks for the context of an attempt whose capture was interrupted, which requeues it, and claims it again. */
     private ReviewJob requeuedAndClaimedAgain(ReviewJob job, AgentRunFence abandoned) {
         var handler = mock(DefaultReviewExecutionHandler.class);
-        var replacement = replacement(handler, mock(ResultAdmissionService.class), new AgentResult(false, Map.of()));
+        var replacement = replacement(handler, mock(ResultAdmissionService.class));
         String subject = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT concurrency_key FROM agent_run WHERE id=? AND workspace_id=?",
                 String.class,
@@ -273,7 +241,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 job.getWorkspaceId()));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), job.getWorkspaceId(), subject, AgentSandboxKind.REVIEW);
-        assertThatThrownBy(() -> replacement.context(new SandboxRun(sandbox, abandoned, AgentRunKind.REVIEW, 0)))
+        assertThatThrownBy(() -> replacement.session(new SandboxRun(sandbox, abandoned, AgentRunKind.REVIEW, 0)))
                 .isInstanceOf(StaleRunException.class);
         verify(handler, never()).prepareInputs(any());
         var queued = jobs.findById(job.getId()).orElseThrow();
@@ -322,7 +290,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
             ReviewJob current = call.getArgument(0);
             return assignments.nothingOpen(current, assignments.load(current));
         });
-        var replacement = replacement(handler, mock(ResultAdmissionService.class), new AgentResult(false, Map.of()));
+        var replacement = replacement(handler, mock(ResultAdmissionService.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(),
                 job.getWorkspaceId(),
@@ -330,7 +298,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, RuntimeJobTestData.fence(jdbc, job), AgentRunKind.REVIEW, 0);
 
-        assertThatThrownBy(() -> replacement.context(run)).isInstanceOf(StaleRunException.class);
+        assertThatThrownBy(() -> replacement.session(run)).isInstanceOf(StaleRunException.class);
 
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -348,7 +316,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepProgressAndTheOriginalDeadlineWhenAColdReplicaReceivesTheResult() {
+    void shouldKeepProgressAndTheOriginalDeadlineWhenAColdReplicaReceivesTheHandOff() {
         var job = running("progressed-result");
         Instant started = Instant.now().minusSeconds(20);
         job.setExecutionStartedAt(started);
@@ -356,15 +324,12 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 .createObjectNode()
                 .put("attempt", job.getAttempt())
                 .put("runId", job.getRunId().toString())
-                .put("endedBefore", 2)
+                .put("answerAttempt", job.getAttempt())
                 .put("image", "agent:test"));
         jobs.saveAndFlush(job);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
-        when(admission.endedPractices(any())).thenReturn(3);
-        var replacement =
-                replacement(mock(DefaultReviewExecutionHandler.class), admission, new AgentResult(false, Map.of()));
+        var replacement = replacement(mock(DefaultReviewExecutionHandler.class), admission);
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(),
                 job.getWorkspaceId(),
@@ -380,146 +345,13 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(job.getExecutionStartedAt()),
                         context.getBean(RunModelAdmission.class).read(snapshot().toJson(new JsonMapper()))));
 
-        replacement.measured(run, new SandboxResult(1, Map.of(), "", false, Duration.ZERO), Instant.now());
+        transactions.executeWithoutResult(status -> replacement.end(run, SandboxRunKind.Outcome.HANDED_ON));
 
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, queued))
-                .as("the original baseline still proves progress")
+                .as("the saved answer still proves progress")
                 .isZero();
-        assertThat(Objects.requireNonNull(queued.getCapture())
-                        .path("endedBefore")
-                        .asInt())
-                .isEqualTo(2);
-    }
-
-    /** Only the server sets the outcome and the measurement's end: a report that carries such keys sets neither. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldReceiveAMeasurementOnAColdReplicaWithoutPreparingItsInputs(boolean timedOut) throws Exception {
-        var job = running(timedOut ? "cold-timed-out-result" : "cold-completed-result");
-        job.dropReport(RefusalOutcome.WORKSPACE_REFUSED);
-        job.setExecutionStartedAt(Instant.now());
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("a".repeat(64));
-        job.setCapture(new JsonMapper()
-                .createObjectNode()
-                .put("attempt", job.getAttempt())
-                .put("runId", job.getRunId().toString())
-                .put("endedBefore", 0)
-                .put("image", "agent:test"));
-        jobs.saveAndFlush(job);
-        var fence = RuntimeJobTestData.fence(jdbc, job);
-        var sandbox = new AgentSandboxes.LiveSandbox(
-                UUID.randomUUID(),
-                job.getWorkspaceId(),
-                ReviewRunKind.subject(job.getReviewId()),
-                AgentSandboxKind.REVIEW);
-        var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
-        var replacement = replacement(
-                mock(DefaultReviewExecutionHandler.class),
-                mock(ResultAdmissionService.class),
-                new AgentResult(
-                        true,
-                        Map.of(
-                                "runnerFinished",
-                                true,
-                                "outcome",
-                                RefusalOutcome.PROVIDER_UNAVAILABLE.name(),
-                                "measured",
-                                Map.of("status", "FAILED", "error", "The runner's own words."))));
-        byte[] body = resultArchive();
-        String digest = "sha-256=:"
-                + Base64.getEncoder()
-                        .encodeToString(MessageDigest.getInstance("SHA-256").digest(body)) + ":";
-        var received = replacement.receive(run, new ByteArrayInputStream(body), digest);
-        replacement.measured(
-                run, new SandboxResult(0, received.files(), "", timedOut, Duration.ZERO), received.receivedAt());
-        var composing = jobs.findById(job.getId()).orElseThrow();
-        assertThat(composing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(composing.getRunId()).isNotEqualTo(fence.runId());
-        assertThat(jdbc.queryForObject(
-                        "SELECT kind FROM agent_run WHERE id=? AND workspace_id=?",
-                        String.class,
-                        composing.getRunId(),
-                        job.getWorkspaceId()))
-                .isEqualTo("REVIEW_COMPOSE");
-        assertThat(Objects.requireNonNull(composing.getOutput())
-                        .path("runnerFinished")
-                        .asBoolean())
-                .isTrue();
-        assertThat(composing.getOutcome())
-                .as("the earlier outcome goes with the output")
-                .isNull();
-        assertThat(composing.getMeasuredStatus()).isEqualTo(timedOut ? MeasuredStatus.TIMED_OUT : null);
-        assertThat(composing.getMeasuredError()).isEqualTo(timedOut ? "The container timed out." : null);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Integer.class, job.getId()))
-                .isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRetainColdReplicaTranscriptsOnlyWhileTheReceiptIsLive(boolean erased) throws Exception {
-        var job = running("cold-transcript");
-        jdbc.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES(gen_random_uuid(),?,?,?,jsonb_build_object('attempt',0,'identities','[]'::jsonb,
-                    'repositories','[]'::jsonb,'dependencies','COMPLETE'))
-                """, job.getWorkspaceId(), job.getId(), erased ? "ERASED" : "READY");
-        var layout = new FabricLayout(root.toString());
-        var files = new JobEvidenceFiles(
-                layout,
-                jobs,
-                Clock.systemUTC(),
-                context.getBean(EvidenceFolderPersonDataCatalog.class),
-                context.getBean(EvidenceReceipts.class),
-                context.getBean(EvidenceCaptures.class),
-                inputs);
-        @SuppressWarnings("unchecked")
-        ObjectProvider<SandboxResultListener> listeners = mock(ObjectProvider.class);
-        when(listeners.orderedStream()).thenAnswer(invocation -> Stream.of(files));
-        var sessions = new SandboxGatewaySessions(listeners);
-        byte[] body = resultArchive(Map.of("traces/0001.jsonl", "{\"type\":\"session\"}\n"));
-        String digest = "sha-256=:"
-                + Base64.getEncoder()
-                        .encodeToString(MessageDigest.getInstance("SHA-256").digest(body)) + ":";
-        sessions.receiveAttempt(job.getId(), job.getAttempt(), "agent:test", new ByteArrayInputStream(body), digest);
-        Path jobRoot = layout.jobsRoot()
-                .resolve(Long.toString(job.getWorkspaceId()))
-                .resolve(job.getId().toString());
-        if (erased) {
-            assertThat(jobRoot).doesNotExist();
-        } else {
-            try (var paths = Files.walk(jobRoot)) {
-                assertThat(paths.filter(path -> path.getFileName().toString().equals("0001.jsonl")))
-                        .singleElement()
-                        .satisfies(path -> assertThat(path).hasContent("{\"type\":\"session\"}\n"));
-            }
-            assertThat(sessions.jobIds()).isEmpty();
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Integer.class, job.getId()))
-                    .isZero();
-        }
-    }
-
-    private static byte[] resultArchive() throws Exception {
-        return resultArchive(Map.of("observations.json", "{}"));
-    }
-
-    private static byte[] resultArchive(Map<String, String> files) throws Exception {
-        var buffer = new ByteArrayOutputStream();
-        try (var output = new TarArchiveOutputStream(buffer)) {
-            for (var file : files.entrySet()) {
-                byte[] bytes = file.getValue().getBytes(StandardCharsets.UTF_8);
-                var entry = new TarArchiveEntry("out/" + file.getKey());
-                entry.setSize(bytes.length);
-                output.putArchiveEntry(entry);
-                output.write(bytes);
-                output.closeArchiveEntry();
-            }
-        }
-        return buffer.toByteArray();
     }
 
     @Test
@@ -574,46 +406,42 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 agent,
                 mock(AttemptTokenIssuer.class),
                 SandboxTestLimits.REVIEW,
-                transactions,
-                mapper,
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 telemetry,
                 files,
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class));
+                context.getBean(RunModelAdmission.class),
+                mock(ReviewInputFiles.class));
     }
 
-    private ReviewSandboxRuns replacement(
-            DefaultReviewExecutionHandler handler, ResultAdmissionService admission, AgentResult parsedResult) {
+    private ReviewSandboxRuns replacement(DefaultReviewExecutionHandler handler, ResultAdmissionService admission) {
         var mapper = new JsonMapper();
         var files = context.getBean(JobEvidenceFiles.class);
         var agent = mock(PracticePiAdapter.class);
-        when(agent.parseResult(any())).thenReturn(parsedResult);
         var telemetry = new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP);
         var preparation = preparation(handler, admission, agent, telemetry);
         var reviewRuns = context.getBean(ReviewRunKind.class);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
+        var terminal = new ReviewJobTerminal(jobs, runs, context);
         var meters = new SimpleMeterRegistry();
         var results = new ReviewAttemptResults(
                 jobs,
                 admission,
-                agent,
                 preparation,
                 terminal,
                 reviewRuns,
+                context.getBean(ReviewEnd.class),
                 context.getBean(ProviderOutages.class),
-                new ReviewAttemptOutputs(jobs, terminal, reviewRuns, transactions, mapper, meters, modelUsage),
                 transactions,
                 mapper,
                 meters,
-                telemetry);
+                telemetry,
+                mock(ReviewFeedbackHandoff.class));
         var attemptCustody = new ReviewAttemptCustody(runs);
         var gatewaySessions = new SandboxGatewaySessions();
         return new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
                 attemptCustody,
                 jobs,
-                gatewaySessions,
-                mapper,
                 results,
                 reviewRuns,
                 runs,
@@ -632,7 +460,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         runs,
                         context.getBean(ClusterLock.class)),
                 context.getBean(AgentRunAuthority.class),
-                context.getBean(RunModelAdmission.class));
+                context.getBean(RunModelAdmission.class),
+                mock(ReviewSandboxBinding.class));
     }
 
     private static ConfigSnapshot snapshot() {
@@ -653,5 +482,12 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 600);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

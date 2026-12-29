@@ -16,7 +16,7 @@ You can ask the operator for a copy or erasure without an account.
 
 ## Where is my privacy contact?
 
-When you’re signed in, select your name at the bottom of the sidebar, then **Privacy** in the last line of the menu.
+When you’re signed in, select your name at the bottom of the sidebar, then **Help** and **Privacy**.
 Before sign-in, open **Privacy** at the bottom of the sign-in page.
 
 The notice should name the responsible organization, its privacy contact, the legal bases, providers and where they store data.
@@ -141,13 +141,21 @@ If your work never gets a review, someone can still guess that a setting is the 
 ### Can an admin test a practice on my work?
 
 A workspace admin can try a practice on your work to improve it.
-Other workspace admins see which work the trial checked and its status in the review list.
+This includes your threads in monitored Slack channels and your documents in Outline.
+
 The admin who started the trial can read the findings, reasons and cited lines.
-Other workspace admins can read them if Hephaestus can confirm their access to the repository.
+If the work is in a repository, other workspace admins can read them if Hephaestus can confirm their access to the repository.
+For Slack threads, documents and saved cases, only the admin who started the trial can read them.
+
+For live trials, the review list shows workspace admins which work the trial used and its status.
+Trials on saved cases stay out of the list.
 
 If an admin uses an AI client to read the result, the client can send it to its own model provider.
 The trial gives you no feedback and adds no observation about you.
-**No AI** prevents trials on your pull requests, merge requests and issues.
+
+If you choose **No AI**, an admin cannot run a trial about you.
+An admin can still try a practice on a Slack thread with other people. Hephaestus leaves out your messages.
+A repository trial can read files you wrote. Hephaestus does not filter files by author.
 
 ### What can instance admins see and export?
 
@@ -194,13 +202,13 @@ If you have an account, you appear only if you choose to show.
 A workspace admin can also include contributors without accounts.
 The page excludes people it does not name from the totals.
 
-If the operator enables **Hephaestus in numbers**, anyone can open it from **About**.
+If the operator enables **Statistics**, anyone can open it from **About**.
 It shows totals for the whole server by half-year, without naming people or workspaces.
 A period needs at least five developers and five workspaces. Your work can count toward those totals.
 
 ## What do I agree to when I sign in? [#signing-in-and-choosing-research-participation]
 
-The sign-in screen links to your instance’s privacy notice and imprint.
+The sign-in screen links to **Privacy**, **Imprint** and **Accessibility**.
 After sign-in, one page shows up to two separate decisions.
 
 **Terms and privacy** says what Hephaestus reads, that an AI model writes feedback that can be wrong, and where to find the privacy notice.

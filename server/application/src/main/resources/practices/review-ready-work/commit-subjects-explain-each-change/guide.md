@@ -8,10 +8,10 @@
 
 ## When it does not apply
 
-- Merge commits, which have two or more parents, such as “Merge branch …” or “Merge pull request …”. Git or your provider writes these subjects, so they do not count.
-- A pull or merge request that has only merge commits. There is no subject that you wrote.
+- A commit with two or more parents is a merge commit. The review skips it.
+- If every commit is a merge commit, there are no subjects to check.
 
-It still applies when the pull or merge request has only one commit.
+The review checks a commit with zero or one parent even if its subject starts with “Merge”.
 
 ## Common mistakes
 

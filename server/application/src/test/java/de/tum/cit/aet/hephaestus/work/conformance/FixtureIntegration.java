@@ -65,7 +65,7 @@ final class FixtureIntegration {
                         new ItemEventDefinition(
                                 WIDGET_ASSEMBLED,
                                 "Widget assembled",
-                                Set.of(ASSEMBLY_EVENT),
+                                ItemEventDefinition.Trigger.PROVIDER,
                                 ItemVersionScheme.CONTENT_DIGEST,
                                 false,
                                 true,
@@ -73,7 +73,7 @@ final class FixtureIntegration {
                         new ItemEventDefinition(
                                 WIDGET_SHIPPED,
                                 "Widget shipped",
-                                Set.of(SHIPMENT_EVENT),
+                                ItemEventDefinition.Trigger.PROVIDER,
                                 ItemVersionScheme.TERMINAL_STATE,
                                 false,
                                 true,
@@ -134,8 +134,7 @@ final class FixtureIntegration {
                         List.of(),
                         Set.of(),
                         Set.of(),
-                        Set.of(),
-                        false);
+                        Set.of());
             }
         };
     }
@@ -145,7 +144,9 @@ final class FixtureIntegration {
                 Set.of(Capability.FEEDBACK_DELIVERY),
                 new IntegrationManifest.ReviewContribution(
                         Set.of(WIDGET),
-                        Map.of(WIDGET, Set.of(WIDGET_ASSEMBLED, WIDGET_SHIPPED)),
+                        Map.of(
+                                WIDGET_ASSEMBLED, Set.of(ASSEMBLY_EVENT.eventType()),
+                                WIDGET_SHIPPED, Set.of(SHIPMENT_EVENT.eventType())),
                         Map.of(WIDGET, Set.of(CopyCapability.SUMMARY))));
     }
 

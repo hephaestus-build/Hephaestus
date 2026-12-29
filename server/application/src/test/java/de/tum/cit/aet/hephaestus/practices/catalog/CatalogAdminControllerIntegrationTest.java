@@ -74,8 +74,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .findFirst()
                 .orElseThrow();
         var document = offer.effective();
-        var files = DefinitionTestFixtures.workflowFiles(
-                "Private check.", document.kind().value());
+        var files = DefinitionTestFixtures.workflowFiles("Private check.");
         var request = new CatalogPracticeUpdateDTO(
                 document.kind().value(),
                 document.groupSlug(),

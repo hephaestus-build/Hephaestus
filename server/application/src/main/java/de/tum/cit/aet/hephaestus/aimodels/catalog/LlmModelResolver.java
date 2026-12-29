@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

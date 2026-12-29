@@ -60,7 +60,16 @@ export interface LivingFlame {
  */
 export async function startFlame(
 	host: HTMLElement,
-	{ className, onLost }: { className?: string | undefined; onLost: () => void },
+	{
+		className,
+		mirrored = false,
+		onLost,
+	}: {
+		className?: string | undefined;
+		/** `host` shows its content the other way round, so a pointer on its left is on the right of the figure. */
+		mirrored?: boolean;
+		onLost: () => void;
+	},
 ): Promise<LivingFlame> {
 	const canvas = document.createElement("canvas");
 	canvas.className = className ?? "";
@@ -168,7 +177,10 @@ export async function startFlame(
 	/** A point of the page, in widths of the square from its top left corner. */
 	const placeOf = (x: number, y: number) => {
 		const box = host.getBoundingClientRect();
-		return { x: (x - box.left) / box.width, y: (y - box.top) / box.width };
+		return {
+			x: (mirrored ? box.right - x : x - box.left) / box.width,
+			y: (y - box.top) / box.width,
+		};
 	};
 	let interactive = false;
 	const track = (x: number, y: number) => {
@@ -182,7 +194,7 @@ export async function startFlame(
 		return over;
 	};
 	const moved = (event: PointerEvent) => {
-		if (frame !== 0 && event.isPrimary && (owner === undefined || event.pointerId === owner)) {
+		if (event.isPrimary && (owner === undefined || event.pointerId === owner)) {
 			pointer = { x: event.clientX, y: event.clientY };
 		}
 	};

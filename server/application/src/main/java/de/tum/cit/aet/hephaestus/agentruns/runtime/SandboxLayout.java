@@ -29,7 +29,7 @@ public final class SandboxLayout {
     public static final long TURN_WORKSPACE_BYTES = 512L * 1024 * 1024;
 
     // ── Job folder (ADR 0041): read-only inputs and separate writable mounts ──────────────────────────────
-    //   context/, repos/, inputs/, task.json, INDEX.* — the read-only job folder
+    //   context/, repos/, inputs/, INDEX.* — the read-only job folder
     //   work/    — scratch the agent + practice scripts write during the run; NEVER collected
     //   out/     — the ONLY directory collected back into SQL
     //   .pi/     — the Pi SDK runtime home (vendor dir)
@@ -47,21 +47,10 @@ public final class SandboxLayout {
 
     public static final String OUTPUT_PATH = WORKSPACE_ROOT + "/out";
 
-    /** Workspace-relative filename of the task envelope ({@code task.json}). */
-    public static final String TASK_ENVELOPE_FILENAME = "task.json";
-
     /** Workspace-relative prefix every {@link ContentSource} must write under. */
     public static final String CONTEXT_PREFIX = "context/";
 
     public static final String MANIFEST_PATH = "INDEX.json";
-
-    /**
-     * Path of the feedback-composition request among the files the composer sessions read: which destinations it
-     * may write for and the bounds each must respect. A sandbox is never given one.
-     */
-    public static final String FEEDBACK_COMPOSITION_PATH = INPUTS_PREFIX + "feedback-composition.json";
-
-    public static final String PRACTICE_SCRIPT_REPORT_FILE = "practice-scripts.json";
 
     /**
      * Workspace-relative prefix for what earlier reviews recorded and already said.
@@ -76,15 +65,6 @@ public final class SandboxLayout {
     public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
 
     /**
-     * Workspace-relative prefix of the runs of workflow packages. {@code <n>/} holds the files of one package and
-     * {@link #WORKFLOW_RUN_FILENAME}; {@code <n>} is the place of the run in the list that the review stored.
-     */
-    public static final String WORKFLOWS_PREFIX = INPUTS_PREFIX + "workflows/";
-
-    /** What the host needs to start a run. No package can hold a file of this name. */
-    public static final String WORKFLOW_RUN_FILENAME = "run.json";
-
-    /**
      * Workspace-relative prefix for the writable scratch region (ADR 0020). Everything the agent +
      * practice script write during a run lives here; the sandbox makes this subtree writable by the
      * container uid while {@link #INPUTS_PREFIX} stays read-only. Never collected back into SQL.
@@ -93,26 +73,10 @@ public final class SandboxLayout {
 
     public static final String PRACTICE_SCRIPT_PREFIX = WORK_PREFIX + "practice-scripts/";
 
-    /**
-     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
-     * frozen scope and standard. {@code lib/contract.ts} owns their shape.
-     */
-    public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
-
     public static final String PRACTICE_SCRIPT_LIBRARY_LINK = PRACTICE_SCRIPT_PREFIX + "lib";
-
-    public static final String PRACTICE_SCRIPT_INPUTS_SUFFIX = ".inputs.json";
 
     public static final String PRACTICE_SCRIPT_IMAGE_ROOT = "/opt/practice-scripts";
     public static final String PRACTICE_SCRIPT_LIBRARY_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/lib";
-    public static final String PRACTICE_SCRIPT_KITS_LINK = PRACTICE_SCRIPT_PREFIX + "kits";
-    public static final String PRACTICE_SCRIPT_KITS_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/kits";
-
-    /** Workspace-relative prefix for analysis markers ({@link #ANALYSIS_PRACTICES_PREFIX} is a child). */
-    public static final String ANALYSIS_PREFIX = WORK_PREFIX + "analysis/";
-
-    /** Workspace-relative path of the practices-analysis marker directory. */
-    public static final String ANALYSIS_PRACTICES_PREFIX = ANALYSIS_PREFIX + "practices/";
 
     /** Workspace-relative directory name of the Pi SDK agent dir. */
     private static final String PI_AGENT_NAME = ".pi";
@@ -138,69 +102,11 @@ public final class SandboxLayout {
     /** Workspace-relative filename of the shared provider-registration ES module both runners import. */
     public static final String PROVIDER_HELPER_FILENAME = "pi-provider.js";
 
-    /** Workspace-relative filename of the orchestrator instructions loaded into Pi at runtime. */
-    public static final String ORCHESTRATOR_FILENAME = "AGENTS.md";
-
-    /** Workspace-relative path of the orchestrator instructions (combination of prefix + filename). */
-    public static final String ORCHESTRATOR_PATH = PI_AGENT_PREFIX + ORCHESTRATOR_FILENAME;
-
     /** Workspace-relative directory for Pi SDK session JSONL files. */
     public static final String SESSIONS_DIR = ".sessions";
 
-    /**
-     * Exit code emitted by the Pi runner when it cannot use {@code task.json}: the file is missing or unreadable, its
-     * {@code schemaVersion} is not the image's, or a task field is invalid.
-     */
-    public static final int EXIT_ENVELOPE_MISMATCH = 42;
-
-    /** The result was not acknowledged before the upload deadline. */
-    public static final int EXIT_UPLOAD_FAILED = 43;
-
-    /**
-     * The workspace initializer's exit for a workspace that another attempt could not prepare either: an archive past
-     * its budget or without a valid length, one that tar refuses, or a change view that fails. It reported this as the attempt's
-     * result, so the server records the failure and spends no retry on it.
-     */
-    public static final int EXIT_WORKSPACE_UNPREPARED = 44;
-
-    /** The child was stopped at the work deadline; upload still had its own window. */
-    public static final int EXIT_WORK_TIMEOUT = 124;
-
-    /** The exit of a process that SIGKILL ended: 128 plus the signal's number, as every container runtime reports it. */
-    public static final int EXIT_KILLED = 137;
-
-    public static final Duration RESULT_UPLOAD_GRACE = Duration.ofMinutes(10);
-
-    /**
-     * The sandbox gateway stayed unreachable until the attempt's work ended, or repeatedly disconnected a model
-     * response. Every gateway call waits out a refused connection first ({@code agent/gateway-connection.ts}), so a
-     * server restart ends here only when it outlasts the work. The server retries the review without treating this
-     * infrastructure failure as a finding about the reviewed work. {@code docs/contributor/agent-runs.mdx} has the table
-     * of every exit.
-     */
-    public static final int EXIT_SERVER_UNREACHABLE = 75;
-
-    /**
-     * Exit code emitted by the Pi runner when it reached no practice and every model call it made went
-     * unanswered. Nothing about the reviewed work was measured, so there is nothing to record and
-     * nothing a second attempt would repeat — the work is requeued, like an unreachable server. The runner also emits it
-     * when the gateway refused a step and no practice has a result, also after answered calls.
-     */
-    public static final int EXIT_PROVIDER_UNREACHABLE = 76;
-
-    /**
-     * Exit code emitted by the Pi runner when this server answered staging or admission with its own error. That is a
-     * defect in the server, not an outage: another attempt would meet it again, so the attempt ends with what it
-     * staged and spends no retry.
-     */
-    public static final int EXIT_SERVER_ERROR = 77;
-
-    /**
-     * Exit code emitted by the Pi runner when the review staged what it could and left at least one practice without a
-     * result. It is a designed end, not a failure: the server decides from what is staged whether another attempt
-     * continues the review.
-     */
-    public static final int EXIT_PARTIAL_REVIEW = 78;
+    /** Time for the last gateway calls after the model deadline. */
+    public static final Duration GATEWAY_GRACE = Duration.ofMinutes(10);
 
     /** OCI label declaring the agent image runtime contract. */
     public static final String RUNTIME_CONTRACT_LABEL = "hephaestus.agent.runtime-contract";

@@ -27,16 +27,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -57,7 +58,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private AccountMembershipQuery query;
 
     @Autowired
-    private WorkspaceAdmins admins;
+    private MemberLocks memberLocks;
 
     @Autowired
     private AccountMembershipWorkspaces membershipWorkspaces;
@@ -94,6 +95,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipReviewSelection selections;
+
+    @Autowired
+    private MemberReviewScope memberScope;
 
     @Autowired
     private IdentityRestrictionRepository restrictions;
@@ -225,7 +229,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Set<Long> inScope(Workspace workspace, List<Long> ids) {
-        return selections.peopleScopeAdmits(workspace.getId(), selections.selectableAccountIds(workspace.getId(), ids));
+        return memberScope.admittedAccountIds(
+                workspace.getId(), selections.selectableAccountIds(workspace.getId(), ids));
     }
 
     @Test
@@ -490,7 +495,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean holds(long workspaceId, Account account) {
-        return admins.hold(workspaceId, Objects.requireNonNull(account.getId()));
+        return memberLocks.holdAdmin(workspaceId, Objects.requireNonNull(account.getId()));
     }
 
     @Test

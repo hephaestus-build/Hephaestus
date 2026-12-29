@@ -1,8 +1,8 @@
-import { MilestoneIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
+import { MentoringIcon } from "@/components/icons/concept-icons";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -76,7 +76,7 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 			{state.status === "ready" &&
 				(state.plans.length === 0 ? (
 					<EmptyState
-						icon={<MilestoneIcon />}
+						icon={<MentoringIcon />}
 						title="No mentoring plans yet"
 						headingLevel={2}
 						description="A workspace admin can publish a plan for you or the whole workspace."

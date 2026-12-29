@@ -47,8 +47,17 @@ function detailErrors(
 	return errors;
 }
 
-export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceStepProps) {
-	const { state, dispatch } = useWizard();
+export function WorkspaceDetailsFields({
+	formId,
+	state,
+	onName,
+	onSlug,
+}: {
+	formId?: string;
+	state: Pick<WizardState, "displayName" | "workspaceSlug" | "slugManuallyEdited">;
+	onName: (name: string) => void;
+	onSlug: (slug: string, manual: boolean) => void;
+}) {
 	const [touched, setTouched] = useState<Partial<Record<keyof WorkspaceDetailsData, boolean>>>({});
 
 	const { displayName: displayNameError, workspaceSlug: slugError } = detailErrors({
@@ -57,9 +66,9 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 	});
 
 	const handleDisplayNameChange = (value: string) => {
-		dispatch({ type: "SET_DISPLAY_NAME", value });
+		onName(value);
 		if (!state.slugManuallyEdited) {
-			dispatch({ type: "SET_SLUG", value: generateSlug(value), manual: false });
+			onSlug(generateSlug(value), false);
 		}
 	};
 
@@ -68,7 +77,7 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 	};
 
 	return (
-		<div className="flex flex-col gap-4">
+		<>
 			<Field invalid={touched.displayName === true ? hasText(displayNameError) : undefined}>
 				<FieldLabel>Display name</FieldLabel>
 				<Input
@@ -92,13 +101,9 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 					required
 					ref={(control) => control?.setCustomValidity(slugError ?? "")}
 					value={state.workspaceSlug}
-					onChange={(e) => dispatch({ type: "SET_SLUG", value: e.target.value, manual: true })}
+					onChange={(e) => onSlug(e.target.value, true)}
 					onBlur={() => {
-						dispatch({
-							type: "SET_SLUG",
-							value: normalizeTypedSlug(state.workspaceSlug),
-							manual: state.slugManuallyEdited,
-						});
+						onSlug(normalizeTypedSlug(state.workspaceSlug), state.slugManuallyEdited);
 						handleBlur("workspaceSlug");
 					}}
 				/>
@@ -113,6 +118,20 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 				</FieldDescription>
 				<FieldError>{slugError}</FieldError>
 			</Field>
+		</>
+	);
+}
+
+export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceStepProps) {
+	const { state, dispatch } = useWizard();
+	return (
+		<div className="flex flex-col gap-4">
+			<WorkspaceDetailsFields
+				formId={formId}
+				state={state}
+				onName={(value) => dispatch({ type: "SET_DISPLAY_NAME", value })}
+				onSlug={(value, manual) => dispatch({ type: "SET_SLUG", value, manual })}
+			/>
 
 			{projects}
 

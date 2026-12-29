@@ -53,6 +53,10 @@ export const ACCOUNT_ROUTES = {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: "Connect an MCP client",
 	},
+	"/_authenticated/join/$workspaceSlug/confirm": {
+		url: "/join/acme/confirm",
+		heading: "Join workspace",
+	},
 	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
 		url: "/verify-passkey",
@@ -114,11 +118,7 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: [
-			"Allow public activity pages",
-			"Publish Hephaestus in numbers",
-			"Personal admin protection",
-		],
+		mustReach: ["Allow public activity pages", "Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },

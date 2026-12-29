@@ -205,6 +205,11 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 			pages: [{ id: "reports", link: feedback, keywords: ["reports", "bug reports"] }],
 		},
 		{
+			id: "research-datasets",
+			link: research,
+			pages: [{ id: "research-datasets", link: research, keywords: ["research datasets"] }],
+		},
+		{
 			id: "instance-settings",
 			link: settings,
 			pages: [
@@ -232,11 +237,6 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					keywords: ["provider resource cleanup", "webhooks"],
 				},
 			],
-		},
-		{
-			id: "research-datasets",
-			link: research,
-			pages: [{ id: "research-datasets", link: research, keywords: ["research datasets"] }],
 		},
 	];
 }

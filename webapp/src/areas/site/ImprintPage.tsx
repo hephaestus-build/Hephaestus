@@ -1,3 +1,6 @@
+import { Link } from "@tanstack/react-router";
+
+import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { publishedOutline } from "./lib/document-outline";
@@ -20,16 +23,19 @@ export function ImprintPage({ reader, state }: ImprintPageProps) {
 		<SiteDocument
 			page="imprint"
 			reader={reader}
-			lead="Who runs this server, and how to reach them."
-			updated={title === undefined ? outline?.facts.updated : undefined}
+			updated={title === undefined ? outline?.updated : undefined}
 		>
 			{outline === undefined ? (
-				<OperatorText
-					name="imprint"
-					reader={reader}
-					state={state}
-					askInstead="Ask the person who gave you access who runs it."
-				/>
+				<OperatorText page="imprint" reader={reader} state={state}>
+					<p>
+						Look under{" "}
+						<InlineLink tone="prose" render={<Link to="/privacy" />}>
+							{PAGE_LABELS.privacy}
+						</InlineLink>{" "}
+						for contact details. If someone shared this address with you, ask them for the
+						operator’s name, address and contact details.
+					</p>
+				</OperatorText>
 			) : (
 				<OperatorNotice outline={outline} title={title} />
 			)}

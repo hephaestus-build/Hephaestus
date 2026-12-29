@@ -1,33 +1,21 @@
 # debt: shrink-only
-Connections ConnectableTool
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
 Connections GitHubEventResources
 Connections GitHubInstallationAction
 Connections GitHubTokenAccounts
-Connections GitLabWebhookRoute
 Connections InstallationConnections
 Connections InstallationNotFoundException
 Connections InstallationRefusedException
-Connections IntegrationDispatchScope
 Connections LockedConnection
 Connections OutlineApiException
-Connections OutlineChanges
-Connections OutlineDeletion
 Connections OutlineDeletionCheck
 Connections OutlineEventResources
 Connections OutlineEventType
-Connections PayloadParsingException
-Connections ProcessedEventListener
-Connections ProviderEvent
-Connections ProviderEventInterceptor
 Connections RecordedConnection
 Connections RecordedConnections
-Connections RepositorySelection
 Connections SyncConnections
-Connections UnprovenDeliveryException
-Connections WebhookDeliveryAuthority
 Connections connection database-reads
 Mentor ConversationContextFence
 Mentor ConversationEntryService
@@ -41,9 +29,3 @@ Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
-Reviews ReviewCompleted
-Reviews ReviewRepositoryScope
-Reviews ReviewRepositoryTarget
-Reviews ReviewService
-Reviews ReviewSnapshot
-Reviews review reads

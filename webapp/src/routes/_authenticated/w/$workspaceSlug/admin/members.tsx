@@ -2,11 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useRef, useState } from "react";
 import { z } from "zod";
+import { copyToClipboard } from "@/lib/clipboard";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	getWorkspaceJoinLinkOptions,
+	replaceWorkspaceJoinLinkMutation,
+	revokeWorkspaceJoinLinkMutation,
 	assignMemberRoleMutation,
 	followProviderRoleMutation,
 	getAllTeamsOptions,
@@ -34,7 +38,12 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemDetailOf,
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -172,6 +181,67 @@ function AdminMembersContainer() {
 	useQueryReadRefusal(teamsQueryOptions.queryKey, teamsQuery.isError, teamsQuery.error);
 
 	const queryClient = useQueryClient();
+	const linkPath = { workspaceSlug: params.workspaceSlug };
+	const linkOptions = getWorkspaceJoinLinkOptions({ path: linkPath });
+	const invitation = useQuery({
+		...linkOptions,
+		enabled: hasText(workspaceSlug),
+		gcTime: 0,
+		staleTime: 0,
+	});
+	const refreshLink = async () => queryClient.resetQueries({ queryKey: linkOptions.queryKey });
+	const replaceLink = useMutation({
+		...replaceWorkspaceJoinLinkMutation(),
+		gcTime: 0,
+		onSettled: refreshLink,
+		onError: (error) =>
+			toast.error("We could not confirm the new invitation.", {
+				description: problemDetailOf(error),
+			}),
+	});
+	const revokeLink = useMutation({
+		...revokeWorkspaceJoinLinkMutation(),
+		onSettled: refreshLink,
+		onError: (error) => {
+			if (problemStatusOf(error) !== 404) {
+				toast.error("We could not confirm that the link was revoked.", {
+					description: problemDetailOf(error),
+				});
+			}
+		},
+	});
+	function invitationState(): ComponentProps<typeof WorkspaceMembersPage>["invitation"] {
+		if (!hasText(workspaceSlug) || invitation.data?.available === false) {
+			return undefined;
+		}
+		if (invitation.isError) {
+			return {
+				status: "error",
+				retry: () => {
+					void invitation.refetch();
+				},
+			};
+		}
+		if (invitation.isPending) {
+			return { status: "loading" };
+		}
+		const { token } = invitation.data;
+		return {
+			status: "ready",
+			pending: replaceLink.isPending || revokeLink.isPending || invitation.isFetching,
+			copy:
+				token === undefined
+					? undefined
+					: () =>
+							copyToClipboard(
+								`${window.location.origin}/join/${encodeURIComponent(params.workspaceSlug)}#${token}`,
+								"Invitation link copied",
+							),
+			replace: () => replaceLink.mutate({ path: linkPath }),
+			revoke: () => revokeLink.mutate({ path: linkPath }),
+		};
+	}
+
 	const membersKey = listMembershipsQueryKey({
 		path: { workspaceSlug: workspaceSlug ?? "" },
 	});
@@ -235,7 +305,12 @@ function AdminMembersContainer() {
 			name: memberOnPage(variables.path.accountId)?.name ?? "the member",
 		}),
 		onSuccess: (_data, _variables, { name }) => {
-			toast.success(`You removed ${name} from this workspace`);
+			toast.success(`You removed ${name} from this workspace`, {
+				description: hasText(invitation.data?.token)
+					? "The invitation link no longer works. You can create a new link on this page."
+					: undefined,
+			});
+			void refreshLink();
 			void queryClient.invalidateQueries({ queryKey: membersKey });
 			void queryClient.invalidateQueries({
 				queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
@@ -347,6 +422,7 @@ function AdminMembersContainer() {
 	return (
 		<>
 			<WorkspaceMembersPage
+				invitation={invitationState()}
 				workspaceSlug={params.workspaceSlug}
 				members={members}
 				rowCount={membersQuery.data?.totalElements ?? 0}

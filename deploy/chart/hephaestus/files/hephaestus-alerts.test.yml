@@ -594,7 +594,7 @@ tests:
               summary: The outbox could not record an action's result or end, so its email, issue or record did not move on
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed release of Hephaestus in numbers fires
+  - name: a failed release of the Statistics page fires
     interval: 1m
     input_series:
       - series: 'practice_usage_release_runs_total{job="hephaestus",instance="server:9090",outcome="success"}'
@@ -611,7 +611,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Hephaestus in numbers could not release its due half-years; the page keeps showing the last release
+              summary: The Statistics page could not release its due half-years; the page keeps showing the last release
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: an outbox failure recorded before the first scrape fires
@@ -1629,7 +1629,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: The server answered a review's results with its own error, so the review ended without them
+              summary: The server failed to save a practice or end a review
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a review whose answers stay busy fires, and some busy answers among others do not
@@ -1651,39 +1651,6 @@ tests:
             exp_annotations:
               summary: More than half of the answers to whether a review may start or go on were busy for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: zero evaluated before the first scrape fires for an hour even if the reporting pod leaves
-    interval: 1m
-    input_series:
-      - series: 'agent_review_zero_evaluated_total{job="hephaestus",instance="server-a:9090"}'
-        values: "_ _ _ _ _ 1x10 stale"
-      - series: 'agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus",instance="server-a:9090"}'
-        values: "_ _ _ _ _ 299x10 stale"
-      - series: 'agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus",instance="server-b:9090"}'
-        values: "0x75"
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: HephaestusReviewZeroEvaluated
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: HephaestusReviewZeroEvaluated
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review attempt had eligible practices and evaluated none in the last hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 30m
-        alertname: HephaestusReviewZeroEvaluated
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review attempt had eligible practices and evaluated none in the last hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 65m
-        alertname: HephaestusReviewZeroEvaluated
-        exp_alerts: []
 
   - name: preparation retries that continue fire, a few retries do not
     interval: 1m
@@ -1715,24 +1682,22 @@ tests:
         alertname: HephaestusReviewPreparationFailing
         exp_alerts: []
 
-  - name: a review with unconfirmed feedback fires, other composition stops do not
+  - name: a failed feedback step fires when it first records a failure
     interval: 1m
     input_series:
-      - series: 'agent_job_composition_stopped_total{job="hephaestus",instance="server:9090",cause="retries_exhausted",outcome="unrecorded"}'
+      - series: 'practice_review_feedback_failed_total{job="hephaestus",instance="server:9090"}'
         values: "0 0 1x10"
-      - series: 'agent_job_composition_stopped_total{job="hephaestus",instance="server:9090",cause="deadline",outcome="withheld"}'
-        values: "0 5 9x10"
     alert_rule_test:
       - eval_time: 1m
-        alertname: HephaestusReviewFeedbackUnconfirmed
+        alertname: HephaestusReviewFeedbackFailed
         exp_alerts: []
       - eval_time: 3m
-        alertname: HephaestusReviewFeedbackUnconfirmed
+        alertname: HephaestusReviewFeedbackFailed
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A review closed as partial because every attempt ended before it confirmed where its feedback went
+              summary: A review saved its observations but could not write feedback
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a review failed by lost lease holders fires, a constant count does not
@@ -1789,13 +1754,6 @@ tests:
       - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="draft_report",band="background"}'
         values: "0+75x40"
       - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="draft_report",reason="locked"}'
-        values: "0x40"
-      # Compositions: 3 lost after their claims left the window. With no attempt to divide by, nothing fires.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review_compose",outcome="requeued"}'
-        values: "0 1 2 3x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="review_compose",band="background"}'
-        values: "10x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="review_compose",reason="locked"}'
         values: "0x40"
     alert_rule_test:
       - eval_time: 10m
@@ -1982,16 +1940,18 @@ tests:
               summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  # A denied read is an answer, however often it comes. From minute 60, half of the steps fail at the model.
-  - name: review steps that fail by a fault fire, refused reads and a few faults do not
+  # Workflow faults grow after minute 60. Calls that did not read the work stay out of the fault count.
+  - name: model and workflow faults fire while calls that did not read stay silent
     interval: 1m
     input_series:
       - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
         values: "0+1x180"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="read_denied"}'
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="not_read"}'
         values: "0+1x60 60x120"
       - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="model_failed"}'
-        values: "0x10 5x50 5+1x120"
+        values: "0x10 5x170"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="workflow",status="failed",reason="workflow_failed"}'
+        values: "0x60 0+1x120"
     alert_rule_test:
       - eval_time: 58m
         alertname: HephaestusReviewStepsFailing
@@ -2002,22 +1962,22 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: More than a quarter of the steps of reviews ended because of a fault
+              summary: More than a quarter of review calls ended because of a fault
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 150m
         alertname: HephaestusReviewStepsRepeated
         exp_alerts: []
 
-  # One lost server cuts off five steps at minute 10. From minute 60, each second try loses its attempt during a model call.
-  - name: review steps that are cut off again and again fire, one lost server does not
+  # Several calls stop with their jobs. From minute 60, later attempts reopen many calls.
+  - name: repeated review calls fire while terminal interruptions stay silent
     interval: 1m
     input_series:
       - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
         values: "0+1x180"
       - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="interrupted",reason="none"}'
-        values: "0x10 5x170"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="call_unknown"}'
-        values: "0x60 0+1x120"
+        values: "0x10 5x50 5+1x120"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="stopped",reason="interrupted"}'
+        values: "0+2x60 120x120"
     alert_rule_test:
       - eval_time: 58m
         alertname: HephaestusReviewStepsRepeated
@@ -2028,7 +1988,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: More than a quarter of the steps of reviews were cut off and had to begin again
+              summary: More than a quarter of review calls began again after an interruption
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 150m
         alertname: HephaestusReviewStepsFailing
@@ -3794,7 +3754,7 @@ tests:
         values: "0 0 0 1x30"
       - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="done"}'
         values: "0+1x33"
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="reopen",outcome="human_controlled"}'
+      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="human_controlled"}'
         values: "0+1x33"
     alert_rule_test:
       - eval_time: 2m
@@ -3813,7 +3773,7 @@ tests:
   - name: a thread change that fails before the first scrape fires
     interval: 1m
     input_series:
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="reopen",outcome="failed"}'
+      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="failed"}'
         values: "_ _ _ 1x30"
     alert_rule_test:
       - eval_time: 10m
@@ -3821,9 +3781,9 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              direction: reopen
+              direction: resolve
             exp_annotations:
-              summary: Hephaestus could not reopen a thread on the work
+              summary: Hephaestus could not resolve a thread on the work
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: an actor mismatch before the first scrape fires
@@ -4982,17 +4942,13 @@ tests:
               summary: Servers failed at least three renewals of their model call permits in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: three captures over 10 minutes fire, three compositions under 10 minutes do not
+  - name: three captures over 10 minutes fire
     interval: 1m
     input_series:
       - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok"}'
         values: "0 1 2 3x20"
       - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok",le="600.0"}'
         values: "0x22"
-      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="composition",outcome="ok"}'
-        values: "0 1 2 3x20"
-      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="composition",outcome="ok",le="600.0"}'
-        values: "0 1 2 3x20"
     alert_rule_test:
       - eval_time: 1m
         alertname: HephaestusReviewStageSlow
@@ -5006,6 +4962,18 @@ tests:
             exp_annotations:
               summary: One stage of review attempts took more than 10 minutes at least three times in six hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: three captures within 10 minutes do not fire
+    interval: 1m
+    input_series:
+      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok"}'
+        values: "0 1 2 3x20"
+      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok",le="600.0"}'
+        values: "0 1 2 3x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusReviewStageSlow
+        exp_alerts: []
 
   - name: three truncated redelivery runs in two hours fire, two do not
     interval: 1m

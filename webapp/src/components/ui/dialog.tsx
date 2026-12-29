@@ -14,6 +14,7 @@ import type * as React from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
@@ -192,7 +193,8 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 			data-slot="dialog-body"
 			// A scrollport clips the ring on the first and last field. Borrow 4 px from each gap.
 			className={cn(
-				"-mx-(--dialog-inset) -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--dialog-inset) py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"-mx-(--dialog-inset) -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--dialog-inset) py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:px-4 group-data-[placement=docked]/dialog:py-4",
 				className,
 			)}

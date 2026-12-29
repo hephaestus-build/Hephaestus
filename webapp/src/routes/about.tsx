@@ -30,6 +30,7 @@ function AboutContainer() {
 		<AboutPage
 			reader={reader}
 			build={environment.build}
+			environmentName={environment.deployment.nameBesideProduction}
 			showPublicUsage={usePublicUsagePublished()}
 			people={{ team: TEAM, contributors, contributorsState: queryLoadState(query) }}
 		/>

@@ -76,7 +76,7 @@ export const Default = meta.story({
 		// Reading either document must preserve the unsaved choices on this page.
 		const legal = within(screen.getByRole("navigation", { name: "Legal" }));
 		for (const [name, path] of [
-			["Privacy notice", "/privacy"],
+			["Privacy", "/privacy"],
 			["Imprint", "/imprint"],
 		] as const) {
 			const link = legal.getByRole("link", { name: `${name} (opens in a new tab)` });

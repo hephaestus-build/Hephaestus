@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -19,10 +18,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The wait of a review or a composition whose tool refuses this server's access to the work for now, and of a review
- * whose tool its provider paused. A trial also waits while access to its saved case is paused, and while its workspace
- * runs as many trials as it may. The dispatch asks before it starts a sandbox. The claim asks again, because the wait
- * can start while the sandbox starts.
+ * Reviews wait for a temporary refusal, provider suspension or channel pause. A trial also waits while access to its
+ * saved case is paused or its workspace runs as many trials as it may. Dispatch checks before it starts a sandbox.
+ * The claim checks again because the wait can start while the sandbox starts.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -32,7 +30,7 @@ class ReviewSourceHold {
 
     static final Duration INTERVAL = Duration.ofHours(1);
 
-    /** A trial asks again soon: a person waits for it, and a paused one ends after minutes. */
+    /** A trial of a paused case checks again soon because its deadline is only minutes away. */
     static final Duration TRIAL_INTERVAL = Duration.ofSeconds(30);
 
     /** After this age a review no longer waits for a refusal of its own work, and its attempts bound it. */
@@ -44,7 +42,7 @@ class ReviewSourceHold {
     private final ReviewJobAssignments assignments;
 
     /**
-     * Holds the due run for {@link #INTERVAL}, or a paused trial for {@link #TRIAL_INTERVAL}; it spends no attempt.
+     * Holds the due run for {@link #INTERVAL}, or a trial of a paused case for {@link #TRIAL_INTERVAL}; it spends no attempt.
      * Work that the tool refuses is not kept while the review waits.
      */
     @Transactional
@@ -79,14 +77,12 @@ class ReviewSourceHold {
         // The permission check decides on a saved trial. A live-source hold would defer it for an hour.
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
-        if (paused) {
-            // A composition reads only what this server stores, and its copy on the work waits in the outbox.
-            if (ResultAdmissionService.isContinuation(job)) return null;
-        } else if (job.getSubmittedAt() != null
+        if (!paused
+                && job.getSubmittedAt() != null
                 && Duration.between(job.getSubmittedAt(), Instant.now()).compareTo(MAX_JOB_AGE) > 0) return null;
         log.info(
                 "Holding review: {}: jobId={}, workspaceId={}, retryIn={}",
-                paused ? "the provider paused access to the tool" : "the tool refuses access to the work",
+                paused ? "access to the source is paused" : "the tool refuses access to the work",
                 job.getId(),
                 job.getWorkspaceId(),
                 INTERVAL);

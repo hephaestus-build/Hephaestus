@@ -21,7 +21,7 @@ import {
 } from "@/stories/practices-across-the-workspace-story-data";
 import { ownActivity } from "@/test/confirm-sweep-fixtures";
 
-import { expect, test } from "./fixtures.ts";
+import { expect, motionEnded, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
@@ -116,22 +116,6 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
 			body: Buffer.from(await response.arrayBuffer()),
 		});
 	});
-}
-
-/**
- * Waits until every animation that ends has ended: contrast measured mid-fade is the fade's. A spinner
- * or a skeleton loops and never ends.
- */
-async function motionEnded(page: Page) {
-	await page.waitForFunction(() =>
-		document.getAnimations().every(
-			(animation) =>
-				// A scroll-driven animation, such as a scroll fade, follows its scroller and never ends.
-				animation.timeline !== document.timeline ||
-				animation.playState !== "running" ||
-				animation.effect?.getComputedTiming().iterations === Infinity,
-		),
-	);
 }
 
 async function axeViolations(page: Page): Promise<string[]> {

@@ -17,6 +17,7 @@ const configRecord = z.object({
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
+	startedAt: z.iso.datetime(),
 	browserFaultReports: z.boolean(),
 	pageExperienceMetrics: z.boolean(),
 	pageTools: z.boolean(),
@@ -32,6 +33,11 @@ function readConfigRecord(): z.infer<typeof configRecord> | undefined {
 const record = readConfigRecord();
 // oxlint-disable-next-line unicorn/no-typeof-undefined -- Storybook can load without this Vite define.
 const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
+
+/** What the development server writes in place of a record (`tools/checkout-meta.ts`). */
+function checkoutMeta(name: "branch" | "commit") {
+	return document.querySelector<HTMLMetaElement>(`meta[name="hephaestus-${name}"]`)?.content ?? "";
+}
 
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */
 const SECURE_XSRF_COOKIE_NAME = "__Host-XSRF-TOKEN";
@@ -67,7 +73,9 @@ const environment = {
 	/** What runs on this server. */
 	build: {
 		version: version === "" ? "Development build" : version,
-		commit: record?.commit ?? "",
+		commit: record?.commit ?? checkoutMeta("commit"),
+		branch: record === undefined ? checkoutMeta("branch") : "",
+		startedAt: record?.startedAt,
 	},
 
 	/** The operator's switch for browser fault reports, also available on signed-out pages. */
@@ -79,7 +87,7 @@ const environment = {
 		: (devFlags?.pageExperienceMetrics ?? false),
 	pageTools: record ? record.pageTools : (devFlags?.pageTools ?? false),
 
-	/** Whether Hephaestus in numbers was on when the server wrote this page. */
+	/** Whether the Statistics page was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,
 };
 

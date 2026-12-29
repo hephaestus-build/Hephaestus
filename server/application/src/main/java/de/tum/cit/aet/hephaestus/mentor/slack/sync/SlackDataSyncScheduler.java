@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -29,6 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -60,6 +63,7 @@ public class SlackDataSyncScheduler {
     private final MessageTeams connections;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
+    private final AgentRuns runs;
     private final Executor activationSyncs;
 
     /**
@@ -73,7 +77,8 @@ public class SlackDataSyncScheduler {
             SlackChannelHistorySyncService historySyncService,
             MessageTeams connections,
             SyncJobService syncJobService,
-            SlackSyncProperties properties) {
+            SlackSyncProperties properties,
+            AgentRuns runs) {
         this(
                 monitoredChannelRepository,
                 metadataRefresher,
@@ -81,6 +86,7 @@ public class SlackDataSyncScheduler {
                 connections,
                 syncJobService,
                 properties,
+                runs,
                 Executors.newSingleThreadExecutor(Thread.ofPlatform()
                         .name("slack-activation-sync")
                         .daemon()
@@ -94,6 +100,7 @@ public class SlackDataSyncScheduler {
             MessageTeams connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties,
+            AgentRuns runs,
             Executor activationSyncs) {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.metadataRefresher = metadataRefresher;
@@ -101,6 +108,7 @@ public class SlackDataSyncScheduler {
         this.connections = connections;
         this.syncJobService = syncJobService;
         this.properties = properties;
+        this.runs = runs;
         this.activationSyncs = activationSyncs;
     }
 
@@ -176,6 +184,13 @@ public class SlackDataSyncScheduler {
                         handle.reportCancelled();
                     }
                 });
+    }
+
+    /** Dispatch rechecks each source in the workspace before it starts a sandbox. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onChannelResumed(SlackChannelConsentService.SlackChannelActivatedEvent event) {
+        if (event.resumed()) runs.releaseHolds(event.workspaceId(), AgentRunHold.SOURCE_PAUSED);
     }
 
     /**

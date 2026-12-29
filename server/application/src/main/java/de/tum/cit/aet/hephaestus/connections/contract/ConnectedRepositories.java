@@ -57,8 +57,8 @@ public interface ConnectedRepositories {
      * Stores what a new workspace follows, in the transaction that creates it. It locks the row of the workspace, so
      * the caller takes the row of the connection only after it.
      *
-     * @param all whether the workspace follows its whole account. A sync finds those repositories
-     * @param first the repositories to follow from the start, empty if {@code all}
+     * @param selection which repositories to follow. For {@code ALL}, a sync finds them
+     * @param first the repositories to follow from the start, empty for {@code ALL}
      */
-    void followFirst(long workspaceId, boolean all, List<SelectedRepository> first);
+    void followFirst(long workspaceId, RepositorySelection selection, List<SelectedRepository> first);
 }

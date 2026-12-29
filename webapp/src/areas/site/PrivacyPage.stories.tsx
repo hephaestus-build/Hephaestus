@@ -1,4 +1,4 @@
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -21,8 +21,17 @@ export const Default = meta.story({
 		const link = canvas.getByRole("link", { name: SECTION });
 		const section = canvas.getByRole("region", { name: SECTION });
 		await expect(link).toHaveAttribute("href", `#${section.id}`);
+		const box = () => {
+			const { width, height } = link.querySelector("span")?.getBoundingClientRect() ?? {};
+			const text = document.createRange();
+			text.selectNodeContents(link);
+			return [width, height, text.getBoundingClientRect().width];
+		};
+		const before = box();
 		section.scrollIntoView();
 		await waitFor(async () => expect(link).toHaveAttribute("aria-current", "location"));
+		// The words of the present entry stay where they are.
+		await expect(box()).toEqual(before);
 		window.scrollTo(0, 0);
 	},
 });
@@ -41,10 +50,26 @@ export const ContentsInABar = meta.story({
 		await userEvent.keyboard("{Escape}");
 		section.scrollIntoView();
 		await waitFor(async () => expect(bar).toHaveTextContent(SECTION));
+		// A link under the bar comes out from under it when the keyboard reaches it.
+		const link = within(section.parentElement ?? section).getAllByRole("link")[0];
+		window.scrollBy(0, (link?.getBoundingClientRect().top ?? 0) - 12);
+		link?.focus();
+		await waitFor(async () =>
+			expect(link?.getBoundingClientRect().top).toBeGreaterThan(bar.getBoundingClientRect().bottom),
+		);
 	},
 });
 
-export const SignedOut = meta.story({ args: { reader: "signed-out" } });
+/** The settings of an account lead through the sign-in. */
+export const SignedOut = meta.story({
+	args: { reader: "signed-out" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Export account data" })).toHaveAttribute(
+			"href",
+			"/settings/account#export",
+		);
+	},
+});
 
 /** What anybody reads where the operator published nothing. */
 export const NotPublishedVisitor = meta.story({
@@ -73,7 +98,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { state: { status: "error" } },
+	args: { state: { status: "error", onRetry: fn(), pending: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"We could not load the privacy notice",

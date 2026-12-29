@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Creates a workspace that a person asks for, with its first source. The source is confirmed before the transaction
+ * Creates a workspace that a person asks for, with or without a first source. The source is confirmed before the transaction
  * opens, so no request to a tool holds it open. The workspace, its owner, its connection and its practices then commit
  * together or not at all.
  */
@@ -52,6 +51,19 @@ public class WorkspaceCreationService {
     /** The tools that a new workspace can start with now, and who may create one. */
     WorkspaceProvidersDTO providers() {
         return new WorkspaceProvidersDTO(source.available(), settings.creationPolicy());
+    }
+
+    public long createWithoutSource(CreateWorkspaceWithoutSourceRequestDTO request) {
+        long owner = SecurityUtils.getCurrentAccountId().orElseThrow();
+        return Objects.requireNonNull(transactions.execute(status -> {
+            copies.holdForCapture();
+            return workspaces.createForPerson(
+                    Objects.requireNonNull(request.workspaceSlug()),
+                    Objects.requireNonNull(request.displayName()),
+                    null,
+                    null,
+                    owner);
+        }));
     }
 
     public long create(CreateWorkspaceRequestDTO request) {
@@ -94,7 +106,7 @@ public class WorkspaceCreationService {
                     owner);
             var choice = confirmed.selection();
             if (choice != null) {
-                followed.followFirst(id, choice.all(), choice.repositories());
+                followed.followFirst(id, choice.mode(), choice.repositories());
             }
             confirmed.attach(id);
             return id;

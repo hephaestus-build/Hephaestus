@@ -3,11 +3,10 @@ import {
 	CircleUserRoundIcon,
 	KeyRoundIcon,
 	type LucideIcon,
-	ShieldIcon,
 	SlidersHorizontalIcon,
-	SparklesIcon,
 } from "lucide-react";
 
+import { AiIcon, PrivacyIcon } from "@/components/icons/concept-icons";
 import type { SettingsSectionId } from "@/lib/commands/settings-pages";
 
 export const SECTION_ICONS = {
@@ -15,6 +14,6 @@ export const SECTION_ICONS = {
 	security: KeyRoundIcon,
 	general: SlidersHorizontalIcon,
 	notifications: BellIcon,
-	ai: SparklesIcon,
-	privacy: ShieldIcon,
+	ai: AiIcon,
+	privacy: PrivacyIcon,
 } satisfies Record<SettingsSectionId, LucideIcon>;

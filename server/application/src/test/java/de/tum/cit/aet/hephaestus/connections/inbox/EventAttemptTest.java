@@ -110,7 +110,7 @@ class EventAttemptTest extends BaseUnitTest {
 
         StoredEventHandling.dispatch(inbox(), claimed, handler);
 
-        assertThat(delivered.get()).isEqualTo(new Event("github", name, workspaceId, receivedAt, "{}"));
+        assertThat(delivered.get()).isEqualTo(new Event("github", name, workspaceId, receivedAt, "{}", null));
     }
 
     @Test

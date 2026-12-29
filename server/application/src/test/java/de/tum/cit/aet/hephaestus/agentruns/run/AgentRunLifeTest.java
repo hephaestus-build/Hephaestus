@@ -27,10 +27,7 @@ class AgentRunLifeTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2027-01-01T12:00:00Z");
 
     @ParameterizedTest
-    @MethodSource({
-        "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#life",
-        "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#lifeOfAComposition"
-    })
+    @MethodSource("de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#life")
     void shouldChangeARunAsItsLineSays(LifeCase line) {
         AgentRunLife before = line.run().at(NOW);
 
@@ -89,7 +86,6 @@ class AgentRunLifeTest extends BaseUnitTest {
         Time time = Time.of(NOW);
 
         assertThat(leased.takeBack(1, time, minutes(1))).isEmpty();
-        assertThat(leased.replace(1, time)).isEmpty();
         assertThat(leased.endLate(1, AgentRunStopReason.ATTEMPTS_EXHAUSTED, time, true))
                 .isEmpty();
     }

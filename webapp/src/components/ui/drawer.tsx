@@ -13,6 +13,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { cn } from "cn";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -206,7 +207,8 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 			role={named ? "region" : undefined}
 			aria-labelledby={named ? titleId : undefined}
 			className={cn(
-				"min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			// A form disables every control while it submits, and then nothing in here is focusable —

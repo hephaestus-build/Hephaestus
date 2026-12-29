@@ -20,8 +20,6 @@ export interface PageHeaderProps {
 	 * title and lead, on the edge of the column of text.
 	 */
 	variant?: "default" | "document";
-	/** The figure above the title of a `document`. */
-	picture?: ReactNode;
 	/** Tabs that say more than the sidebar entry's own, such as a count beside each name. */
 	tabs?: ReactNode;
 	className?: string;
@@ -46,7 +44,6 @@ export function PageHeader({
 	description,
 	actions,
 	variant = "default",
-	picture,
 	tabs,
 	className,
 	headingId,
@@ -82,12 +79,7 @@ export function PageHeader({
 	if (document) {
 		return (
 			<div className={cn("@container/page-header flex min-w-0 flex-col gap-3", className)}>
-				{rendersContent(picture) && (
-					<div data-title-line className={TITLE_LINE}>
-						{picture}
-					</div>
-				)}
-				<TitleLine first={!rendersContent(picture)}>{heading}</TitleLine>
+				<TitleLine first>{heading}</TitleLine>
 				{guidance}
 			</div>
 		);

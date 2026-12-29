@@ -26,7 +26,7 @@ import {
 const ACCOUNT = { name: /^The Octocat/u };
 
 beforeAll(async () => {
-	await loadRouteCode("/product-feedback", "/w/acme/work?view=yours");
+	await loadRouteCode("/product-feedback", "/w/acme/work?view=yours", "/about");
 	await import("@/routes/-ProductFeedbackComposer");
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -136,6 +136,33 @@ describe("product feedback sent from a workspace page", () => {
 		expect(document.activeElement).not.toBe(message);
 		await user.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
 		await waitFor(() => expect(document.activeElement).toBe(message));
+	});
+
+	it("opens the form from a link, once, and keeps the page's own address", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&sendFeedback=true");
+
+		await screen.findByRole("textbox", { name: "Your feedback" }, ROUTE_RENDER_WAIT);
+
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("sendFeedback"));
+		expect(router.state.location.search).toMatchObject({ view: "yours" });
+	});
+
+	it("opens the form from a link to a page outside a workspace, whose workspaces load slowly", async () => {
+		const list = deferred();
+		server.use(
+			http.get("*/workspaces", async () => {
+				await list.promise;
+				return HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]);
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/about?sendFeedback=true");
+		await screen.findByRole("button", ACCOUNT, ROUTE_RENDER_WAIT);
+
+		list.resolve();
+
+		await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("textbox", { name: "Your feedback" });
+		expect(router.state.location.href).toBe("/about");
 	});
 
 	it("opens the form from anywhere with the shortcut", async () => {

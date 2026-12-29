@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
-import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -22,7 +21,7 @@ const initialPath = "/w/acme/people";
 type Role = Pick<CommandListInputs, "isAdmin" | "isOwner" | "isAppAdmin" | "showConversation">;
 
 /** The sidebar's links that are no page of their own: the name leads home, and administration has a way back. */
-const NOT_A_PAGE = new Set(["Hephaestus home", "Back to app"]);
+const NOT_A_PAGE = new Set(["Hephaestus home", "Instance administration: back to app"]);
 
 async function accountMenuPages(isAppAdmin: boolean) {
 	const { unmount } = await renderWithRouter(
@@ -31,8 +30,7 @@ async function accountMenuPages(isAppAdmin: boolean) {
 				workspaceSlug={workspace.workspaceSlug}
 				name="Test developer"
 				isAppAdmin={isAppAdmin}
-				help={{ isAdmin: true, onShowKeyboardShortcuts: vi.fn() }}
-				running={{ build: { version: "1.0.0" } }}
+				help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
 				onSendFeedback={vi.fn()}
 				onSignOut={vi.fn()}
 			/>
@@ -61,14 +59,7 @@ async function sidebarEntries(
 			<AppSidebar
 				brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
 				account={null}
-				area={
-					context === "admin" ? (
-						<AreaNavigation
-							filterLabel="Filter"
-							groups={instanceGroups("acme", 0, () => undefined)}
-						/>
-					) : undefined
-				}
+				area={context === "admin" ? <InstanceNavigation workspaceSlug="acme" /> : undefined}
 				isAdmin={role.isAdmin}
 				isOwner={role.isOwner}
 				showConversation={role.showConversation}
@@ -170,6 +161,7 @@ describe("the palette, the sidebar and the account menu", () => {
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
 	"/integrations",
+	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",
 	"/pair",
 	"/verify-passkey",

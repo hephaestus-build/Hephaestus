@@ -23,9 +23,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.PreparedConversationFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.ResultHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.ReviewAttemptsContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -40,11 +38,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -90,7 +86,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String MARKER = "personal-context-42b7";
-    private static final String PREPARED = "prepared-feedback-b39a";
     private static final String WORK = "Reviewed work";
     private static final String ASK = "What should I do next?";
 
@@ -132,7 +127,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private final String team = "TDOCS" + System.nanoTime();
     private final UUID feedbackId = UUID.randomUUID();
-    private final UUID preparedId = UUID.randomUUID();
     private final Set<String> details = new LinkedHashSet<>();
     private ReviewIntegrationData.Scenario reviewedWork;
     private Result reviewed;
@@ -185,9 +179,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 feedbackId,
                 resultId,
                 account);
-        prepare(preparedId, reviewed, PREPARED, at);
         details.add(DeliveredFeedbackContentSource.resourceOf(feedbackId));
-        details.add(DeliveredFeedbackContentSource.resourceOf(preparedId));
         details.add(ResultHistoryContentSource.resourceOf(resultId));
         ConversationTurnFixtures.connectSlack(beans, scenario.workspace(), account, team);
         main = conversations.findOrCreateMain(workspace, account);
@@ -204,51 +196,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET job_id=?,detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND"
-                            + " result_id=?",
+                    "UPDATE review_item SET job_id=?,detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND"
+                            + " (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                     job,
                     detail.toString(),
                     workspace,
                     result.getId());
         });
         return result;
-    }
-
-    /** A piece of conversation feedback on this result that waits for a conversation, with its planned copy. */
-    private void prepare(UUID id, Result result, String body, Instant at) {
-        prepareWithoutSource(id, result, body, at);
-        jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
-                        + " VALUES(?,?,?,?,?,0)",
-                FeedbackIds.basis(id, result.getId(), null),
-                workspace,
-                id,
-                result.getId(),
-                account);
-        var copy = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,created_at)"
-                        + " VALUES(?,?,?,'CHAT_TURN',0,'PLANNED',?,?)",
-                copy,
-                workspace,
-                id,
-                copy.toString(),
-                Timestamp.from(at));
-    }
-
-    private void prepareWithoutSource(UUID id, Result result, String body, Instant at) {
-        jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at)"
-                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'CONVERSATION','READY',?,?)",
-                id,
-                workspace,
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                workspace,
-                account,
-                body,
-                Timestamp.from(at));
     }
 
     @Test
@@ -266,16 +221,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRefuseResultAndProblemLinksAndFeedbackClaimsBeforeReadingThem(boolean granted) {
+    void shouldRefuseResultAndProblemLinksBeforeReadingThem(boolean granted) {
         if (granted) grant();
         var turn = slack(team, "D1", "1.0");
         var assessments = mock(AssessmentPort.class);
-        var feedback = mock(ConversationClaims.class);
-        var guarded = ConversationTurnFixtures.contexts(beans, assessments, feedback);
+        var guarded = ConversationTurnFixtures.contexts(beans, assessments);
         assertThat(guarded.admitsResult(turn, resultId)).isFalse();
         assertThat(guarded.admitsProblem(turn, UUID.randomUUID())).isFalse();
-        assertThat(guarded.showFeedback(turn, preparedId)).isFalse();
-        verifyNoInteractions(assessments, feedback);
+        verifyNoInteractions(assessments);
     }
 
     @Test
@@ -322,7 +275,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         List.of(
                                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), ASK),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Done.")),
-                        null,
                         null));
         // Revocation changes the next turn's access even while both levels serve the same files.
         assertFolder(slack(team, "D1", "2.0"), Access.WORKSPACE);
@@ -333,78 +285,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepPersonalDocumentsInTheAppRegardlessOfTheGrant(boolean granted) throws IOException {
         if (granted) grant();
         assertPersonal(attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK)));
-    }
-
-    /** Sending that is active again releases no piece from before the pause, in the context as in the claim. */
-    @Test
-    void shouldUsePreparedFeedbackOnlyFromReviewsAfterTheLastPause() throws IOException {
-        var turn = attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK));
-        assertPrepared(turn, PREPARED);
-
-        FeedbackSettingsFixtures.pause(workspace);
-
-        assertPrepared(turn);
-        assertThat(contexts.showFeedback(turn, preparedId)).isFalse();
-
-        FeedbackSettingsFixtures.pauses(workspace, 1);
-
-        assertPrepared(turn);
-        assertThat(contexts.showFeedback(turn, preparedId)).isFalse();
-
-        // The next review of the same work replaces the result.
-        data.end(reviewed, Instant.now());
-        var later = review(reviewedWork, Instant.now());
-        jdbc.update(
-                "UPDATE review SET rollout_revision=1 WHERE workspace_id=? AND id=?", workspace, later.getReviewId());
-        var laterId = UUID.randomUUID();
-        prepare(laterId, later, "A later piece", Instant.now());
-
-        assertPrepared(turn, "A later piece");
-        assertThat(contexts.showFeedback(turn, laterId)).isTrue();
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "UPDATE practice SET state='STOPPED',stopped_at=now() WHERE workspace_id=?",
-                "UPDATE practice SET feedback_mode='OFF' WHERE workspace_id=?",
-                "UPDATE practice SET feedback_mode='ON_REQUEST' WHERE workspace_id=?",
-                "UPDATE issue SET title='Another title' WHERE id IN (SELECT source_id FROM item WHERE workspace_id=?)"
-            })
-    void shouldGiveAPieceInTheContextTheAnswerOfItsClaim(String change) throws IOException {
-        var turn = attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK));
-        assertPrepared(turn, PREPARED);
-
-        jdbc.update(change, workspace);
-
-        assertPrepared(turn);
-        assertThat(contexts.showFeedback(turn, preparedId)).isFalse();
-        assertThat(jdbc.queryForObject(
-                        "SELECT state FROM feedback WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        preparedId))
-                .as("the piece itself still waits")
-                .isEqualTo("READY");
-    }
-
-    @Test
-    void shouldReadPastNewerPiecesThatNoClaimWouldGet() throws IOException {
-        var result = review(data.onOtherWork(reviewedWork), Instant.now());
-        for (int i = 0; i < 13; i++) prepareWithoutSource(UUID.randomUUID(), result, "No source", Instant.now());
-
-        assertPrepared(
-                attempt(ConversationTurnStarts.askAndStart(beans, metrics, workspace, main.getId(), ASK)), PREPARED);
-    }
-
-    /** The turn's file of prepared feedback holds exactly these pieces and counts no other. */
-    private void assertPrepared(TurnAttempt turn, String... bodies) throws IOException {
-        var file = json.readTree(Objects.requireNonNull(
-                documents(contexts.context(turn).context()).get(PreparedConversationFeedbackContentSource.OUTPUT_KEY)));
-        assertThat(file.path("preparedConversationFeedback"))
-                .extracting(row -> row.path("body").asString())
-                .containsExactly(bodies);
-        assertThat(file.path("waiting").asInt()).isEqualTo(bodies.length);
     }
 
     @Test
@@ -592,15 +472,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 turn, new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.ALL, null, null, 50));
         var input =
                 json.writeValueAsString(Map.of("context", context, "files", files, "fetched", fetched, "hits", hits));
-        assertThat(input)
-                .doesNotContain(
-                        MARKER,
-                        PREPARED,
-                        WORK,
-                        "UDEVELOPER",
-                        resultId.toString(),
-                        feedbackId.toString(),
-                        preparedId.toString());
+        assertThat(input).doesNotContain(MARKER, WORK, "UDEVELOPER", resultId.toString(), feedbackId.toString());
         assertThat(fetched).isEmpty();
         assertArchive(context, files);
     }
@@ -645,8 +517,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var files = documents(context);
         assertThat(files.get(DeliveredFeedbackContentSource.OUTPUT_KEY)).contains(MARKER);
         assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY)).contains(MARKER);
-        assertThat(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY))
-                .contains(PREPARED);
         assertThat(context.linkFeedback()).isTrue();
         assertThat(files.get("INDEX.md")).contains("inputs/context/results_history/");
         assertThat(contexts.admitsResult(turn, resultId)).isTrue();

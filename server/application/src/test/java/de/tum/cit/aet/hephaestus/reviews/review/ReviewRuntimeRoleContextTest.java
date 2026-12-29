@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
@@ -31,17 +32,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
+import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,12 +58,15 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             ReviewSnapshotQueryService.class,
                             ReviewStartService.class,
                             ReviewClosure.class,
+                            ReviewReaderOutcomes.class,
                             ReviewFollowUp.class,
                             OffPracticeMilestones.class,
                             OwedPractices.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
-                            WorkspaceReviewRepositories.class,
+                            MemberReviewScopeAdapter.class,
+                            ReviewedMonitorsAdapter.class,
+                            ReviewRepositorySelection.class,
                             ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
                             ResultPresentation.class,
@@ -74,13 +77,13 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                     .withBean(MeterRegistry.class, SimpleMeterRegistry::new)
                     .withBean(JsonMapper.class, () -> JsonMapper.builder().build()),
             WorkspaceQueries.class,
-            WorkspaceCommands.class,
+            ReviewScopeRepositoryRepository.class,
             ActiveConnections.class,
             MonitoredRepositoryQuery.class,
             RepositoryMonitorCommands.class,
             RepositoryMonitorQuery.class,
             MembershipReviewSelection.class,
-            ReviewScopeModes.class,
+            ReviewSettingsRepository.class,
             HistoryCustodyQuery.class,
             SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
@@ -99,6 +102,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             NotReadLines.class,
             ReviewEnded.class,
             ReviewRepository.class,
+            ReviewJobRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
             ScanReportService.class,
@@ -108,6 +112,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewEngines.class,
             ResultFreshness.class,
             ReviewOccasions.class,
+            SavedTrialInputs.class,
             ItemEventService.class,
             ItemIndexService.class,
             FeedbackModeQuery.class);
@@ -139,7 +144,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ResultVisibilityPolicy.class);
             assertThat(app).hasSingleBean(ProductReferenceQuery.class);
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
-            assertThat(app).hasSingleBean(ReviewRepositoryScope.class);
+            assertThat(app).hasSingleBean(ReviewedMonitors.class);
+            assertThat(app).hasSingleBean(MemberReviewScope.class);
+            assertThat(app).hasSingleBean(RepositoryMonitorReplacement.class);
             assertThat(app).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });

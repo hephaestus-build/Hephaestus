@@ -30,33 +30,63 @@ interface Connected {
 	origin: LinkedProvider;
 }
 
-function connected(id: number, displayName: string, origin: LinkedProvider): Connected {
+function connected(
+	id: number,
+	displayName: string,
+	origin: LinkedProvider,
+	use: IdentityView["use"],
+): Connected {
 	return {
-		identity: { id, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
+		identity: { id, use, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
 		origin,
 	};
 }
 
-const github = connected(1, "The Octocat", {
-	type: "GITHUB",
-	serverUrl: "https://api.github.com",
-});
-const publicGitLab = connected(2, "Tux on GitLab.com", {
-	type: "GITLAB",
-	serverUrl: "https://gitlab.com",
-});
-const lrzGitLab = connected(3, "Tux at LRZ", {
-	type: "GITLAB",
-	serverUrl: "https://gitlab.lrz.de",
-});
-const acmeOutline = connected(4, "Octo at ACME", {
-	type: "OUTLINE",
-	serverUrl: "https://outline.acme.test",
-});
-const researchOutline = connected(5, "Octo in Research", {
-	type: "OUTLINE",
-	serverUrl: "https://docs.research.test",
-});
+const github = connected(
+	1,
+	"The Octocat",
+	{
+		type: "GITHUB",
+		serverUrl: "https://api.github.com",
+	},
+	"SIGN_IN",
+);
+const publicGitLab = connected(
+	2,
+	"Tux on GitLab.com",
+	{
+		type: "GITLAB",
+		serverUrl: "https://gitlab.com",
+	},
+	"SIGN_IN",
+);
+const lrzGitLab = connected(
+	3,
+	"Tux at LRZ",
+	{
+		type: "GITLAB",
+		serverUrl: "https://gitlab.lrz.de",
+	},
+	"SIGN_IN",
+);
+const acmeOutline = connected(
+	4,
+	"Octo at ACME",
+	{
+		type: "OUTLINE",
+		serverUrl: "https://outline.acme.test",
+	},
+	"LINK_ONLY",
+);
+const researchOutline = connected(
+	5,
+	"Octo in Research",
+	{
+		type: "OUTLINE",
+		serverUrl: "https://docs.research.test",
+	},
+	"LINK_ONLY",
+);
 
 /** What the instance offers to connect, with the canonical origin discovery reports. */
 const providers: IdentityProviderView[] = [
@@ -64,33 +94,43 @@ const providers: IdentityProviderView[] = [
 		registrationId: "github",
 		displayName: "GitHub",
 		providerType: "GITHUB",
+		use: "SIGN_IN",
 		baseUrl: "https://github.com",
 	},
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		baseUrl: "https://gitlab.com",
 	},
 	{
 		registrationId: "gitlab-lrz",
 		displayName: "LRZ GitLab",
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
 	},
 	{
 		registrationId: "outline-acme",
 		displayName: "ACME Outline",
 		providerType: "OUTLINE",
+		use: "LINK_ONLY",
 		baseUrl: "https://outline.acme.test",
 	},
 	{
 		registrationId: "outline-research",
 		displayName: "Research Outline",
 		providerType: "OUTLINE",
+		use: "LINK_ONLY",
 		baseUrl: "https://docs.research.test",
 	},
-	{ registrationId: "dev", displayName: "Developer sign-in", providerType: "DEV" },
+	{
+		registrationId: "dev",
+		displayName: "Developer sign-in",
+		providerType: "DEV",
+		use: "DEV_SIGN_IN",
+	},
 ];
 
 /**
@@ -145,6 +185,7 @@ describe("connected accounts on the settings page", () => {
 					identity: {
 						id: 6,
 						providerType: "FIGMA",
+						use: "SIGN_IN",
 						subject: "figma-42",
 						linkConfirmation: "Example designer",
 					},
@@ -254,6 +295,21 @@ describe("connected accounts on the settings page", () => {
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 	});
 
+	it("does not offer an unclassified registration or claim it is connected", async () => {
+		serveAccount([github, acmeOutline]);
+		server.use(
+			http.get("*/identity-providers", () =>
+				HttpResponse.json([
+					{ registrationId: "gitlab", providerType: "GITLAB", displayName: "GitLab" },
+				]),
+			),
+		);
+		renderRouteAt("/settings");
+		const region = await connectedAccounts();
+		expect(connectAction(region, "GitLab")).toHaveLength(0);
+		expect(region.queryByText(/connected all available providers/u)).toBeNull();
+	});
+
 	it("lets either of two sign-in accounts go, and keeps the one left", async () => {
 		const account = serveAccount([github, publicGitLab, acmeOutline]);
 		renderRouteAt("/settings/account");
@@ -270,9 +326,9 @@ describe("connected accounts on the settings page", () => {
 
 	it("treats a connected account with no recorded origin as unknown, not as every instance", async () => {
 		serveAccount([
-			connected(1, "The Octocat", { type: "GITHUB" }),
-			connected(2, "Tux somewhere", { type: "GITLAB" }),
-			connected(3, "Octo in some Outline", { type: "OUTLINE" }),
+			connected(1, "The Octocat", { type: "GITHUB" }, "SIGN_IN"),
+			connected(2, "Tux somewhere", { type: "GITLAB" }, "SIGN_IN"),
+			connected(3, "Octo in some Outline", { type: "OUTLINE" }, "LINK_ONLY"),
 		]);
 		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();

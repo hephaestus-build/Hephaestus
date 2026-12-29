@@ -8,7 +8,7 @@ To manage accounts, providers, and settings for the whole instance, select your 
 You need the instance admin role.
 For a single workspace, open **Administration** in that workspace instead.
 
-Use **Back to app** to return to the app.
+To return to the app, select the arrow beside **Instance administration** at the top of the sidebar.
 
 ## Overview
 
@@ -71,7 +71,10 @@ Until a read succeeds, the card shows no start time for the running rollout, bec
 Use lowercase letters, digits, `.`, `_` or `-`, at most 64 characters: the server does not start with another value.
 If you do not set it, the instance reports `local`, and the app shows no name.
 With a name other than `production` or `local`, the app shows the name first in the title of each page.
-It also shows the name at the foot of the account menu. This helps you to tell two instances apart.
+It also shows the name beside its own name at the top of the sidebar, until someone folds the sidebar. This helps you to tell two instances apart.
+
+Point at that name to see the version, the commit and when the server started.
+For an instance admin, the start time links to the releases on this page.
 
 ## Users
 
@@ -345,8 +348,8 @@ To clear a field, empty it and save.
 To withdraw the declaration, turn it off and save.
 
 Saving needs a recent sign-in.
-If anyone changed the statement or [Hephaestus in numbers](./public-usage) after you loaded the page, Hephaestus refuses your save and reads the page again.
-For Hephaestus in numbers, such a change is to turn the page on or off, or to withdraw figures.
+If anyone changed the statement or [the Statistics page](./public-usage) after you loaded the page, Hephaestus refuses your save and reads the page again.
+For the Statistics page, such a change is to turn the page on or off, or to withdraw figures.
 Check the statement, then save again.
 Each change records **Operator statement changed** in the audit, with the declaration before and after it.
 

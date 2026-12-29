@@ -44,8 +44,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -744,7 +744,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private void linkOrganization() {
         var organization = new Organization();
         organization.setNativeId(System.nanoTime());
-        organization.setLogin(workspace.getAccountLogin());
+        organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
         organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
         organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         workspace.setOrganizationId(organizations.save(organization).getId());

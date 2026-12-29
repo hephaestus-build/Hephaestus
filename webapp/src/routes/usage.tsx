@@ -15,7 +15,7 @@ import { problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/usage")({
-	head: pageHead("Hephaestus in numbers"),
+	head: pageHead("Statistics"),
 	validateSearch: (search): { period?: string } => ({
 		period:
 			typeof search.period === "string" && search.period.length > 0 ? search.period : undefined,

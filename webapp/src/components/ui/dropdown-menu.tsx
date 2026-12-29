@@ -125,8 +125,7 @@ function DropdownMenuItem({
 	...props
 }: Omit<Styled<React.ComponentProps<typeof MenuItem>>, "onClick"> & {
 	inset?: boolean;
-	/** `quiet` is for what has to be there and is rarely read, such as legal links. */
-	variant?: "default" | "destructive" | "quiet";
+	variant?: "default" | "destructive";
 }) {
 	return (
 		<MenuItem
@@ -135,7 +134,6 @@ function DropdownMenuItem({
 			className={cn(
 				listRow,
 				"group/dropdown-menu-item not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-[inset]:ps-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive",
-				variant === "quiet" && "min-h-7 gap-1 px-1.5 text-xs text-muted-foreground",
 				className,
 			)}
 			{...props}
