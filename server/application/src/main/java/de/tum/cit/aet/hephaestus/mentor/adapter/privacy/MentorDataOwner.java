@@ -5,8 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalErasureAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackPersonalContextErasureAdapter;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -16,19 +15,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class MentorDataOwner implements DataOwner {
     private final OwnedStores local;
-    private final PersonalGoalErasureAdapter goal;
-    private final SlackPersonalContextErasureAdapter slack;
+    private final List<MentorAccountErasure> references;
     private final MentorExport mentor;
 
     MentorDataOwner(
-            PersonDataCatalog.MentorStores[] catalogs,
-            MentorExport mentor,
-            PersonalGoalErasureAdapter goal,
-            SlackPersonalContextErasureAdapter slack) {
+            PersonDataCatalog.MentorStores[] catalogs, MentorExport mentor, List<MentorAccountErasure> references) {
         local = OwnedStores.of(catalogs);
         this.mentor = mentor;
-        this.goal = goal;
-        this.slack = slack;
+        this.references = List.copyOf(references);
     }
 
     @Override
@@ -44,8 +38,7 @@ final class MentorDataOwner implements DataOwner {
     @Override
     public Result erase(Removal removal) {
         if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        goal.eraseAccount(account.accountId());
-        slack.eraseAccount(account.accountId());
+        references.forEach(reference -> reference.eraseAccount(account.accountId()));
         return new Done(0);
     }
 

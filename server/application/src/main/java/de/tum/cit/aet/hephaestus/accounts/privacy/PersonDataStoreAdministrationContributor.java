@@ -15,6 +15,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Counts and completion times remain after the acting administrator's exact account reference is erased. */
 final class PersonDataStoreAdministrationContributor implements PersonDataCatalog.Store {
+    static final String STORE = "person_data_store_administration";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -25,7 +27,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
 
     @Override
     public String store() {
-        return "person_data_store_administration";
+        return STORE;
     }
 
     @Override

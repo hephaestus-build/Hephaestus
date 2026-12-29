@@ -22,8 +22,10 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -566,16 +568,17 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The person-data boundary: accounts.privacy, the adapters each module registers through its SPI
-         * or as an account lifecycle contributor, and the callers of the copy fence's leased session. They export,
-         * absorb and erase across every module's tables, including tables without an entity, and
-         * PersonalDataMapArchTest holds their SQL to the personal-data map.
+         * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
+         * absorption, adapters that declare the columns they erase and callers of the copy fence's leased
+         * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
                 "the person-data boundary",
                 javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".accounts.privacy")
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
+                        || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAnnotatedWith(ErasesColumns.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency ->

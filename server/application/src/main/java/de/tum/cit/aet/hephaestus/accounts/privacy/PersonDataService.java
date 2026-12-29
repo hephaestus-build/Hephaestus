@@ -472,7 +472,7 @@ public class PersonDataService implements AccountErasure {
         try {
             // A recovery runs with no other writer, so it only selects again.
             if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
-            var stores = registry.names();
+            @Nullable Set<String> stores = null;
             for (int round = 1; ; round++) {
                 // Each round gives the copy fence back, so another person's erasure or a capture can go in between.
                 var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures, stores);
@@ -573,7 +573,7 @@ public class PersonDataService implements AccountErasure {
             AtomicReference<@Nullable String> activeStore,
             AtomicBoolean waitsAgain,
             Counter failures,
-            Set<String> round) {
+            @Nullable Set<String> retryStores) {
         var admission = hold.erase();
         try (admission) {
             // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
@@ -610,6 +610,7 @@ public class PersonDataService implements AccountErasure {
             if (admitted == null) return Map.of();
             Map<String, PersonDataSelection> frozen = admitted.selections();
             Set<String> inventory = admitted.inventory();
+            var round = retryStores == null ? inventory : retryStores;
             for (var store : registry.stores())
                 if (round.contains(store.store())) prepare(id, store, admitted, activeStore);
             for (var store : registry.stores()) {

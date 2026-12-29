@@ -74,7 +74,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.privacy.IdentityRestrictionService",
             "accounts.privacy.PersonRemovals",
             "accounts.privacy.PostgresPersonDataCopyFence",
-            "accounts.privacy.PrivacyAccountErasureAdapter",
             "accounts.privacy.PrivacyJournalShipping",
             "accounts.privacy.spi.OwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.

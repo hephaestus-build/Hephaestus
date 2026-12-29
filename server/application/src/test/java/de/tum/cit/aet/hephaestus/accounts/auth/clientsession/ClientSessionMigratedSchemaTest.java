@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -34,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
+@MockitoBean(types = AccountErasure.class)
 class ClientSessionMigratedSchemaTest {
 
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("client_session_schema");
