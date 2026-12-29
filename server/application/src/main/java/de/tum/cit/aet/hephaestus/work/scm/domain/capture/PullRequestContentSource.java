@@ -408,7 +408,7 @@ public class PullRequestContentSource {
     }
 
     private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
-        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), capture);
+        JsonNode serialized = buildReviewComments(comments, capture);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -509,23 +509,20 @@ public class PullRequestContentSource {
     }
 
     private CommentCapture loadComments(long workspaceId, long pullRequestId) {
-        Set<Long> postedComments = deliveredCommentLookup
-                .findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST)
-                .inline();
+        var posted = deliveredCommentLookup.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
         var comments = new ArrayList<>(
                 reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, Pageable.unpaged()));
         comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
-                || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId())));
+                || (comment.getNativeId() != null && posted.inline().contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(
                 PullRequestReviewComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
-        return new CommentCapture(comments, postedComments);
+        return new CommentCapture(comments, posted);
     }
 
-    private JsonNode buildReviewComments(
-            List<PullRequestReviewComment> comments, Set<Long> delivered, ScmCaptureContext capture) {
+    private JsonNode buildReviewComments(CommentCapture comments, ScmCaptureContext capture) {
         var kind = Objects.requireNonNull(capture.pinned().integration()).kind();
         var commentsArray = objectMapper.createArrayNode();
-        for (var comment : comments) {
+        for (var comment : comments.comments()) {
             var commentNode = objectMapper.createObjectNode();
             if (capture.leftOut(comment.getAuthor())) {
                 // The marker keeps its place in the order, with nothing that leads to its author.
@@ -545,7 +542,7 @@ public class PullRequestContentSource {
                 commentNode.put("in_reply_to", parent.getId());
                 String omitted = capture.leftOut(parent.getAuthor())
                         ? LeftOutWords.LIMITATION
-                        : omittedParentReason(parent, delivered);
+                        : comments.omittedParentReason(parent);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);
             }
             commentNode.put("path", comment.getPath());
@@ -591,10 +588,14 @@ public class PullRequestContentSource {
         return commentsArray;
     }
 
-    /** A retained parent relation can name a delivered copy that the capture correctly omitted. */
-    private static @Nullable String omittedParentReason(PullRequestReviewComment parent, Set<Long> delivered) {
-        return parent.getNativeId() != null && delivered.contains(parent.getNativeId()) ? "DELIVERED_FEEDBACK" : null;
+    private record CommentCapture(
+            List<PullRequestReviewComment> comments, DeliveredPullRequestCommentLookup.CommentIds posted) {
+        @Nullable
+        String omittedParentReason(PullRequestReviewComment parent) {
+            var id = parent.getNativeId();
+            if (id == null) return null;
+            if (posted.inlineFeedback().contains(id)) return "DELIVERED_FEEDBACK";
+            return posted.inline().contains(id) ? "FEEDBACK_MARKER" : null;
+        }
     }
-
-    private record CommentCapture(List<PullRequestReviewComment> comments, Set<Long> delivered) {}
 }
