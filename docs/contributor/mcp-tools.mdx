@@ -138,4 +138,4 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | None. The queue head has up to five jobs. |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
 | `list_review_calls` | `ReviewTraceController.listCalls` | `reviewId` and `page`, with 12 calls on each page. |
-| `get_review_call` | `ReviewTraceController.getCall` | `reviewId` and `callId`. Content depends on the review's access rules. |
+| `get_review_call` | `ReviewTraceController.getCall` | `reviewId` and `callId`. For a trial, Hephaestus checks the `practices:write` grant and the admin role again before it returns the call. |

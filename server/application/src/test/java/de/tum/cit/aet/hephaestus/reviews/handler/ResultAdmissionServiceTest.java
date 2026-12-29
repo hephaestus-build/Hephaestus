@@ -245,6 +245,46 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheAttemptWhenThePersonOfOnePracticeLeftTheReview() {
+        var assignment = sealable();
+        var member = ReviewItem.builder()
+                .workspaceId(1L)
+                .jobId(job.getId())
+                .state(ReviewItemState.LISTED)
+                .build();
+        var copy = UUID.randomUUID();
+        when(items.lockAssignment(
+                        1L,
+                        job.getReviewId(),
+                        assignment.id().practiceId(),
+                        assignment.id().itemId()))
+                .thenReturn(Optional.of(member));
+        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
+        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(output.save(any(), any()))
+                .thenReturn(new AdmissionReceipt(
+                        List.of(),
+                        List.of(new WithheldItem(
+                                assignment.id().practiceId(), assignment.id().itemId(), "ROLE_UNAVAILABLE"))));
+
+        service.saveAnswer(
+                identity(),
+                assignment.practiceSlug(),
+                mapper.createObjectNode(),
+                () -> {},
+                (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(), null, null));
+
+        assertThat(member.getDetail()).isNotNull();
+        assertThat(Objects.requireNonNull(job.getCapture())
+                        .path("answerAttempt")
+                        .isIntegralNumber())
+                .isTrue();
+        verify(bases, never()).save(any());
+    }
+
+    @Test
     void refusesASaveFromAnOldAttempt() {
         var old = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
         assertThatThrownBy(() ->

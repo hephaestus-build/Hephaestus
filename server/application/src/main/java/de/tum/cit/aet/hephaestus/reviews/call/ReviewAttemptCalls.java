@@ -161,7 +161,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 };
         };
         if (refused != null) return refused;
-        if (writerRefusesAi(job)) return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+        if (receipts.writerRefusesAi(job.id(), job.workspaceId(), readAttempt(job)))
+            return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
         // No model reads words that a team withdrew. The next attempt finds no version to capture and ends the review.
         return !job.admitted() && receipts.submittedVersionEnded(job.workspaceId(), job.reviewId())
                 ? Refusal.INPUTS_OUTDATED
@@ -175,11 +176,13 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         .isPresent();
     }
 
-    private boolean writerRefusesAi(ReviewJobCall job) {
-        // The results of a sealed review were read under the capture of the attempt that sealed it. A composition reads
-        // that capture and captures nothing again.
+    /**
+     * The attempt whose capture the call reads. The results of a sealed review were read under the capture of the
+     * attempt that sealed it. A composition reads that capture and captures nothing again.
+     */
+    private static int readAttempt(ReviewJobCall job) {
         Integer sealed = job.admitted() ? job.admissionAttempt() : null;
-        return receipts.writerRefusesAi(job.id(), job.workspaceId(), sealed == null ? job.attempt() : sealed);
+        return sealed == null ? job.attempt() : sealed;
     }
 
     /**
@@ -210,7 +213,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         if (job == null
                                 || !job.isHeldBy(run, attempt.number())
                                 || !serves(models, job, model)
-                                || writerRefusesAi(job)) return Sent.ENDED;
+                                || receipts.writerRefusesAiHeld(job.id(), job.workspaceId(), readAttempt(job)))
+                            return Sent.ENDED;
                     }
                 }
                 left.set(true);

@@ -88,10 +88,7 @@ export const EMPTY_COUNTS: ScanCounts = {
 const COMMIT = "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39";
 
 /** A review of a repository as `getReview` answers it, with the counts that its report carries. */
-export type RepositoryReview = ReviewDetail & {
-	counts: ScanCounts;
-	requestedBy: AccountRef | null;
-};
+export type RepositoryReview = ReviewDetail & { counts: ScanCounts };
 
 export function repositoryReview(overrides: Partial<RepositoryReview> = {}): RepositoryReview {
 	return {
@@ -234,7 +231,6 @@ export function reviewReport(
 			rawRetentionEndsAt: null,
 			withheldProofPairs: 0,
 			expiredProofPairs: 0,
-			repositoryVisibility: "PUBLIC",
 		},
 		...overrides,
 	};

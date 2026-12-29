@@ -4,11 +4,9 @@ import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsageState;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -66,9 +64,7 @@ class PublicUsageService {
                 figures.status(),
                 new PublicUsageFiguresDTO(
                         shown(figures, period, state, UsageFigure.WORKSPACES),
-                        Optional.ofNullable(shown(figures, period, state, UsageFigure.REVIEWED_PEOPLE))
-                                .map(developers -> SmallCounts.count(Math.toIntExact(developers)))
-                                .orElse(null),
+                        shown(figures, period, state, UsageFigure.REVIEWED_PEOPLE),
                         shown(figures, period, state, UsageFigure.REVIEWED_WORK),
                         shown(figures, period, state, UsageFigure.PRACTICE_REVIEWS),
                         shown(figures, period, state, UsageFigure.FEEDBACK_DELIVERED)));

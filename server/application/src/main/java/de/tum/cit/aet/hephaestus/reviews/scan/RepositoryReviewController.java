@@ -115,10 +115,7 @@ public class RepositoryReviewController {
                             schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The review has not finished, its repository source is unavailable, Hephaestus last recorded the"
-                            + " repository as not public, or no sync confirmed it public within the maximum age: the export covers"
-                            + " public repositories only (ADR 0125 decision 7)",
+            description = "The review has not finished, or its repository source is unavailable",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -130,6 +127,9 @@ public class RepositoryReviewController {
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"hephaestus-review-" + reviewId + ".sarif\"")
-                .body(exports.sarif(context.id(), reviewId));
+                .body(exports.sarif(
+                        context.id(),
+                        reviewId,
+                        SecurityUtils.getCurrentAccountId().orElseThrow()));
     }
 }

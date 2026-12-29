@@ -811,14 +811,15 @@ void test("review returns results directly and fills the only person or the work
 	}
 });
 
-void test("the review limits the number of agents and how many run together", async (t) => {
+void test("the review limits the number of calls and how many agents run together", async (t) => {
 	const s = await setup(
 		t,
 		workflowCode("await parallel([1,2,3].map(n=>()=>agent(String(n))));return [];"),
 		captured,
 		(input) => {
 			input.limits.agentsAtOnce = 1;
-			input.limits.calls = 2;
+			// The call of the practice's workflow counts too.
+			input.limits.calls = 3;
 			input.limits.modelCallsOfAgent = 7;
 		},
 	);

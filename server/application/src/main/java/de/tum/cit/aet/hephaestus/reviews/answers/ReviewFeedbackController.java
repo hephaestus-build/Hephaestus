@@ -121,8 +121,8 @@ public class ReviewFeedbackController {
             throw new JobDeliveryException("Give either pieces or failure.");
         if (request.has("failure")) return failure(request.path("failure"));
         var values = request.path("pieces");
-        if (!values.isArray() || values.size() > 100)
-            throw new JobDeliveryException("Give pieces as a list of up to 100 answers.");
+        if (!values.isArray() || values.size() > AfterReview.MAX_READERS)
+            throw new JobDeliveryException("Give pieces as a list of up to " + AfterReview.MAX_READERS + " answers.");
         var pieces = new ArrayList<AfterReview.Piece>();
         for (var value : values) pieces.add(piece(value));
         return new AfterReview.Pieces(List.copyOf(pieces));

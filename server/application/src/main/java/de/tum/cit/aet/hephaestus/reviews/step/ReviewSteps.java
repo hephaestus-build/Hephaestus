@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -96,6 +97,12 @@ class ReviewSteps {
         this.meters = meters;
         writes = new TransactionTemplate(manager);
         writes.setTimeout(5);
+        // Before its first end, a series must exist, so that the alert rules see that end as an increase.
+        for (var kind : ReviewStepKind.values()) {
+            ended(kind.name(), "succeeded", null);
+            ended(kind.name(), "interrupted", null);
+            for (var reason : FailureReason.values()) ended(kind.name(), "failed", reason);
+        }
     }
 
     record Begin(
@@ -157,8 +164,8 @@ class ReviewSteps {
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
                 if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
-            } else if (call.kind() == ReviewStepKind.AGENT
-                    && steps.countAgents(workspace, job.getReviewId()) >= STANDARD.calls()) {
+            } else if (steps.countCalls(workspace, job.getReviewId(), reader != null)
+                    >= (reader == null ? STANDARD.calls() : AfterReview.MAX_READERS)) {
                 throw refused(FailureReason.LIMIT.name());
             }
             var parent = call.parent();
@@ -196,7 +203,7 @@ class ReviewSteps {
                     json.writeValueAsString(text));
             return new Begun(id, null);
         });
-        interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
+        interrupted.forEach(kind -> ended(kind, "interrupted", null).increment());
         return begun;
     }
 
@@ -281,7 +288,8 @@ class ReviewSteps {
             return new Ended(kind, answer(content(lock(fence, job, id))), true);
         });
         if (ended.changed())
-            measuredEnd(ended.kind().name(), end.reason() == null ? "succeeded" : "failed", end.reason());
+            ended(ended.kind().name(), end.reason() == null ? "succeeded" : "failed", end.reason())
+                    .increment();
         return ended.answer();
     }
 
@@ -311,16 +319,15 @@ class ReviewSteps {
         });
     }
 
-    private void measuredEnd(String kind, String state, @Nullable FailureReason reason) {
-        meters.counter(
-                        PracticeMetrics.REVIEW_STEPS_ENDED,
-                        "kind",
-                        kind.toLowerCase(Locale.ROOT),
-                        "status",
-                        state,
-                        "reason",
-                        PracticeMetrics.constantLabel(reason == null ? null : reason.name()))
-                .increment();
+    private Counter ended(String kind, String state, @Nullable FailureReason reason) {
+        return meters.counter(
+                PracticeMetrics.REVIEW_STEPS_ENDED,
+                "kind",
+                kind.toLowerCase(Locale.ROOT),
+                "status",
+                state,
+                "reason",
+                PracticeMetrics.constantLabel(reason == null ? null : reason.name()));
     }
 
     private CallRow lock(AgentRunFence fence, OpenJob job, UUID id) {

@@ -109,6 +109,7 @@ public class FeedbackExportAdapter implements MentorContent {
                         r.getResolution(),
                         r.getUsefulness(),
                         r.getComment(),
+                        r.getAdminsMayRead(),
                         r.getCreatedAt()))
                 .toList();
     }
@@ -146,5 +147,6 @@ public class FeedbackExportAdapter implements MentorContent {
             @Nullable String resolution,
             @Nullable String usefulness,
             @Nullable String comment,
+            boolean adminsMayRead,
             Instant createdAt) {}
 }

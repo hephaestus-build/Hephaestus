@@ -45,8 +45,9 @@ export const PROBLEM_DESCRIPTION = "A problem in the reviewed work.";
 export const problem = z
 	.strictObject({
 		evidence: z.array(evidence).min(1).describe(SUBJECT),
-		what: words.describe("What is seen, in one sentence"),
+		what: words.max(1000).describe("What is seen, in one sentence"),
 		why: words
+			.max(2900)
 			.optional()
 			.describe(
 				"Only an effect that the work itself shows. Leave it out otherwise: the practice says why it matters",
@@ -74,7 +75,7 @@ const about = {
 		.describe(
 			"The id of the person whose work it is about, null for the work as a whole. Only when you were given more than one person",
 		),
-	reason: words.describe("Why this outcome, in one or two sentences"),
+	reason: words.max(4000).describe("Why this outcome, in one or two sentences"),
 };
 
 export const RESULT_DESCRIPTION = "The result of one practice, for one person or for the work.";

@@ -3,7 +3,6 @@
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 aimodels -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
-delivery -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
@@ -59,7 +58,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobService
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger
 mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType
-mentor -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
 reviews -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome

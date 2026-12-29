@@ -86,8 +86,8 @@ public class ReviewCompletion {
                     .put("practiceSlug", assignment.practiceSlug())
                     .put("reason", end.failure().name());
         } else {
-            var receipt = output.save(job, end.results());
-            if (!receipt.withheldItems().isEmpty()) throw new StaleAttemptException();
+            // A withheld practice keeps its reason, and the other practices of the attempt go on.
+            output.save(job, end.results());
         }
         var row = items.lockAssignment(
                         job.getWorkspaceId(),

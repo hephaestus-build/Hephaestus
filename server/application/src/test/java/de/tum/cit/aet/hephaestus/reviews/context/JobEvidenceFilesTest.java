@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.StringWriter;
 import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -120,11 +119,7 @@ class JobEvidenceFilesTest extends BaseUnitTest {
     }
 
     private Optional<byte[]> read(JobEvidenceFiles files, ReviewJob job, String path, String sha) {
-        return reads(files).inspect(job, path, sha, reader -> {
-            var output = new StringWriter();
-            reader.transferTo(output);
-            return output.toString().getBytes(StandardCharsets.UTF_8);
-        });
+        return reads(files).readText(job, path, sha).map(text -> text.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test

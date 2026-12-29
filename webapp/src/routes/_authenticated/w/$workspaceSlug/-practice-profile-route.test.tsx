@@ -845,7 +845,7 @@ describe("a feedback card", () => {
 		await userEvent.click(helpful);
 		held.resolve();
 		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).not.toBe("true"));
-		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL" }]]);
+		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL", adminsMayRead: true }]]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
 		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
@@ -908,7 +908,8 @@ describe("a feedback card", () => {
 	it("answers the feedback on the work from a card that shows only its copy", async () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
 		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const recorded = { usefulness: "HELPFUL", comment: "Said before" };
+		const recorded = { usefulness: "HELPFUL", comment: "Said before", adminsMayRead: true };
+		const answerId = "00000000-0000-4000-8000-000000000404";
 		const written: unknown[] = [];
 		const answerWrites = (reply: () => HttpResponse<DefaultBodyType>) => {
 			server.use(
@@ -951,7 +952,7 @@ describe("a feedback card", () => {
 				}),
 			),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () =>
-				HttpResponse.json(recorded),
+				HttpResponse.json({ ...recorded, id: answerId }),
 			),
 		);
 		await renderProfile();
@@ -972,7 +973,10 @@ describe("a feedback card", () => {
 		await confirm();
 
 		// The answer that stands keeps its rating and note: the write replaces the whole response.
-		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
+		const answer = [
+			ON_WORK,
+			{ ...recorded, resolution: "DISAGREE", removeComment: true, replacesId: answerId },
+		];
 		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
 	});
 });

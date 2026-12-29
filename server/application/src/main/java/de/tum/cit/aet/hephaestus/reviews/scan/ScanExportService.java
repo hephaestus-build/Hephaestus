@@ -60,7 +60,7 @@ public class ScanExportService {
     private final ScanReportExporter exporter;
     private final JsonMapper json;
 
-    public byte[] sarif(long workspaceId, UUID id) {
+    public byte[] sarif(long workspaceId, UUID id, long accountId) {
         var review = reports.requireShown(workspaceId, id);
         reports.requireRaw(review);
         if (!review.getStatus().isTerminal())
@@ -79,19 +79,7 @@ public class ScanExportService {
         var repositoryUrl = query.repositoryUrl(review);
         if (repositoryUrl == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
-        // Judged at export time, not when the scan ran, from the visibility Hephaestus last recorded and its
-        // confirmation window (ADR 0125 decision 7).
-        switch (query.repositoryVisibility(review)) {
-            case PUBLIC -> {}
-            case NOT_PUBLIC ->
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The export covers public repositories only.");
-            // The daily sync confirms a public repository again; a stopped or failing sync never does.
-            case UNCONFIRMED ->
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Hephaestus has not confirmed recently that this repository is public. The export covers public"
-                                + " repositories only.");
-        }
+        query.requireRepositoryAccess(review, accountId);
         var versionIds = filePractices.stream()
                 .map(p -> Long.parseLong(p.practiceVersionId()))
                 .collect(Collectors.toSet());

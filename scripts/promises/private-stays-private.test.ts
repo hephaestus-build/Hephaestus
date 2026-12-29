@@ -1,7 +1,9 @@
 /**
- * Private stays private: a question, a goal and private feedback are in no answer to anybody else and in no comment on
- * the work. Secrets stay secret: a saved key is in no answer at all. One test for both, because each reads every route
- * as each of the same people.
+ * Private stays private: a question, a goal, the result of a personal review and the feedback for a conversation are in
+ * no answer to anybody else and in no comment on the work. The feedback on a practice page is in no comment either, and
+ * only the owner and the admins of the workspace read it, on the two routes for feedback (ADR 0202). Secrets stay
+ * secret: a saved key is in no answer at all. One test for both, because each reads every route as each of the same
+ * people.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -13,7 +15,7 @@ import { eventually, type Person } from "./server.ts";
 import { comments, received, STAND_IN } from "./stand-in.ts";
 
 void test(
-	"what a person writes and hears in private reaches nobody else, and a saved key nobody",
+	"what a person writes and hears in private reaches nobody else, admins read only the feedback on a practice page, and a saved key reaches nobody",
 	{ concurrency: true },
 	async (t) => {
 		const base = await reviewedWorkspace();
@@ -73,11 +75,12 @@ void test(
 				);
 			}),
 			...Object.entries({ colleague, owner, admin, instanceAdmin }).map(async ([who, reader]) =>
-				t.test(`no answer to the ${who} has any of it`, async () => {
+				t.test(`the answers to the ${who} have only what this role reads`, async () => {
 					const { answers } = await read(reader);
 					// Who cannot get in at all sees nothing either, and that would prove nothing.
 					const seen = answers.filter(({ status }) => status === 200).map(({ text }) => text);
-					const shown = reader === owner || reader === admin ? onWork : workspace.slug;
+					const readsFeedback = reader === owner || reader === admin;
+					const shown = readsFeedback ? onWork : workspace.slug;
 					assert.ok(
 						seen.some((text) => text.includes(shown)),
 						`the ${who} does not see ${shown}`,
@@ -95,11 +98,15 @@ void test(
 						(saved.get(reader) ?? []).filter((route) => !got.has(route)),
 						[],
 					);
+					const has = answers.flatMap(({ route, text }) =>
+						found({ ...secrets, ...keys }, text).map((name) => `${route}: ${name}`),
+					);
+					const feedback = `${here}/practices/reviews/feedback`;
 					assert.deepEqual(
-						answers.flatMap(({ route, text }) =>
-							found({ ...secrets, ...keys }, text).map((name) => `${route}: ${name}`),
-						),
-						[],
+						[...new Set(has)].toSorted(),
+						readsFeedback
+							? [`${feedback}/{feedbackId}: practicePage`, `${feedback}: practicePage`]
+							: [],
 					);
 				}),
 			),
@@ -120,10 +127,10 @@ void test(
 		});
 
 		await t.test("the comment on the work has none of it", async () => {
-			// The owner tries it with the private feedback too. What counts is what arrives.
+			// The owner tries it with the feedback for the other places too. What counts is what arrives.
 			for (const feedback of review.privateIds) {
 				const { status } = await owner.request("POST", retry(feedback));
-				assert.ok(status >= 400, "private feedback was sent again");
+				assert.ok(status >= 400, "feedback for another place was sent to the work");
 			}
 			await owner.json("POST", retry(review.onWorkId));
 			const posted = await eventually("the comment", async () => {

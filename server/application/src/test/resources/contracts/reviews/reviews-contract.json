@@ -249,7 +249,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "repositoryCommitSchedule": {
@@ -510,7 +511,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "itemRevisionOlder": {
@@ -680,7 +682,8 @@
             }
           ]
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "boardHidden": {
@@ -811,7 +814,8 @@
           "stopping": false,
           "practices": []
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     },
     "boardRefused": {
@@ -942,7 +946,8 @@
           "stopping": false,
           "practices": []
         },
-        "linkedIssueNotes": []
+        "linkedIssueNotes": [],
+        "requestedBy": null
       }
     }
   },

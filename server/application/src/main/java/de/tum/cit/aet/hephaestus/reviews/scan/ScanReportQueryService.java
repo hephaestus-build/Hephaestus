@@ -1,17 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanAvailabilityDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.work.spi.StoredRepositoryVisibility;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,9 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScanReportQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
-    private final StoredRepositoryVisibility storedVisibility;
-    private final RepositoryVisibilityConfirmations confirmations;
-    private final ScanScopes scanScopes;
+    private final WorkReadAccess access;
 
     public ScanReportDTO report(long workspaceId, UUID id) {
         var review = reports.requireShown(workspaceId, id);
@@ -64,8 +60,7 @@ public class ScanReportQueryService {
                                 ? recorded.expiredProofPairs() == 0
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
-                                : 0,
-                        repositoryVisibility(review)));
+                                : 0));
     }
 
     /** Where the provider shows the repository, or null when its source is gone. */
@@ -76,29 +71,15 @@ public class ScanReportQueryService {
                 .url();
     }
 
+    public void requireRepositoryAccess(Review review, long accountId) {
+        if (!access.permits(review.getWorkspaceId(), review.getItemId(), accountId))
+            throw new AccessForbiddenException("Hephaestus could not confirm that you can read this repository.");
+    }
+
     private @Nullable AccountRefDTO requester(Review review) {
         var id = review.getRequestedById();
         return id == null
                 ? null
                 : references.accounts(review.getWorkspaceId(), List.of(id)).get(id);
-    }
-
-    /**
-     * Whether the scan's repository is public, as Hephaestus last recorded it and a sync or a GitLab system hook confirmed it recently: only such
-     * a scan exports (ADR 0125 decision 7). An item that names no repository is not public.
-     */
-    public ScanRepositoryVisibility repositoryVisibility(Review review) {
-        var item = references
-                .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
-                .get(review.getItemId());
-        Long repository = item == null || !scanScopes.contains(item.ref().kind())
-                ? null
-                : item.ref().sourceId();
-        var stored =
-                repository == null ? null : storedVisibility.stored(repository).orElse(null);
-        if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
-        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nativeId())
-                ? ScanRepositoryVisibility.PUBLIC
-                : ScanRepositoryVisibility.UNCONFIRMED;
     }
 }

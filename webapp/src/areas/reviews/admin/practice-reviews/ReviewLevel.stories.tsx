@@ -30,6 +30,7 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
 	personalReview,
+	reviewAccounts,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
@@ -240,12 +241,28 @@ export const BoardReview = meta.story({
 	},
 });
 
-/** A running board review offers no cancel here. */
+/** Under how the review started, the person who asked for it. */
+export const RequestedByAPerson = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			origin: "REQUEST",
+			requestedBy: reviewAccounts.grace,
+		}),
+	},
+	play: async () => {
+		await expect(factValue(await settledDrawerPanel(), "Started by")).toHaveTextContent(
+			"Grace Hopper",
+		);
+	},
+});
+
+/** An admin can cancel a running board review. */
 export const BoardReviewRunning = meta.story({
 	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("button", { name: /Cancel/u })).toBeNull();
+		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
 	},
 });
@@ -1083,11 +1100,11 @@ export const WithCalls = meta.story({
 	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText(CALLS_DESCRIPTION)).toBeVisible();
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
 		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
-		await expect(panel.getByText(CALLS_DESCRIPTION)).toBeVisible();
 		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });

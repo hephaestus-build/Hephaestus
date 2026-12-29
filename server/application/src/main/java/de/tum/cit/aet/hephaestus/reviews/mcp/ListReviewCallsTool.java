@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewTraceController;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
@@ -37,15 +38,17 @@ class ListReviewCallsTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["contentState", "calls", "page", "hasMore", "workflows"], "additionalProperties": false,
-             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review whose team the caller may not read, or a personal review, whose calls stay private. UNAVAILABLE: the submitted version it read is no longer available. Both list no calls."},
+             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board or personal review. Its calls stay private."},
                  "page": {"type": "integer"}, "hasMore": {"type": "boolean"}, "calls": {"type": "array", "items": %s}, "workflows":{"type":"array","items":{"type":"object"}}}}
             """.formatted(ReviewCallSchema.ROW);
 
     private final ReviewStepsService steps;
+    private final JsonMapper jsonMapper;
     private final McpSchema.Tool definition;
 
     ListReviewCallsTool(ReviewStepsService steps, JsonMapper jsonMapper) {
         this.steps = steps;
+        this.jsonMapper = jsonMapper;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "list_review_calls",
@@ -65,16 +68,16 @@ class ListReviewCallsTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         var found = steps.ofReview(
                 WorkspaceContextHolder.getContext().id(),
-                ReviewCallSchema.id(arguments, "reviewId"),
+                ReviewIds.of(arguments, "reviewId"),
                 SecurityUtils.getCurrentAccountId()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
-        return McpTools.result(page(found, McpTools.optionalInt(arguments, "page", 0)));
+        return McpTools.pageResult(jsonMapper, page(found, McpTools.optionalInt(arguments, "page", 0)));
     }
 
     static Result page(ReviewCallsDTO found, int page) {
         long from = (long) page * PAGE_SIZE;
         return new Result(
-                found.contentState().name(),
+                found.contentState(),
                 found.calls().stream().skip(from).limit(PAGE_SIZE).toList(),
                 page,
                 found.calls().size() > from + PAGE_SIZE,
@@ -82,7 +85,7 @@ class ListReviewCallsTool implements McpTool {
     }
 
     record Result(
-            String contentState,
+            ReviewContentState contentState,
             List<ReviewCallDTO> calls,
             int page,
             boolean hasMore,
