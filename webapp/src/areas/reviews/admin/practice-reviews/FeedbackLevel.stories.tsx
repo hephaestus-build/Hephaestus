@@ -13,6 +13,7 @@ import {
 	expectSectionLines,
 	expectSectionsFold,
 } from "@/stories/section-lines";
+import { hoursBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
@@ -387,6 +388,28 @@ export const Rejected = meta.story({
 		await expect(
 			within(panelElement).queryByRole("button", { name: "Approve after all" }),
 		).toBeNull();
+	},
+});
+
+/** The developer answered: their answer, their rating and their note, in their words. */
+export const Answered = meta.story({
+	args: {
+		feedback: ready({
+			...deliveredFeedbackDetail,
+			response: {
+				resolution: "DISAGREE",
+				usefulness: "UNHELPFUL",
+				comment: "The rename was its own pull request.",
+				createdAt: hoursBefore(1),
+			},
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const answer = within(panel.getByRole("region", { name: "Answer" }));
+		await expect(answer.getByText("Disagree")).toBeVisible();
+		await expect(answer.getByText("Not helpful")).toBeVisible();
+		await expect(answer.getByText("The rename was its own pull request.")).toBeVisible();
 	},
 });
 

@@ -10,6 +10,7 @@ import {
 
 import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
+import { ADMINS_CAN_READ } from "@/components/practice-vocabulary/FeedbackResponseForm";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -36,7 +37,7 @@ function Answerable({
 
 const ratedHelpful = {
 	...detailFeedback,
-	response: { usefulness: "HELPFUL", createdAt: daysBefore(1) },
+	response: { usefulness: "HELPFUL", adminsMayRead: true, createdAt: daysBefore(1) },
 } satisfies ComponentProps<typeof OwnFeedbackList>["feedback"][number];
 
 const meta = preview.meta({
@@ -134,13 +135,13 @@ export const RecordsAResponse = meta.story({
 	},
 });
 
-/** A disagreement's reason is optional and the reader's alone: the field asks for nothing. */
+/** A disagreement's reason is optional, and the field says who reads it. */
 export const DisagreementWithAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(field).not.toHaveAccessibleDescription(/admin/u);
+		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
 		await userEvent.click(field);
 		await userEvent.paste("The value is derived, not chosen.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
@@ -150,6 +151,19 @@ export const DisagreementWithAReason = meta.story({
 		);
 		await expect(canvas.getByText("The value is derived, not chosen.")).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
+	},
+});
+
+/** An answer from before admins could read answers: a change keeps it closed, so nothing says that they can. */
+export const AnswerClosedToAdmins = meta.story({
+	args: {
+		feedback: [{ ...ratedHelpful, response: { ...ratedHelpful.response, adminsMayRead: false } }],
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByText(/workspace admins can read/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
+		await expect(canvas.getByRole("textbox", { name: "Why do you disagree?" })).toBeVisible();
+		await expect(canvas.queryByText(ADMINS_CAN_READ)).toBeNull();
 	},
 });
 

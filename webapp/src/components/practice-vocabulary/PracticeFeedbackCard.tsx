@@ -215,6 +215,8 @@ export interface FeedbackRatingProps {
 	 * Disagree opens `disagreement`, and saving or canceling closes the form.
 	 */
 	openForm?: ResponseFormKind;
+	/** Whether the workspace admins can read the response, so that the open form says so. */
+	adminsCanRead?: boolean;
 	/** A response is being written, so every response control waits. */
 	pending?: boolean;
 	/**
@@ -348,7 +350,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Closes this card. Only you can see your disagreement.",
+	description: "Closes this card.",
 } as const;
 
 /**
@@ -531,6 +533,7 @@ function WordedCard({
 	usefulness,
 	resolution,
 	openForm,
+	adminsCanRead,
 	pending = false,
 	pendingControl,
 	onRate,
@@ -873,6 +876,7 @@ function WordedCard({
 				{...{
 					usefulness,
 					openForm,
+					adminsCanRead,
 					pending,
 					pendingControl,
 					copySummary,
@@ -955,6 +959,7 @@ function CardLinks({
 function CardResponseForms({
 	usefulness,
 	openForm,
+	adminsCanRead = false,
 	pending,
 	pendingControl,
 	copySummary,
@@ -965,6 +970,7 @@ function CardResponseForms({
 	FeedbackRatingProps,
 	| "usefulness"
 	| "openForm"
+	| "adminsCanRead"
 	| "pending"
 	| "pendingControl"
 	| "onSaveDisagreement"
@@ -979,7 +985,8 @@ function CardResponseForms({
 					name="Why you disagree"
 					label="Why do you disagree?"
 					submitLabel="Save disagreement"
-					placeholder="Private note (optional)"
+					placeholder="Note (optional)"
+					adminsCanRead={adminsCanRead}
 					removal={removalChoice(copySummary)}
 					disabled={pending}
 					pending={pendingControl === "send"}
@@ -992,6 +999,7 @@ function CardResponseForms({
 					key={usefulness}
 					submitLabel="Save note"
 					{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
+					adminsCanRead={adminsCanRead}
 					disabled={pending}
 					pending={pendingControl === "send"}
 					onSave={(comment) => onSaveNote?.(comment)}
