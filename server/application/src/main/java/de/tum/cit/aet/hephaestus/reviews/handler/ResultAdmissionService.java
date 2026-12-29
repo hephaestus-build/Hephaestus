@@ -188,8 +188,8 @@ public class ResultAdmissionService {
                 throw new AdmissionConflictException();
             return owned;
         }
-        receipts.adoptWriters(identity, completion.savedAttempts(owned));
         if (open.ended()) {
+            receipts.adoptWriters(identity, completion.savedCopies(owned));
             completion.sealEnded(identity, owned, digest);
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
@@ -198,6 +198,8 @@ public class ResultAdmissionService {
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
         var receipt = completion.receipt(owned);
+        // The receipt can admit an applicability result whose evidence belongs to an earlier capture.
+        receipts.adoptWriters(identity, completion.savedCopies(owned));
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         retained.remove("program");
@@ -233,9 +235,8 @@ public class ResultAdmissionService {
      * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
      */
     private void logWithheld(ReviewJob sealed) {
-        JsonNode capture = sealed.getCapture();
-        if (capture == null || capture.path("withheld").isEmpty()) return;
-        JsonNode withheld = capture.path("withheld");
+        JsonNode withheld = Objects.requireNonNull(sealed.getCapture()).path("withheld");
+        if (withheld.isEmpty()) return;
         var practices = assignments.load(sealed).stream()
                 .collect(Collectors.toMap(
                         value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));

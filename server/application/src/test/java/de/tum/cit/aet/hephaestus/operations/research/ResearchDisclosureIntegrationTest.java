@@ -355,7 +355,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE result_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
         // A member who never agreed, in the same workspace and review.
         var outsider = data.member(workspace);
-        Result outsiderResult = data.result(
+        data.result(
                 forPractice(outsider),
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(120),
@@ -471,7 +471,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
         var outsider = data.member(workspace);
-        Result other = data.result(
+        data.result(
                 forPractice(outsider),
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(30),
@@ -499,7 +499,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(first, true, at.minus(10, ChronoUnit.DAYS));
         decide(other, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        Result shared = data.result(
+        data.result(
                 forPractice(second),
                 ResultOutcome.MET,
                 at.plusSeconds(30),
@@ -698,19 +698,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return new Scenario(course.workspace(), developer, practice, course.item());
     }
 
-    private void copyPracticeAssignment(Result own, Long practiceId, Long versionId) {
-        jdbc.update(
-                "INSERT INTO"
-                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,capture_decision,method,level)"
-                        + " SELECT review_id,workspace_id,?,?,status,items_listed,listing_complete,capture_decision,method,level"
-                        + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                practiceId,
-                versionId,
-                own.getWorkspaceId(),
-                own.getReviewId(),
-                own.getPracticeId());
-    }
-
     @Test
     void shouldOweNoRemovalForADeveloperWhoseOnlyResultLiesOutsideTheWindow() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
@@ -720,7 +707,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(a, true, at.minus(10, ChronoUnit.DAYS));
         decide(b, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        Result earlier = data.result(
+        data.result(
                 forPractice(second),
                 ResultOutcome.MET,
                 at.minus(30, ChronoUnit.DAYS),

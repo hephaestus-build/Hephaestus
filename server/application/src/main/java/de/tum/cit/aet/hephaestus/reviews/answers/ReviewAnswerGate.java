@@ -73,18 +73,19 @@ public class ReviewAnswerGate {
             authority.endRefused(run.fence(), refused);
             throw refused;
         } catch (ResultAdmissionService.StaleAttemptException | AdmissionConflictException conflict) {
-            throw new StaleRunException(run.fence());
+            throw new StaleRunException(run.fence(), conflict);
         } catch (JobDeliveryException refused) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, refused.getMessage());
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, refused.getMessage(), refused);
         } catch (AttemptFolderBusyException | UncheckedIOException busy) {
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Try again when the captured work is ready.");
+                    HttpStatus.SERVICE_UNAVAILABLE, "Try again when the captured work is ready.", busy);
         } catch (PessimisticLockingFailureException held) {
             // Somebody changes a choice that the write must hold. The runner asks again.
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again when the review is ready.");
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "Try again when the review is ready.", held);
         } catch (CheckoutUnverifiedException unverified) {
             if (identity != null) captures.fail(identity, unverified);
-            throw new StaleRunException(run.fence());
+            throw new StaleRunException(run.fence(), unverified);
         } catch (StaleRunException | ResponseStatusException ended) {
             throw ended;
         } catch (RuntimeException unexpected) {

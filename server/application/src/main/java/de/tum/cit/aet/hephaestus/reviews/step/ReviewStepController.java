@@ -331,6 +331,7 @@ public class ReviewStepController {
         throw refused("Give reader as an entry id.");
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // UUID parsing can quote the submitted parent id.
     private static @Nullable UUID uuid(@Nullable String value) {
         if (value == null) return null;
         try {
@@ -340,6 +341,7 @@ public class ReviewStepController {
         }
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // The cause can quote the submitted field value.
     private static <E extends Enum<E>> @Nullable E enumValue(Class<E> type, @Nullable String value) {
         if (value == null) return null;
         try {

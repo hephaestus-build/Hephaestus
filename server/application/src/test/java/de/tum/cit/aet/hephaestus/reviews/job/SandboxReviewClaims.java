@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -108,7 +108,7 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewAssignmentProgress.class),
                 context.getBean(ReviewJobAssignments.class),
                 context.getBean(AgentRuns.class),
-                context.getBean(ActiveWorkspaceIds.class),
+                context.getBean(Workspaces.class),
                 sourceHold(context),
                 new SimpleMeterRegistry());
     }

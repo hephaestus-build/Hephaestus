@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -18,6 +20,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.chat.ChatCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
@@ -54,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -73,6 +78,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,10 +97,55 @@ class ReviewAnswersTest extends BaseUnitTest {
     Path folder;
 
     private final JsonMapper json = new JsonMapper();
+    private final ObjectNode snapshot = json.createObjectNode();
     private final ReviewEvidence files = mock(ReviewEvidence.class);
     private final ClasspathSourceCatalogRegistry catalogs = mock(ClasspathSourceCatalogRegistry.class);
     private final List<CitableText> texts = new ArrayList<>();
     private final List<FolderSource> paths = new ArrayList<>();
+
+    @Test
+    void refusesAMissingOrAmbiguousPracticeEndBeforeReadingAnyWork() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 0, job.getRunId());
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        var admission = mock(ResultAdmissionService.class);
+        doAnswer(call -> {
+                    BiFunction<ReviewJob, ReviewAssignmentSnapshot, ResultAdmissionService.PracticeEnd> check =
+                            call.getArgument(4);
+                    var _ = check.apply(job, assignment);
+                    return null;
+                })
+                .when(admission)
+                .saveAnswer(eq(identity), eq(assignment.practiceSlug()), any(), any(), any());
+        var answers = new ReviewAnswers(
+                List.of(),
+                catalogs,
+                json,
+                admission,
+                mock(ReviewJobAssignments.class),
+                mock(EvidenceFileReads.class),
+                mock(Validator.class),
+                mock(ItemDescriptorRegistry.class));
+        var result =
+                new Answer.Result(assignment.practiceSlug(), "5", ResultOutcome.MET, "Clear", null, null, null, null);
+        var failure = new Answer.Failure(Answer.FailureReason.WORKFLOW_FAILED, "The workflow failed.", null);
+        var facts = WorkflowFacts.empty();
+        for (var end : List.of(
+                new Answer.End(null, null, null),
+                new Answer.End(List.of(result), facts, failure),
+                new Answer.End(List.of(result), null, null),
+                new Answer.End(null, facts, failure))) {
+            assertThatThrownBy(() -> answers.save(identity, assignment.practiceSlug(), end, () -> {}))
+                    .isInstanceOf(JobDeliveryException.class)
+                    .hasMessage("Give results with their facts or one failure.");
+        }
+        for (var results : List.of(List.<Answer.Result>of(), List.of(result, result))) {
+            var end = new Answer.End(results, facts, null);
+            assertThatThrownBy(() -> answers.save(identity, assignment.practiceSlug(), end, () -> {}))
+                    .isInstanceOf(JobDeliveryException.class)
+                    .hasMessage("Give one result per person.");
+        }
+    }
 
     @Test
     void matchesTypographyAndRejectsAnInventedQuote() throws IOException {
@@ -108,6 +159,20 @@ class ReviewAnswersTest extends BaseUnitTest {
         assertThatThrownBy(() -> captured.locate(new Answer.Evidence("doc.txt", 2, "never written", null)))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessageContaining("That works");
+    }
+
+    @Test
+    void refusesToQuoteTheMarkerThatReplacedAWritersWords() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
+        register(THREAD, "thread.txt", "thread.txt", "Visible words.\n" + LeftOutWords.MARKER);
+        var captured = captured(item.kind(), List.of(LeftOutWords.LIMITATION)).new Capture(files, assignment);
+
+        assertThat(captured.locate(new Answer.Evidence("thread.txt", 1, "Visible words.", null))
+                        .quote())
+                .isEqualTo("Visible words.");
+        assertThatThrownBy(() -> captured.locate(new Answer.Evidence("thread.txt", 2, "may not read", null)))
+                .isInstanceOf(JobDeliveryException.class);
     }
 
     @Test
@@ -135,12 +200,9 @@ class ReviewAnswersTest extends BaseUnitTest {
                 .put("id", "7")
                 .putArray("identities")
                 .add("identity-7");
-        var capture = files.capture().deepCopy();
-        ((ObjectNode) capture)
-                .putObject("program")
+        snapshot.putObject("program")
                 .putObject("files")
                 .put("review.json", Base64.getEncoder().encodeToString(json.writeValueAsBytes(input)));
-        when(files.capture()).thenReturn(capture);
         var captured = answers.new Capture(files, assignment);
 
         assertThat(captured.locate(new Answer.Evidence("doc.txt", 3, "I agree.", null))
@@ -157,8 +219,8 @@ class ReviewAnswersTest extends BaseUnitTest {
         register(DOC, "doc.txt", "doc.txt", "A line of an older version.\n");
         var verifier = documents();
         when(verifier.verify(any()))
-                .thenReturn(CitationVerdict.refused(
-                        List.of(new CitationRefusal(0, CandidateRefusal.values()[0], "Quote the reviewed version."))));
+                .thenReturn(CitationVerdict.refused(List.of(
+                        new CitationRefusal(0, CandidateRefusal.QUOTE_UNVERIFIED, "Quote the reviewed version."))));
         var captured = captured(assignment.item().kind(), List.of(), verifier).new Capture(files, assignment);
 
         assertThatThrownBy(
@@ -343,7 +405,8 @@ class ReviewAnswersTest extends BaseUnitTest {
                 List.of(),
                 paths,
                 texts);
-        when(files.capture()).thenReturn(json.createObjectNode().set("manifest", json.valueToTree(manifest)));
+        snapshot.set("manifest", json.valueToTree(manifest));
+        when(files.capture()).thenReturn(snapshot);
         lenient().when(files.workspaceId()).thenReturn(1L);
         lenient().when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", folder));
         var installed = new ArrayList<>(List.of(verifiers));

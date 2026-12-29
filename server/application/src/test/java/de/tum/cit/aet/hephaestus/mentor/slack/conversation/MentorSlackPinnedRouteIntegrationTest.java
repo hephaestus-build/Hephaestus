@@ -80,7 +80,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -147,7 +147,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     private ModelLinkHosts linkHosts;
 
     @Autowired
-    private WorkspaceSummaryQuery summaries;
+    private Workspaces summaries;
 
     @Autowired
     private JdbcTemplate jdbc;

@@ -20,12 +20,14 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ReferencedEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -40,7 +42,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -51,6 +55,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -66,6 +71,12 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository events;
+
+    @Autowired
+    private ItemEventRetention retention;
+
+    @Autowired
+    private ReferencedEvents references;
 
     @Autowired
     private ReviewOccasionRepository occasions;
@@ -228,9 +239,125 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 Duration.ZERO,
                 Duration.ofHours(1));
         var afterEvidence = input.occurredAt().plus(Duration.ofDays(2));
-        transactions.executeWithoutResult(
-                ignored -> events.deleteUnreferenced(afterEvidence.minus(shortRetention.historyFor()), 100));
+        retention.deleteExpired(afterEvidence.minus(shortRetention.historyFor()), 100);
         assertThat(writer.record(input)).isEqualTo(id);
+    }
+
+    @Test
+    void shouldPassAFullPageOfNamedEventsAndKeepTheCutoffAndDeletionLimit() throws Exception {
+        var cutoff = Instant.parse("1860-01-01T00:00:00Z");
+        var first = input();
+        var second = input();
+        var named = oldEvent(first, cutoff.minusSeconds(4));
+        var alsoNamed = oldEvent(second, cutoff.minusSeconds(4));
+        review(first, named);
+        review(second, alsoNamed);
+        var thirdNamed = oldEvent(first, cutoff.minusSeconds(3));
+        review(first, thirdNamed);
+        // The tied events straddle pages two and three in either UUID order. Only one deletion remains on page three.
+        var unused = oldEvent(first, cutoff.minusSeconds(2));
+        var other = oldEvent(second, cutoff.minusSeconds(2));
+        var later = oldEvent(first, cutoff.minusSeconds(1));
+        var boundary = oldEvent(second, cutoff);
+        transactions.executeWithoutResult(
+                status -> assertThat(references.referenced(first.workspaceId(), Set.of(named, alsoNamed)))
+                        .containsExactly(named));
+
+        var sweep = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 2));
+        sweep.commitAfter(
+                CompletableFuture.completedFuture(null),
+                () -> assertThat(jdbc.queryForList(
+                                "SELECT id FROM item_event WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
+                                UUID.class,
+                                first.workspaceId(),
+                                named))
+                        .containsExactly(named));
+
+        assertThat(service.find(first.workspaceId(), named)).isPresent();
+        assertThat(service.find(second.workspaceId(), alsoNamed)).isPresent();
+        assertThat(service.find(first.workspaceId(), thirdNamed)).isPresent();
+        assertThat(service.find(first.workspaceId(), unused)).isEmpty();
+        assertThat(service.find(second.workspaceId(), other)).isEmpty();
+        assertThat(service.find(first.workspaceId(), later)).isPresent();
+        retention.deleteExpired(cutoff, 2);
+        assertThat(service.find(first.workspaceId(), later)).isEmpty();
+        assertThat(service.find(second.workspaceId(), boundary)).isPresent();
+    }
+
+    @Test
+    void shouldSkipAnEventWhileAReviewClaimsItAndRetireTheNextOne() throws Exception {
+        var cutoff = Instant.parse("1890-01-01T00:00:00Z");
+        var work = input();
+        var claimed = oldEvent(work, cutoff.minusSeconds(2));
+        var unused = oldEvent(work, cutoff.minusSeconds(1));
+        var writerLock = HeldTransaction.holdIn(transactions, jdbc, () -> review(work, claimed));
+        var sweep = CompletableFuture.runAsync(() -> retention.deleteExpired(cutoff, 1));
+        writerLock.commitAfter(sweep, () -> assertThat(sweep).isDone());
+        sweep.get(10, TimeUnit.SECONDS);
+
+        assertThat(service.find(work.workspaceId(), claimed)).isPresent();
+        assertThat(service.find(work.workspaceId(), unused)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAnEventWhenAReviewCommitsBetweenTheFirstCheckAndTheLock() {
+        var cutoff = Instant.parse("1870-01-01T00:00:00Z");
+        var work = input();
+        var event = oldEvent(work, cutoff.minusSeconds(1));
+        ReferencedEvents concurrent = (workspace, ids) -> {
+            var named = references.referenced(workspace, ids);
+            if (ids.contains(event) && !named.contains(event))
+                CompletableFuture.runAsync(() -> review(work, event))
+                        .orTimeout(10, TimeUnit.SECONDS)
+                        .join();
+            return named;
+        };
+        new ItemEventRetention(events, concurrent, properties, transactions).deleteExpired(cutoff, 1);
+        assertThat(service.find(work.workspaceId(), event)).isPresent();
+    }
+
+    @Test
+    void shouldMakeALateReviewWaitAndRefuseItsReferenceWhenTheEventIsGone() throws Exception {
+        var cutoff = Instant.parse("1880-01-01T00:00:00Z");
+        var work = input();
+        var event = oldEvent(work, cutoff.minusSeconds(1));
+        var deletion = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 1));
+        var late = CompletableFuture.runAsync(() -> review(work, event));
+        deletion.commitAfter(late, () -> assertThat(late).isNotDone());
+
+        assertThatThrownBy(late::join)
+                .hasCauseInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("sfk_review_event");
+        assertThat(service.find(work.workspaceId(), event)).isEmpty();
+    }
+
+    private UUID oldEvent(ItemEventInput work, Instant occurredAt) {
+        // Publishing these historical events would leave overdue occasions for the shared review pass.
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> assertThat(events.insertIfAbsent(
+                        id,
+                        work.workspaceId(),
+                        work.itemId(),
+                        work.name().value(),
+                        UUID.randomUUID().toString(),
+                        null,
+                        occurredAt,
+                        work.foundBy().name(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
+                .isOne());
+        assertThat(decisions.find(work.workspaceId(), id)).isEmpty();
+        return id;
+    }
+
+    private void review(ItemEventInput work, UUID event) {
+        jdbc.update("""
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,event_id,ordered_at,version_kind,audience)
+                VALUES (?,?,?,'scm.issue','ITEM','test-version','EVENT',?,now(),'ITEM_REVISION','PERSONAL')
+                """, UUID.randomUUID(), work.workspaceId(), work.itemId(), event);
     }
 
     @Test

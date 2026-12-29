@@ -138,6 +138,7 @@ public class ReviewAnswers {
         save(identity, practice, mapper.valueToTree(end), requireAuthority);
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote captured work from the answer.
     void save(AdmissionIdentity identity, String practice, JsonNode body, Runnable requireAuthority) {
         admission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
             try {

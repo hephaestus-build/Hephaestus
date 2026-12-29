@@ -516,9 +516,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         staged.put("context/citable/old/" + PATH, file("    export();").getBytes(StandardCharsets.UTF_8));
         var captured = capture(staged, head);
         staged.put("INDEX.json", mapper.writeValueAsBytes(captured.path("manifest")));
-        files.beginPersonCapture(job);
+        UUID copy = files.beginPersonCapture(job);
         recorder.recordIdentity(new PersonCopyIdentity(
                 "GITLAB", ScriptedGitLabNotes.SERVER, Long.toString(work.authorNativeId()), null));
+        admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(Map.copyOf(staged), null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(

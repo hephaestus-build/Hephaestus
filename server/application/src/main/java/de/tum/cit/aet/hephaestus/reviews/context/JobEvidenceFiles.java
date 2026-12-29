@@ -149,10 +149,9 @@ public class JobEvidenceFiles {
     /** Called under the preparation cluster lock, before any provider read or new capture. */
     public Preparation preparation(ReviewJob job) {
         JsonNode capture = job.getCapture();
-        boolean published = capture != null
+        if (capture != null
                 && capture.path("attempt").asInt(-1) == job.getAttempt()
-                && job.getRunId().toString().equals(capture.path("runId").asString(null));
-        if (published && capture != null)
+                && job.getRunId().toString().equals(capture.path("runId").asString(null)))
             return recorded(job)
                             && !expired(capture)
                             && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt())

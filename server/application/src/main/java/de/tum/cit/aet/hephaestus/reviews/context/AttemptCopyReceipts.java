@@ -159,8 +159,8 @@ public class AttemptCopyReceipts {
     }
 
     /** See {@link EvidenceCaptures#adoptWriters}. */
-    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<Integer> savedAttempts) {
-        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), savedAttempts);
+    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> savedCopies) {
+        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), savedCopies);
     }
 
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */

@@ -164,7 +164,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveARefusalOnlyWhereTheScanKeptNoObservation() {
         var earlier = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var reusable = scans.result(scenario, earlier);
+        scans.result(scenario, earlier);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         long refused = file("src/Refused.java");
         long unread = file("src/Unread.java");

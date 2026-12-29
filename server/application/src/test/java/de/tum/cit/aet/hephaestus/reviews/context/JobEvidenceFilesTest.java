@@ -371,10 +371,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         try (var prepared = PreparedJobInputsFixtures.prepare(files, job, raw)) {
             Files.writeString(source, "upstream changed");
             assertThat(read(files, job, "context/source.txt", sha)).contains(content.getBytes(StandardCharsets.UTF_8));
-            assertThat(reads(files).containsUtf8AtLines(job, "context/source.txt", sha, "repeated quote", 2, 2))
-                    .contains(false);
-            assertThat(reads(files).containsUtf8AtLines(job, "context/source.txt", sha, "repeated quote", 3, 3))
-                    .contains(true);
             assertThatThrownBy(() -> PreparedJobInputsFixtures.prepare(files, job, raw))
                     .isInstanceOf(IllegalStateException.class);
             RuntimeJobTestData.attempt(job, 1);
@@ -405,32 +401,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             assertThat(paths.filter(path -> path.getFileName().toString().contains(".preparing-")))
                     .as("a failed preparation leaves no staging directory behind")
                     .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldVerifyDigestAfterMatchingAcrossBuffersAndRejectChangedBytes() throws Exception {
-        var files = new JobEvidenceFiles(
-                new FabricLayout(root.toString()),
-                jobs,
-                clock,
-                personCopies(),
-                receipts(),
-                captures(),
-                mock(AttemptInputs.class));
-        var job = job();
-        String quote = "é😀\n" + "quoted line\n".repeat(1000);
-        byte[] bytes = ("x".repeat(8191) + quote).getBytes(StandardCharsets.UTF_8);
-        String sha = ProvenanceDigest.sha256Hex(bytes);
-        var prepared = PreparedJobInputsFixtures.prepare(
-                files, job, PreparedJobInputsFixtures.filesOnly(Map.of("inputs/source", bytes)));
-        try {
-            assertThat(reads(files).containsUtf8AtLines(job, "inputs/source", sha, quote, 1, 1001))
-                    .contains(true);
-            assertThatThrownBy(() -> read(files, job, "inputs/source", "a".repeat(64)))
-                    .isInstanceOf(IllegalStateException.class);
-        } finally {
-            prepared.close();
         }
     }
 
@@ -605,14 +575,9 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         var prepared = PreparedJobInputsFixtures.prepare(
                 files, job, PreparedJobInputsFixtures.filesOnly(Map.of("inputs/source", bytes)));
         try {
-            assertThat(reads(files).containsUtf8AtLines(job, "inputs/source", sha, "clean line", 2, 2))
-                    .contains(true);
-            assertThat(reads(files).containsUtf8AtLines(job, "inputs/source", sha, "caf\uFFFD", 1, 1))
-                    .as("a replacement character is not the byte that was there")
-                    .contains(false);
-            assertThat(read(files, job, "inputs/source", sha))
-                    .as("the digest is over the raw bytes, however they decode")
-                    .isPresent();
+            assertThat(reads(files).readText(job, "inputs/source", sha))
+                    .as("invalid bytes must not match a literal replacement character")
+                    .contains("caf\uDC00\nclean line\n");
         } finally {
             prepared.close();
         }
@@ -1015,6 +980,63 @@ class JobEvidenceFilesTest extends BaseUnitTest {
                         mock(AttemptInputs.class))
                 .cleanEndedAttempts();
         assertThat(trace).doesNotExist();
+    }
+
+    @Test
+    void shouldLeaveAnErasedJobsFolderAndExpiredTraceForErasureToCount() throws IOException {
+        var layout = new FabricLayout(root.toString());
+        var job = launched();
+        var catalog = personCopies();
+        when(catalog.erasedJobs(Map.of(job.getId(), job.getWorkspaceId()))).thenReturn(Set.of(job.getId()));
+        var files =
+                new JobEvidenceFiles(layout, jobs, clock, catalog, receipts(), captures(), mock(AttemptInputs.class));
+        var trace = storedTrace(layout, job, clock.instant().minusSeconds(1));
+        var folder = EvidenceFolders.directory(layout.jobsRoot(), job);
+        try (var prepared = files.prepare(job, new PreparedEvidence(Map.of("INDEX.json", new byte[1]), null), null)) {
+            assertThat(prepared.filesOnDisk()).containsKey("INDEX.json");
+            ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        }
+        assertThat(files.cleanEndedAttempts()).isZero();
+        assertThat(folder.resolve("INDEX.json")).isRegularFile();
+        assertThat(trace.resolve("record.json")).isRegularFile();
+    }
+
+    @Test
+    void shouldDiscardAbandonedTraceStagingAndTracesWithoutRecordsButKeepUnrelatedFiles() throws IOException {
+        var layout = new FabricLayout(root.toString());
+        var job = job();
+        var files = new JobEvidenceFiles(
+                layout, jobs, clock, personCopies(), receipts(), captures(), mock(AttemptInputs.class));
+        var trace = Files.createDirectories(traceOf(layout, job, 0));
+        var staging = Files.createDirectories(trace.resolveSibling("." + trace.getFileName() + ".preparing-1"));
+        Files.writeString(staging.resolve("record.json"), "{}");
+        var unrelated = Files.writeString(trace.resolveSibling("notes"), "keep");
+        var unrelatedDirectory = Files.createDirectory(trace.resolveSibling("archive"));
+        assertThat(files.cleanEndedAttempts()).isZero();
+        assertThat(trace).doesNotExist();
+        assertThat(staging).doesNotExist();
+        assertThat(unrelated).hasContent("keep");
+        assertThat(unrelatedDirectory).isDirectory();
+    }
+
+    @Test
+    void shouldDiscardOnlyAnAdmittedFolderStillOwnedByTheRunEvenAfterCompletion() throws IOException {
+        var layout = new FabricLayout(root.toString());
+        var job = launched();
+        var files = new JobEvidenceFiles(
+                layout, jobs, clock, personCopies(), receipts(), captures(), mock(AttemptInputs.class));
+        var folder = Files.createDirectories(EvidenceFolders.directory(layout.jobsRoot(), job));
+        var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
+        files.discardAdmittedAttempt(identity);
+        assertThat(folder).isDirectory();
+        job.setAdmissionAttempt(job.getAttempt());
+        job.setAdmissionDigest("a".repeat(64));
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        files.discardAdmittedAttempt(
+                new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), UUID.randomUUID()));
+        assertThat(folder).isDirectory();
+        files.discardAdmittedAttempt(identity);
+        assertThat(folder).doesNotExist();
     }
 
     private static ReviewJob job() {

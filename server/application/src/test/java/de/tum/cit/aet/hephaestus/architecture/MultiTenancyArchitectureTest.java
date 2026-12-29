@@ -539,6 +539,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             boolean hasWorkspaceAwareDependency = dependencies.contains("SyncTargetProvider")
                                     || dependencies.contains("SyncContextProvider")
                                     || dependencies.contains("WorkspaceLookup")
+                                    || dependencies.contains("Workspaces")
                                     || dependencies.contains("ActiveWorkspaceIds")
                                     || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
@@ -553,7 +554,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         String.format(
                                                 "SCHEDULED JOB CONTEXT: %s has @Scheduled methods but no workspace"
                                                         + " iteration dependencies. Add SyncTargetProvider,"
-                                                        + " WorkspaceLookup, ActiveWorkspaceIds or"
+                                                        + " WorkspaceLookup, Workspaces or"
                                                         + " WorkspaceProviderAccounts to iterate workspaces and set"
                                                         + " context, or mark it @WorkspaceAgnostic if truly system-wide.",
                                                 javaClass.getSimpleName())));

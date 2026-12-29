@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -72,8 +73,8 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
         @Test
         void promptDigest_matchesScaffoldingBytes() {
             var plan = factory.build(spec("openai-completions", "m"));
-            var scaffolding = Map.of(
-                    SandboxLayout.RUNNER_SCRIPT_FILENAME, plan.inputFiles().get(SandboxLayout.RUNNER_SCRIPT_FILENAME));
+            byte[] runner = Objects.requireNonNull(plan.inputFiles().get(SandboxLayout.RUNNER_SCRIPT_FILENAME));
+            var scaffolding = Map.of(SandboxLayout.RUNNER_SCRIPT_FILENAME, runner);
 
             assertThat(plan.promptDigest()).isEqualTo(ProvenanceDigest.rootDigestHex(scaffolding));
         }

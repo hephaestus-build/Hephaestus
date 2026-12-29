@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -241,14 +242,35 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             nativeQuery = true)
     Optional<EvidenceRow> findPendingEvidence(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    /** Work retains an event from its occurrence and keeps it longer if a review still names it. */
+    interface RetentionCandidate {
+        long getWorkspaceId();
+
+        UUID getId();
+
+        Instant getOccurredAt();
+    }
+
+    @WorkspaceAgnostic("Pages through old events in occurrence order before each workspace checks its references")
+    @Query(value = """
+        SELECT workspace_id AS workspaceId, id, occurred_at AS occurredAt FROM item_event
+        WHERE occurred_at < :before
+          AND (CAST(:afterTime AS timestamptz) IS NULL OR (occurred_at, id) > (:afterTime, :afterId))
+        ORDER BY occurred_at, id LIMIT :limit
+        """, nativeQuery = true)
+    List<RetentionCandidate> expiredPage(
+            Instant before, @Nullable Instant afterTime, @Nullable UUID afterId, int limit);
+
+    @Query(value = """
+        SELECT id FROM item_event WHERE workspace_id = :workspaceId AND occurred_at < :before
+          AND id IN :ids ORDER BY id FOR UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    List<UUID> lockExpired(long workspaceId, Instant before, Set<UUID> ids);
+
     @Modifying
     @Query(
-            value =
-                    "DELETE FROM item_event WHERE id IN (SELECT e.id FROM item_event e WHERE e.occurred_at < :before AND NOT EXISTS (SELECT 1 FROM review r WHERE r.workspace_id=e.workspace_id AND r.event_id=e.id) ORDER BY e.occurred_at,e.id LIMIT :limit)",
+            value = "DELETE FROM item_event WHERE workspace_id = :workspaceId AND occurred_at < :before AND id IN :ids",
             nativeQuery = true)
-    @WorkspaceAgnostic("Background reaper removes only old events without a review reference")
-    int deleteUnreferenced(@Param("before") Instant before, @Param("limit") int limit);
+    int deleteExpired(long workspaceId, Instant before, List<UUID> ids);
 
     @Modifying
     @Query(value = """

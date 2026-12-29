@@ -543,30 +543,24 @@ public class EvidenceCaptures {
     }
 
     /**
-     * Adds the writers of the copies of {@code savedAttempts} to the receipt of the capture that a seal reads its results
-     * under. A sealed review can hold practices that earlier attempts saved, with quotes from their own captures, and
-     * every later call asks this one receipt, which {@link EvidenceReceipts#writers} reads. An attempt that saved nothing
-     * adds nobody: the review holds none of its words. The caller holds copy admission.
+     * Adds the writers of the copies behind saved results and trial quotes to the receipt that later calls read.
+     * A takeover changes a copy's attempt number, but its ID stays on the finished review item. An attempt that
+     * saved nothing adds nobody. The caller holds copy admission.
      */
-    public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt, Collection<Integer> savedAttempts) {
-        jdbc.update(
-                """
+    public void adoptWriters(UUID jobId, long workspaceId, int sealedAttempt, Collection<UUID> savedCopies) {
+        if (savedCopies.isEmpty()) return;
+        jdbc.update("""
                 UPDATE person_evidence_copy sealed SET payload=jsonb_set(payload,'{writers}',(
                     SELECT COALESCE(jsonb_agg(DISTINCT person),'[]'::jsonb)
                     FROM person_evidence_copy c,
                       jsonb_array_elements(COALESCE(c.payload->'writers',c.payload->'identities','[]'::jsonb)) person
                     WHERE c.job_id=sealed.job_id AND c.workspace_id=sealed.workspace_id
-                      AND c.state='READY' AND (c.id=sealed.id
-                        OR CAST(c.payload->>'attempt' AS integer)=ANY(CAST(string_to_array(?,',') AS integer[])))))
+                      AND (c.id=sealed.id OR c.id=ANY(?))))
                 WHERE job_id=? AND workspace_id=? AND state='READY' AND CAST(payload->>'attempt' AS integer)=(
                     SELECT max(CAST(latest.payload->>'attempt' AS integer)) FROM person_evidence_copy latest
                     WHERE latest.job_id=sealed.job_id AND latest.workspace_id=sealed.workspace_id
                       AND latest.state='READY' AND CAST(latest.payload->>'attempt' AS integer) <= ?)
-                """,
-                savedAttempts.stream().map(String::valueOf).collect(Collectors.joining(",")),
-                jobId,
-                workspaceId,
-                sealedAttempt);
+                """, new SqlArrayValue("uuid", savedCopies.toArray()), jobId, workspaceId, sealedAttempt);
     }
 
     private ActiveCapture requireCapture(ReviewJob job) {

@@ -88,6 +88,23 @@ class KeptCopiesTest extends BaseUnitTest {
     }
 
     @Test
+    void keepsTheSavedAnswersCopyWhenTheSourceHasSinceMoved() {
+        when(assignments.hasSavedResults(job)).thenReturn(true);
+        when(assignments.startCurrentness(job, open.practiceSlug()))
+                .thenThrow(new AssertionError("This result belongs to the captured version"));
+
+        assertThat(kept.usable(job, List.of(open)))
+                .hasValueSatisfying(found -> assertThat(found.inputs()).isEqualTo(captured));
+    }
+
+    @Test
+    void recapturesWhenTheCopyHasNoInputs() {
+        when(inputs.captured(job)).thenReturn(Optional.empty());
+
+        assertCapturedAgain();
+    }
+
+    @Test
     void shouldKeepTheJournalAnswersCopyBeforeAnyPracticeHasSaved() {
         ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
         when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(true);
@@ -151,7 +168,9 @@ class KeptCopiesTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = Currentness.class, names = "CURRENT", mode = EnumSource.Mode.EXCLUDE)
-    void shouldCaptureAgainWhenTheSourcesOfAnOpenPracticeAreNotCurrent(Currentness currentness) {
+    void shouldCaptureAgainWhenAnUnansweredCopyIsNotCurrent(Currentness currentness) {
+        ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(false);
         when(assignments.startCurrentness(job, open.practiceSlug()))
                 .thenReturn(new PracticeStartCheck(currentness, "unread"));
 

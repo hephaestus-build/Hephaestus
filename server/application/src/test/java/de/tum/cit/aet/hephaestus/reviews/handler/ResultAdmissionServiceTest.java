@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +57,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -62,6 +65,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
@@ -142,10 +146,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         attempt, assignment.practiceSlug(), body.put("result", "other"), () -> {}, (owned, pinned) -> {
                             throw new AssertionError();
                         }))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                .satisfies(e -> assertThat(((org.springframework.web.server.ResponseStatusException) e)
-                                .getStatusCode()
-                                .value())
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(
+                                ((ResponseStatusException) e).getStatusCode().value())
                         .isEqualTo(409));
     }
 
@@ -189,6 +192,45 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void readsOnlyAnOpenAnswerWithALiveCopyAndConsentingWriters() {
+        var attempt = identity();
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, false, true);
+        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true, false);
+
+        UUID id = service.readAnswer(attempt, ReviewJob::getId);
+        assertThat(id).isEqualTo(job.getId());
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("the copy expired")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("a writer withdrew consent")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("sealed");
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .as("the answer is final")
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+    }
+
+    @Test
+    void refusesToSaveOrFinishAfterAWriterWithdrewConsent() {
+        var attempt = identity();
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
+        when(receipts.writerRefusesAiHeld(job.getId(), 1, 0)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.saveAnswer(
+                        attempt, "clear-names", mapper.createObjectNode(), () -> {}, (owned, pinned) -> {
+                            throw new AssertionError("The host must not receive the review");
+                        }))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThatThrownBy(() -> service.finishAnswers(attempt, () -> {}, ignored -> false, completed -> {
+                    throw new AssertionError("The host must not receive the review");
+                }))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        assertThat(job.getAdmissionDigest()).isNull();
+    }
+
+    @Test
     void refusesASaveFromAnOldAttempt() {
         var old = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
         assertThatThrownBy(() ->
@@ -201,9 +243,103 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void endAfterRestartAdoptsWritersAcrossAttemptsOnce() {
         sealable();
+        var copy = UUID.randomUUID();
+        var saved = ReviewItem.builder()
+                .state(ReviewItemState.JUDGED)
+                .evidenceCopyId(copy)
+                .detail(mapper.createObjectNode().put("answerDigest", "saved"))
+                .build();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(saved));
         service.seal(identity(), sealRequest());
         service.seal(identity(), sealRequest());
-        verify(receipts).adoptWriters(identity(), Set.of());
+        verify(receipts).adoptWriters(identity(), Set.of(copy));
+    }
+
+    @Test
+    void savedCopiesComeFromFinishedItemsEvenAfterTheJobCapturedAgain() {
+        var judged = UUID.randomUUID();
+        var tried = UUID.randomUUID();
+        var current = UUID.randomUUID();
+        ReflectionTestUtils.setField(job, "evidenceCopyId", current);
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(
+                        ReviewItem.builder()
+                                .state(ReviewItemState.JUDGED)
+                                .evidenceCopyId(judged)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.TRIED)
+                                .evidenceCopyId(tried)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.LISTED)
+                                .evidenceCopyId(current)
+                                .build(),
+                        ReviewItem.builder()
+                                .state(ReviewItemState.WITHHELD)
+                                .evidenceCopyId(current)
+                                .build()));
+
+        assertThat(completion.savedCopies(job)).containsExactlyInAnyOrder(judged, tried);
+    }
+
+    @Test
+    void shouldIncludeTheCopyOfAnApplicabilityResultAdmittedDuringSeal() {
+        sealable();
+        var copy = UUID.randomUUID();
+        var saved = new ArrayList<ReviewItem>();
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(saved);
+        doAnswer(_ -> {
+                    saved.add(ReviewItem.builder()
+                            .state(ReviewItemState.JUDGED)
+                            .evidenceCopyId(copy)
+                            .detail(mapper.createObjectNode().put("admissionAttempt", 0))
+                            .build());
+                    return null;
+                })
+                .when(output)
+                .applicability(job);
+
+        service.seal(identity(), sealRequest());
+
+        verify(receipts).adoptWriters(identity(), Set.of(copy));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewItemState.class,
+            names = {"JUDGED", "TRIED"})
+    void shouldRefuseToReadSavedCopiesWhenAFinishedPracticeHasNoCopy(ReviewItemState state) {
+        when(items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(1, job.getReviewId(), job.getId()))
+                .thenReturn(List.of(ReviewItem.builder().state(state).build()));
+
+        assertThatThrownBy(() -> completion.savedCopies(job))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("A judged or tried review item has no evidence copy.");
+    }
+
+    @Test
+    void shouldSyncTheBasisSourcesWithNoTransactionBeforeAPackageIsPublished() {
+        var basis = UUID.randomUUID();
+
+        assertThatThrownBy(() -> answers.publishPackage(
+                        identity(), new FeedbackPackage(List.of(basis), List.of(), false, null, null)))
+                .isInstanceOf(AdmissionConflictException.class);
+
+        var order = inOrder(assignments, manager);
+        order.verify(assignments).syncBasis(1L, List.of(basis));
+        order.verify(manager).getTransaction(any());
+    }
+
+    @Test
+    void shouldNotSyncWhenAPackageIsOnlyChecked() {
+        assertThatThrownBy(() -> answers.checkPackage(
+                        identity(), new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), false, null, null)))
+                .isInstanceOf(AdmissionConflictException.class);
+
+        verify(assignments, never()).syncBasis(anyLong(), any());
     }
 
     @Test

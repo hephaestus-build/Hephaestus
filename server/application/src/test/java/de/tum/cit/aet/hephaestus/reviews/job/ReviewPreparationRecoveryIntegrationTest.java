@@ -195,7 +195,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var copy = inputs.captured(next).orElseThrow();
         try (var reused = files.reuse(next, kept, Map.of(), copy.unreadIssues(), copy.readiness(), null)
                 .orElseThrow()) {
-            var admission = context.getBean(ResultAdmissionService.class);
             new AttemptProvenance(jobs, transactions, new JsonMapper(), mock(ReviewInputFiles.class))
                     .recordUnmeasured(next, RuntimeJobTestData.fence(jdbc, next), reused);
             var identity = new ResultAdmissionService.AdmissionIdentity(

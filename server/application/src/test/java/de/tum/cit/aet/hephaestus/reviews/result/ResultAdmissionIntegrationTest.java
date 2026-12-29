@@ -299,7 +299,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .pending(scenario, Instant.now(), scenarioAccountId)
                 .review()
                 .getId();
-        long person = data.member(ws).getId();
+        long person = Objects.requireNonNull(data.member(ws).getId());
 
         assertThatThrownBy(() -> jdbc.sql("""
                 INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(:ws,:review,:person,'AUTHOR')
@@ -315,8 +315,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     @Test
     void shouldExportOnlyOnePersonsResultsAndEraseTheirSharedJournalAndCopyWithoutDeletingOtherAuthors() {
         long ws = scenario.workspace().getId();
-        long bob = data.member(ws).getId();
-        long clara = data.member(ws).getId();
+        long bob = Objects.requireNonNull(data.member(ws).getId());
+        long clara = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         for (long person : List.of(bob, clara)) data.freeze(pending.review(), person, scenario.practice());
         running(pending, 1);
@@ -388,8 +388,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var definition = DefinitionTestFixtures.definition(kind, "Discuss the decision", "Explain the decision.", null);
         var thread = data.scenario(kind, definition);
         long ws = thread.workspace().getId();
-        long alice = thread.account().getId();
-        long bob = data.member(ws).getId();
+        long alice = Objects.requireNonNull(thread.account().getId());
+        long bob = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
         var other = practiceVersions.create(

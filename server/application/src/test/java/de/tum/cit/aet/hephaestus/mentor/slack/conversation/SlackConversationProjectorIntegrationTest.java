@@ -97,7 +97,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -201,7 +201,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private ObjectMapper mapper;
 
     @Autowired
-    private WorkspaceSummaryQuery workspaceSummaries;
+    private Workspaces workspaceSummaries;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -253,14 +253,13 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return executorFor(transport, guard, workspaceSummaries);
     }
 
-    private ActionExecutor executorFor(
-            SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
+    private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         return ActionTestSupport.withAdapter(
                 context, contentFor(transport, guard, summaries).adapter(ActionKind.SLACK_POST));
     }
 
     private SlackMessageContent contentFor(
-            SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
+            SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -525,8 +524,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             admitted.incrementAndGet();
             return new SlackMessageService.Posted("D9", "200.1");
         }));
-        var pausedSummaries = mock(WorkspaceSummaryQuery.class);
-        when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
+        var pausedSummaries = mock(Workspaces.class);
+        when(pausedSummaries.find(workspace.getId())).thenAnswer(invocation -> {
             // The first attempt has read D9 and is preparing the reply before the write fence.
             conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
             expired(asked);

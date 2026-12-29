@@ -40,12 +40,14 @@ export const identityProviders: IdentityProviderView[] = [
 		registrationId: "github",
 		displayName: "GitHub",
 		providerType: "GITHUB",
+		use: "SIGN_IN",
 		baseUrl: "https://github.com",
 	},
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
 	},
 ];
@@ -54,6 +56,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 	{
 		id: 1,
 		providerType: "GITHUB",
+		use: "SIGN_IN",
 		username: "octocat",
 		displayName: "The Octocat",
 		subject: "583231",
@@ -63,6 +66,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 	{
 		id: 2,
 		providerType: "GITLAB",
+		use: "SIGN_IN",
 		username: "octocat-lrz",
 		displayName: "Octo (LRZ)",
 		subject: "991122",

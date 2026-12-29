@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -189,6 +190,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobAssignments assignments;
+
+    @Autowired
+    private ReviewStart reviewStart;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -473,6 +477,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var claimed = jobs.findById(review.identity().jobId()).orElseThrow();
             reapLost(claimed);
             var job = claimAgain(claimed);
+            transactions.executeWithoutResult(
+                    _ -> assertThat(reviewStart.start(job.getWorkspaceId(), job.getReviewId()))
+                            .isTrue());
             var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, review.workspaceId());
 
             try (var inputs = capture(job, review.work(), List.of(), false, () -> {
@@ -566,7 +573,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     null,
                     1,
                     review.developerId()));
-            admissions.assigned(review.pending(), sibling);
+            assignToCapturedWork(review, sibling);
             saveAnswers(review.identity(), request(review));
 
             admission.finishInterrupted(review.identity(), stop);
@@ -610,7 +617,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     null,
                     1,
                     review.developerId()));
-            admissions.assigned(review.pending(), sibling);
+            assignToCapturedWork(review, sibling);
             var identity = review.identity();
             assertThat(jobs.findById(identity.jobId()).orElseThrow().getStatus())
                     .isEqualTo(ReviewJobStatus.RUNNING);
@@ -1166,7 +1173,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             boolean withCheckout,
             Supplier<Map<String, byte[]>> alsoRead) {
         byte[] record = ("# Retry the invoice export\n\n" + QUOTE + "\n").getBytes(StandardCharsets.UTF_8);
-        files.beginPersonCapture(job);
+        UUID copy = files.beginPersonCapture(job);
         recorder.recordWriter(new PersonCopyIdentity(
                 "GITHUB", work.provider().getServerUrl(), Long.toString(work.authorNativeId()), null));
         alsoCopied.forEach(recorder::recordWriter);
@@ -1176,6 +1183,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         capturedFiles.putAll(alsoRead.get());
         if (withCheckout) addRepositoryCapture(captured, capturedFiles);
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
+        admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
         job.setCapture(captured);
         return inputs;
@@ -1263,8 +1271,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
                 review.workspaceId(),
                 sibling.getId());
-        admissions.assigned(review.pending(), sibling);
+        assignToCapturedWork(review, sibling);
         return sibling;
+    }
+
+    private void assignToCapturedWork(ClaimedReview review, Practice practice) {
+        admissions.assigned(review.pending(), practice);
+        recordCaptureOfOpenPractices(review);
+    }
+
+    private void recordCaptureOfOpenPractices(ClaimedReview review) {
+        var job = jobs.findById(review.identity().jobId()).orElseThrow();
+        admissions.captured(job, Objects.requireNonNull(job.getEvidenceCopyId()));
     }
 
     private List<PracticeAnswer> request(ClaimedReview review) {
