@@ -45,6 +45,8 @@ final class ReviewsDataOwner implements DataOwner {
                 new Section(
                         PortableField.BOARD_REVIEW_OBSERVATIONS,
                         mapper.valueToTree(reviews.observations(current.accountId()))),
-                new Section(PortableField.FEEDBACK_CALLS, mapper.valueToTree(evidenceFolder.ownFeedbackCalls())));
+                new Section(
+                        PortableField.FEEDBACK_CALLS,
+                        mapper.valueToTree(evidenceFolder.ownFeedbackCalls(current.accountId()))));
     }
 }

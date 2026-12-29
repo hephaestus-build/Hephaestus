@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -141,6 +142,25 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     @NativeQuery("SELECT count(*) FROM review_step WHERE " + CURRENT + " AND reader_key IS NOT NULL")
     long countFeedbackCalls(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim);
+
+    interface PrivateFeedbackPlan {
+        UUID getId();
+
+        UUID getJobId();
+
+        String getBinding();
+    }
+
+    @NativeQuery("""
+        SELECT s.id, s.job_id AS "jobId", CAST(s.content->'feedbackReader' AS text) AS binding
+        FROM review_step s
+        WHERE s.workspace_id=:workspaceId AND s.id IN (:ids) AND s.reader_id=:accountId
+          AND jsonb_typeof(s.content->'feedbackReader')='object'
+        """)
+    List<PrivateFeedbackPlan> privateFeedbackPlans(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("ids") Collection<UUID> ids);
 
     @NativeQuery("""
         SELECT EXISTS (

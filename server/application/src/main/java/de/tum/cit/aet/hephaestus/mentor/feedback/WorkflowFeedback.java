@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -115,6 +117,19 @@ public class WorkflowFeedback implements AfterReview {
     public boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds) {
         return feedbackIds.isEmpty()
                 || feedbackRows.shareByIds(workspaceId, feedbackIds).size() == feedbackIds.size();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds) {
+        return feedbackIds.stream()
+                .map(id -> history.find(workspaceId, id, accountId))
+                .flatMap(Optional::stream)
+                .filter(row -> row.wordsAllowed()
+                        && row.copyAuthorityComplete()
+                        && row.destination() == WorkflowFeedbackReaders.destination(Place.PAGE))
+                .map(FeedbackHistoryEntry::feedbackId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

@@ -124,10 +124,14 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     void shouldGivePrivateCallWordsToTheReaderOnlyAndEraseThemWithTheirAccountData() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
-        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var colleague = data.member(workspace(scenario));
+        long peer = Objects.requireNonNull(colleague.getId());
         var root = succeeded(review, "root");
         var privateCall = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
         var otherCall = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        recordResultRead(privateCall, scenario);
+        recordResultRead(
+                otherCall, new Scenario(scenario.workspace(), colleague, scenario.practice(), scenario.item()));
         var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
         var otherWork = feedbackCall(review, peer, AfterReview.Place.WORK, root);
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -201,6 +205,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         long reader = Objects.requireNonNull(scenario.account().getId());
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        recordResultRead(call, scenario);
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
 
         holdForErasure(erased, "review_job", review.jobId());
@@ -215,12 +220,17 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         long reader = Objects.requireNonNull(scenario.account().getId());
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
         var earlier = UUID.randomUUID();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
-                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
-                """, earlier, workspace(scenario), review.review().getId(), reader);
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now())
+                """, earlier, workspace(scenario), source.review(), reader);
+        owner.update("""
+                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+                VALUES (gen_random_uuid(),?,?,?,?,0)
+                """, workspace(scenario), earlier, source.result(), reader);
         owner.update("""
                 UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
                 WHERE workspace_id=? AND id=?
@@ -231,6 +241,48 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
         assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
         notFound(ownStep(review, call));
+    }
+
+    @Test
+    void shouldHideACallFromThePageAndExportWhenItsResultLosesItsSource() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        admin = "mock-jwt-member-" + reader;
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE person_evidence_copy SET state='ERASED' WHERE workspace_id=? AND job_id=?
+                """, workspace(scenario), source.job());
+
+        assertThat(ok(ownSteps(review))
+                        .path("calls")
+                        .path(0)
+                        .path("contentState")
+                        .asString())
+                .isEqualTo("HIDDEN");
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+    }
+
+    private record ReadResult(UUID result, UUID review, UUID job) {}
+
+    private ReadResult recordResultRead(UUID call, Scenario of) {
+        var result = data.operationalResult(of, ResultOutcome.NOT_MET, Instant.now());
+        var job = data.job(result, null, 0);
+        long workspace = workspace(of);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=? AND item_id=?
+                """, job, workspace, result.getReviewId(), result.getItemId());
+        ReviewStepFixtures.copied(workspace, job, "[]", "[]");
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,results}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, result.getId(), workspace, call);
+        return new ReadResult(result.getId(), result.getReviewId(), job);
     }
 
     private void holdForErasure(long erased, String store, UUID id) {
@@ -266,7 +318,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
         var outcome = state == ReviewStepView.State.SUCCEEDED ? "\"answer\":" + answer + "," : "";
         var content = """
-                {"label":"%s","feedbackReader":{"person":%s,"place":"%s"},%s
+                {"label":"%s","feedbackReader":{"person":%s,"place":"%s","history":[]},%s
                  "asked":{"data":{"results":[{"reason":"Quote for reader %s"}],"said":[]}},
                  "refused":[{"answer":"Refused words"}],"refusedAnswers":1}
                 """.formatted(WORDS, reader, place, outcome, reader);

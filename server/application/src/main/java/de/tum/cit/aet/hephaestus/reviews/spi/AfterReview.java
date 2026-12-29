@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -35,6 +36,9 @@ public interface AfterReview {
             Runnable requireAuthority) {
         store(attempt, submission, answered, reader -> null, requireAuthority);
     }
+
+    /** The earlier practice-page feedback whose words this reader may still read. */
+    Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds);
 
     void store(
             AdmissionIdentity attempt,
