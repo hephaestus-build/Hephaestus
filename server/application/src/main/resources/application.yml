@@ -617,11 +617,11 @@ hephaestus:
         # own default. A review classifies work against fixed criteria, so a low value keeps the same
         # work landing in the same cell run after run.
         sampling-temperature: ${PRACTICE_REVIEW_SAMPLING_TEMPERATURE:}
-        # The work one practice may spend in a review. The binding's timeout is only the safety ceiling of
-        # the whole run.
+        # The model calls that each practice of a scan may use, and those of one composition. A review of one item
+        # has no such share: its agents, the workspace's budget and its deadline limit it.
         practice-model-calls: ${PRACTICE_REVIEW_PRACTICE_MODEL_CALLS:36}
+        # Recorded with the method of a review. No call is refused for it.
         practice-output-tokens: ${PRACTICE_REVIEW_PRACTICE_OUTPUT_TOKENS:48000}
-        practice-input-tokens: ${PRACTICE_REVIEW_PRACTICE_INPUT_TOKENS:342000}
         # How long the server may compose a review's feedback after its sandbox ends. The stale-job sweep
         # bounds it as well.
         composition-timeout: ${PRACTICE_REVIEW_COMPOSITION_TIMEOUT:10m}

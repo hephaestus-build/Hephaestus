@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -82,7 +82,7 @@ public class GitLabGroupMemberSyncService {
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
     private final GitLabOrganizationLinkService organizationLinkService;
-    private final WorkspaceActorSelector actorSelector;
+    private final RepositorySources repositorySources;
     private final GitLabSyncProperties gitLabProperties;
     private final @Nullable WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
     private final SourceWrites sourceWrites;
@@ -95,7 +95,7 @@ public class GitLabGroupMemberSyncService {
             UserRepository userRepository,
             ErasedScmPeople erased,
             GitLabOrganizationLinkService organizationLinkService,
-            WorkspaceActorSelector actorSelector,
+            RepositorySources repositorySources,
             GitLabSyncProperties gitLabProperties,
             @Nullable WorkspaceOrganizationMembershipAdapter organizationMembershipListener,
             SourceWrites sourceWrites) {
@@ -106,7 +106,7 @@ public class GitLabGroupMemberSyncService {
         this.userRepository = userRepository;
         this.erased = erased;
         this.organizationLinkService = organizationLinkService;
-        this.actorSelector = actorSelector;
+        this.repositorySources = repositorySources;
         this.gitLabProperties = gitLabProperties;
         this.organizationMembershipListener = organizationMembershipListener;
         this.sourceWrites = sourceWrites;
@@ -121,8 +121,8 @@ public class GitLabGroupMemberSyncService {
      * @param groupFullPath the full path of the connected group (e.g., "org/team")
      */
     public Optional<Organization> connectedOrganization(long scopeId, String groupFullPath) {
-        return actorSelector
-                .connectedProviderId(scopeId)
+        return repositorySources
+                .providerId(scopeId)
                 .flatMap(providerId ->
                         organizationRepository.findByLoginIgnoreCaseAndProviderId(groupFullPath, providerId));
     }

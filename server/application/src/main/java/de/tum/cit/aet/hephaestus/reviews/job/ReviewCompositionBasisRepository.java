@@ -32,7 +32,7 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
 
         Instant getExpiresAt();
 
-        /** The {@code copies} column, as JSON text: the staged captures that the inputs also hold. */
+        /** The {@code copies} column, as JSON text: the captures that the inputs also hold. */
         String getCopies();
     }
 

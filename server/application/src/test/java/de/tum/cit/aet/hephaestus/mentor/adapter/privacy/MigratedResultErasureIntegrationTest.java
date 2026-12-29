@@ -153,13 +153,13 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
-                        "SELECT summary,explanation,evidence::text,example::text,coverage::text FROM result WHERE id=?",
+                        "SELECT summary,explanation,evidence::text,example::text,facts::text FROM result WHERE id=?",
                         migrated.getId()))
                 .containsEntry("summary", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("explanation", null)
                 .containsEntry("evidence", null)
                 .containsEntry("example", null)
-                .containsEntry("coverage", null);
+                .containsEntry("facts", null);
         assertThat(problemFacts(migrated)).as("its problems keep their facts").isEqualTo(problemFacts);
         assertThat(jdbc.queryForList(
                         "SELECT jsonb_build_object('summary',summary,'explanation',explanation,'basis',basis,"
@@ -567,14 +567,14 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var met = migrated(onOtherWork(), ResultOutcome.MET);
         var current = data.result(onOtherWork(), ResultOutcome.NOT_MET, Instant.now());
         String redaction = "UPDATE result SET summary='" + PracticesPersonDataCatalog.ERASED_TEXT
-                + "',explanation=NULL,evidence=NULL,example=NULL,coverage=NULL";
+                + "',explanation=NULL,evidence=NULL,example=NULL,facts=NULL";
 
         assertThatThrownBy(
                         () -> jdbc.update("UPDATE result SET summary='Another summary' WHERE id=?", migrated.getId()))
                 .as("another text")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE result SET summary=NULL,explanation=NULL,evidence=NULL,example=NULL,coverage=NULL"
+                        "UPDATE result SET summary=NULL,explanation=NULL,evidence=NULL,example=NULL,facts=NULL"
                                 + " WHERE id=?",
                         met.getId()))
                 .as("a summary removed instead of replaced")

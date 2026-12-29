@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.result.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -91,7 +91,7 @@ public record ResultDetailDTO(
         ResultExampleDTO example,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ResultCoverage coverage,
+        WorkflowFacts facts,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant endedAt,

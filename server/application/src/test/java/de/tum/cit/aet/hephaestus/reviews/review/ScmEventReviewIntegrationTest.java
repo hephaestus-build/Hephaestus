@@ -1415,7 +1415,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "late-capture")))));
     }
 
@@ -1537,11 +1536,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
-        var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspaceId,
-                admitted.getId());
+        var member = PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
+                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                                + " WHERE workspace_id=? AND review_id=?",
+                        workspaceId,
+                        admitted.getId());
         assertThat(member.get("state")).isEqualTo("LISTED");
         assertThat(member.get("developer")).isEqualTo(Long.toString(author));
     }
@@ -1790,11 +1790,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
-        var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspaceId,
-                admitted.getId());
+        var member = PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
+                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                                + " WHERE workspace_id=? AND review_id=?",
+                        workspaceId,
+                        admitted.getId());
         assertThat(member.get("state")).isEqualTo("LISTED");
         assertThat(member.get("developer"))
                 .as("the feedback is about the person who merged, not the author or a later pusher")
@@ -2028,7 +2029,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldHoldALaterOccasionWhileTheEarlierReviewOnlyStagedThePractice() {
+    void shouldStartALaterOccasionOnceTheEarlierReviewSavedThePractice() {
         var prepared = prepare(
                 IdentityProviderType.GITHUB,
                 false,
@@ -2041,24 +2042,23 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60)));
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
         assertThat(admitted).hasSize(1);
-        // The earlier review measured the practice and staged its result, but has not sealed it.
-        jdbc.update("UPDATE review_item SET state='STAGED', staged_attempt=0 WHERE review_id=?", admitted.getFirst());
+        // The earlier review saved its result of the practice and still runs.
+        jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", admitted.getFirst());
         jdbc.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
                 admitted.getFirst());
-        long jobsBefore = jobs(prepared);
 
         deliver(
                 prepared,
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(120)));
 
-        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyElementsOf(admitted);
-        assertThat(jobs(prepared)).isEqualTo(jobsBefore);
-        assertThat(itemEvents(prepared))
-                .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
-                .extracting(OccasionHistory::getReason)
-                .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
+        assertThat(itemReviews(prepared))
+                .extracting(Review::getItemVersion)
+                .hasSize(2)
+                .anySatisfy(version -> assertThat(version).contains("c".repeat(40)));
+        assertThat(reviews.findById(admitted.getFirst()).orElseThrow().getStatus())
+                .isEqualTo(ReviewStatus.QUEUED);
     }
 
     @Test
@@ -5685,18 +5685,25 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void raceCommandWrite(CountDownLatch together, Runnable write) {
-        try {
-            transactions.executeWithoutResult(status -> {
-                together.countDown();
-                awaitLatch(together);
-                write.run();
-            });
-        } catch (DataIntegrityViolationException conflict) {
-            if (!Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
-                    .contains("uq_issue_comment_provider_native_id")) throw conflict;
-            write.run();
-        } catch (ConcurrencyFailureException conflict) {
-            write.run();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (attempt == 1) {
+                    transactions.executeWithoutResult(status -> {
+                        together.countDown();
+                        awaitLatch(together);
+                        write.run();
+                    });
+                } else {
+                    write.run();
+                }
+                return;
+            } catch (DataIntegrityViolationException conflict) {
+                if (attempt == 3
+                        || !Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
+                                .contains("uq_issue_comment_provider_native_id")) throw conflict;
+            } catch (ConcurrencyFailureException conflict) {
+                if (attempt == 3) throw conflict;
+            }
         }
     }
 
@@ -6560,7 +6567,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         jdbc.update(
                 """
                 INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                    outcome,evidence,coverage,recorded_at)
+                    outcome,evidence,facts,recorded_at)
                 VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """,
                 UUID.randomUUID(),

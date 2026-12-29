@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
+import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;

@@ -22,7 +22,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The original composition inputs of one admitted review: the finite authorized records, whole standards and
- * staged result history its feedback is composed from, kept so an attempt lost after admission composes again
+ * saved result history its feedback is composed from, kept so an attempt lost after admission composes again
  * without assessing again. Cold by design: no association reaches it from {@code ReviewJob}, and only a composition
  * reads its payload, by job.
  *
@@ -70,7 +70,7 @@ public class ReviewCompositionBasis {
     @Column(name = "admission_attempt", nullable = false)
     private int admissionAttempt;
 
-    /** Set only when the staged set is sealed. An unsealed root cannot be composed from. */
+    /** Set only when the saved results are sealed. An unsealed root cannot be composed from. */
     @Column(name = "admission_digest", length = 64)
     private @Nullable String admissionDigest;
 
@@ -94,7 +94,7 @@ public class ReviewCompositionBasis {
     private JsonNode payload;
 
     /**
-     * The staged captures whose bytes the files also hold, each as {@code copyId} and {@code attempt}: custody checks
+     * The captures whose bytes the files also hold, each as {@code copyId} and {@code attempt}: custody checks
      * that each receipt still vouches. Kept apart from {@link #payload}, so that a check reads none of the files.
      */
     @JdbcTypeCode(SqlTypes.JSON)

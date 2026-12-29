@@ -50,6 +50,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
           OR EXISTS(SELECT 1 FROM feedback f WHERE (f.review_id,f.workspace_id)=(r.id,r.workspace_id)
             AND f.person_account_id=:account)
         """;
+    // Reviews includes jobs that name the person and jobs that hold copies in the frozen scope.
     private static final String COPYING_JOBS = """
         WITH matches AS (
             SELECT * FROM unnest(:workspaces, :itemIds, :direct) AS m(workspace_id, item_id, direct)

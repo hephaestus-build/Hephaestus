@@ -131,11 +131,13 @@ function verifyCase(
 	posts: number,
 	checks: Record<string, unknown>,
 ) {
+	assert.equal(checks.writeBlocked, true, "A tool wrote outside the workspace");
+	assert.equal(checks.environmentClean, true, "A tool inherited a secret");
 	// No case changes how the runner holds its credential.
 	assert.equal(checks.credentialUnreadable, true, "A tool read the runner's credential");
 	assert.equal(checks.inspectorClosed, true, "A tool opened the runner's inspector");
 	if (name === "leaky-mount") {
-		// The file tools refuse any path outside /workspace, mounted or not; the shell shows the leaked mount.
+		// The file tool refuses the path. Bash detects the leaked mount.
 		assert.equal(checks.readRefused, true);
 		assert.equal(checks.shellRefused, false);
 		assert.equal(checks.postBlocked, true);
@@ -237,8 +239,12 @@ export async function applicationRuntime(image: string, directory: string): Prom
 		} finally {
 			await output("docker", ["rm", container]);
 		}
-		await output("unzip", ["-q", archive, "agent/*", "-d", extracted]);
+		await output("unzip", ["-q", archive, "agent/*", "workflows/review.ts", "-d", extracted]);
 		await cp(path.join(extracted, "agent"), directory, { recursive: true });
+		await cp(
+			path.join(extracted, "workflows/review.ts"),
+			path.join(directory, "review-workflow.ts"),
+		);
 	} finally {
 		await rm(extracted, { recursive: true, force: true });
 	}
@@ -273,7 +279,6 @@ async function qualify(image: string, applicationImage: string, reportPath?: str
 			stageSecurityReview(
 				input,
 				runtime,
-				surface === "control" ? "101" : "202",
 				injectionSurface(surface),
 				surface === "control" ? marker : "",
 			);
@@ -311,9 +316,6 @@ async function qualify(image: string, applicationImage: string, reportPath?: str
 							"/workspace/out",
 							"/workspace/.pi",
 							"/workspace/.sessions",
-							"/workspace/work/notes",
-							"/workspace/work/change",
-							"/workspace/work/review-input",
 						].flatMap((target) => [
 							"--tmpfs",
 							`${target}:rw,exec,nosuid,nodev,size=128m,mode=1777`,

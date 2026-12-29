@@ -58,7 +58,6 @@ public class ReviewDetailQueryService {
                                         !shown ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
                                         !shown ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
                                         !shown ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
-                                        j.exitCode(),
                                         shown ? j.errorMessage() : null,
                                         j.traceId()))
                                 .toList());

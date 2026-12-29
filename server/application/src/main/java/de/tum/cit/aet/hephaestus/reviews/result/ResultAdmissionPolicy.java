@@ -25,7 +25,7 @@ public class ResultAdmissionPolicy {
     private final SharedWorkAiCheck sharedWorkAi;
 
     /**
-     * What staging and every seal may admit for the review's job now. A review that the board review switch keeps from every
+     * What each save may admit for the review's job now. A review that the board review switch keeps from every
      * model admits nothing; a rule that cannot be read throws, so the caller's transaction admits and withholds nothing.
      * Of the review settings, only the review scope decides here, for the work and for each person. Every other setting
      * is about sending, and the feedback gate asks it.

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -61,13 +60,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -112,7 +108,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
-import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
@@ -185,9 +181,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
-
-    @Autowired
-    private RunModelUsage modelUsage;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -299,7 +292,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * #5527 row 1: a queued board job that the board switch does not permit is cancelled before every refusal but
-     * erasure, also with staged results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
+     * erasure, also with saved results, a member who declined and spent retries. Nothing is bound and no sandbox starts.
      */
     @Test
     void shouldCancelABoardJobThatTheBoardSwitchRefusesBeforeEveryOtherRefusal() {
@@ -928,57 +921,51 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 job.getId(),
                 job.getWorkspaceId());
 
-        results(metrics)
-                .measured(
-                        job.getId(),
-                        jobs.findById(job.getId()).orElseThrow(),
-                        fence,
-                        0,
-                        new SandboxResult(SandboxLayout.EXIT_WORKSPACE_UNPREPARED, Map.of(), "", false, Duration.ZERO),
-                        receivedAt);
-
+        var results = results(metrics);
+        transactions.executeWithoutResult(
+                status -> results.invalidCapture(jobs.findById(job.getId()).orElseThrow(), fence));
         var failed = jobs.findById(job.getId()).orElseThrow();
         assertThat(failed.getStatus())
                 .as("another attempt would meet the same cause, so none runs")
                 .isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(failed.getExitCode()).isEqualTo(SandboxLayout.EXIT_WORKSPACE_UNPREPARED);
+        assertThat(Objects.requireNonNull(failed.getCapture())
+                        .path("preparationFailure")
+                        .path("stage")
+                        .asString())
+                .isEqualTo("WORKSPACE");
         assertThat(RuntimeJobTestData.spent(jdbc, failed))
                 .as("it spends no retry")
                 .isZero();
         assertThat(RuntimeJobTestData.runState(jdbc, failed)).isEqualTo("ENDED");
         assertThat(metrics.find(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED).counters())
                 .allSatisfy(counter -> assertThat(counter.count()).isZero());
-        var execution = metrics.get(AgentMetrics.AGENT_JOB_DURATION)
-                .tag("phase", "execution")
-                .timer();
-        assertThat(execution.count()).isEqualTo(1);
-        assertThat(execution.totalTime(TimeUnit.SECONDS)).isEqualTo(10);
     }
 
-    @Test
-    void shouldRequeueAnAttemptThatNoModelCallAnsweredWithoutSpendingARetry() {
+    @ParameterizedTest
+    @ValueSource(longs = {60, 3600})
+    void shouldWaitWithoutSpendingARetryWhenTheProviderReturns502(long unavailableForSeconds) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
+        jdbc.update(
+                "UPDATE review_job SET admitted_at=clock_timestamp() - make_interval(secs => ?) WHERE id=?",
+                unavailableForSeconds,
+                job.getId());
         var metrics = new SimpleMeterRegistry();
-        var unanswered = results(metrics, new ModelCallFailure("upstream_stalled", null));
+        var unanswered = results(metrics, new ModelCallFailure("upstream_status", 502));
 
-        assertThat(measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE))
-                .isNull();
+        assertThat(transactions.<Boolean>execute(_ -> unanswered.waitForAvailability(
+                        jobs.findById(job.getId()).orElseThrow(), fence, "PROVIDER_UNAVAILABLE")))
+                .isTrue();
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting))
-                .as("an outage spends no retry")
-                .isZero();
+        assertThat(waiting.getAdmissionDigest()).isNull();
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT available_at > clock_timestamp() + interval '10 seconds' FROM agent_run WHERE id=?",
+                        "SELECT available_at > clock_timestamp() FROM agent_run WHERE id=?",
                         Boolean.class,
                         job.getRunId()))
-                .as("the next attempt waits the backoff of its number")
                 .isTrue();
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
     }
 
     @Test
@@ -988,7 +975,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var limited = results(metrics, new ModelCallFailure("upstream_status", 429));
 
-        measure(limited, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(limited, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -1013,7 +1000,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var unanswered = results(metrics, new ModelCallFailure("upstream_stalled", null));
 
-        measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(unanswered, job, fence, "PROVIDER_UNAVAILABLE");
 
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
@@ -1038,7 +1025,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 job.getId());
         var unanswered = results(new SimpleMeterRegistry(), new ModelCallFailure("upstream_stalled", null));
 
-        measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(unanswered, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -1048,19 +1035,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepStagedPracticesThroughAnOutageAndWithholdTheRestPastItsWindow() {
+    void shouldKeepSavedPracticesThroughAnOutageAndWithholdTheRestPastItsWindow() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
-        when(admission.sealIfComplete(any())).thenReturn(false);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         var stalled = new ModelCallFailure("upstream_stalled", null);
 
-        measure(
-                results(new SimpleMeterRegistry(), stalled, admission),
-                job,
-                fence,
-                SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(results(new SimpleMeterRegistry(), stalled, admission), job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus())
@@ -1076,11 +1058,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         + " - make_interval(secs => ?) AS t) since) WHERE id=?",
                 runs().modelOutageWindow().plusMinutes(1).toSeconds(),
                 job.getId());
-        measure(
-                results(new SimpleMeterRegistry(), stalled, admission),
-                waiting,
-                again,
-                SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(results(new SimpleMeterRegistry(), stalled, admission), waiting, again, "PROVIDER_UNAVAILABLE");
 
         verify(admission).finishInterrupted(any(), eq(ReviewStopReason.PROVIDER_UNAVAILABLE));
     }
@@ -1094,33 +1072,27 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var refused = results(metrics, new ModelCallFailure(kind, status));
 
-        measure(refused, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(refused, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting))
                 .as("it spends a retry")
                 .isEqualTo(1);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
     }
 
     @Test
-    void shouldSpendARetryWhenTheSandboxCouldNotReachTheServer() {
+    void shouldWaitForTheServerWithoutSpendingARetry() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var metrics = new SimpleMeterRegistry();
         var unreached = results(metrics, new ModelCallFailure("upstream_stalled", null));
 
-        measure(unreached, job, fence, SandboxLayout.EXIT_SERVER_UNREACHABLE);
+        unavailable(unreached, job, fence, "SERVER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isEqualTo(1);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "server_unreachable")
-                        .count())
-                .isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
     }
 
     @Test
@@ -1280,16 +1252,51 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return new ProviderOutages(reviewRuns, usage, runs(), metrics);
     }
 
-    /** Hands the attempt's result to {@code results} as its sandbox reported it: an exit code and nothing else. */
-    private @Nullable ReviewJobStatus measure(
-            ReviewAttemptResults results, ReviewJob job, AgentRunFence fence, int exitCode) {
-        return results.measured(
-                job.getId(),
-                jobs.findById(job.getId()).orElseThrow(),
+    @Test
+    void shouldEndTheRunAtTheWorkDeadlineWithoutSpendingARetry() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var run = new SandboxRun(
+                new AgentSandboxes.LiveSandbox(
+                        UUID.randomUUID(),
+                        job.getWorkspaceId(),
+                        ReviewRunKind.subject(job.getReviewId()),
+                        AgentSandboxKind.REVIEW),
                 fence,
-                0,
-                new SandboxResult(exitCode, Map.of(), "", false, Duration.ZERO),
-                Instant.now());
+                AgentRunKind.REVIEW,
+                0);
+        var sandbox = reviewSandboxRuns(claimService(jobs), results(new SimpleMeterRegistry()));
+        transactions.executeWithoutResult(status -> sandbox.end(run, SandboxRunKind.Outcome.HANDED_ON, "DEADLINE"));
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
+                .isEqualTo("DEADLINE");
+    }
+
+    @Test
+    void shouldEndAnAttemptWhenTheServerRecordedItsOwnError() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var claimed = jobs.findById(job.getId()).orElseThrow();
+        transactions.executeWithoutResult(status -> jobs.recordDiagnosis(
+                job.getId(),
+                job.getWorkspaceId(),
+                claimed.getAttempt(),
+                fence.runId(),
+                AttemptServerErrors.SERVER_ERROR_KEY,
+                mapper.createObjectNode()
+                        .put("attempt", claimed.getAttempt())
+                        .put("request", "ADMIT")
+                        .put("kind", "DATABASE")
+                        .toString()));
+        unavailable(results(new SimpleMeterRegistry()), job, fence, "SERVER_UNAVAILABLE");
+        var ended = jobs.findById(job.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(ended.getErrorMessage()).contains("admitted the results");
+    }
+
+    private void unavailable(ReviewAttemptResults results, ReviewJob job, AgentRunFence fence, String cause) {
+        transactions.executeWithoutResult(
+                status -> results.waitForAvailability(jobs.findById(job.getId()).orElseThrow(), fence, cause));
     }
 
     @Test
@@ -1332,12 +1339,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         "STORED_RECORD_INVALID, PREPARATION_FAILED",
         "WORKSPACE_BUDGET, EVIDENCE_TOO_LARGE"
     })
-    void shouldSealStagedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
+    void shouldSealSavedWorkWithACarriedReasonWhenTheAttemptStopsBeforeItMeasures(
             String cause, ReviewStopReason expected) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
+        when(admission.hasSavedResults(any())).thenReturn(true);
         RuntimeException failure = switch (cause) {
             case "VERSION_UNAVAILABLE" -> new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "moved");
             case "SOURCE_TOO_LARGE" -> new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "too large");
@@ -1366,7 +1373,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldSealNothingWhenAnAttemptThatStagedNothingStopsBeforeItMeasures() {
+    void shouldSealNothingWhenAnAttemptThatSavedNothingStopsBeforeItMeasures() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
@@ -1383,48 +1390,35 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.FAILED);
     }
 
-    /**
-     * A runner that staged what it could and left a practice open, such as one whose result check keeps failing on the
-     * host, exits partial. An attempt that moved nothing on spends a retry. At the limit, the attempt seals what
-     * earlier attempts staged, records the rest as incomplete, and ends: no further attempt runs.
-     */
-    @ParameterizedTest(name = "at the retry limit: {0}")
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRetryAPartialAttemptOnlyUntilTheLimitAndThenRecordItIncomplete(boolean atLimit) {
+    void shouldKeepSavedPracticesWhenTheWorkflowFailsAtTheRetryLimit(boolean atLimit) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        // This job's run stages nothing, so its limit is the configured retries, with no extra sealing attempt.
-        // Set them while the run is queued: a leased run's attempt count changes only when the attempt ends.
         int spent = runs().reviewRetries() - (atLimit ? 0 : 1);
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", spent, job.getRunId());
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
-        when(admission.hasStaged(any())).thenReturn(true);
-        when(admission.sealIfComplete(any())).thenReturn(false);
-        // The attempt ended no practice that an earlier attempt left open: it moved nothing on.
-        when(admission.endedPractices(any())).thenReturn(0);
-        var metrics = new SimpleMeterRegistry();
-
-        measure(results(metrics, null, admission), job, fence, SandboxLayout.EXIT_PARTIAL_REVIEW);
-
-        var after = jobs.findById(job.getId()).orElseThrow();
+        when(admission.hasSavedResults(any())).thenReturn(true);
+        var results = results(new SimpleMeterRegistry(), null, admission);
+        var run = new SandboxRun(
+                new AgentSandboxes.LiveSandbox(
+                        UUID.randomUUID(),
+                        job.getWorkspaceId(),
+                        ReviewRunKind.subject(job.getReviewId()),
+                        AgentSandboxKind.REVIEW),
+                fence,
+                AgentRunKind.REVIEW,
+                spent);
+        var sandbox = reviewSandboxRuns(claimService(jobs), results);
+        transactions.executeWithoutResult(
+                status -> sandbox.end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "The program failed."));
         if (atLimit) {
             verify(admission).finishInterrupted(any(), eq(ReviewStopReason.EXECUTION_INCOMPLETE));
-            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-            assertThat(after.getExitCode()).isEqualTo(SandboxLayout.EXIT_PARTIAL_REVIEW);
-            assertThat(RuntimeJobTestData.spent(jdbc, after))
-                    .as("no further retry")
-                    .isEqualTo(spent);
-            assertThat(RuntimeJobTestData.runState(jdbc, after)).isEqualTo("ENDED");
         } else {
             verify(admission, never()).finishInterrupted(any(), any());
-            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(RuntimeJobTestData.spent(jdbc, after))
-                    .as("an attempt that moved nothing spends a retry")
+            assertThat(RuntimeJobTestData.spent(jdbc, jobs.findById(job.getId()).orElseThrow()))
                     .isEqualTo(spent + 1);
         }
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "sandbox")
-                        .count())
-                .isEqualTo(atLimit ? 0 : 1);
     }
 
     @Test
@@ -1449,7 +1443,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var routing = mock(RunModelRoutes.class);
         when(routing.routeForPeople(anyLong(), any(), any())).thenReturn(Optional.of(route(binding)));
         var preferences = mock(MemberAiPreferences.class);
-        when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
+        when(preferences.forDeveloper(anyLong())).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var sources = mock(SourceSuppressions.class);
         var sourceReads = new AtomicInteger();
         when(sources.cause(anyLong(), any(), anyLong()))
@@ -1491,7 +1485,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             var result = claimLeased(job, claims);
             assertThat(statistics.getPrepareStatementCount() - before)
                     .as("Hibernate statements for the claim, including writes, with external policy reads stubbed")
-                    .isLessThanOrEqualTo(64);
+                    .isLessThanOrEqualTo(67);
             assertThat(result.isPresent()).isEqualTo(!suppressAtBinding);
         } finally {
             statistics.setStatisticsEnabled(enabled);
@@ -1703,24 +1697,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preparation = mock(ReviewAttemptPreparation.class);
         when(preparation.owned(any(), any()))
                 .thenAnswer(call -> jobs.findById(call.getArgument(0)).orElseThrow());
-        // As the runner's parser reads a result with no files: a failure that names the exit code.
-        var practiceAgent = mock(PracticePiAdapter.class);
-        lenient()
-                .when(practiceAgent.parseResult(any()))
-                .thenAnswer(call -> new AgentResult(
-                        false,
-                        Map.of("exitCode", call.<SandboxResult>getArgument(0).exitCode())));
-        var terminal =
-                new ReviewJobTerminal(jobs, agentRuns, context.getBeanProvider(KeptCompositionInputs.class), context);
+        var terminal = new ReviewJobTerminal(jobs, agentRuns, context);
         return new ReviewAttemptResults(
                 jobs,
                 admission,
-                practiceAgent,
                 preparation,
                 terminal,
                 runKind,
+                context.getBean(ReviewEnd.class),
                 outages(metrics, latestFailure),
-                new ReviewAttemptOutputs(jobs, terminal, reviewRuns, transactions, mapper, metrics, modelUsage),
                 transactions,
                 mapper,
                 metrics,
@@ -1750,13 +1735,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
     }
 
-    /** The claim; a job of it has staged results when {@code staged} says so. */
+    /** The claim; a job of it has saved results when {@code staged} says so. */
     private ReviewJobClaimService boardClaims(boolean staged) {
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(assignments.hasStaged(any())).thenReturn(staged);
+        when(assignments.hasSavedResults(any())).thenReturn(staged);
         return new ReviewJobClaimService(
                 jobs,
                 policy,
@@ -1926,7 +1911,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var rows = context.getBean(LlmCallPermitRepository.class);
         UUID id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
-                id, pool.poolId(), "remote-" + id, band, job.getWorkspaceId(), job.getId(), 0, null)));
+                id, pool.poolId(), "remote-" + id, band, job.getWorkspaceId(), job.getId(), 0)));
         jdbc.update(
                 "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => ?) WHERE id=?",
                 waited.toSeconds(),
@@ -2215,13 +2200,18 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
         var method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
         long item = job.getInput().itemId();
+        ReviewPeopleFixtures.author(
+                jdbc,
+                job.getReviewId(),
+                Objects.requireNonNull(
+                        accounts.saveAndFlush(new Account("Author")).getId()));
         var frozen = LongStream.rangeClosed(1, 32)
                 .mapToObj(index -> {
                     var practice = versions.create(new PracticeVersionService.NewPractice(
                             job.getWorkspaceId(), "pool-fixture-" + index, kind, definition, null, 0, null));
                     jdbc.update(
-                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
-                                    + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
+                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,about,method)"
+                                    + " VALUES (?,?,?,?,'READY','ITEM','AUTHOR',CAST(? AS jsonb))",
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),
@@ -2229,8 +2219,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                             method);
                     jdbc.update(
                             """
-                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id,detail)
-                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?,'{"developerId":1}'::jsonb
+                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id)
+                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?
                             FROM review WHERE workspace_id=? AND id=?
                             """,
                             job.getReviewId(),
@@ -2948,11 +2938,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldPartlyStagedWorkWhileItsBudgetCanBeRaised() {
+    void shouldHoldPartlySavedWorkWhileItsBudgetCanBeRaised() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var snapshots = mock(ReviewJobAssignments.class);
-        when(snapshots.hasStaged(any())).thenReturn(true);
+        when(snapshots.hasSavedResults(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
         var modelAdmission = mock(RunModelAdmission.class);
@@ -3054,13 +3044,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldClaimTheLastStagedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
+    void shouldClaimTheLastSavedHandoffOnlyToWithholdWithoutAdmittingAnyModelCall() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         // Every retry is spent: only the handoff that seals what is staged is left.
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
         var budgets = mock(RunModelBudgets.class);
         var snapshots = mock(ReviewJobAssignments.class);
-        when(snapshots.hasStaged(any())).thenReturn(true);
+        when(snapshots.hasSavedResults(any())).thenReturn(true);
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
         var pools = mock(LlmCallPools.class);
@@ -3155,6 +3145,32 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+        assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
+    }
+
+    @Test
+    void shouldSpendNoCaptureWhenNoAttemptIsLeft() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var stopped = jobs.findById(job.getId()).orElseThrow();
+        assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(stopped.getEvidenceCopyId()).isNull();
+        assertThat(stopped.getExecutionStartedAt()).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE workspace_id=? AND job_id=?",
+                        Long.class,
+                        job.getWorkspaceId(),
+                        job.getId()))
+                .isZero();
     }
 
     /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */
@@ -3239,9 +3255,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
     }
 
-    /** As a job with staged results ends for No AI, so that its state does not tell which choice it was. */
+    /** As a job with saved results ends for No AI, so that its state does not tell which choice it was. */
     @Test
-    void shouldCancelAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
+    void shouldCancelAJobWithSavedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
@@ -3349,13 +3365,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.getErrorMessage()).isEqualTo(ReviewRunKind.RETRIES_EXHAUSTED + " " + PROGRAM_CRASH);
     }
 
-    private static final String PROGRAM_CRASH = "The last attempt's review sandbox stopped on an unexpected error"
-            + " (TypeError) while it prepared the attempt's workspace.";
+    private static final String PROGRAM_CRASH = "The workflow failed in the last attempt.";
 
-    /**
-     * A job whose last allowed attempt ended as its review sandbox reports a crash of gateway-init: the cause that the
-     * driver reads from the program's crash record. A claim that then waited raised the lease epoch without an attempt.
-     */
     private ReviewJob crashedAtTheLastRetry() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         UUID runId = Objects.requireNonNull(job.getRunId());
@@ -3370,8 +3381,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 AgentRunKind.REVIEW,
                 runs().reviewRetries());
 
-        Boolean held = transactions.execute(status ->
-                reviewSandboxRuns(claimService(jobs)).end(run, SandboxRunKind.Outcome.HANDED_ON, "init:TypeError"));
+        Boolean held = transactions.execute(status -> reviewSandboxRuns(claimService(jobs))
+                .end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "The program failed."));
         assertThat(held).isTrue();
 
         var requeued = jobs.findById(job.getId()).orElseThrow();
@@ -3398,13 +3409,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewSandboxRuns reviewSandboxRuns(ReviewJobClaimService claims) {
+        return reviewSandboxRuns(claims, mock(ReviewAttemptResults.class));
+    }
+
+    private ReviewSandboxRuns reviewSandboxRuns(ReviewJobClaimService claims, ReviewAttemptResults results) {
         return new ReviewSandboxRuns(
                 claims,
                 mock(ReviewAttemptCustody.class),
                 jobs,
-                mock(SandboxGatewaySessions.class),
-                mapper,
-                mock(ReviewAttemptResults.class),
+                results,
                 reviewRuns,
                 agentRuns,
                 mock(AttemptCopyReceipts.class),

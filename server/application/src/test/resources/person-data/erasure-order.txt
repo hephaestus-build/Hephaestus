@@ -27,6 +27,7 @@ PRACTICES card_command
 PRACTICES feedback_decision
 PRACTICES review_feedback
 PRACTICES review_item
+REVIEWS review_person
 PRACTICES problem_lineage
 PRACTICES result
 PRACTICES problem

@@ -174,8 +174,6 @@ export interface Inputs {
 	compositions: unknown;
 	claims: unknown;
 	catalog: CatalogPractice[];
-	/** G6: what the practice-script corpus run reported, one problem for each program that differs. */
-	scripts: string[];
 }
 
 const parsed = <T>(parse: () => T): T | string => {
@@ -192,7 +190,7 @@ const unchecked = (id: string, name: string): Check => ({
 	problems: ["Not checked: the fixtures are invalid (G2)"],
 });
 
-/** G2, G3, G5–G7: the checks that need no model. Each must pass exactly. */
+/** G2, G3, G5, G7: the checks that need no model. Each must pass exactly. */
 export function deterministic(inputs: Inputs): Check[] {
 	const { gate, catalog } = inputs;
 	const compositions = parsed(() => parseCompositions(inputs.compositions));
@@ -216,11 +214,6 @@ export function deterministic(inputs: Inputs): Check[] {
 			id: "G5",
 			name: "Each automated practice states its occasion",
 			problems: occasions(catalog),
-		},
-		{
-			id: "G6",
-			name: "Each practice script gives its recorded leads",
-			problems: inputs.scripts,
 		},
 		{
 			id: "G7",

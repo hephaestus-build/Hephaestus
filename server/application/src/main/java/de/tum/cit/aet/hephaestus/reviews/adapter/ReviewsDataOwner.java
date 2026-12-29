@@ -24,9 +24,10 @@ final class ReviewsDataOwner implements DataOwner {
     ReviewsDataOwner(
             ObjectMapper mapper,
             EvidenceFolderPersonDataCatalog evidence,
+            ReviewPeoplePersonDataCatalog people,
             ReviewOccasionPersonDataCatalog occasions,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(evidence, occasions);
+        local = OwnedStores.of(evidence, people, occasions);
         this.mapper = mapper;
         this.evidence = evidence;
         this.reviews = reviews;
@@ -40,8 +41,9 @@ final class ReviewsDataOwner implements DataOwner {
     @Override
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
+        var jobs = union(person.derivedJobIds(), evidence.jobsContaining(person));
         return new Person(person.withEvidence(
-                union(person.derivedJobIds(), evidence.jobsContaining(person)),
+                union(jobs, evidence.jobsNaming(person)),
                 union(person.derivedResultIds(), evidence.resultsWithoutMakers(person))));
     }
 

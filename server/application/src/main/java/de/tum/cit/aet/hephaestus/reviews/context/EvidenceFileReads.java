@@ -9,21 +9,12 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.io.UncheckedIOException;
-import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
@@ -32,9 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -42,23 +30,21 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The reads of a review attempt's captured files that admission makes: the folder it verifies, a captured text by its
- * recorded digest, the host reads that a result adds to the manifest, and the original inputs that a composition
- * retains. Each read requires the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
+ * recorded digest, and the original inputs that a composition retains.
+ * Each read requires the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
  */
 @Component
 public class EvidenceFileReads {
     private static final Logger log = LoggerFactory.getLogger(EvidenceFileReads.class);
 
-    /** Invalid UTF-8 cannot match a quote: this lone surrogate is rejected by quoteDigest. */
+    /** Keep invalid UTF-8 distinct from a literal replacement character in the captured text. */
     private static final String UNDECODABLE = "\uDC00";
 
     private final JobEvidenceFiles folders;
@@ -71,87 +57,9 @@ public class EvidenceFileReads {
         this.jobs = jobs;
     }
 
-    @FunctionalInterface
-    public interface TextInspection<T> {
-        T inspect(Reader reader) throws IOException;
-    }
-
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
         folders.requireAttemptFolder(job);
         return new EvidenceDirectory("inputs/", directory(layout.jobsRoot(), job));
-    }
-
-    /**
-     * Adds host reads only when both their source witness and staged content digest still match. A search's digest
-     * names the checkout it searched, not a file.
-     */
-    public JobFolderIndex registerReadReceipts(
-            ReviewJob job,
-            JobFolderIndex manifest,
-            List<ReadReceipt> receipts,
-            ClasspathSourceCatalogRegistry catalogs) {
-        var texts = new ArrayList<>(manifest.citableTexts());
-        for (var receipt : receipts) {
-            String digest = receipt.contentDigest();
-            if (receipt.status() == ReadReceiptStatus.SEARCHED || digest == null || !digest.matches("[0-9a-f]{64}"))
-                continue;
-            var witness = manifest.files().stream()
-                    .filter(file -> file.kind().equals(receipt.sourceKind())
-                            && file.file().path().equals(receipt.sourcePath()))
-                    .toList();
-            if (witness.size() != 1
-                    || !existsWithDigest(
-                            job, receipt.sourcePath(), witness.getFirst().file().sha256())) {
-                throw new IllegalArgumentException("The host read has no authenticated source witness");
-            }
-            // A script reads a file derived for it, and a citation names the source's text instead.
-            if (witness.getFirst().forScripts()) continue;
-            var contract = catalogs.requireSource(receipt.sourceKind());
-            String commit = contract.citation().commit() == CitationRequirement.FORBIDDEN ? null : receipt.version();
-            var existing = texts.stream()
-                    .filter(text -> text.source().equals(receipt.sourceKind().value())
-                            && text.path().equals(receipt.path())
-                            && text.side() == CitationSide.NEW
-                            && Objects.equals(text.commit(), commit))
-                    .toList();
-            String stagedPath;
-            if (existing.size() == 1) stagedPath = existing.getFirst().stagedPath();
-            else if (existing.size() > 1) throw new IllegalArgumentException("Ambiguous host read text");
-            else if (receipt.path().equals(receipt.sourcePath())) stagedPath = receipt.path();
-            else
-                stagedPath = capturedDirectory(job, receipt.sourcePath())
-                                .orElseThrow(() ->
-                                        new IllegalArgumentException("The host read has no unique captured directory"))
-                        + receipt.path();
-            if (!existsWithDigest(job, stagedPath, digest))
-                throw new IllegalArgumentException("The host read content is unavailable");
-            if (existing.isEmpty())
-                texts.add(new CitableText(
-                        receipt.sourceKind().value(), receipt.path(), CitationSide.NEW, commit, stagedPath, digest));
-            else if (!existing.getFirst().sha256().equals(digest))
-                throw new IllegalArgumentException("The host read digest differs from its captured text");
-        }
-        return new JobFolderIndex(
-                manifest.contractVersion(),
-                manifest.catalogDigest(),
-                manifest.itemKind(),
-                manifest.capturedAt(),
-                manifest.sources(),
-                manifest.refusals(),
-                manifest.files(),
-                texts);
-    }
-
-    /** The one captured directory that holds a source witness, such as {@code repos/reviewed/} for its Git HEAD. */
-    private static Optional<String> capturedDirectory(ReviewJob job, String sourcePath) {
-        JsonNode capture = job.getCapture();
-        var roots = new ArrayList<String>();
-        if (capture != null)
-            for (JsonNode directory : capture.path("directories")) {
-                String root = directory.asString();
-                if (root.endsWith("/") && sourcePath.startsWith(root)) roots.add(root);
-            }
-        return roots.size() == 1 ? Optional.of(roots.getFirst()) : Optional.empty();
     }
 
     public Optional<String> readText(ReviewJob job, String path, String sha) {
@@ -167,72 +75,6 @@ public class EvidenceFileReads {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
-    }
-
-    public <T> Optional<T> inspect(ReviewJob job, String filePath, String sha, TextInspection<T> inspection) {
-        try {
-            MessageDigest digest = ProvenanceDigest.sha256();
-            T result;
-            try (var reader = new InputStreamReader(
-                    new DigestInputStream(Files.newInputStream(sourceFile(job, filePath)), digest), decoder())) {
-                result = inspection.inspect(reader);
-                reader.transferTo(Writer.nullWriter());
-            }
-            requireDigest(sha, ProvenanceDigest.hex(digest));
-            return Optional.of(result);
-        } catch (NoSuchFileException exception) {
-            return Optional.empty();
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-    }
-
-    public Optional<Boolean> containsUtf8AtLines(
-            ReviewJob job, String filePath, String sha, String text, int startLine, int endLine) {
-        try {
-            QuoteMatch match = verifyUtf8AtLines(sourceFile(job, filePath), text, startLine, endLine);
-            requireDigest(sha, Objects.requireNonNull(match.fileSha256()));
-            return Optional.of(match.matches());
-        } catch (NoSuchFileException exception) {
-            return Optional.empty();
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-    }
-
-    private boolean existsWithDigest(ReviewJob job, String filePath, String sha) {
-        return inspect(job, filePath, sha, reader -> Boolean.TRUE).isPresent();
-    }
-
-    /** @param fileSha256 digest of the raw bytes read, or null when the cited file does not exist */
-    public record QuoteMatch(boolean matches, @Nullable String fileSha256) {
-        public static QuoteMatch absent() {
-            return new QuoteMatch(false, null);
-        }
-    }
-
-    public static QuoteMatch verifyUtf8AtLines(Path file, String text, int startLine, int endLine) throws IOException {
-        if (startLine < 1 || endLine < startLine || text.isEmpty())
-            throw new IllegalArgumentException("Invalid citation quote or line range");
-        MessageDigest digest = ProvenanceDigest.sha256();
-        boolean found = false;
-        try (var reader = new InputStreamReader(new DigestInputStream(Files.newInputStream(file), digest), decoder())) {
-            char[] buffer = new char[8192];
-            StringBuilder window = new StringBuilder();
-            long line = 1;
-            int read;
-            while ((read = reader.read(buffer)) != -1) {
-                if (found) continue;
-                for (int i = 0; i < read; i++) {
-                    char character = buffer[i];
-                    if (line >= startLine && line <= endLine) window.append(character);
-                    if (character == '\n') line++;
-                }
-                found = window.indexOf(text) >= 0;
-                window.delete(0, Math.max(0, window.length() - text.length() + 1));
-            }
-        }
-        return new QuoteMatch(found, ProvenanceDigest.hex(digest));
     }
 
     private static CharsetDecoder decoder() {

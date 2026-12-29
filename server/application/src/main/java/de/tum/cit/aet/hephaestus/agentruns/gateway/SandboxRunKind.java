@@ -51,7 +51,9 @@ public interface SandboxRunKind {
      * claim holds the run, outside any transaction: a kind that reads lazily opens its own read transaction. It reads
      * and writes nothing of the lease.
      */
-    JsonNode context(SandboxRun run);
+    default JsonNode context(SandboxRun run) {
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
 
     /**
      * Ends the run and its domain row in the caller's transaction, or puts both back in the queue. True when the
@@ -62,7 +64,7 @@ public interface SandboxRunKind {
 
     /**
      * {@link #end(SandboxRun, Outcome)} with the sandbox's cause, or {@code null}: for a composition, the cause that the
-     * server answered the loop when it closed the attempt; for a review, the crash of a review program. Only a kind that
+     * server answered the loop when it closed the attempt; for a review, why the workflow stopped. Only a kind that
      * reads its cause overrides this.
      */
     default boolean end(SandboxRun run, Outcome outcome, @Nullable String cause) {
@@ -91,7 +93,7 @@ public interface SandboxRunKind {
     enum Outcome {
         /** The run did its work. */
         COMPLETED,
-        /** The run stopped before its work was done, and another claim goes on with it: it spends an attempt. */
+        /** The driver stopped before it finished. The kind decides whether another claim may continue. */
         HANDED_ON;
 
         /** The outcome as the loop sends it: {@code completed} or {@code handed_on}. */
