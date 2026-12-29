@@ -40,8 +40,13 @@ public class ReviewAnswerGate {
     private final ReviewPermission permission;
     private final ReviewSandboxBinding binding;
 
-    void requirePhase(SandboxRun run, boolean feedback) {
+    // Reads check permission before and after the operation. Writes must hold it until commit.
+    void requireReadPhase(SandboxRun run, boolean feedback) {
         binding.require(run, feedback);
+    }
+
+    void requirePhase(SandboxRun run, boolean feedback) {
+        requireReadPhase(run, feedback);
         requireAuthority(run);
     }
 
