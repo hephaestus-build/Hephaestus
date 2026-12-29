@@ -462,10 +462,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         Run run = connect(false, old, 15);
         repositoryRepository.delete(first);
         repositoryRepository.delete(second);
-        var missing = new java.util.concurrent.atomic.AtomicReference<String>();
+        var attempts = new ArrayList<String>();
         doAnswer(call -> {
                     String name = call.getArgument(1);
-                    if (missing.compareAndSet(null, name) || name.equals(missing.get())) {
+                    attempts.add(name);
+                    if (name.equals(attempts.getFirst())) {
                         throw new RepositoryNotFoundOnGitProviderException(name);
                     }
                     loseJob(run);
@@ -480,11 +481,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .thenThrow(new RepositoryNotFoundOnGitProviderException("missing"));
         run.start(true);
         assertPending(run);
-        Repository absent = first.getNameWithOwner().equals(missing.get()) ? first : second;
+        boolean firstMissing = first.getNameWithOwner().equals(attempts.getFirst());
+        Repository absent = firstMissing ? first : second;
         assertThat(monitor(absent).getUnavailableSince()).isNotNull();
         assertThat(monitor(absent).getRecentSyncError()).isNotNull();
 
-        Repository retry = absent == first ? second : first;
+        Repository retry = firstMissing ? second : first;
         Repository available = repository(retry.getNameWithOwner(), retry.getNativeId());
         doAnswer(call -> {
                     confirm(observations, call.getArgument(4), false);
