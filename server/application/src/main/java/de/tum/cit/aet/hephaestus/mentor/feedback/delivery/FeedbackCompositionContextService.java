@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -29,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -55,6 +53,7 @@ public class FeedbackCompositionContextService {
     private final Practices practices;
     private final PracticePageSupportReader pageSupport;
     private final PracticePageFeedbackRouter pageRouter;
+    private final PracticePageAdmission pageAdmission;
     private final FeedbackGate gate;
     private final ResultHistoryQuery history;
     private final ConversationReadinessQuery conversation;
@@ -113,7 +112,7 @@ public class FeedbackCompositionContextService {
                     .orElseThrow();
             var selection = pageSupport.select(workspaceId, developer, practiceId, reviewId, now, answerAsOf);
             var support = selection.evidence();
-            var decision = pageDecision(about, support, selection, now);
+            var decision = pageAdmission.decide(about, support, selection, now);
             List<PracticePageSupport.Occurrence> occurrences = List.of();
             if (decision.decision() == PracticePageDecision.ADMIT) {
                 var authorized = new ArrayList<ResultHistoryEntry>();
@@ -171,8 +170,8 @@ public class FeedbackCompositionContextService {
                                                         .map(entry ->
                                                                 Objects.requireNonNull(byResult.get(entry.resultId())))
                                                         .toList())))) {
-                    decision =
-                            new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
+                    decision = new PracticePageAdmission.Decision(
+                            PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
                 } else {
                     occurrences = visible.stream()
                             .map(e -> {
@@ -233,45 +232,6 @@ public class FeedbackCompositionContextService {
                 new ConversationEligibility(ConversationEligibility.State.UNAVAILABLE, now, List.of()));
     }
 
-    public record PageAdmission(
-            PracticePageDecision decision, @Nullable FeedbackStopReason stopReason) {}
-
-    public PageAdmission pageDecision(
-            Result about, List<Result> support, PracticePageSupportReader.Selection selection, Instant now) {
-        if (role(about) == null)
-            return new PageAdmission(
-                    PracticePageDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-        if (gate.mode(about) == FeedbackMode.OFF)
-            return new PageAdmission(PracticePageDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF);
-        if (pageSupport.isBackfillOnly(about.getWorkspaceId(), support))
-            return new PageAdmission(PracticePageDecision.BACKFILL_HELD, FeedbackStopReason.BACKFILL_QUIET);
-        var review = reviews.find(about.getWorkspaceId(), about.getReviewId()).orElseThrow();
-        var check = gate.evaluateComposition(
-                review,
-                Objects.requireNonNull(about.getDeveloperId()),
-                support.isEmpty() ? List.of(about) : support,
-                FeedbackDestination.PRACTICE_PAGE);
-        if (!check.allowed())
-            return new PageAdmission(PracticePageDecision.GATE_REFUSED, Objects.requireNonNull(check.reason()));
-        // Support starts where the previous card left off (when it was prepared, or closed), so a result recorded no
-        // later than that has no new support: that is nothing new, not missing evidence.
-        if (support.isEmpty())
-            return selection
-                            .previous()
-                            .filter(card -> !about.getRecordedAt().isAfter(card.nextEvidenceSince(Instant.EPOCH)))
-                            .isPresent()
-                    ? new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW)
-                    : new PageAdmission(PracticePageDecision.NO_EVIDENCE, FeedbackStopReason.NO_EVIDENCE);
-        if (!pageRouter.supportsPattern(about, support))
-            return new PageAdmission(PracticePageDecision.UNCORROBORATED, FeedbackStopReason.UNCORROBORATED);
-        if (selection
-                .previous()
-                .filter(card -> card.preparedAt().isAfter(now.minus(Duration.ofDays(14))))
-                .isPresent())
-            return new PageAdmission(PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW);
-        return new PageAdmission(PracticePageDecision.ADMIT, null);
-    }
-
     public record ConversationAdmission(
             ConversationDecision decision, @Nullable FeedbackStopReason stopReason) {}
 
@@ -286,7 +246,7 @@ public class FeedbackCompositionContextService {
             return new ConversationAdmission(ConversationDecision.BACKFILL_QUIET, FeedbackStopReason.BACKFILL_QUIET);
         if (gate.mode(result) == FeedbackMode.OFF)
             return new ConversationAdmission(ConversationDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF);
-        if (role(result) == null)
+        if (pageAdmission.role(result) == null)
             return new ConversationAdmission(
                     ConversationDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         var check = gate.evaluateComposition(review, developer, List.of(result), FeedbackDestination.CONVERSATION);
@@ -298,17 +258,6 @@ public class FeedbackCompositionContextService {
                     ConversationDecision.CONVERSATION_UNAVAILABLE, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         // A place or a delivery on the work does not close the conversation: each destination is judged on its own.
         return new ConversationAdmission(ConversationDecision.ADMIT, null);
-    }
-
-    private @Nullable String role(Result result) {
-        Long versionId = result.getPracticeVersionId();
-        return versionId == null
-                ? null
-                : Optional.ofNullable(practices
-                                .versions(result.getWorkspaceId(), Set.of(versionId))
-                                .get(versionId))
-                        .map(VersionFacts::about)
-                        .orElse(null);
     }
 
     private static FeedbackCompositionContext complete(

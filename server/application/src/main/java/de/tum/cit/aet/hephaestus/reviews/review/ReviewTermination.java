@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +37,7 @@ public class ReviewTermination {
     private final ReviewItemRepository memberships;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
+    private final ReviewFeedbackWriting feedback;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -73,6 +77,15 @@ public class ReviewTermination {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
+        if (status == ReviewStatus.COMPLETE
+                && completion.completedAndSealed()
+                && review.getFeedbackWriting() == null
+                && review.getKind() == ReviewKind.ITEM
+                && review.getFeedbackProducer() != FeedbackProducer.BOARD
+                && !new ItemKind(review.getItemKind()).isCapturedWork()
+                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
+                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
+            feedback.record(review, FeedbackWriting.FAILED);
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 

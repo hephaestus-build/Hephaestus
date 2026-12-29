@@ -7,12 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
@@ -28,9 +30,12 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -68,6 +73,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JsonMapper json;
 
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     private Scenario scenario;
     private String admin;
 
@@ -90,6 +101,194 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         listed.properties()
                 .forEach(field -> assertThat(opened.path(field.getKey())).isEqualTo(field.getValue()));
         assertThat(opened.path("answer").path("quote").asString()).isEqualTo(WORDS);
+    }
+
+    @Test
+    void shouldGivePrivateCallWordsToTheReaderOnlyAndEraseThemWithTheirAccountData() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "root");
+        var privateCall = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var otherCall = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
+        var otherWork = feedbackCall(review, peer, AfterReview.Place.WORK, root);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                SELECT workspace_id,review_id,?,role FROM review_person WHERE workspace_id=? AND review_id=? AND account_id=?
+                ON CONFLICT DO NOTHING
+                """, peer, workspace(scenario), review.review().getId(), reader);
+        owner.update("""
+                INSERT INTO llm_usage_event (id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                             model_kind,started_at,occurred_at,pricing_state,cost_usd)
+                VALUES (gen_random_uuid(),?,'REVIEW','REVIEW_JOB',?,?,?,'CHAT',now(),now(),'PRICED',0.01)
+                """, workspace(scenario), review.jobId(), review.review().getId(), otherCall);
+        var hidden = ok(step(review, otherCall));
+        assertThat(hidden.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(hidden.path("model").asString()).isEqualTo("STRONG");
+        assertThat(hidden.path("modelCalls").asInt()).isPositive();
+        assertThat(hidden.path("phase").isNull()).isTrue();
+        assertThat(hidden.path("parentId").isNull()).isTrue();
+        assertThat(hidden.path("key").isNull()).isTrue();
+        assertNoContents(hidden);
+        assertThat(ok(step(review, root)).path("modelCalls").asInt()).isZero();
+
+        admin = "mock-jwt-member-" + peer;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(otherCall.toString(), otherWork.toString());
+        notFound(ownStep(review, privateCall));
+        admin = "mock-jwt-member-" + reader;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(privateCall.toString(), work.toString());
+        assertThat(ok(ownStep(review, privateCall)).toString()).contains(WORDS);
+        notFound(ownStep(review, otherCall));
+        notFound(ownStep(review, otherWork));
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(reader);
+            var export =
+                    jdbc.sql("""
+                            SELECT content::text FROM public.person_review_feedback_calls() WHERE id=:call
+                            """).param("call", privateCall).query(String.class).single();
+            assertThat(export)
+                    .contains("Quote for reader " + reader)
+                    .doesNotContain("Quote for reader " + peer, "Refused words");
+            assertThat(jdbc.sql("SELECT id FROM public.person_review_feedback_calls() WHERE id=:call")
+                            .param("call", otherCall)
+                            .query(UUID.class)
+                            .list())
+                    .isEmpty();
+            assertThat(jdbc.sql("SELECT public.erase_person_review_feedback_calls()")
+                            .query(Long.class)
+                            .single())
+                    .isGreaterThanOrEqualTo(2);
+        });
+        notFound(ownStep(review, privateCall));
+        var retained = ok(ownSteps(review)).path("calls").path(0);
+        assertThat(retained.path("id").asString()).isEqualTo(work.toString());
+        assertThat(retained.path("contentState").asString()).isEqualTo("DELETED");
+        admin = "mock-jwt-member-" + peer;
+        assertThat(ok(ownStep(review, otherCall)).toString()).contains(WORDS);
+    }
+
+    private List<String> ownCallIds(ReviewAdmissionData.Pending review) {
+        return ok(ownSteps(review))
+                .path("calls")
+                .valueStream()
+                .map(call -> call.path("id").asString())
+                .toList();
+    }
+
+    private static UUID feedbackCall(
+            ReviewAdmissionData.Pending review, long reader, AfterReview.Place place, UUID root) {
+        var id = AfterReview.readerId(review.review().getId(), reader, place);
+        var privateAccount = place == AfterReview.Place.PAGE ? reader : null;
+        var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
+        var content = """
+                {"label":"%s","feedbackReader":{"person":%s,"place":"%s"},"answer":%s,
+                 "asked":{"data":{"results":[{"reason":"Quote for reader %s"}],"said":[]}},
+                 "refused":[{"answer":"Refused words"}],"refusedAnswers":1}
+                """.formatted(WORDS, reader, place, answer, reader);
+        var call = store(review, id.toString(), ReviewStepView.State.SUCCEEDED, content);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                UPDATE review_step s SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?,
+                    parent_id=p.id, evidence_copy_id=p.evidence_copy_id, phase=?
+                FROM review_step p WHERE s.workspace_id=? AND s.id=? AND p.workspace_id=s.workspace_id AND p.id=?
+                """, privateAccount, id, WORDS, workspace(review.scenario()), call, root);
+        return call;
+    }
+
+    @Test
+    void shouldClearTheCallsThatReadDeletedFeedback() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        long colleague = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "read");
+        var affected = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        var unaffected = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var third = feedbackCall(review, colleague, AfterReview.Place.PAGE, root);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var deleted = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, deleted, workspace(scenario), review.review().getId(), peer);
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, deleted, workspace(scenario), affected);
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(peer);
+            assertThat(jdbc.sql("DELETE FROM feedback WHERE workspace_id=:workspace AND id=:feedback")
+                            .param("workspace", workspace(scenario))
+                            .param("feedback", deleted)
+                            .update())
+                    .isEqualTo(1);
+        });
+        assertThat(ok(step(review, affected)).path("contentState").asString()).isEqualTo("DELETED");
+        assertThat(ok(step(review, unaffected)).path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(ok(step(review, third)).path("contentState").asString()).isEqualTo("HIDDEN");
+    }
+
+    @Test
+    void shouldFindReadHistoryWhenDeletingManyPieces() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "load-shape");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var reviewId = review.review().getId();
+        long workspace = workspace(scenario);
+        var feedback = owner.queryForList("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                SELECT gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Earlier private text'
+                FROM generate_series(1,500) RETURNING id
+                """, UUID.class, workspace, reviewId, reader);
+        owner.update("""
+                WITH earlier AS (
+                    SELECT id, row_number() OVER (ORDER BY id) AS n FROM feedback WHERE workspace_id=? AND id=ANY(?)
+                )
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
+                    run_id,lease_epoch,status,asked_at,started_at,ended_at,content,content_bytes,reader_id,reader_key)
+                SELECT gen_random_uuid(),s.workspace_id,s.job_id,lpad(to_hex(c.n),64,'0'),'AGENT','STRONG',
+                    s.evidence_copy_id,s.job_attempt,s.run_id,s.lease_epoch,'SUCCEEDED',now(),now(),now(),
+                    jsonb_build_object('feedbackReader',jsonb_build_object(
+                        'person',?::bigint,'place','PAGE','history',jsonb_build_array(f.id::text))),
+                    128,?,gen_random_uuid()
+                FROM generate_series(1,10000) c(n)
+                JOIN earlier f ON f.n=(c.n-1)/20+1
+                JOIN review_step s ON s.workspace_id=? AND s.id=?
+                """, workspace, new SqlArrayValue("uuid", feedback.toArray()), peer, peer, workspace, root);
+
+        owner.execute("ANALYZE review_step");
+        var historyPlan = owner.queryForList("""
+                EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM review_step
+                WHERE workspace_id=? AND reader_key IS NOT NULL AND content IS NOT NULL
+                  AND content->'feedbackReader'->'history' @> jsonb_build_array(?::text)
+                """, String.class, workspace, feedback.getFirst());
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            var deletion = jdbc.sql("""
+                            EXPLAIN (ANALYZE, BUFFERS) DELETE FROM feedback
+                            WHERE workspace_id=:workspace AND id=ANY(:ids)
+                            """)
+                    .param("workspace", workspace)
+                    .param("ids", new SqlArrayValue("uuid", feedback.toArray()))
+                    .query(String.class)
+                    .list();
+            LoggerFactory.getLogger(ReviewStepsReadIntegrationTest.class)
+                    .atInfo()
+                    .addKeyValue("historyPlan", String.join("\n", historyPlan))
+                    .addKeyValue("deletePlan", String.join("\n", deletion))
+                    .log("Measured private call erasure");
+        });
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM review_step
+                WHERE workspace_id=? AND job_id=? AND reader_id=? AND content IS NULL
+                """, Long.class, workspace, review.jobId(), peer))
+                .isEqualTo(10_000L);
     }
 
     @Test
@@ -348,6 +547,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/my-reviews/"
                 + review.review().getId() + "/calls?itemId="
                 + review.scenario().item().getId();
+    }
+
+    private String ownStep(ReviewAdmissionData.Pending review, UUID call) {
+        return ownSteps(review).replace("/calls?", "/calls/" + call + "?");
     }
 
     private String steps(UUID review) {

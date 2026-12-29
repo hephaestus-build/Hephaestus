@@ -56,7 +56,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
     }
 
     private ReviewJob job() {

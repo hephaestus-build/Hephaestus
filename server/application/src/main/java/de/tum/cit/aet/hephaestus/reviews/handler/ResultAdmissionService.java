@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -35,7 +34,6 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -136,7 +134,7 @@ public class ResultAdmissionService {
     }
 
     public void finishAnswers(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
-        withAttemptFolder(identity, open -> {
+        withSeal(identity, open -> {
             var job = open.job();
             requireAuthority.run();
             if (receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
@@ -153,8 +151,7 @@ public class ResultAdmissionService {
      * the seal.
      */
     public ReviewJob seal(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, open -> seal(open, identity, request))
-                .job();
+        return withSeal(identity, open -> seal(open, identity, request)).job();
     }
 
     /**
@@ -166,8 +163,7 @@ public class ResultAdmissionService {
      *     hand-on still composes.
      */
     public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, open -> seal(open, identity, request))
-                .hasResults();
+        return withSeal(identity, open -> seal(open, identity, request)).hasResults();
     }
 
     /** @param hasResults whether the review holds a result that a workflow gave */
@@ -235,8 +231,7 @@ public class ResultAdmissionService {
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
-        completion.finishSeal(identity, owned, digest, open.board());
-        // The results are final, and what composition reads is stored above, in this transaction.
+        completion.finishSeal(owned, digest, open.board());
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
         return new Sealed(owned, completion.holdsAnswer(owned));
@@ -276,7 +271,7 @@ public class ResultAdmissionService {
      * discussion, so one new comment would stop practices whose own sources never changed.
      */
     public boolean sealIfComplete(AdmissionIdentity identity) {
-        return withAttemptFolder(identity, open -> {
+        return withSeal(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return false;
             if (!open.ended() && !assignments.open(job).isEmpty()) return false;
@@ -302,7 +297,7 @@ public class ResultAdmissionService {
 
     /** At the retry limit, preserve completed practices and record why the remaining work stopped. */
     public void finishInterrupted(AdmissionIdentity identity, ReviewStopReason reason) {
-        withAttemptFolder(identity, open -> {
+        withSeal(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return job;
             if (!open.ended()) completion.failOpen(job, reason);
@@ -311,21 +306,8 @@ public class ResultAdmissionService {
         });
     }
 
-    /**
-     * Opens the attempt in one transaction and runs a seal, which reads the attempt's folder only to keep its
-     * composition inputs. When this server lacks the folder, the transaction rolls back, the folder is built with no
-     * transaction or lock held, and the seal runs once more. A folder that is gone again is retryable
-     * ({@link AttemptFolderBusyException}).
-     */
-    private <T> T withAttemptFolder(AdmissionIdentity identity, Function<Opened, T> seal) {
-        Supplier<T> once =
-                () -> Objects.requireNonNull(transactions.execute(status -> seal.apply(open(identity, true))));
-        try {
-            return once.get();
-        } catch (AttemptFolderBusyException missing) {
-            receipts.ensureAttemptFolder(identity);
-            return once.get();
-        }
+    private <T> T withSeal(AdmissionIdentity identity, Function<Opened, T> operation) {
+        return Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
     }
 
     /**

@@ -38,7 +38,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
     @Query(
             value = """
-        SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
+        SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt, r.work_feedback_at AS workFeedbackAt,
                r.status,
                r.item_id AS itemId, r.event_id AS eventId,
                (SELECT MIN(cp.posted_at) FROM feedback f JOIN feedback_copy c
@@ -78,6 +78,9 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
         @Nullable
         Instant getCompletedAt();
+
+        @Nullable
+        Instant getWorkFeedbackAt();
 
         String getStatus();
 

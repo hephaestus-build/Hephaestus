@@ -62,6 +62,7 @@ public class FeedbackPreparationService {
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
     private final FeedbackCompositionContextService composition;
+    private final PracticePageAdmission pageAdmission;
 
     public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<Integer> omittedEvidenceOrdinals) {}
 
@@ -71,7 +72,7 @@ public class FeedbackPreparationService {
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing, @Nullable PageAnswerWindow window) {
         var card = existing.isPresent() ? Optional.<Card>empty() : card(draft);
-        return prepare(new Proposal(draft, Optional.empty(), card), Map.of(), existing, window);
+        return prepare(new Proposal(draft, Optional.empty(), card), Map.of(), existing, window, true);
     }
 
     /** @param held what {@link #hold} answered. Empty for a check, which holds nothing and stores nothing. */
@@ -79,7 +80,8 @@ public class FeedbackPreparationService {
             Proposal proposal,
             Map<UUID, Results.Held> held,
             Optional<Feedback> existing,
-            @Nullable PageAnswerWindow window) {
+            @Nullable PageAnswerWindow window,
+            boolean retainHistoricalSupport) {
         var draft = proposal.draft();
         var page = draft.page();
         String rendered = page == null
@@ -168,7 +170,7 @@ public class FeedbackPreparationService {
                         .map(row -> fall(held.get(row.id())))
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-                var decision = composition.pageDecision(primary, support, selection, card.at());
+                var decision = pageAdmission.decide(primary, support, selection, card.at());
                 if (!fallen.isEmpty() && lacksSupport(decision.decision(), support))
                     reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
                             ? FeedbackStopReason.RESULT_MARKED_INCORRECT
@@ -237,7 +239,7 @@ public class FeedbackPreparationService {
                                 .noneMatch(
                                         entry -> entry.kind() == copy.kind() && entry.position() == copy.position())))
             throw conflict("A public copy needs its exact support.");
-        var edges = withSupport(draft, ids, support);
+        var edges = retainHistoricalSupport ? withSupport(draft, ids, support) : draft.basis();
         List<FeedbackCopyInput> planned = new ArrayList<>();
         for (var copy : draft.copies()) {
             if ((copy.kind() == FeedbackCopyKind.LINE_NOTE || copy.kind() == FeedbackCopyKind.FILE_NOTE)

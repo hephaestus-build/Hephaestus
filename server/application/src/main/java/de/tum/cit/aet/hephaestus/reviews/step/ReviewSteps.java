@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits.STANDARD;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -33,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -59,7 +62,9 @@ class ReviewSteps {
     private final AgentRunAuthority authority;
     private final ReviewPermission permission;
     private final OwnerScope owners;
+    private final Removals removals;
     private final AttemptCopyReceipts receipts;
+    private final AfterReview feedback;
     private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
@@ -71,7 +76,9 @@ class ReviewSteps {
             AgentRunAuthority authority,
             ReviewPermission permission,
             OwnerScope owners,
+            Removals removals,
             AttemptCopyReceipts receipts,
+            AfterReview feedback,
             Practices practices,
             JsonMapper json,
             MeterRegistry meters,
@@ -81,7 +88,9 @@ class ReviewSteps {
         this.authority = authority;
         this.permission = permission;
         this.owners = owners;
+        this.removals = removals;
         this.receipts = receipts;
+        this.feedback = feedback;
         this.practices = practices;
         this.json = json;
         this.meters = meters;
@@ -114,15 +123,38 @@ class ReviewSteps {
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
     Begun begin(AgentRunFence fence, Begin call) {
+        return begin(fence, call, null);
+    }
+
+    Begun begin(AgentRunFence fence, Begin call, @Nullable UUID reader) {
         var interrupted = new ArrayList<String>(1);
         var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
+            var plan = readerPlan(job, reader);
+            if (plan != null) {
+                requireRecipient(plan.path("person").asLong());
+                var earlier = plan.path("history")
+                        .valueStream()
+                        .map(id -> UUID.fromString(id.asString()))
+                        .collect(Collectors.toSet());
+                if (!feedback.holdEarlierFeedback(workspace, earlier))
+                    throw refused("The reader's earlier feedback is no longer available.");
+            }
             steps.lockJournal(workspace, job.getReviewId());
+            Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
+                    ? plan.path("person").asLong()
+                    : null;
             var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
                     .orElse(null);
             if (found != null) {
-                var answer = answer(content(found));
+                var stored = content(found);
+                if (!Objects.equals(
+                                stored.path("feedbackReaderId").asString(null),
+                                reader == null ? null : reader.toString())
+                        || !Objects.equals(stored.get("feedbackReader"), plan))
+                    throw refused("Choose a call key for this reader and its input.");
+                var answer = answer(stored);
                 if (answer != null) return new Begun(found.getId(), answer);
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
@@ -150,12 +182,43 @@ class ReviewSteps {
             var text = json.createObjectNode();
             if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
             text.set("asked", call.asked());
+            if (reader != null) {
+                text.put("feedbackReaderId", reader.toString());
+                text.set("feedbackReader", plan);
+            }
             UUID id = found == null ? UUID.randomUUID() : found.getId();
-            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, json.writeValueAsString(text));
+            steps.ask(
+                    workspace,
+                    claim,
+                    job.getEvidenceCopyId(),
+                    id,
+                    call,
+                    privateReader,
+                    reader,
+                    json.writeValueAsString(text));
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> measuredEnd(kind, "interrupted", null));
         return begun;
+    }
+
+    private @Nullable JsonNode readerPlan(OpenJob job, @Nullable UUID reader) {
+        if (reader == null) return null;
+        var registered = job.getFeedbackReaders();
+        if (registered == null) throw refused("Choose a reader of this review.");
+        var plan = json.readTree(registered).path(reader.toString());
+        if (!plan.isObject()) throw refused("Choose a reader of this review.");
+        return plan;
+    }
+
+    private void requireRecipient(AgentRunFence fence, OpenJob job, UUID stepId) {
+        steps.feedbackPerson(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), stepId)
+                .ifPresent(this::requireRecipient);
+    }
+
+    private void requireRecipient(long account) {
+        // The permission hold already shares the copy fence with the admission and pass of an erasure.
+        if (!removals.removedAccounts(Set.of(account)).isEmpty()) throw ended();
     }
 
     private void requirePhase(OpenJob job, @Nullable String phase) {
@@ -175,8 +238,10 @@ class ReviewSteps {
 
     void start(AgentRunFence fence, UUID id) {
         held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
+            if (row.getContent() == null) throw ended();
             if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
                 steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
             return true;
@@ -188,6 +253,7 @@ class ReviewSteps {
     @Nullable
     Answer end(AgentRunFence fence, UUID id, Finish end) {
         var ended = held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
             var kind = ReviewStepKind.valueOf(row.getKind());

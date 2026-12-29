@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -23,11 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
-import java.time.Instant;
-import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -53,11 +45,8 @@ public class ReviewCompletion {
     private final ResultRepository results;
     private final ReviewAssignmentStore membership;
     private final ReviewJobAssignments assignments;
-    private final EvidenceFileReads reads;
     private final AttemptCopyReceipts receipts;
-    private final ReviewCompositionBasisRepository bases;
     private final ObjectMapper mapper;
-    private final PracticeCatalogInjector catalog;
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
 
@@ -99,27 +88,6 @@ public class ReviewCompletion {
         } else {
             var receipt = output.save(job, end.results());
             if (!receipt.withheldItems().isEmpty()) throw new StaleAttemptException();
-            var review = assignments.review(job);
-            if (review.kind() == ReviewKind.ITEM) {
-                var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
-                var expiry = review.evidenceExpiresAt();
-                if (expiry != null && expiry.isBefore(expires)) expires = expiry;
-                var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
-                var basis = storeCompositionInputs(job, copy, expires, original);
-                var pinned = new LinkedHashMap<String, byte[]>();
-                catalog.inject(pinned, List.of(assignment), Map.of());
-                CompositionEvidence.add(
-                        mapper,
-                        basis,
-                        original,
-                        pinned,
-                        assignment.practiceSlug(),
-                        end.results(),
-                        copy,
-                        job.getAttempt(),
-                        expires);
-                bases.save(basis);
-            }
         }
         var row = items.lockAssignment(
                         job.getWorkspaceId(),
@@ -234,12 +202,9 @@ public class ReviewCompletion {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void finishSeal(
-            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
+    public void finishSeal(ReviewJob job, String digest, FeedbackProducerSelection.BoardHold board) {
         var review = assignments.review(job);
-        boolean handsOff = review.kind() == ReviewKind.ITEM;
-        // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
-        if (handsOff) {
+        if (review.kind() == ReviewKind.ITEM) {
             var choice = producers.choose(job, review, digest, board);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
@@ -249,93 +214,8 @@ public class ReviewCompletion {
             job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
             job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
-        if (handsOff) retainSealBasis(identity, job, digest);
         jobs.saveAndFlush(job);
-        if (handsOff) producers.handOff(job);
-    }
-
-    /** The copy whose kept files the seal's basis holds; null when the seal keeps no basis. */
-    private void retainSealBasis(AdmissionIdentity identity, ReviewJob job, String digest) {
-        var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
-                .orElse(null);
-        if (basis == null) {
-            retainCompositionInputs(identity, job);
-            basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
-                    .orElse(null);
-        }
-        if (basis == null) return;
-        if (!receipts.vouchesForOriginalCopy(
-                basis.getCopyId(), job.getId(), job.getWorkspaceId(), basis.getAdmissionAttempt())) {
-            bases.deleteForJob(job.getWorkspaceId(), job.getId());
-            return;
-        }
-        if (!job.isLegacyProducer()) {
-            dropHistory(basis);
-            var files = new LinkedHashMap<String, byte[]>();
-            basis.getPayload()
-                    .path("files")
-                    .properties()
-                    .forEach(entry -> files.put(
-                            entry.getKey(),
-                            Base64.getDecoder().decode(entry.getValue().asString())));
-            basis.setBasisDigest(ReviewCompositionBasis.digest(files));
-        }
-        basis.setAdmissionDigest(digest);
-        bases.save(basis);
-    }
-
-    private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job) {
-        var review = assignments.review(job);
-        // A trial never composes, so it keeps no work text for composition.
-        if (review.kind() != ReviewKind.ITEM) return;
-        Instant now = Instant.now();
-        Instant expiresAt = now.plus(ReviewCompositionBasis.RETENTION);
-        var occasionExpiry = review.evidenceExpiresAt();
-        if (occasionExpiry != null) {
-            if (!occasionExpiry.isAfter(now)) return;
-            if (occasionExpiry.isBefore(expiresAt)) expiresAt = occasionExpiry;
-        }
-        var copy = receipts.completeReceipt(identity).orElse(null);
-        if (copy == null || !receipts.holdVouchingReceipt(identity, copy)) return;
-        var original = (job.isLegacyProducer()
-                        ? reads.originalCompositionInputs(identity)
-                        : reads.publicCompositionInputs(identity))
-                .orElse(null);
-        if (original == null) return;
-        storeCompositionInputs(job, copy, expiresAt, original);
-    }
-
-    /**
-     * A producer other than LEGACY composes nothing from the staged history of earlier results, so the seal keeps none
-     * of it. The entries go by name, before the merge decodes the rest.
-     */
-    private static void dropHistory(ReviewCompositionBasis basis) {
-        if (!(basis.getPayload().path("files") instanceof ObjectNode files)) return;
-        files.remove(files.propertyNames().stream()
-                .filter(path -> path.startsWith(SandboxLayout.HISTORY_PREFIX))
-                .toList());
-    }
-
-    private ReviewCompositionBasis storeCompositionInputs(
-            ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original) {
-        var previous = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
-        if (previous.isPresent()) return previous.orElseThrow();
-        var basis = new ReviewCompositionBasis();
-        basis.setJobId(job.getId());
-        basis.setWorkspaceId(job.getWorkspaceId());
-        basis.setAdmissionAttempt(job.getAttempt());
-        basis.setAdmissionDigest(null);
-        basis.setBasisVersion(ReviewCompositionBasis.VERSION);
-        basis.setBasisDigest(ReviewCompositionBasis.digest(original));
-        basis.setCopyId(copy);
-        basis.setExpiresAt(expiresAt);
-        var payload = mapper.createObjectNode();
-        var staged = payload.putObject("files");
-        original.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
-        basis.setPayload(payload);
-        // New inputs of another attempt: what the earlier inputs staged and traced does not carry over.
-        basis.setCopies(mapper.createArrayNode());
-        basis.setTools(mapper.createArrayNode());
-        return bases.save(basis);
+        if (review.kind() == ReviewKind.ITEM && job.getFeedbackProducer() == FeedbackProducer.BOARD)
+            producers.handOff(job);
     }
 }

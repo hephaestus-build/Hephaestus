@@ -95,7 +95,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     @Transactional(readOnly = true)
     public void checkPackage(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        validateBatch(workspaceId, reviewId, drafts);
+        validateBatch(workspaceId, reviewId, drafts, true);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot publish developer feedback.");
@@ -121,14 +121,16 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         appendReceipt(checks, key, clock.instant(), status);
     }
 
-    private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+    private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean legacy) {
         // Server withholdings are bounded by the review's eligible results. They share the composer's transaction.
-        var authored = drafts.stream()
-                .filter(draft -> draft.state() != FeedbackState.WITHHELD
-                        || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
-                .count();
+        boolean tooManyAuthored = legacy
+                && drafts.stream()
+                                .filter(draft -> draft.state() != FeedbackState.WITHHELD
+                                        || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
+                                .count()
+                        > MAX_DRAFTS;
         if (workspaceId <= 0
-                || authored > MAX_DRAFTS
+                || tooManyAuthored
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))
@@ -138,7 +140,21 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     public PreparedPackage prepareAll(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        validateBatch(workspaceId, reviewId, drafts);
+        return prepareAll(workspaceId, reviewId, drafts, window, true);
+    }
+
+    /** The workflow named its complete basis. Historical results decide whether the page is open. */
+    public void writeWorkflow(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        prepareAll(workspaceId, reviewId, drafts, null, false);
+    }
+
+    private PreparedPackage prepareAll(
+            long workspaceId,
+            UUID reviewId,
+            List<FeedbackDraft> drafts,
+            @Nullable PageAnswerWindow window,
+            boolean retainHistoricalSupport) {
+        validateBatch(workspaceId, reviewId, drafts, retainHistoricalSupport);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
@@ -173,8 +189,15 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var copied = ledger.copiedPeople(drafts, read, resultIds);
         var pieces = IntStream.range(0, drafts.size())
-                .mapToObj(index ->
-                        preparePiece(review, origin, proposals.get(index), held, copied.get(index), acceptedAt, window))
+                .mapToObj(index -> preparePiece(
+                        review,
+                        origin,
+                        proposals.get(index),
+                        held,
+                        copied.get(index),
+                        acceptedAt,
+                        window,
+                        retainHistoricalSupport))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -305,7 +328,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             Map<UUID, Results.Held> held,
             FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt,
-            @Nullable PageAnswerWindow window) {
+            @Nullable PageAnswerWindow window,
+            boolean retainHistoricalSupport) {
         var proposal = selected.draft();
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
         if (proposal.composition() != null) {
@@ -321,7 +345,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");
         if (proposal.basis().isEmpty()) throw new IllegalArgumentException("Feedback needs an admitted result basis.");
-        var prepared = preparation.prepare(selected, held, existing, window);
+        var prepared = preparation.prepare(selected, held, existing, window, retainHistoricalSupport);
         var draft = prepared.draft();
         if (draft.state() != FeedbackState.WITHHELD
                 && (draft.body() == null && draft.copies().isEmpty()))

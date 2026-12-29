@@ -76,6 +76,7 @@ class FeedbackPreparationServiceTest {
     final Practices practices = mock(Practices.class);
     final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
     final Results holds = mock(Results.class);
+    final PracticePageAdmission pageAdmission = mock(PracticePageAdmission.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
@@ -88,7 +89,8 @@ class FeedbackPreparationServiceTest {
             repeated,
             mock(FeedbackSupersession.class),
             support,
-            composition);
+            composition,
+            pageAdmission);
 
     @Test
     void shouldHoldTheResultOfAnotherPracticeThatTheSameCallRead() {
@@ -115,8 +117,8 @@ class FeedbackPreparationServiceTest {
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId))).thenReturn(List.of(result(resultId, 3)));
         when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3))));
-        when(composition.pageDecision(any(), anyList(), any(), any()))
-                .thenReturn(new FeedbackCompositionContextService.PageAdmission(PracticePageDecision.ADMIT, null));
+        when(pageAdmission.decide(any(), anyList(), any(), any()))
+                .thenReturn(new PracticePageAdmission.Decision(PracticePageDecision.ADMIT, null));
     }
 
     private Result result(UUID id, long item) {
@@ -233,10 +235,10 @@ class FeedbackPreparationServiceTest {
 
     @Test
     void shouldWithholdAnUncorroboratedPatternWithoutClaimingMissingCapture() {
-        doReturn(new FeedbackCompositionContextService.PageAdmission(
+        doReturn(new PracticePageAdmission.Decision(
                         PracticePageDecision.UNCORROBORATED, FeedbackStopReason.UNCORROBORATED))
-                .when(composition)
-                .pageDecision(any(), anyList(), any(), any());
+                .when(pageAdmission)
+                .decide(any(), anyList(), any(), any());
         var prepared =
                 service.prepare(draft(List.of(resultId)), Optional.empty()).draft();
         assertThat(prepared.state()).isEqualTo(FeedbackState.WITHHELD);
@@ -260,8 +262,8 @@ class FeedbackPreparationServiceTest {
             @Nullable FeedbackStopReason decided,
             String fall,
             FeedbackStopReason expected) {
-        when(composition.pageDecision(any(), anyList(), any(), any()))
-                .thenReturn(new FeedbackCompositionContextService.PageAdmission(decision, decided));
+        when(pageAdmission.decide(any(), anyList(), any(), any()))
+                .thenReturn(new PracticePageAdmission.Decision(decision, decided));
 
         var selection = new PracticePageSupportReader.Selection(
                 Optional.empty(), List.of(result(UUID.randomUUID(), 4), result(UUID.randomUUID(), 5)));
@@ -275,8 +277,8 @@ class FeedbackPreparationServiceTest {
     @ParameterizedTest
     @CsvSource({"120,RESULT_MARKED_INCORRECT", "30,NOTHING_NEW"})
     void shouldNameTheMarkOnlyOfAResultFromAfterThePreviousCard(int closedSecondsAgo, FeedbackStopReason expected) {
-        when(composition.pageDecision(any(), anyList(), any(), any()))
-                .thenReturn(new FeedbackCompositionContextService.PageAdmission(
+        when(pageAdmission.decide(any(), anyList(), any(), any()))
+                .thenReturn(new PracticePageAdmission.Decision(
                         PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW));
         var previous = new PreviousPracticePageFeedback.Previous(
                 UUID.randomUUID(), now.minusSeconds(300), now.minusSeconds(closedSecondsAgo), false);
@@ -295,8 +297,8 @@ class FeedbackPreparationServiceTest {
     })
     void shouldKeepTheReasonOfFeedbackThatWasWithheldBeforeItsResultWasMarked(
             FeedbackDestination destination, PracticePageDecision decision, @Nullable FeedbackStopReason decided) {
-        when(composition.pageDecision(any(), anyList(), any(), any()))
-                .thenReturn(new FeedbackCompositionContextService.PageAdmission(decision, decided));
+        when(pageAdmission.decide(any(), anyList(), any(), any()))
+                .thenReturn(new PracticePageAdmission.Decision(decision, decided));
         when(composition.conversationDecision(any(), any()))
                 .thenReturn(new FeedbackCompositionContextService.ConversationAdmission(
                         ConversationDecision.GATE_REFUSED, FeedbackStopReason.RESULT_MARKED_INCORRECT));
@@ -310,8 +312,8 @@ class FeedbackPreparationServiceTest {
     @ParameterizedTest
     @EnumSource(names = {"PRACTICE_PAGE", "CONVERSATION"})
     void shouldNameTheRoutingOfADestinationThatWasNotComposed(FeedbackDestination destination) {
-        when(composition.pageDecision(any(), anyList(), any(), any()))
-                .thenReturn(new FeedbackCompositionContextService.PageAdmission(
+        when(pageAdmission.decide(any(), anyList(), any(), any()))
+                .thenReturn(new PracticePageAdmission.Decision(
                         PracticePageDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF));
         when(composition.conversationDecision(any(), any()))
                 .thenReturn(new FeedbackCompositionContextService.ConversationAdmission(
@@ -352,7 +354,7 @@ class FeedbackPreparationServiceTest {
             case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
             default -> new Results.Held.Stands();
         };
-        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), null)
+        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), null, true)
                 .draft();
     }
 
@@ -404,10 +406,9 @@ class FeedbackPreparationServiceTest {
 
     @Test
     void shouldRecordTheSameGateReasonAtPagePreparation() {
-        doReturn(new FeedbackCompositionContextService.PageAdmission(
-                        PracticePageDecision.GATE_REFUSED, FeedbackStopReason.NO_AI))
-                .when(composition)
-                .pageDecision(any(), anyList(), any(), any());
+        doReturn(new PracticePageAdmission.Decision(PracticePageDecision.GATE_REFUSED, FeedbackStopReason.NO_AI))
+                .when(pageAdmission)
+                .decide(any(), anyList(), any(), any());
         assertThat(service.prepare(draft(List.of(resultId)), Optional.empty())
                         .draft()
                         .stopReason())

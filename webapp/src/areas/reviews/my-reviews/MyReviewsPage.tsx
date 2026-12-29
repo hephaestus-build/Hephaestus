@@ -1,7 +1,10 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FollowedItemTrace, MyReview, ReviewCalls as CallJournal } from "@/api/types.gen";
-import { ReviewCalls } from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
+import {
+	ReviewCalls,
+	type ReviewCallsProps,
+} from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -39,10 +42,16 @@ interface Props {
 	detail: Read<FollowedItemTrace>;
 	/** The calls of the open review. */
 	calls?: PanelState<{ journal: CallJournal }>;
+	callDetail?: ReviewCallsProps["detail"];
 	profile?: ReactNode;
 }
 
-function progress({ detail, calls, profile }: Pick<Props, "detail" | "calls" | "profile">) {
+function progress({
+	detail,
+	calls,
+	callDetail,
+	profile,
+}: Pick<Props, "detail" | "calls" | "callDetail" | "profile">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -61,6 +70,17 @@ function progress({ detail, calls, profile }: Pick<Props, "detail" | "calls" | "
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
+	const feedbackContent =
+		live.feedbackWriting === "FAILED" ? (
+			<p>No feedback was written for this review.</p>
+		) : (
+			feedback && (
+				<>
+					<div>{feedbackSentence(feedback, "work")}</div>
+					<div>{feedbackSentence(feedback, "personal")}</div>
+				</>
+			)
+		);
 	const description =
 		live.status === "RUNNING"
 			? "The review is running."
@@ -100,16 +120,16 @@ function progress({ detail, calls, profile }: Pick<Props, "detail" | "calls" | "
 			{!running && results.length === 0 && live.practices.length === 0 && (
 				<p>There is no observation to show.</p>
 			)}
-			{!running && feedback && (
+			{!running && feedbackContent && (
 				<Section level={3} size="sm" title="Feedback">
-					<div>{feedbackSentence(feedback, "work")}</div>
-					<div>{feedbackSentence(feedback, "personal")}</div>
+					{feedbackContent}
 				</Section>
 			)}
 			{results.length > 0 && profile}
 			{calls !== undefined && (
 				<ReviewCalls
 					state={calls}
+					detail={callDetail}
 					names={{
 						people: {},
 						practices: Object.fromEntries(live.practices.map(({ slug, name }) => [slug, name])),
@@ -127,6 +147,7 @@ export function MyReviewsPage({
 	onPage,
 	detail,
 	calls,
+	callDetail,
 	profile,
 	earlierPage = false,
 	stale = false,
@@ -144,7 +165,7 @@ export function MyReviewsPage({
 			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			{outside && (
 				<Section title={detail.status === "ready" ? detail.data.item.label : "Linked review"}>
-					{progress({ detail, calls, profile })}
+					{progress({ detail, calls, callDetail, profile })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -190,7 +211,7 @@ export function MyReviewsPage({
 										</span>
 									</AccordionTrigger>
 									<AccordionContent>
-										{open && progress({ detail, calls, profile })}
+										{open && progress({ detail, calls, callDetail, profile })}
 									</AccordionContent>
 								</AccordionItem>
 							);

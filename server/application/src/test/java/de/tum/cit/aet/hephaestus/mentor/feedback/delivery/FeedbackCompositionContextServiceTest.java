@@ -80,6 +80,7 @@ class FeedbackCompositionContextServiceTest {
             practices,
             support,
             new PracticePageFeedbackRouter(),
+            new PracticePageAdmission(reviews, practices, support, new PracticePageFeedbackRouter(), gate),
             gate,
             history,
             conversation,

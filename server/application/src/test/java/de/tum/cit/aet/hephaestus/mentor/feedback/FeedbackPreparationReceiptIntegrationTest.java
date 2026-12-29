@@ -158,6 +158,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private FeedbackCopiedIdentities copiedIdentities;
 
     @Autowired
+    private FeedbackPreparationStore workflowStore;
+
+    @Autowired
     FeedbackContentDigest digests;
 
     @Autowired
@@ -439,9 +442,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldPersistTheExactBasisAndCopyBeforeQueueingThePreparedFeedback() {
+    void shouldPersistTheWorkflowBasisAndWriteEachCopyOnce() {
         var proposal = draft(true);
-        store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
+        workflowStore.writeWorkflow(workspace.getId(), reviewId, List.of(proposal));
         assertThat(current().getChecks()).containsKeys(FeedbackCheckStage.COMPOSITION, FeedbackCheckStage.AUTOMATIC);
         assertThat(jdbc.queryForList(
                         "SELECT body FROM feedback WHERE workspace_id=? AND id=?",
@@ -462,6 +465,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(sends.findById(feedbackId))
                 .hasValueSatisfying(send ->
                         assertThat(send.getAction() + "|" + send.getState()).isEqualTo("POST|PENDING"));
+
+        sender.send(workspace.getId(), feedbackId);
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(provider.noteCreates).isEqualTo(1);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
     @Test

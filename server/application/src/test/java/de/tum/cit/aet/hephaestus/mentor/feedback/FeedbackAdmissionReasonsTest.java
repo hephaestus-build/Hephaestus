@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
@@ -115,12 +116,15 @@ class FeedbackAdmissionReasonsTest {
     private final FeedbackReviews supportReviews = mock(FeedbackReviews.class);
     private final PracticePageSupportReader support =
             new PracticePageSupportReader(previous, practices, queries, readContext, supportReviews);
+    private final PracticePageAdmission pageAdmission =
+            new PracticePageAdmission(reviews, practices, support, new PracticePageFeedbackRouter(), gate);
     private final FeedbackCompositionContextService composition = new FeedbackCompositionContextService(
             reviews,
             results,
             practices,
             support,
             new PracticePageFeedbackRouter(),
+            pageAdmission,
             gate,
             mock(ResultHistoryQuery.class),
             mock(ConversationReadinessQuery.class),
@@ -139,7 +143,8 @@ class FeedbackAdmissionReasonsTest {
             mock(RepeatedSummaryCheck.class),
             mock(FeedbackSupersession.class),
             support,
-            composition);
+            composition,
+            pageAdmission);
 
     @BeforeEach
     void setup() {
@@ -229,7 +234,7 @@ class FeedbackAdmissionReasonsTest {
         });
         var selected = support.select(1, 7, 5, about.getReviewId(), now, null);
         assertThat(selected.evidence()).containsExactly(historical);
-        var admission = composition.pageDecision(about, selected.evidence(), selected, now);
+        var admission = pageAdmission.decide(about, selected.evidence(), selected, now);
         assertThat(admission.decision()).isEqualTo(PracticePageDecision.GATE_REFUSED);
         assertThat(admission.stopReason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
     }
@@ -238,7 +243,7 @@ class FeedbackAdmissionReasonsTest {
     void refusesToInventBackfillOriginForMissingReviewAuthority() {
         when(reviews.find(1, reviewId)).thenReturn(Optional.empty());
         var selection = new PracticePageSupportReader.Selection(Optional.empty(), List.of(current));
-        assertThatThrownBy(() -> composition.pageDecision(current, selection.evidence(), selection, now))
+        assertThatThrownBy(() -> pageAdmission.decide(current, selection.evidence(), selection, now))
                 .isInstanceOf(NoSuchElementException.class);
     }
 

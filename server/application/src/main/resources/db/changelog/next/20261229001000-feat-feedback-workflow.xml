@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798503000000-1" author="hephaestus">
+        <comment>Keep the feedback writer outcome and the reader of a private call.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.review ADD COLUMN feedback_writing varchar(16),
+    ADD COLUMN work_feedback_at timestamptz,
+    ADD CONSTRAINT ck_review_feedback_writing CHECK (feedback_writing IN ('WRITTEN', 'NOTHING_TO_SAY', 'FAILED'));
+
+ALTER TABLE public.review_step ADD COLUMN reader_id bigint,
+    ADD COLUMN reader_key uuid,
+    ADD CONSTRAINT sfk_review_step_reader FOREIGN KEY (reader_id) REFERENCES public.account(id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_review_step_reader CHECK (reader_id IS NULL OR reader_key IS NOT NULL),
+    ADD CONSTRAINT ck_review_step_feedback_call CHECK (reader_key IS NULL OR kind = 'AGENT');
+
+CREATE INDEX idx_review_step_reader ON public.review_step (reader_id, workspace_id, job_id)
+    WHERE reader_id IS NOT NULL;
+CREATE INDEX idx_review_step_feedback_content ON public.review_step
+    (workspace_id, job_id, (content->'feedbackReader'->>'person'), (content->'feedbackReader'->>'place'))
+    WHERE reader_key IS NOT NULL AND content IS NOT NULL;
+
+CREATE INDEX idx_review_step_feedback_history ON public.review_step
+    USING gin ((content->'feedbackReader'->'history') jsonb_path_ops)
+    WHERE reader_key IS NOT NULL AND content IS NOT NULL;
+
+CREATE FUNCTION public.person_review_feedback_calls()
+RETURNS TABLE (id uuid, workspace_id bigint, job_id uuid, asked_at timestamptz, content jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT s.id, s.workspace_id, s.job_id, s.asked_at,
+           jsonb_strip_nulls(jsonb_build_object(
+               'asked', s.content->'asked',
+               'answer', s.content->'answer',
+               'tokens', s.content->'tokens',
+               'refusedAnswers', s.content->'refusedAnswers',
+               'failureReason', s.content->'failure'->'reason'))
+    FROM public.review_step s
+    WHERE s.reader_id = public.current_owner_account() AND s.content IS NOT NULL
+$$;
+REVOKE ALL ON FUNCTION public.person_review_feedback_calls() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_review_feedback_calls() TO hephaestus_app;
+
+CREATE FUNCTION public.erase_person_review_feedback_calls() RETURNS bigint
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        DELETE FROM public.review_step s WHERE s.reader_id = public.current_owner_account()
+        RETURNING 1
+    ), cleared_work AS (
+        UPDATE public.review_step s SET content = NULL
+        WHERE s.reader_id IS NULL AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+          AND s.content->'feedbackReader'->>'person' = public.current_owner_account()::text
+        RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM erased) + (SELECT count(*) FROM cleared_work)
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_review_feedback_calls() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback_calls() TO hephaestus_app;
+
+CREATE FUNCTION public.forget_feedback_calls(
+    p_workspace_id bigint, p_review_id uuid, p_person_id bigint, p_place text, p_feedback_id uuid
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_place IS NOT NULL THEN
+        UPDATE public.review_step s SET content = NULL
+        FROM public.review_job j
+        WHERE s.workspace_id = p_workspace_id AND j.workspace_id = s.workspace_id AND j.id = s.job_id
+          AND j.review_id = p_review_id AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+          AND s.content->'feedbackReader'->>'person' = p_person_id::text
+          AND s.content->'feedbackReader'->>'place' = p_place;
+    END IF;
+    UPDATE public.review_step s SET content = NULL
+    WHERE s.workspace_id = p_workspace_id AND s.reader_key IS NOT NULL AND s.content IS NOT NULL
+      AND s.content->'feedbackReader'->'history' @> jsonb_build_array(p_feedback_id::text);
+END $$;
+REVOKE ALL ON FUNCTION public.forget_feedback_calls(bigint, uuid, bigint, text, uuid) FROM PUBLIC;
+
+CREATE FUNCTION public.clear_feedback_call_content() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM public.forget_feedback_calls(
+        OLD.workspace_id, OLD.review_id, OLD.person_account_id,
+        CASE OLD.destination WHEN 'ON_WORK' THEN 'WORK' WHEN 'PRACTICE_PAGE' THEN 'PAGE' END,
+        OLD.id);
+    RETURN OLD;
+END $$;
+REVOKE ALL ON FUNCTION public.clear_feedback_call_content() FROM PUBLIC;
+CREATE TRIGGER feedback_erases_call_content AFTER DELETE ON public.feedback
+    FOR EACH ROW EXECUTE FUNCTION public.clear_feedback_call_content();
+        ]]></sql>
+        <rollback><stop>Restore the verified backup from before the feedback writer switch.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -140,6 +140,8 @@ erDiagram
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK
+        VARCHAR(16) feedback_writing
+        TIMESTAMPTZ work_feedback_at
     }
 
     ReviewAttemptInput {
@@ -346,6 +348,8 @@ erDiagram
         VARCHAR(6) model
         VARCHAR(6) effort
         TIMESTAMPTZ asked_at "NOT NULL"
+        BIGINT reader_id FK
+        UUID reader_key
     }
 
     Account["Account · Accounts"]
@@ -416,6 +420,7 @@ erDiagram
     Workspace ||--o{ ReviewSchedule : reviewed
     ReviewJob ||--o{ ReviewStep : reviewed
     ReviewStep ||--o{ ReviewStep : reviewed
+    Account ||--o{ ReviewStep : reviewed
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed

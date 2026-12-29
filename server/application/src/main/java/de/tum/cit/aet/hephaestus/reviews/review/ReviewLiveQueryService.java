@@ -152,7 +152,8 @@ public class ReviewLiveQueryService {
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
                 grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN ? null : review.getStopReason(),
-                practices(review, grant));
+                practices(review, grant),
+                review.getFeedbackWriting());
     }
 
     private List<ReviewLivePracticeDTO> practices(Review review, Grant grant) {

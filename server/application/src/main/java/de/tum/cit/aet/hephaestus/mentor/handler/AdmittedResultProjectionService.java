@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery;
-import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -206,7 +206,7 @@ public class AdmittedResultProjectionService {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record ProjectedQuestion(
             String openQuestion,
-            String wouldSettleIt,
+            @Nullable String wouldSettleIt,
             @Nullable ProjectedCitationDTO citation) {}
 
     private record ProjectedExample(ProjectedCitationDTO citation, String note) {}
