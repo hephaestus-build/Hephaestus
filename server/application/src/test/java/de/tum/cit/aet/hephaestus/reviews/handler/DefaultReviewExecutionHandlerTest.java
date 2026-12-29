@@ -1493,7 +1493,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         return new PracticeReadSource(new SourceKind(source), need);
     }
 
-    /** The retained legacy practice: one optional read is absent from the 3.0.0 catalog. */
+    /** The retained legacy practice: one optional read is absent from the current catalog. */
     private static ReviewAssignmentSnapshot legacyWikiPractice(ReviewAssignmentSnapshot original) {
         return practice(
                 original,
@@ -1508,7 +1508,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         read("outline.documents", ReadNeed.OPTIONAL))));
     }
 
-    /** A handler behind the real capture boundary and the real 3.0.0 source catalog. */
+    /** A handler behind the real capture boundary and the current source catalog. */
     private DefaultReviewExecutionHandler strictHandler(ReviewJob job, ItemRef item) {
         when(source.supports(item)).thenReturn(true);
         var snapshot = ItemFixtures.snapshot(item, Map.of()).build();

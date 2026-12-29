@@ -17,11 +17,12 @@ INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
 VALUES(976804,976801,'native-practice','scm.pull_request',976805,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
 VALUES(976805,976801,976804,1,
- '{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
+ (SELECT CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1')
+        THEN d #- '{reads,contract}' ELSE d END FROM (VALUES ('{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
    "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
-   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
+   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice(d)));
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='review' AND column_name='item_kind');
 EXECUTE format($seed$

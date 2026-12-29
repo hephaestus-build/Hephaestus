@@ -225,18 +225,15 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldPreservePinnedDefinitionsAndTheirNativeIndexes(String context) throws Exception {
+    void shouldPreserveSourceRequirementsAndNativeIndexes(String context) throws Exception {
         var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT count(*)::text FROM practice_version WHERE id=992131 AND"
-                                + " definition->'reads'->>'contract'='1.3.0'"))
-                .containsExactly("1");
-        assertThat(column(
-                        database,
-                        "SELECT v.definition->'reads'->>'contract' FROM practice p JOIN practice_version v ON"
-                                + " v.id=p.current_version_id WHERE p.id=992121"))
-                .containsExactly("3.0.0");
+        assertThat(column(database, """
+                SELECT id || '|' || (definition #>> '{reads,sources,0,source}') || '|' ||
+                    (definition #>> '{reads,sources,0,need}')
+                FROM practice_version WHERE (id = 992131 OR id = (SELECT current_version_id FROM practice WHERE id = 992121))
+                    AND definition #> '{reads,contract}' IS NULL ORDER BY id
+                """))
+                .containsExactly("992131|scm.pull-request.core|REQUIRED", "992532|scm.pull-request.core|REQUIRED");
         assertThat(column(
                         database,
                         "SELECT count(*)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"

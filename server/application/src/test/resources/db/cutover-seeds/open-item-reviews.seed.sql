@@ -6,14 +6,15 @@ VALUES (978511, 978510, 'scm.pull_request', 978511);
 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id)
 VALUES (978512, 978510, 'explain-why', 'scm.pull_request', 978513);
 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
-VALUES (978513, 978510, 978512, 1, '{
+VALUES (978513, 978510, 978512, 1, (SELECT CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1')
+        THEN d #- '{reads,contract}' ELSE d END FROM (VALUES ('{
     "name":"Explain why", "criteria":"Explain the purpose of the change.", "about":"AUTHOR",
     "reviewOn":{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]},
     "reads":{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}],"contract":"1.3.0"},
     "reviewedBy":{"by":"HEPHAESTUS","limits":[],"humanReason":null},
     "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
     "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
-}');
+}'::jsonb)) AS practice(d)));
 DO $$
 DECLARE
     converted boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798273079099-1');
