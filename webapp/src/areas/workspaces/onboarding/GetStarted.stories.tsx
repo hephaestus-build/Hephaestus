@@ -319,8 +319,7 @@ export const RetryPending = meta.story({
 });
 
 /**
- * Invitation, failure: the member's latest review failed. The step stays open and says that the
- * review didn’t finish; it never says that Hephaestus reviewed their work.
+ * The latest review failed. The step stays open and tells the member that the review did not finish.
  */
 export const ReviewDidNotFinish = meta.story({
 	args: { state: derived({ latestStatus: "FAILED" }) },

@@ -39,7 +39,7 @@ const systemCreate: ConfigAuditEntryView = {
 	workspaceId: 12,
 };
 
-/** An instance admin changing a setting in a workspace they are Access through the instance admin role. */
+/** The actor used the instance admin role to change a workspace setting. */
 const elevatedUpdate: ConfigAuditEntryView = {
 	id: 5,
 	elevatedViaInstanceAdmin: true,

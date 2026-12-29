@@ -211,8 +211,7 @@ export const TokenNeverExpires = meta.story({
 });
 
 /**
- * Inside the 14-day window: Outline keys can’t be rotated through the API, so the only fix is a
- * human creating a fresh key and re-entering it. The UI says exactly that.
+ * The key expires in less than 14 days. The admin must create a key in Outline and enter it here.
  */
 export const TokenExpiringSoon = meta.story({
 	args: {
