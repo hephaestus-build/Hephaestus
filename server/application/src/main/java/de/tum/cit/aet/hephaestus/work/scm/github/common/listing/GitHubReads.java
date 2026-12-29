@@ -151,6 +151,7 @@ public class GitHubReads {
         if (variables.containsKey("after")) cursors.add(variables.get("after"));
         var nodes = new ArrayList<T>();
         int total = -1;
+        int received = 0;
         int attempt = 0;
         boolean complete = false;
         boolean limited = false;
@@ -194,12 +195,19 @@ public class GitHubReads {
                 var items = list.path("nodes");
                 if (!items.isArray()) break;
                 if (total < 0) total = list.path("totalCount").asInt(-1);
+                // The overflow check counts raw entries, including nulls that a partial list can skip.
+                received += items.size();
                 var decoded = new ArrayList<T>();
+                int skipped = 0;
                 for (var item : items) {
+                    if (!strict && item.isNull()) {
+                        skipped++;
+                        continue;
+                    }
                     if (!item.isObject()) break;
                     decoded.add(model.mapper().treeToValue(item, type));
                 }
-                if (decoded.size() != items.size()) {
+                if (decoded.size() + skipped != items.size()) {
                     invalid(field, workspace);
                     break;
                 }
@@ -220,8 +228,7 @@ public class GitHubReads {
                 break;
             }
         }
-        if (total >= 0)
-            GraphQlConnectionOverflowDetector.checkPaginated(field, nodes.size(), total, !complete, document);
+        if (total >= 0) GraphQlConnectionOverflowDetector.checkPaginated(field, received, total, !complete, document);
         if (!complete) log.warn("Incomplete GitHub list: field={}, workspaceId={}", field, workspace);
         return new Listing<>(
                 writeGrant(grant),

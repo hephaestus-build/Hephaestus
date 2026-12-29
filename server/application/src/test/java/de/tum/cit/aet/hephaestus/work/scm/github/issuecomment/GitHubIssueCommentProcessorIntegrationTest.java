@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -931,8 +932,9 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldCommitRemainingCommentsAcrossPagesOfARepositoryFromAnEarlierTransaction() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCommitRemainingCommentsAcrossPagesOfARepositoryFromAnEarlierTransaction(boolean missingNode) {
         Repository detachedRepository = Objects.requireNonNull(transactionTemplate.execute(
                 status -> repositoryRepository.findById(testRepository.getId()).orElseThrow()));
         assertThat(detachedRepository.getProviderId()).isEqualTo(githubProviderId());
@@ -945,17 +947,16 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             assertThat(document).isEqualTo("GetIssueComments");
             cursors.add(args.text().get("after"));
-            return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1);
+            return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1, missingNode);
         });
         var service = new GitHubIssueCommentSyncService(
                 processor, repositoryRepository, SourceWritesFixture.over(transactionTemplate), reads);
 
-        Integer count = transactionTemplate.execute(status -> service.syncIssueComments(
-                        GitHubRepositoryPagesFixture.grant(testWorkspace.getId()), detachedIssue, "embedded-page")
-                .count());
+        var result = transactionTemplate.execute(status -> service.syncIssueComments(
+                GitHubRepositoryPagesFixture.grant(testWorkspace.getId()), detachedIssue, "embedded-page"));
 
         assertThat(cursors).containsExactly("embedded-page", "next-page");
-        assertThat(count).isEqualTo(2);
+        assertThat(result).isEqualTo(SyncResult.completed(2));
         for (long nativeId : List.of(TEST_COMMENT_ID + 1, TEST_COMMENT_ID + 2)) {
             assertThat(commentRepository.findByNativeIdAndProviderId(nativeId, githubProviderId()))
                     .hasValueSatisfying(comment -> {
@@ -968,13 +969,15 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2);
     }
 
-    private GitHubContent.Data commentPage(long nativeId, boolean hasNext) {
-        return new GitHubContent.Data("""
-                {"repository":{"issue":{"comments":{"nodes":[{"id":"IC_%1$d","fullDatabaseId":"%1$d",
+    private GitHubContent.Data commentPage(long nativeId, boolean hasNext, boolean missingNode) {
+        String prefix = hasNext && missingNode ? "null," : "";
+        return new GitHubContent.Data(
+                """
+                {"repository":{"issue":{"comments":{"nodes":[%4$s{"id":"IC_%1$d","fullDatabaseId":"%1$d",
                 "url":"https://github.com/%2$s/issues/42#issuecomment-%1$d","body":"Captured pagination fixture",
-                "createdAt":"2026-10-17T12:00:00Z","updatedAt":"2026-10-17T12:00:00Z"}],"totalCount":2,
+                "createdAt":"2026-10-17T12:00:00Z","updatedAt":"2026-10-17T12:00:00Z"}],"totalCount":%5$d,
                 "pageInfo":{"hasNextPage":%3$b,"endCursor":"next-page"}}}}}
-                """.formatted(nativeId, TEST_REPO_FULL_NAME, hasNext), List.of());
+                """.formatted(nativeId, TEST_REPO_FULL_NAME, hasNext, prefix, missingNode ? 3 : 2), List.of());
     }
 
     private Long githubProviderId() {
