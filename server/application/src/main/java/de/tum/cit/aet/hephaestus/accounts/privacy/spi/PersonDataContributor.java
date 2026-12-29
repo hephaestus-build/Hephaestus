@@ -32,6 +32,11 @@ public interface PersonDataContributor {
      */
     long erase(PersonDataSelection selection, PersonScope frozenScope);
 
+    /** Repeat an idempotent step over its frozen scope even when it has a receipt. */
+    default boolean reapplyOnRetry() {
+        return false;
+    }
+
     /** A volatile store erases current matches of the frozen scope and does not invalidate a preview as rows arrive. */
     default boolean selectionMustStayUnchanged() {
         return true;

@@ -10,12 +10,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -42,28 +43,38 @@ class OpenErasureUpgradeTest {
         var receipts = new TreeMap<String, Map<String, Object>>();
         for (String store : earlier)
             receipts.put(store, Map.of("count", receipts.size() + 1, "completedAt", "2026-12-18T00:00:00Z"));
+        var selections = new TreeMap<String, Object>();
+        for (String store : earlier)
+            selections.put(store, Map.of("rows", List.of(Map.of("columns", Map.of("id", store)))));
         var mapper = JsonMapper.builder().build();
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,
                     counts_json, completed_json)
                 SELECT gen_random_uuid(), state, now(), now() + interval '1 day', 1, ?, '{}', ?
                 FROM (VALUES ('ERASING'), ('FAILED')) AS requests(state)
-                """,
-                mapper.writeValueAsString(earlier.stream()
-                        .collect(Collectors.toMap(store -> store, store -> Map.of("rows", List.of())))),
-                mapper.writeValueAsString(receipts));
+                """, mapper.writeValueAsString(selections), mapper.writeValueAsString(receipts));
 
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
 
         var known = ErasureOrder.STEPS.stream().map(ErasureOrder.Step::store).toList();
         for (String state : List.of("ERASING", "FAILED")) {
-            assertThat(jdbc.queryForList(
-                            "SELECT jsonb_object_keys(selections_json::jsonb) FROM person_data_request WHERE state=?",
-                            String.class,
-                            state))
+            Map<String, JsonNode> migrated = mapper.readValue(
+                    Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT selections_json FROM person_data_request WHERE state=?", String.class, state)),
+                    new TypeReference<>() {});
+            assertThat(migrated.keySet())
                     .as("the stores that a request in %s names", state)
                     .isSubsetOf(known);
+            for (String store : earlier) {
+                String name = switch (store) {
+                    case "instance_settings" -> "silent_mode";
+                    default -> store.replace("github_installation_request", "github_installation");
+                };
+                if (known.contains(name))
+                    assertThat(migrated.get(name))
+                            .as("the frozen selection of %s in %s", store, state)
+                            .isEqualTo(mapper.convertValue(selections.get(store), JsonNode.class));
+            }
             var kept = PersonDataStoreReceipt.read(
                     mapper,
                     Objects.requireNonNull(jdbc.queryForObject(

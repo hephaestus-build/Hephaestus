@@ -22,8 +22,9 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.Map;
@@ -569,7 +570,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
-         * absorption, adapters that declare the columns they erase and callers of the copy fence's leased
+         * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
          * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
@@ -578,7 +579,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
-                        || javaClass.isAnnotatedWith(ErasesColumns.class)
+                        || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
+                        || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency ->

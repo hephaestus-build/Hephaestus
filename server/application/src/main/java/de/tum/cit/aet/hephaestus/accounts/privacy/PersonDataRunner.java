@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.WAITING_FOR_ADMINISTRATOR;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.notFound;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.Snapshot;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
@@ -32,11 +31,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -95,15 +94,11 @@ final class PersonDataRunner {
         try {
             // A recovery runs with no other writer, so it only selects again.
             if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
-            @Nullable Set<String> stores = null;
             for (int round = 1; ; round++) {
                 // Each round gives the copy fence back, so another person's erasure or a capture can go in between.
-                var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures, stores);
+                var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures, round);
                 if (left.isEmpty()) return waitsAgain.get();
                 if (round == MAX_ROUNDS) throw new PersonDataLeft(left);
-                // The replies come before the rows that name them, and the copies after every other store.
-                stores = Stream.concat(left.keySet().stream(), Stream.of(SlackReplyDeletion.STORE, ErasureOrder.COPIES))
-                        .collect(Collectors.toSet());
             }
         } catch (JournalPendingException pending) {
             throw pending;
@@ -196,7 +191,7 @@ final class PersonDataRunner {
             AtomicReference<@Nullable String> activeStore,
             AtomicBoolean waitsAgain,
             Counter failures,
-            @Nullable Set<String> retryStores) {
+            int round) {
         var admission = hold.erase();
         try (admission) {
             // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
@@ -209,9 +204,9 @@ final class PersonDataRunner {
                 // A store that this release does not register can be erased only by a release that does.
                 if (!stores.containsAll(selected))
                     throw new IllegalStateException("Erasure contributor inventory changed");
-                // A request frozen before an upgrade that registered a store has no selection of its rows. It
-                // selects again too, also when it did so before the upgrade.
-                if (r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
+                // Each later round selects again. So does a request that an earlier release froze without a store.
+                // Keep the first selection time until then so the frozen rows still tell which copies were confirmed.
+                if (round > 1 || r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
                     // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
                     if (recovery == null && r.getSelectedAgainAt() == null && PersonDataOpenWrites.waits(r, jdbc)) {
                         waitsAgain.set(true);
@@ -233,11 +228,8 @@ final class PersonDataRunner {
             if (admitted == null) return Map.of();
             Map<String, PersonDataSelection> frozen = admitted.selections();
             Set<String> inventory = admitted.inventory();
-            var round = retryStores == null ? inventory : retryStores;
-            for (var store : registry.stores())
-                if (round.contains(store.store())) prepare(id, store, admitted, activeStore);
+            for (var store : registry.stores()) prepare(id, store, admitted, activeStore);
             for (var store : registry.stores()) {
-                if (!round.contains(store.store())) continue;
                 // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
                 // removal now, before the step reads what it waits for. It commits on its own connection wherever
                 // it runs. Until the step's read, the account's write fence keeps out every new writer of the
@@ -338,9 +330,11 @@ final class PersonDataRunner {
                             }
                             // Each gate ends only its own wait, so a wait keeps its start across passes.
                             if (r.getWaitingFor() == PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION) r.stopWaiting();
-                            // The first pass that settles frozen replies records it for a later recovery (#5979).
+                            // Record each larger set of settled replies for a later recovery (#5979).
                             if (recovery == null
-                                    && !completed.containsKey(store.store())
+                                    && (previous == null
+                                            || previous.count()
+                                                    < frozenReplies.rows().size())
                                     && !frozenReplies.rows().isEmpty())
                                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                         .run(() -> replies.settled(id, scope(r)));
@@ -369,7 +363,10 @@ final class PersonDataRunner {
                         // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
                         // earlier count, which the Resume kept with the selection. A step that only re-applies its
                         // redaction keeps its receipt: it erased those rows already (#6208).
-                        long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
+                        // The reply store counts all frozen replies each time.
+                        long total = store.store().equals(SlackReplyDeletion.STORE)
+                                ? count
+                                : count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
                         completed.put(
                                 store.store(),
                                 reapplying
@@ -397,30 +394,21 @@ final class PersonDataRunner {
                 if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
                         .keySet()
                         .equals(inventory)) throw new IllegalStateException("Erasure store receipts are incomplete");
-                var erased = selections(r);
-                var erasedScope = scope(r);
-                var left = PersonDataSelectionRebuild.left(scopes, registry, mapper, r, erasedScope, erased);
+                var person = PersonDataSelectionRebuild.widened(scopes, scope(r));
+                var left = new TreeMap<String, Integer>();
+                for (var store : registry.stores()) {
+                    int count = store.left(person).rows().size();
+                    if (count > 0) left.put(store.store(), count);
+                }
                 if (left.isEmpty()) {
                     hold.release(id);
                     replies.forget(id);
                     r.complete(Instant.now());
-                } else if ((recovery == null || !recovery.resolution()) && listsNewCopy(r, erased, erasedScope)) {
-                    PersonDataOpenWrites.stopForCopy(r, failures);
-                    left = Map.of();
+                    requests.saveAndFlush(r);
                 }
-                requests.saveAndFlush(r);
                 return left;
             }));
         }
-    }
-
-    /** Whether the rows that are left name a copy outside Hephaestus that the frozen rows did not, as a Resume asks. */
-    private boolean listsNewCopy(
-            PersonDataRequest r, Map<String, PersonDataSelection> frozen, PersonScope frozenScope) {
-        var left = selections(r);
-        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, left, r.getId(), scope(r)));
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), frozenScope));
-        return !ListedCopies.added(shown, frozen, listed, left).isEmpty();
     }
 
     private void prepare(

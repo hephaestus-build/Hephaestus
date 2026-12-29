@@ -16,12 +16,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -38,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -115,13 +119,14 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private long personId;
     private long userId;
     private long adminId;
+    private long workspaceId;
+    private @Nullable Runnable betweenRounds;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         tx = new TransactionTemplate(transactions);
-        var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://look.example.test"));
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".example.test"));
         userId = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "person", provider))
                 .getId());
         var person = accounts.saveAndFlush(new Account("Person"));
@@ -150,6 +155,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         erasure.run(id);
 
+        assertThat(events).contains("emptying_step");
         assertThat(holdsThePerson("user")).isTrue();
         assertThat(PersonDataStoreReceipt.read(
                         mapper, requests.findById(id).orElseThrow().getCompletedJson()))
@@ -160,8 +166,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"user", "account", "slack_thread"})
     void shouldEraseAKeptRowThatALaterWriteFilledAgain(String store) {
-        long workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second-look"))
+        workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
                 .getId());
         jdbc.update(
                 "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
@@ -186,36 +192,36 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                                 Stream.of(late))
                         .toArray(PersonDataContributor[]::new));
 
-        erasure.run(admit(erasure));
+        UUID id = admit(erasure);
+        erasure.run(id);
 
-        assertThat(requests.findAll())
-                .singleElement()
-                .satisfies(request -> assertThat(request.getState())
-                        .as("erasure failure: %s", request.getFailureCode())
-                        .isEqualTo(PersonDataRequest.State.COMPLETE));
+        var request = requests.findById(id).orElseThrow();
+        assertThat(request.getState())
+                .as("erasure failure: %s", request.getFailureCode())
+                .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(holdsThePerson(store)).isFalse();
     }
 
     /**
-     * Another round runs only the stores with rows left, the replies before them and the copies after them. Between two
+     * Another round skips completed steps unless they are live or repeat their redaction. Between two
      * rounds, another person's erasure or a capture can take the copy fence.
      */
     @Test
-    void shouldRunOnlyTheStoresWithRowsLeftInAnotherRound() {
+    void shouldRepeatLiveStepsAndRedactCopiesAfterTheRowsThatWereLeft() {
         var early = new Step("early_step");
         var grown = new Step("grown_step");
         grown.rows.add(row("a"));
         var late = new Step("late_step");
-        // Its step would run again in each round that names it.
         late.live = true;
         late.afterFirstErase = () -> grown.rows.add(row("b"));
-        var erasure = service(
-                new SimpleMeterRegistry(),
-                new Step(SlackReplyDeletion.STORE),
-                early,
-                grown,
-                late,
-                new Step(ErasureOrder.COPIES));
+        var copies = new Step(ErasureOrder.COPIES);
+        copies.reapply = TestDataOwner.contributors(catalogs).stream()
+                .filter(store -> store.store().equals(ErasureOrder.COPIES))
+                .findFirst()
+                .orElseThrow()
+                .reapplyOnRetry();
+        var erasure =
+                service(new SimpleMeterRegistry(), new Step(SlackReplyDeletion.STORE), early, grown, late, copies);
         UUID id = admit(erasure);
         events.clear();
 
@@ -233,6 +239,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         "fence taken",
                         SlackReplyDeletion.STORE,
                         "grown_step",
+                        "late_step",
                         ErasureOrder.COPIES,
                         "fence free");
         var request = requests.findById(id).orElseThrow();
@@ -302,6 +309,153 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         assertThat(copies.rows).isEmpty();
     }
 
+    @Test
+    void shouldLetAnotherPassFinishBetweenRounds() {
+        var early = new Step("early_step");
+        var late = new Step("late_step");
+        late.afterFirstErase = () -> early.rows.add(row("late"));
+        var erasure = service(new SimpleMeterRegistry(), early, late);
+        UUID id = admit(erasure);
+        betweenRounds = () -> {
+            var request = requests.findById(id).orElseThrow();
+            assertThat(request.getSelectedAgainAt()).isNotNull();
+            assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
+                    .containsKeys("early_step", "late_step");
+            confirm(erasure, id);
+            erasure.run(id);
+            assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        };
+        erasure.run(id);
+        assertThat(early.rows).isEmpty();
+        assertThat(events).filteredOn("early_step"::equals).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldListAnUnresolvedCopyFoundInAnotherRoundUnlessRecoveryReplaysAResolution(boolean resolved) {
+        var copies = new Step("copies");
+        copies.unresolved = true;
+        var late = new Step("late");
+        late.afterFirstErase = () -> copies.rows.add(copy("b"));
+        var erasure = service(new SimpleMeterRegistry(), copies, late);
+        UUID id = admit(erasure);
+
+        erasure.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolved, Set.of()));
+
+        if (resolved) {
+            assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            assertThat(copies.rows).isEmpty();
+        } else {
+            assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+            assertThat(erasure.get(id).externalDeliveries())
+                    .extracting(ExternalDelivery::locator)
+                    .containsExactly(COPY);
+        }
+    }
+
+    @Test
+    void shouldDeleteALateSlackReplyAndCountEachReplyOnce() {
+        workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replies-" + UUID.randomUUID()))
+                .getId());
+        var deleted = new ArrayList<String>();
+        replyDeletions = new PersonDataReplyDeletions(
+                jdbc,
+                (workspace, replies, limit) -> {
+                    var reply = replies.getFirst();
+                    deleted.add(reply.locator());
+                    return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
+                },
+                mock(PrivacyJournal.class),
+                mock(PersonDataExternalRemovals.class));
+        var replies = new Step(SlackReplyDeletion.STORE);
+        var first =
+                SlackReplyDeletion.locator("T1", "D1", "1.1", UUID.randomUUID().toString());
+        var second =
+                SlackReplyDeletion.locator("T1", "D1", "2.1", UUID.randomUUID().toString());
+        replies.rows.add(reply(first));
+        var source = new Step("source");
+        var late = new Step("late");
+        late.afterFirstErase = () -> {
+            source.rows.add(reply(second));
+            replies.rows.add(reply(second));
+        };
+        var erasure = service(new SimpleMeterRegistry(), replies, source, late);
+        UUID id = admit(erasure);
+
+        erasure.run(id);
+
+        var request = requests.findById(id).orElseThrow();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(deleted).containsExactly(first, second);
+        assertThat(Objects.requireNonNull(PersonDataStoreReceipt.read(mapper, request.getCompletedJson())
+                                .get(SlackReplyDeletion.STORE))
+                        .count())
+                .isEqualTo(2);
+    }
+
+    private PersonDataSelection.RowKey reply(String locator) {
+        return new PersonDataSelection.RowKey(Map.of("workspace_id", Long.toString(workspaceId), "locator", locator));
+    }
+
+    @Test
+    void shouldRecomputeTheThreadOfALateMessageWithoutAnAccount() {
+        var slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() ->
+                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        String subject = "U" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        var identity = new PersonIdentity(Objects.requireNonNull(slack.getId()), subject, "T1");
+        workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))
+                .getId());
+        jdbc.update(
+                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'C1','1.0','1.0','1.0',1,'{}')",
+                workspaceId);
+        insertMessage(subject, "1.0");
+        var late = new Step("late");
+        late.afterFirstErase = () -> {
+            insertMessage(subject, "2.0");
+            jdbc.update(
+                    "UPDATE slack_thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_channel_id='C1'",
+                    workspaceId);
+        };
+        var erasure = service(
+                new SimpleMeterRegistry(),
+                Stream.concat(
+                                TestDataOwner.contributors(catalogs).stream()
+                                        .filter(store -> List.of("slack_message", "slack_thread")
+                                                .contains(store.store())),
+                                Stream.of(late))
+                        .toArray(PersonDataContributor[]::new));
+        UUID id = Objects.requireNonNull(tx.execute(status -> erasure.preview(adminId, null, List.of(identity))))
+                .request()
+                .getId();
+        confirm(erasure, id);
+        erasure.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack_thread WHERE workspace_id=? AND slack_channel_id='C1'",
+                        Boolean.class,
+                        workspaceId))
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM slack_message WHERE workspace_id=? AND author_slack_user_id=?",
+                        Long.class,
+                        workspaceId,
+                        subject))
+                .isZero();
+    }
+
+    private void insertMessage(String subject, String ts) {
+        jdbc.update(
+                "INSERT INTO slack_message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
+                workspaceId,
+                ts,
+                subject);
+    }
+
     private boolean holdsThePerson(String store) {
         return Boolean.TRUE.equals(
                 switch (store) {
@@ -314,7 +468,10 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                                 personId);
                     default ->
                         jdbc.queryForObject(
-                                "SELECT ?=ANY(participant_account_ids) FROM slack_thread", Boolean.class, personId);
+                                "SELECT ?=ANY(participant_account_ids) FROM slack_thread WHERE workspace_id=?",
+                                Boolean.class,
+                                personId,
+                                workspaceId);
                 });
     }
 
@@ -333,7 +490,11 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
             }
             case "account" ->
                 jdbc.update("UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
-            default -> jdbc.update("UPDATE slack_thread SET participant_account_ids=ARRAY[?]::bigint[]", personId);
+            default ->
+                jdbc.update(
+                        "UPDATE slack_thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
+                        personId,
+                        workspaceId);
         }
     }
 
@@ -384,6 +545,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         public void close() {
                             lease.close();
                             events.add("fence free");
+                            var next = betweenRounds;
+                            betweenRounds = null;
+                            if (next != null) next.run();
                         }
                     };
                 })
@@ -411,6 +575,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         private @Nullable Runnable afterFirstErase;
         private boolean keepsRows;
         private boolean live;
+        private boolean reapply;
+        private boolean unresolved;
+
+        @Override
+        public boolean reapplyOnRetry() {
+            return reapply;
+        }
 
         Step(String name) {
             this.name = name;
@@ -449,12 +620,14 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            return selection.rows().stream()
+            var deliveries = selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
-                    .map(locator -> new ExternalDelivery(0, locator))
+                    .map(locator -> new ExternalDelivery(workspaceId, locator))
                     .distinct()
                     .toList();
+            if (unresolved && !deliveries.isEmpty()) throw new PersonDataCopyUnresolved("Check the write", deliveries);
+            return deliveries;
         }
     }
 }

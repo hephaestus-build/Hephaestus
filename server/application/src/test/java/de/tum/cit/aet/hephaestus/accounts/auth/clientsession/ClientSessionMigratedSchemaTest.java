@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.clientsession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -35,7 +36,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,7 +68,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
-@MockitoBean(types = AccountErasure.class)
 class ClientSessionMigratedSchemaTest {
 
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("client_session_schema");
@@ -319,6 +318,11 @@ class ClientSessionMigratedSchemaTest {
 
     @TestConfiguration
     static class ClockConfiguration {
+
+        @Bean
+        AccountErasure accountErasure() {
+            return mock(AccountErasure.class);
+        }
 
         @Bean
         Clock clock() {

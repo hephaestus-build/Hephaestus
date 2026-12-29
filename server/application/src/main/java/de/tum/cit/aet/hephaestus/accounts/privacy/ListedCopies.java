@@ -151,8 +151,8 @@ final class ListedCopies {
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      *
      * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
-     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. Only
-     * a request from before an upgrade can have passed it before this selection.
+     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. The
+     * step can have passed in an earlier round or before an upgrade.
      */
     static List<ExternalDelivery> unconfirmed(
             ObjectMapper mapper,

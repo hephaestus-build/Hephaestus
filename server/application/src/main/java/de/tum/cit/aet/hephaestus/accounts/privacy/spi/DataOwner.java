@@ -62,8 +62,8 @@ public interface DataOwner {
          * step will redact by the same rule (#5668).
          */
         public @Nullable PersonDataSelection stillErases(PersonDataSelection selection, boolean receipt) {
-            if (!stable) return selection;
-            if (receipt) return reapplies ? selection : null;
+            if (!stable || reapplies) return selection;
+            if (receipt) return null;
             return selection.unerased().isEmpty() ? selection : new PersonDataSelection(selection.unerased());
         }
     }

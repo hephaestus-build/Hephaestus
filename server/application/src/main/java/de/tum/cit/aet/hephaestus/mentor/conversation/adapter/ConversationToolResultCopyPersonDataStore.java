@@ -345,6 +345,12 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return found;
     }
 
+    /** Another round can erase a source that a turn read after this step ran. */
+    @Override
+    public boolean reapplyOnRetry() {
+        return true;
+    }
+
     /**
      * Counts workspaces, matching the preview. It holds the context fence of every selected workspace before it selects a
      * row, so a turn's write in flight there commits first and is found, and its revocation commits with the redaction, so

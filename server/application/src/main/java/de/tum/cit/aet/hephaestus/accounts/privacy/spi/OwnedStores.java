@@ -64,7 +64,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
                         PersonDataContributor::store,
                         store -> new Policy(
                                 store.selectionMustStayUnchanged(),
-                                reapplies(store) != null,
+                                store.reapplyOnRetry(),
                                 store instanceof HoldsWorkspaceRows,
                                 store instanceof ExternalRemovals)));
     }

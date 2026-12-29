@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -19,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Rebuilds an erasure's scope and selection: when an instance admin resumes it (#5258), and before a pass's first step
- * when the request did not select again yet or lacks a store that this release registers. Data that matched the person
+ * when the request did not select again yet, lacks a store or starts another round. Data that matched the person
  * after the admission, such as an Outline document or a feedback copy, is then erased too.
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
@@ -72,6 +71,12 @@ final class PersonDataSelectionRebuild {
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
                 if (receipt == null) erased.removeAll(before.unerased());
+                else {
+                    // A later writer can fill a row whose key the selection already holds.
+                    var left = store.left(person).rows();
+                    rows = union(rows, left);
+                    erased.removeAll(left);
+                }
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
                 erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());
@@ -84,55 +89,8 @@ final class PersonDataSelectionRebuild {
         return merged;
     }
 
-    /**
-     * After the last step, in the caller's transaction, after it locked the request: finds the rows that still hold
-     * something of the person, also one that a step erased and a later write filled again. Without one, the request stays
-     * as it is. Otherwise the request keeps them as unerased rows, and their stores lose their receipts, so the next
-     * round erases them. The step that looks for copies loses its receipt too, because a copy can hold what these rows
-     * held.
-     *
-     * @return the number of rows left in each store that has some
-     */
-    static Map<String, Integer> left(
-            PersonDataScopeResolver scopes,
-            PersonDataRegistry registry,
-            ObjectMapper mapper,
-            PersonDataRequest request,
-            PersonScope frozenScope,
-            Map<String, PersonDataSelection> frozen) {
-        var person = widened(scopes, frozenScope);
-        var rows = new TreeMap<String, List<PersonDataSelection.RowKey>>();
-        for (var store : registry.stores()) {
-            var left = store.left(person).rows();
-            if (!left.isEmpty()) rows.put(store.store(), left);
-        }
-        if (rows.isEmpty()) return Map.of();
-        var counts = new TreeMap<String, Integer>();
-        rows.forEach((store, left) -> counts.put(store, left.size()));
-        for (var store : registry.stores())
-            if (store.store().equals(ErasureOrder.COPIES))
-                rows.put(store.store(), store.select(person).rows());
-
-        var merged = new TreeMap<>(frozen);
-        var receipts = new TreeMap<>(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()));
-        for (var store : registry.stores()) {
-            var now = rows.get(store.store());
-            if (now == null) continue;
-            var all = union(Objects.requireNonNull(frozen.get(store.store())).rows(), now);
-            // A live store erases its current matches on every pass and adds them to its receipt.
-            var receipt = store.policy().stable() ? receipts.remove(store.store()) : null;
-            merged.put(
-                    store.store(),
-                    receipt == null
-                            ? new PersonDataSelection(all)
-                            : new PersonDataSelection(all, null, now, receipt.count()));
-        }
-        keep(registry, mapper, request, frozenScope, person, merged, receipts);
-        return counts;
-    }
-
     /** The frozen scope with everything that the person resolves to now, as an erasure selects it. */
-    private static PersonScope widened(PersonDataScopeResolver scopes, PersonScope frozenScope) {
+    static PersonScope widened(PersonDataScopeResolver scopes, PersonScope frozenScope) {
         var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
                 .toList();
         return scopes.forErasure(new PersonScope(

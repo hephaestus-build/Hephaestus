@@ -512,7 +512,8 @@ While the request is in `ERASING` or `FAILED`, history does not show the results
 When the erasure completes, history shows them again without their text.
 
 A request also stops with `STORE_ERASURE_FAILED` if new data of the person keeps arriving.
-After its last store, the erasure looks for rows that hold something of the person again, and erases them in a new round.
+After its last store, the erasure checks each store for rows that still hold data of the person.
+If it finds any, it starts another round. It selects the data again and checks for new copies before it erases the rows.
 It stops after the third round that leaves such rows.
 The server log event `person_data.erasure.failed` then names each store with its number of rows in `person_data.left`.
 
@@ -535,7 +536,7 @@ If that answer is still on its way when the erasure finds the data again, the re
 Some stores can be erased then.
 An upgrade can also make Hephaestus find such a copy after some stores were erased.
 
-If the copy appears while the stores are erased, the request stops after its last store.
+If the next round finds a new copy that you must remove, the request stops before it erases more rows.
 In each case, the request lists the copy.
 
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
@@ -547,7 +548,7 @@ This happens even if you confirmed them before the upgrade.
 
 1. Read the failure code of the request.
 2. For `STORE_ERASURE_FAILED`, correct the failed store, for example the database connection.
-   If the log event has `person_data.left`, there is nothing to correct. Resume starts three new rounds.
+   If the log event has `person_data.left`, there is nothing to correct. Resume lets the erasure try up to three more rounds.
    If the request stops again with the same stores, send the maintainers the value of `person_data.left` and your release.
    The value holds no data of the person.
    For `SELECTION_INCOMPLETE`, there is nothing to correct.

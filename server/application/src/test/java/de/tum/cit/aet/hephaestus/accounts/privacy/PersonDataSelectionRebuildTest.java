@@ -48,6 +48,9 @@ class PersonDataSelectionRebuildTest {
         when(scopes.resolve(1L, List.of()))
                 .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
         var stores = List.of(store("grew"), store("same"));
+        when(stores.getFirst().owner().find(any(DataOwner.Left.class)))
+                .thenReturn(new DataOwner.Selected(selection("b")));
+        when(stores.getLast().owner().find(any(DataOwner.Left.class))).thenReturn(new DataOwner.Selected(selection()));
         when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
         when(registry.counts(any())).thenReturn(Map.of());
@@ -93,54 +96,6 @@ class PersonDataSelectionRebuildTest {
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
         assertThat(scope.identities()).containsExactly(linked, added);
         assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
-    }
-
-    /** A row that is left can be one that its step erased, so the frozen selection does not say whether it is new. */
-    @Test
-    void shouldKeepTheRowsThatAreLeftAsUnerasedAndTakeTheReceiptsOfTheirStoresAndOfTheCopies() {
-        var frozenScope = withResults(new UUID(0, 1));
-        when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
-        var stores = List.of(
-                leaving(store("empty"), selection(), selection("a")),
-                leaving(store("filled"), selection("a", "b"), selection("a", "b")),
-                leaving(store("live", false), selection("c"), selection("c")),
-                leaving(store(ErasureOrder.COPIES), selection(), selection("7")));
-        when(registry.stores()).thenReturn(stores);
-        when(registry.counts(any())).thenReturn(Map.of());
-        var request = new PersonDataRequest();
-        var receipt = new PersonDataStoreReceipt(1, Instant.EPOCH, null);
-        request.setCompletedJson(mapper.writeValueAsString(
-                Map.of("empty", receipt, "filled", receipt, "live", receipt, ErasureOrder.COPIES, receipt)));
-        var frozen = Map.of(
-                "empty",
-                selection("a"),
-                "filled",
-                selection("a"),
-                "live",
-                selection(),
-                ErasureOrder.COPIES,
-                selection("7"));
-
-        var left = PersonDataSelectionRebuild.left(scopes, registry, mapper, request, frozenScope, frozen);
-
-        assertThat(left).containsOnly(Map.entry("filled", 2), Map.entry("live", 1));
-        assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
-                .containsOnlyKeys("empty", "live");
-        Map<String, PersonDataSelection> kept =
-                mapper.readValue(Objects.requireNonNull(request.getSelectionsJson()), new TypeReference<>() {});
-        assertThat(kept)
-                .containsOnly(
-                        Map.entry("empty", selection("a")),
-                        Map.entry("filled", unerased(selection("a", "b"), 1, "a", "b")),
-                        Map.entry("live", selection("c")),
-                        Map.entry(ErasureOrder.COPIES, unerased(selection("7"), 1, "7")));
-    }
-
-    private static PersonDataRegistry.Store leaving(
-            PersonDataRegistry.Store store, PersonDataSelection left, PersonDataSelection selected) {
-        when(store.owner().find(any(DataOwner.Left.class))).thenReturn(new DataOwner.Selected(left));
-        when(store.owner().find(any(DataOwner.Rows.class))).thenReturn(new DataOwner.Selected(selected));
-        return store;
     }
 
     /** A step that ran took the person off the commits, so only the request still knows the results of their change. */

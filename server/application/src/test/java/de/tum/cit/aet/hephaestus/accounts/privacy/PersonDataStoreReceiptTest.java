@@ -82,7 +82,8 @@ class PersonDataStoreReceiptTest {
     void shouldEraseTheWholeSelectionAgainOfAStepThatReappliesOnRetry() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
 
-        assertThat(new Policy(true, true, false, false).stillErases(selection, true))
-                .isEqualTo(selection);
+        var policy = new Policy(true, true, false, false);
+        assertThat(policy.stillErases(selection, true)).isEqualTo(selection);
+        assertThat(policy.stillErases(selection, false)).isEqualTo(selection);
     }
 }

@@ -58,6 +58,11 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
                     (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);
     }
+    /** A late message changes the counts and timestamps even for a person without an account. */
+    @Override
+    public boolean reapplyOnRetry() {
+        return true;
+    }
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
