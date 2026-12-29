@@ -56,7 +56,8 @@ public class SlackChannelConsentService {
      * A resume releases paused reviews in this transaction. Both a first activation and a resume start a history
      * sync after commit, when the sync can read the active channel.
      */
-    public record SlackChannelActivatedEvent(long workspaceId, String slackChannelId, long channelRowId, boolean resumed) {}
+    public record SlackChannelActivatedEvent(
+            long workspaceId, String slackChannelId, long channelRowId, boolean resumed) {}
 
     public SlackChannelConsentService(
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -247,7 +248,8 @@ public class SlackChannelConsentService {
                 channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);
                 monitoredChannelRepository.save(channel);
-                eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), true));
+                eventPublisher.publishEvent(
+                        new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), true));
             }
             case PAUSED -> {
                 channel.setConsentState(ConsentState.PAUSED);

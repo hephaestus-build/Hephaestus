@@ -215,7 +215,8 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
         when(historySyncService.syncChannel(eq(WS), eq(51L), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(1, 1, 0, 12L, 2, false, 0));
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
+        scheduler.onChannelConsentActivated(
+                new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
 
         var stopped = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(historySyncService).syncChannel(eq(WS), eq(51L), stopped.capture());
@@ -233,7 +234,8 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     void channelActivation_withoutAnActiveConnection_touchesSlackNotAtAll() {
         when(connections.findUse(WS)).thenReturn(NO_MESSAGE_USE);
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
+        scheduler.onChannelConsentActivated(
+                new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
 
         verify(historySyncService, never()).syncChannel(anyLong(), anyLong(), any());
     }

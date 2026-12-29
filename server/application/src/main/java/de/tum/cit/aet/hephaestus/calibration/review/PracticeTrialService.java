@@ -222,7 +222,8 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
+    private static TrialOutcomeDTO outcome(
+            ResultCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
         // The web contract requires strings and lists. Only the outcome code can leave the report.
         if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
         return new TrialOutcomeDTO(

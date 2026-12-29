@@ -229,13 +229,15 @@ A composition that is claimed only to withhold calls no model. An AI choice or t
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
 A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
 A composition can use stored results during a provider suspension. It waits during a channel pause.
-The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-A run that composes waits in the same way, and its composition leaves both private destinations open.
+A composition that waits for a temporary refusal leaves both private destinations open.
+
 After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
 An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
 

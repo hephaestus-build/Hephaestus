@@ -286,13 +286,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var current = read(tried, before.id());
         assertThat(current.outcomeRemoved()).isFalse();
         var outcome = Objects.requireNonNull(current.outcome());
-        assertThat(outcome.outcome()).isEqualTo(Objects.requireNonNull(before.outcome()).outcome());
+        assertThat(outcome.outcome())
+                .isEqualTo(Objects.requireNonNull(before.outcome()).outcome());
         assertThat(outcome.summary()).isEmpty();
         assertThat(outcome.explanation()).isEmpty();
         assertThat(outcome.citations()).isEmpty();
         assertThat(outcome.problems()).isEmpty();
         assertThat(outcome.notRead()).isNull();
-        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail()).isFalse();
+        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail())
+                .isFalse();
     }
 
     @Test
@@ -310,8 +312,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?", ws);
         assertThat(read(tried, trial)).isEqualTo(before);
 
-        long connection = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, ws));
+        long connection = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, ws));
         problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, false);
         assertDetailWithheld(tried, before, trials);
         problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, true);
@@ -322,12 +324,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     void shouldWithholdACopiedAuthorsWordsWhileOptOutWaitsForTheFence(
             @Autowired SlackParticipantConsentService consent,
             @Autowired ConversationContextFence fence,
-            @Autowired PracticeTrialService trials) throws Exception {
+            @Autowired PracticeTrialService trials)
+            throws Exception {
         var tried = tried(Kind.THREAD);
         long ws = tried.workspace();
         jdbc.update(
                 "UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?",
-                ws, THREAD_TS);
+                ws,
+                THREAD_TS);
         var trial = start(tried);
         assertTried(trial);
         var before = read(tried, trial);
@@ -349,12 +353,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         try {
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
             var now = Instant.now();
-            assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now)).containsExactly("U2");
+            assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now))
+                    .containsExactly("U2");
             assertThat(hasReport(trial)).isTrue();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
                     .isOne();
             assertDetailWithheld(tried, before, trials);
-            assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1))).isTrue();
+            assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))
+                    .isTrue();
             assertDetailWithheld(tried, before, trials);
         } finally {
             release.countDown();

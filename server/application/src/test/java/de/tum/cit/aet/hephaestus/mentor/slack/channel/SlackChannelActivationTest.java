@@ -39,7 +39,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
     private static final long REQUEST = 42L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
-    private static final SlackChannelActivatedEvent ACTIVATION_KICK = new SlackChannelActivatedEvent(WS, CHANNEL, 11L, false);
+    private static final SlackChannelActivatedEvent ACTIVATION_KICK =
+            new SlackChannelActivatedEvent(WS, CHANNEL, 11L, false);
 
     @Mock
     private SlackMonitoredChannelRepository channels;
