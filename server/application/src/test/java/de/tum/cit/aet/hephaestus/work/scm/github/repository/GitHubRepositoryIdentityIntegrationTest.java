@@ -313,12 +313,14 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         long stored = Objects.requireNonNull(
                 repository(ensureGitHubProvider(), OLD_ID).getId());
         long installation = randomInstallation();
-        publicMonitor("deleted-waiting", installation, NAME);
+        long workspaceId = monitorScope(publicMonitor("deleted-waiting", installation, NAME));
 
         try (var executor = Executors.newSingleThreadExecutor()) {
             var removal = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(stored)));
-            var delivery = CompletableFuture.runAsync(() -> deliver(deletedFor(installation)), executor);
+            var delivery = CompletableFuture.runAsync(
+                    () -> handleIn(workspaceId, handler, deletedFor(installation), observations.databaseTime()),
+                    executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
                 assertThat(jdbc.queryForObject(

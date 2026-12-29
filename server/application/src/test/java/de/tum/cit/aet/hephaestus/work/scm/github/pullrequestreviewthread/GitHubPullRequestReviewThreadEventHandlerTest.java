@@ -60,7 +60,7 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                         new ClassPathResource("github/pull_request_review_thread.unresolved.json").getInputStream(),
                         GitHubPullRequestReviewThreadEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-05T12:14:02Z");
-        when(contextFactory.forWebhookEvent(event))
+        when(contextFactory.forWebhookEvent(any(), eq(event)))
                 .thenReturn(Optional.of(
                         ProcessingContext.forWebhook(1L, new Repository(), "unresolved", IdentityProviderType.GITHUB)));
         doAnswer(invocation -> {
@@ -124,7 +124,7 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
         var pr = new PullRequest();
         pr.setId(5L);
         when(prProcessor.process(eq(event.pullRequest()), any())).thenReturn(pr);
-        when(contextFactory.forWebhookEvent(event)).thenReturn(Optional.of(context));
+        when(contextFactory.forWebhookEvent(any(), eq(event))).thenReturn(Optional.of(context));
         doAnswer(invocation -> {
                     invocation.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
                     return null;

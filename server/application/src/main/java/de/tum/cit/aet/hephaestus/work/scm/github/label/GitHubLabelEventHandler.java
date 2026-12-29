@@ -49,10 +49,10 @@ public class GitHubLabelEventHandler extends WorkEventHandling<GitHubLabelEventD
 
     @Override
     protected void handlePayload(Event delivery, GitHubLabelEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubLabelEventDTO event) {
+    private void handleEvent(Event delivery, GitHubLabelEventDTO event) {
         @Nullable GitHubLabelDTO labelDto = event.label();
 
         if (labelDto == null) {
@@ -66,7 +66,8 @@ public class GitHubLabelEventHandler extends WorkEventHandling<GitHubLabelEventD
                 sanitizeForLog(labelDto.name()),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

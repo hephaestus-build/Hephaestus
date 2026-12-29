@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -108,6 +109,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("integration")
 @DisplayName("GitLab Merge Request Message Handler")
 class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -3095,7 +3099,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                         projectAdmission,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

@@ -4,13 +4,13 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventHandling;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabPushEventHandler extends WorkEventHandling<GitLabPushEventDTO> {
+public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabPushEventHandler.class);
 
@@ -112,7 +112,7 @@ public class GitLabPushEventHandler extends WorkEventHandling<GitLabPushEventDTO
                 safeRef,
                 event.totalCommitsCount());
 
-        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
+        Optional<GitLabEventPreparation.AdmittedRoute> route = GitLabEventPreparation.current();
         if (route.isEmpty()) {
             log.warn("Skipped push event: reason=noAdmittedRoute, projectPath={}", safeProjectPath);
             return;
@@ -124,7 +124,7 @@ public class GitLabPushEventHandler extends WorkEventHandling<GitLabPushEventDTO
 
         // Admission already stored the project as GitLab reports it; the payload's copy of its metadata is not written
         // over that.
-        GitLabEventInterceptor.AdmittedRoute admitted = route.get();
+        GitLabEventPreparation.AdmittedRoute admitted = route.get();
         var preparedPush = transactions.execute(status -> repositoryRepository
                 .findByNameWithOwnerAndProviderId(projectPath, admitted.providerId())
                 .filter(stored -> routeWrites.admitRepository(admitted, stored))

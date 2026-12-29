@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ConnectionWebhooks implements WebhookDeliveryAuthority {
+public class ConnectionWebhooks {
     private final ConnectionWebhookRepository rows;
     private final ConnectionRepository connections;
     private final OwnerScope owners;
@@ -82,14 +82,6 @@ public class ConnectionWebhooks implements WebhookDeliveryAuthority {
         owners.ofWorkspaceJob(workspaceId);
         return rows.findHook(workspaceId, connectionId, registration, hook).stream()
                 .anyMatch(row -> Objects.equals(row.projectId(), projectId));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holds(long workspaceId, long connectionId, Proof proof) {
-        // The registration can be replaced since the receipt. Each disconnect and reconnect changes the lifecycle.
-        return connections.existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
-                connectionId, workspaceId, ConnectionState.ACTIVE, proof.lifecycleGeneration());
     }
 
     /**

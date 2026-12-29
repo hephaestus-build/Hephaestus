@@ -23,6 +23,9 @@ public interface EventHandler {
     sealed interface Answer {
         record Done() implements Answer {}
 
+        /** The inbox acknowledges the event without a mark of activity. */
+        record Skipped() implements Answer {}
+
         /**
          * The content cannot be read, so the inbox keeps the event for a replay.
          *
