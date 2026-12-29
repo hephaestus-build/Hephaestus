@@ -12,7 +12,7 @@ public interface WorkspaceSyncStart {
 
     /**
      * Brings the workspace up to date. It starts nothing without a source, or while the source needs a stored token that
-     * is missing or not readable. A failed sync is logged and not thrown.
+     * is missing or not readable. A job conflict or a temporary failure can propagate so the registry can retry a resume.
      *
      * @param fullSync false for only the work that must not wait for the next sync, such as which repositories the
      *     workspace follows

@@ -181,14 +181,15 @@ The export and the erasure of a person are bound to an account and span workspac
 Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
 
 For `review_step`, the routes of the runner and the reads of a review bind the workspace of the job.
-Four owner functions serve the transactions that span workspaces or keep another binding.
+These owner functions serve the transactions that span workspaces or keep another binding.
 
 - `review_steps_of_jobs` returns only the job and the workspace. The personal data catalog finds these jobs by the receipts of their copies.
 - `erase_review_steps` deletes the steps of the jobs of one workspace.
+- `clear_earlier_result_calls` clears the contents of the private calls in one workspace that read an erased earlier result.
 - `clear_review_steps` deletes the contents of the steps of the jobs of one workspace. The caller selects the jobs, and can name one copy of the work whose contents stay.
 - `expire_review_steps` is the retention pass. It reaches the contents of each job that ended or has final results. In an open job, it waits for the retention time of the step and the expiry of its copy.
 
-The two functions that take a workspace change nothing while another workspace is bound.
+The functions that take a workspace change nothing while another workspace is bound.
 A purge needs no function, because the foreign key deletes the steps with their job.
 
 ## Person-owned tables
@@ -225,10 +226,8 @@ A staff read with `@RequireWorkspaceAdminMembership` answers that admin with 403
 
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
-They read only the monitored repositories that the server can confirm every current member may read on the provider ([ADR 0093](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rule 1).
-The open-work endpoint is the exception.
-It reads the signed-in member's own work in the monitored repositories that the server can confirm that member may read.
-`RepositoryReadAccess` answers both questions, and it is the only home of this rule.
+They read only the monitored repositories that the server can confirm the signed-in reader may read on the provider.
+`RepositoryReadAccess` answers this question, and it is the only home of this rule.
 
 The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
 No publication setting opens member endpoints to non-members.
@@ -312,6 +311,18 @@ The caller loads the facts under its locks, asks, and stores the answer.
 The role of the acting person is one of these facts. `MembershipDecisions` reads it from the database under the workspace lock, not from `WorkspaceContext`.
 A service or a query does not compare a role, a role source or an end itself to decide a wish.
 A write that another transaction can overtake also names the row state that it expects in SQL.
+
+### Invitation links
+
+Row security restricts `workspace_join_link` to the bound workspace.
+To read, replace or revoke a link, `WorkspaceJoinLinks` locks the workspace and checks the current admin role again.
+A signed-in person can follow a link before they have a workspace role.
+The service finds the active workspace by its short name, binds that workspace and checks the token before and after the lock.
+It refuses the invitation if a Git provider controls membership.
+
+`WorkspaceBoundPurge` removes the link in the workspace transaction.
+Account erasure cannot bind a workspace in its person transaction.
+Recovery revokes restored links in a separate transaction for each workspace.
 
 ## May work go on
 

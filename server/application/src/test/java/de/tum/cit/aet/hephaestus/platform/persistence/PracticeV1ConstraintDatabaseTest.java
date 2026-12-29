@@ -16,30 +16,6 @@ class PracticeV1ConstraintDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldKeepTheProducingVersionWhenAnItemReviewReusesItsResultAfterUpgrade(String context) throws Exception {
-        var database = NativePracticeFixture.resultParentAfterUpgrade(context);
-        PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'{}'"));
-        PracticeMigrationFixture.execute(database, """
-            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
-            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,item_kind,'ITEM','native-v2',origin,status,now(),
-              version_kind,audience
-            FROM review WHERE id='00000000-0000-0000-0000-000000978011';
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'scm.pull_request',NULL,'native-v2','REUSED',
-              '00000000-0000-0000-0000-000000978021');
-            """);
-        assertThat(PracticeMigrationFixture.column(database, """
-            SELECT a.state || '|' || a.item_version || '|' || r.item_version || '|' || r.review_id
-            FROM review_item a JOIN result r ON r.id=a.result_id AND r.workspace_id=a.workspace_id
-            WHERE a.review_id='00000000-0000-0000-0000-000000978012'
-            """))
-                .containsExactly("REUSED|native-v2|native-v1|00000000-0000-0000-0000-000000978011");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
     void shouldEnforceCompleteChildrenAndRestoreTheSeverityCacheOnRollback(String context) throws Exception {
         var database = NativePracticeFixture.resultParent(context);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
@@ -47,9 +23,9 @@ class PracticeV1ConstraintDatabaseTest {
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("invalid problem count");
         assertThatThrownBy(() ->
-                        PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "NULL")))
+                        PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'[]'")))
                 .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("ck_result_coverage");
+                .hasMessageContaining("ck_result_facts_type");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, NativePracticeFixture.insertResult("COULD_NOT_DETERMINE", "NULL")))
                 .hasRootCauseInstanceOf(SQLException.class)
@@ -174,8 +150,8 @@ class PracticeV1ConstraintDatabaseTest {
                         database, "SELECT (count(*) > 0)::text FROM result WHERE evidence_version=0"))
                 .containsExactly("true");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
-            INSERT INTO result SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,
-                item_version,person_account_id,outcome,severity,summary,explanation,evidence,example,coverage,
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,severity,summary,explanation,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason) SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,
+                item_version,person_account_id,outcome,severity,summary,explanation,evidence,example,facts,
                 evidence_version,recorded_at,ended_at,end_reason FROM result WHERE evidence_version=0 LIMIT 1
             """))
                 .hasRootCauseInstanceOf(SQLException.class)

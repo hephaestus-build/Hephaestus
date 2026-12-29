@@ -29,8 +29,8 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
  */
 export const PERSONAL_OUTCOMES = "Observations from personal reviews stay private.";
 
-/** What stands for the steps of a personal review: which steps ran can show what the review found. */
-export const PERSONAL_STEPS = "The steps of a personal review stay private.";
+/** Which calls ran can show what a personal review found. */
+export const PERSONAL_CALLS = "The calls of a personal review stay private.";
 
 /**
  * Whether a read carries the review's times as they are. A HIDDEN read carries each time as the start

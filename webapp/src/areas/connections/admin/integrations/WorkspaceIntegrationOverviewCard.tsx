@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
+import { ArrowRightIcon, PaletteIcon } from "lucide-react";
 import type {
 	ConnectionSyncStatus,
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { ConnectionIcon } from "@/components/icons/concept-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
@@ -250,7 +251,7 @@ function OverviewBody({
 		return (
 			<div className="space-y-3">
 				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-					<PlugZapIcon className="size-4" />
+					<ConnectionIcon className="size-4" />
 					Not connected
 				</p>
 				<NextStep entry={entry} detailTo={detailTo} workspaceSlug={workspaceSlug} />

@@ -19,8 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

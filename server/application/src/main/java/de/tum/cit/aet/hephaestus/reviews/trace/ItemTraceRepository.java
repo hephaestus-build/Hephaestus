@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Instant;
 import java.util.Collection;
@@ -29,7 +29,7 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
           AND q.audience IS DISTINCT FROM 'BOARD'
           AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100",
             nativeQuery = true)
-    List<Review> reviewsForItem(long ws, long item, long reader);
+    List<Review> reviewsForItem(long ws, long item);
 
     interface EventRow {
         UUID getId();

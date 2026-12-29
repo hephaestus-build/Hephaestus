@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

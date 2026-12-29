@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
@@ -139,15 +137,15 @@ public class LoginProviderAdminController {
             operationId = "adminCountLoginProviderDependentAccounts")
     public ResponseEntity<LoginProviderDependentAccountsDTO> countDependentAccounts(
             @PathVariable String registrationId) {
-        // Leaves out a count of 1 to 4, as the other small counts of people do.
-        long accounts = dependents.countAccountsWithoutOtherSignIn(registrationId);
-        return ResponseEntity.ok(new LoginProviderDependentAccountsDTO(SmallCounts.count(Math.toIntExact(accounts))));
+        return ResponseEntity.ok(
+                new LoginProviderDependentAccountsDTO(dependents.countAccountsWithoutOtherSignIn(registrationId)));
     }
 
     private static LoginProviderViewDTO toView(LoginProvider p, String callbackBase) {
         return new LoginProviderViewDTO(
                 p.getRegistrationId(),
                 p.getType().name(),
+                IdentityProviderUse.of(p.getType()),
                 p.getDisplayName(),
                 p.getBaseUrl(),
                 p.getScopes(),
@@ -162,15 +160,17 @@ public class LoginProviderAdminController {
     /**
      * The accounts that depend on a login provider.
      *
-     * @param count active accounts with no other sign-in; absent for 1 to 4
+     * @param count active accounts with no other sign-in
      */
     public record LoginProviderDependentAccountsDTO(
-            @Nullable ShownCount count) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long count) {}
 
     /** Admin view of a login provider. The client secret is never included. */
     public record LoginProviderViewDTO(
             @NonNull String registrationId,
             @NonNull String type,
+            @NonNull IdentityProviderUse use,
             @NonNull String displayName,
             @NonNull String baseUrl,
             @NonNull String scopes,

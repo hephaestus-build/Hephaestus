@@ -294,7 +294,7 @@ These are fields, not metric labels.
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
 | `agent.review.preparation_restarted` | A replica finds an interrupted publication and requeues it for a fresh epoch | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `review.id`, `job.id`, `job.attempt` |
-| `agent.run.continued` | The reaper replaces an expired composition run and relinks its review in one transaction | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.next_id` |
+| `agent.run.continued` | A successor continues the work after a run passes its deadline or its lease expires | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.next_id` |
 | `agent.run.deferred` | A claim could not start its run and deferred it. The run waits and keeps its place | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.deferral.reason`, `run.due_seconds` |
 | `agent.run.requeued` | The reaper takes back an expired lease, and the run has retries left | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind` |
 | `agent.run.ended` | The reaper ends a run: its lease expired at its retry limit, or it passed its deadline | The same, and `run.stop_reason` |
@@ -338,12 +338,6 @@ A Pod that is being deleted also shows as `running`, unless its container ended 
 The stop signal of the deletion is not the sandbox's own end.
 `deleted` means that the Pod was gone, or that the claim was gone before the server ended the sandbox.
 A container that the kernel killed and the kubelet started again shows as `oom_killed`, with its restart count.
-
-A practice review can stop with some practices still without a result, for example when a practice reaches its deadline.
-The runtime then keeps the results that it staged and exits with code 78.
-The server logs this end at `INFO` as `partial`, not as an error.
-`sandbox.review.without_result` names each practice without a result by its position and stop code, such as `practice=9 program_stop=deadline`.
-If the attempt staged a practice that no earlier attempt had, the next attempt runs only the open practices and spends no retry.
 
 ## Database logs
 

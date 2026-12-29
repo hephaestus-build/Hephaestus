@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
 import java.time.Instant;
+import java.util.Collection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +25,14 @@ public interface SlackParticipantConsentRepository
 
     boolean existsByWorkspaceIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
             Long workspaceId, String slackUserId, Instant decidedAt);
+
+    /** A later opt-in permits only new messages. It cannot restore an older copy awaiting erasure. */
+    @Query("""
+        SELECT COUNT(c) > 0 FROM SlackParticipantConsent c
+        WHERE c.workspaceId = :workspaceId AND c.slackUserId IN :subjects
+          AND (c.ingestionOptedOut OR c.decidedAt > :requestedAt)
+        """)
+    boolean withholdsCopy(long workspaceId, Collection<String> subjects, Instant requestedAt);
 
     /** Holds the decision even when the person has no consent row yet. */
     @Query(value = """

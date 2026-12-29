@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceActivity;
 import java.time.Instant;
 import java.util.function.BooleanSupplier;

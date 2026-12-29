@@ -278,6 +278,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearPracticeCaseExpectedData,
+	ClearPracticeCaseExpectedErrors,
+	ClearPracticeCaseExpectedResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -335,6 +338,9 @@ import type {
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
+	CreateWorkspaceWithoutSourceData,
+	CreateWorkspaceWithoutSourceErrors,
+	CreateWorkspaceWithoutSourceResponses,
 	DeclineGitHubInstallationData,
 	DeclineGitHubInstallationErrors,
 	DeclineGitHubInstallationResponses,
@@ -545,6 +551,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyReviewCallData,
+	GetMyReviewCallErrors,
+	GetMyReviewCallResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -692,6 +701,9 @@ import type {
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
+	GetReviewCallData,
+	GetReviewCallErrors,
+	GetReviewCallResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -725,9 +737,6 @@ import type {
 	GetReviewSettingsData,
 	GetReviewSettingsErrors,
 	GetReviewSettingsResponses,
-	GetReviewStepData,
-	GetReviewStepErrors,
-	GetReviewStepResponses,
 	GetReviewTabCountsData,
 	GetReviewTabCountsErrors,
 	GetReviewTabCountsResponses,
@@ -757,6 +766,9 @@ import type {
 	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceJoinLinkData,
+	GetWorkspaceJoinLinkErrors,
+	GetWorkspaceJoinLinkResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -776,6 +788,9 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
+	JoinWorkspaceData,
+	JoinWorkspaceErrors,
+	JoinWorkspaceResponses,
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateErrors,
 	KeepMyProductFeedbackPrivateResponses,
@@ -862,12 +877,12 @@ import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
+	ListMyReviewCallsData,
+	ListMyReviewCallsErrors,
+	ListMyReviewCallsResponses,
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
-	ListMyReviewStepsData,
-	ListMyReviewStepsErrors,
-	ListMyReviewStepsResponses,
 	ListOutlineCollectionCandidatesData,
 	ListOutlineCollectionCandidatesErrors,
 	ListOutlineCollectionCandidatesResponses,
@@ -923,6 +938,9 @@ import type {
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
+	ListReviewCallsData,
+	ListReviewCallsErrors,
+	ListReviewCallsResponses,
 	ListReviewedPracticesData,
 	ListReviewedPracticesErrors,
 	ListReviewedPracticesResponses,
@@ -953,9 +971,6 @@ import type {
 	ListReviewsData,
 	ListReviewsErrors,
 	ListReviewsResponses,
-	ListReviewStepsData,
-	ListReviewStepsErrors,
-	ListReviewStepsResponses,
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
@@ -1025,6 +1040,9 @@ import type {
 	PreviewReviewScopeData,
 	PreviewReviewScopeErrors,
 	PreviewReviewScopeResponses,
+	PreviewWorkspaceJoinData,
+	PreviewWorkspaceJoinErrors,
+	PreviewWorkspaceJoinResponses,
 	PublishPracticeVersionsData,
 	PublishPracticeVersionsErrors,
 	PublishPracticeVersionsResponses,
@@ -1118,6 +1136,9 @@ import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
+	ReplaceWorkspaceJoinLinkData,
+	ReplaceWorkspaceJoinLinkErrors,
+	ReplaceWorkspaceJoinLinkResponses,
 	ReplayFailedEventData,
 	ReplayFailedEventErrors,
 	ReplayFailedEventResponses,
@@ -1184,6 +1205,9 @@ import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextErrors,
 	RevokeSlackPersonalContextResponses,
+	RevokeWorkspaceJoinLinkData,
+	RevokeWorkspaceJoinLinkErrors,
+	RevokeWorkspaceJoinLinkResponses,
 	SaveMentoringPlanDraftData,
 	SaveMentoringPlanDraftErrors,
 	SaveMentoringPlanDraftResponses,
@@ -1226,6 +1250,9 @@ import type {
 	SetOwnMilestoneData,
 	SetOwnMilestoneErrors,
 	SetOwnMilestoneResponses,
+	SetPracticeCaseExpectedData,
+	SetPracticeCaseExpectedErrors,
+	SetPracticeCaseExpectedResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -4987,7 +5014,7 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Read the released half-years of Hephaestus in numbers
+ * Read the released half-years of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
@@ -4998,7 +5025,7 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one released half-year of Hephaestus in numbers
+ * Read one released half-year of the Statistics page
  */
 export const getPublicUsagePeriod = <ThrowOnError extends boolean = false>(
 	options: Options<GetPublicUsagePeriodData, ThrowOnError>,
@@ -6168,6 +6195,48 @@ export const reportWebVitals = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const joinWorkspace = <ThrowOnError extends boolean = false>(
+	options: Options<JoinWorkspaceData, ThrowOnError>,
+): RequestResult<JoinWorkspaceResponses, JoinWorkspaceErrors, ThrowOnError> =>
+	(options.client ?? client).post<JoinWorkspaceResponses, JoinWorkspaceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspace-joins/{workspaceSlug}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const previewWorkspaceJoin = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewWorkspaceJoinData, ThrowOnError>,
+): RequestResult<PreviewWorkspaceJoinResponses, PreviewWorkspaceJoinErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewWorkspaceJoinResponses,
+		PreviewWorkspaceJoinErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspace-joins/{workspaceSlug}/preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 /**
  * List all workspaces
  */
@@ -6293,6 +6362,36 @@ export const getProviders = <ThrowOnError extends boolean = false>(
 	(options?.client ?? client).get<GetProvidersResponses, GetProvidersErrors, ThrowOnError>({
 		url: "/workspaces/providers",
 		...options,
+	});
+
+/**
+ * Create a workspace without a Git source
+ */
+export const createWorkspaceWithoutSource = <ThrowOnError extends boolean = false>(
+	options: Options<CreateWorkspaceWithoutSourceData, ThrowOnError>,
+): RequestResult<
+	CreateWorkspaceWithoutSourceResponses,
+	CreateWorkspaceWithoutSourceErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		CreateWorkspaceWithoutSourceResponses,
+		CreateWorkspaceWithoutSourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/providers/without-source",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -8333,6 +8432,63 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const revokeWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<RevokeWorkspaceJoinLinkResponses, RevokeWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RevokeWorkspaceJoinLinkResponses,
+		RevokeWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
+export const getWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<GetWorkspaceJoinLinkResponses, GetWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceJoinLinkResponses,
+		GetWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
+export const replaceWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<ReplaceWorkspaceJoinLinkData, ThrowOnError>,
+): RequestResult<ReplaceWorkspaceJoinLinkResponses, ReplaceWorkspaceJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReplaceWorkspaceJoinLinkResponses,
+		ReplaceWorkspaceJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/join-link",
+		...options,
+	});
+
 /**
  * Leave the workspace
  *
@@ -8646,14 +8802,14 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the steps of a review of your work
+ * List the calls of a review
  *
- * Each try of each step with its state and reason, and no contents. The list has the steps of the practices that your page of this review shows. A step is what the program says about itself. It does not prove that a source was read.
+ * Lists calls with their state and the workflow phases the reader may see.
  */
-export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
-	options: Options<ListMyReviewStepsData, ThrowOnError>,
-): RequestResult<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError>(
+export const listMyReviewCalls = <ThrowOnError extends boolean = false>(
+	options: Options<ListMyReviewCallsData, ThrowOnError>,
+): RequestResult<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMyReviewCallsResponses, ListMyReviewCallsErrors, ThrowOnError>(
 		{
 			security: [
 				{
@@ -8662,10 +8818,28 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 					type: "http",
 				},
 			],
-			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
 			...options,
 		},
 	);
+
+/**
+ * Open a call that wrote your feedback
+ */
+export const getMyReviewCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewCallData, ThrowOnError>,
+): RequestResult<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewCallResponses, GetMyReviewCallErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
 
 /**
  * List workspace notices, with open problems first
@@ -9694,7 +9868,7 @@ export const savePracticeCase = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Delete the saved work and its note
+ * Delete the saved work, its note and its expected answer
  */
 export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeCaseData, ThrowOnError>,
@@ -9713,6 +9887,58 @@ export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
 		...options,
+	});
+
+/**
+ * Clear the expected answer for saved work
+ */
+export const clearPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<ClearPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<
+	ClearPracticeCaseExpectedResponses,
+	ClearPracticeCaseExpectedErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		ClearPracticeCaseExpectedResponses,
+		ClearPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+	});
+
+/**
+ * Set the expected answer for saved work
+ */
+export const setPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<SetPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<SetPracticeCaseExpectedResponses, SetPracticeCaseExpectedErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetPracticeCaseExpectedResponses,
+		SetPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -11034,6 +11260,46 @@ export const getReview = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the calls of a review
+ *
+ * Lists calls with their state and the workflow phases the reader may see.
+ */
+export const listReviewCalls = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewCallsData, ThrowOnError>,
+): RequestResult<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListReviewCallsResponses, ListReviewCallsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
+		...options,
+	});
+
+/**
+ * Open a review call
+ *
+ * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ */
+export const getReviewCall = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewCallData, ThrowOnError>,
+): RequestResult<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewCallResponses, GetReviewCallErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
+		...options,
+	});
+
+/**
  * Cancel a practice review
  */
 export const cancelReview = <ThrowOnError extends boolean = false>(
@@ -11177,46 +11443,6 @@ export const exportReviewSarif = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * List the steps of a review's program
- *
- * Each step with its state and reason, and no contents. A step is what the program says about itself. It does not prove that a source was read. The steps of a personal review stay private: the list is empty and its content state is HIDDEN.
- */
-export const listReviewSteps = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewStepsData, ThrowOnError>,
-): RequestResult<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
-		...options,
-	});
-
-/**
- * Get one step with its contents
- *
- * The contents can quote the reviewed work. They are absent after they were deleted, and while the work may not be read. A personal review has no step to get: the answer is 404.
- */
-export const getReviewStep = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewStepData, ThrowOnError>,
-): RequestResult<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
-		...options,
-	});
-
-/**
  * Follow a review from its event to the comments on the work
  *
  * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
@@ -11262,8 +11488,6 @@ export const getOwnPracticeStandings = <ThrowOnError extends boolean = false>(
 
 /**
  * The reader's figures over one window beside the workspace's middle half
- *
- * A middle half shows when at least 5 developers besides the reader are counted in the window and its ends do not meet.
  */
 export const getPracticeWorkspaceTiles = <ThrowOnError extends boolean = false>(
 	options: Options<GetPracticeWorkspaceTilesData, ThrowOnError>,
@@ -11291,7 +11515,7 @@ export const getPracticeWorkspaceTiles = <ThrowOnError extends boolean = false>(
 /**
  * How the workspace's developers split across practice groups and practices, the reader marked
  *
- * Counts developers, never names them. A split shows all its parts or only its total, and a count of 1 to 4 developers shows as null. The splits count every developer's current standing once and take no window.
+ * Counts developers, never names them. The splits count every developer's current standing once and take no window.
  */
 export const getPracticeWorkspaceOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetPracticeWorkspaceOverviewData, ThrowOnError>,

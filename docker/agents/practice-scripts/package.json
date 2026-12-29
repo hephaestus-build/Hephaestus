@@ -1,20 +1,14 @@
 {
-	"name": "@hephaestus/practice-scripts",
+	"name": "@hephaestus/workflow",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": "./lib/api.ts",
-		"./scm": "./kits/scm/api.ts",
-		"./chat": "./kits/chat/index.ts",
-		"./docs": "./kits/docs/index.ts",
-		"./board": "./kits/board/index.ts"
+		".": "./lib/index.ts",
+		"./review": "./lib/review.ts"
 	},
 	"dependencies": {
 		"jsonc-parser": "3.3.1",
-		"mdast-util-from-markdown": "2.0.3",
-		"mdast-util-gfm-strikethrough": "2.0.0",
-		"micromark-extension-gfm-strikethrough": "2.1.0",
 		"minimatch": "11.0.12",
 		"zod": "4.6.7"
 	},

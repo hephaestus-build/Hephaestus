@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettings;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsRepository;
-import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
 import org.springframework.stereotype.Component;

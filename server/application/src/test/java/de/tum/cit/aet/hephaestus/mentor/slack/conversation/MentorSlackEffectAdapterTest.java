@@ -65,8 +65,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -157,10 +158,10 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private PlatformTransactionManager transactions;
 
     @Mock
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Mock
-    private WorkspaceSummaryQuery workspaces;
+    private Workspaces workspaces;
 
     @Captor
     private ArgumentCaptor<List<LayoutBlock>> blocks;
@@ -432,11 +433,11 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(links.getIfAvailable()).thenReturn(app);
         if (kind == EffectKind.RETENTION_NOTICE) when(app.userSettingsUrl()).thenReturn("");
         else {
-            when(workspaces.findById(7L))
-                    .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", "ASE")));
+            when(workspaces.find(7L))
+                    .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", "ASE", false, WorkspaceFacts.State.ACTIVE)));
             when(app.conversationUrl("ase")).thenReturn("");
         }
-        if (kind == EffectKind.ANSWER) when(linkHosts.forWorkspace(7L)).thenReturn(Set.of());
+        if (kind == EffectKind.ANSWER) when(linkHosts.of(7L)).thenReturn(Set.of());
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
@@ -1408,15 +1409,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     private void webAddress() {
         when(links.getIfAvailable()).thenReturn(app);
-        when(workspaces.findById(7L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", "ASE")));
+        when(workspaces.find(7L))
+                .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", "ASE", false, WorkspaceFacts.State.ACTIVE)));
         when(app.conversationUrl("ase")).thenReturn(OPEN_URL);
     }
 
     private void names(String workspace) {
-        when(linkHosts.forWorkspace(7L)).thenReturn(Set.of("github.com"));
-        when(workspaces.findById(7L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "ase", workspace)));
+        when(linkHosts.of(7L)).thenReturn(Set.of("github.com"));
+        when(workspaces.find(7L))
+                .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", workspace, false, WorkspaceFacts.State.ACTIVE)));
     }
 
     private void delivers() {
@@ -1538,7 +1539,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void suspended() {
-        when(workspaces.findState(7L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(7L, "ase", "SUSPENDED", false)));
+        when(workspaces.find(7L))
+                .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", "Team", false, WorkspaceFacts.State.SUSPENDED)));
     }
 }

@@ -49,7 +49,6 @@ export const COMPLETE_COUNTS: ScanCounts = {
 	files: 3,
 	practiceItemPairs: 6,
 	reviewed: 4,
-	reused: 1,
 	met: 2,
 	notMet: 1,
 	doesNotApply: 1,
@@ -65,7 +64,6 @@ export const RUNNING_COUNTS: ScanCounts = {
 	files: undefined,
 	practiceItemPairs: undefined,
 	reviewed: 2,
-	reused: 0,
 	met: 1,
 	notMet: 1,
 	doesNotApply: 0,
@@ -77,7 +75,6 @@ export const RUNNING_COUNTS: ScanCounts = {
 
 export const EMPTY_COUNTS: ScanCounts = {
 	reviewed: 0,
-	reused: 0,
 	met: 0,
 	notMet: 0,
 	doesNotApply: 0,
@@ -91,10 +88,7 @@ export const EMPTY_COUNTS: ScanCounts = {
 const COMMIT = "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39";
 
 /** A review of a repository as `getReview` answers it, with the counts that its report carries. */
-export type RepositoryReview = ReviewDetail & {
-	counts: ScanCounts;
-	requestedBy: AccountRef | null;
-};
+export type RepositoryReview = ReviewDetail & { counts: ScanCounts };
 
 export function repositoryReview(overrides: Partial<RepositoryReview> = {}): RepositoryReview {
 	return {
@@ -200,7 +194,6 @@ export function reviewReport(
 				files: counts.files,
 				practiceItemPairs: counts.files,
 				reviewed: 2,
-				reused: 1,
 				met: 1,
 				notMet: 1,
 				doesNotApply: 0,
@@ -216,7 +209,6 @@ export function reviewReport(
 					...counts,
 					practiceItemPairs: counts.files,
 					reviewed: 2,
-					reused: 0,
 					met: 1,
 					notMet: 0,
 					doesNotApply: 1,
@@ -239,7 +231,6 @@ export function reviewReport(
 			rawRetentionEndsAt: null,
 			withheldProofPairs: 0,
 			expiredProofPairs: 0,
-			repositoryVisibility: "PUBLIC",
 		},
 		...overrides,
 	};
@@ -273,7 +264,6 @@ export const WITHHELD_NO_PROBLEMS_REPORT = reviewReport(
 		counts: {
 			...COMPLETE_COUNTS,
 			reviewed: 2,
-			reused: 0,
 			met: 2,
 			notMet: 0,
 			doesNotApply: 0,
@@ -345,9 +335,9 @@ export const REPOSITORY_ENTRY: ScanReportItem = {
 	problemCount: 1,
 };
 
-export const REUSED_ENTRY: ScanReportItem = {
+export const MET_ENTRY: ScanReportItem = {
 	...entryBase("server/src/ScanController.java", "error-handling", "902"),
-	status: "REUSED",
+	status: "JUDGED",
 	resultId: "r-2",
 	sourceReviewId: "0b0b0b0b-1111-4222-8333-444455556666",
 	outcome: "MET",
@@ -404,7 +394,7 @@ export const REMOVED_ENTRY: ScanReportItem = {
 
 export const ITEM_ENTRIES: ScanReportItem[] = [
 	JUDGED_ENTRY,
-	REUSED_ENTRY,
+	MET_ENTRY,
 	WITHHELD_ENTRY,
 	NOT_REVIEWED_ENTRY,
 	REMOVED_ENTRY,

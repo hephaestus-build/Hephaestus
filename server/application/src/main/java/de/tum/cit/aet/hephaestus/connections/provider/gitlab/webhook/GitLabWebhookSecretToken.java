@@ -10,7 +10,6 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.connections.provider.RoutingKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

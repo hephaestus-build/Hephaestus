@@ -49,10 +49,10 @@ public class GitHubMilestoneEventHandler extends WorkEventHandling<GitHubMilesto
 
     @Override
     protected void handlePayload(Event delivery, GitHubMilestoneEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event));
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubMilestoneEventDTO event) {
+    private void handleEvent(Event delivery, GitHubMilestoneEventDTO event) {
         @Nullable GitHubMilestoneDTO milestoneDto = event.milestone();
 
         if (milestoneDto == null) {
@@ -66,7 +66,8 @@ public class GitHubMilestoneEventHandler extends WorkEventHandling<GitHubMilesto
                 sanitizeForLog(milestoneDto.title()),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

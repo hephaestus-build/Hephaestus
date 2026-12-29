@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

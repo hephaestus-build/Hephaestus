@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -71,7 +72,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.sql.Timestamp;
@@ -132,7 +132,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitLabRepositoryMonitors repositoryMonitors;
 
     @Autowired
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Autowired
     private ActivityLedgerRepair activityLedgerRepair;
@@ -224,7 +224,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 });
         when(mergeRequests.syncMergeRequests(anyLong(), any(Repository.class), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
-        when(teams.syncTeamsForGroup(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForGroup(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenReturn(new GitLabTeamSyncService.Result(0, true));
         when(groups.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl()))
                 .thenReturn(GitLabSyncResult.completed(List.of(first, second), 1, 0, 0));
@@ -336,7 +336,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesAfterLastRepositoryCheckpoint() {
-        when(teams.syncTeamsForGroup(workspace.getId(), workspace.getAccountLogin()))
+        when(teams.syncTeamsForGroup(workspace.getId(), Objects.requireNonNull(workspace.getAccountLogin())))
                 .thenAnswer(invocation -> {
                     requestCancellation();
                     return new GitLabTeamSyncService.Result(0, true);
@@ -817,7 +817,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 targets,
                 repositoryRepository,
                 mock(GitLabGraphQlClientProvider.class),
-                actorSelector,
+                repositorySources,
                 projects,
                 activityLedgerRepair,
                 projectAdmission,

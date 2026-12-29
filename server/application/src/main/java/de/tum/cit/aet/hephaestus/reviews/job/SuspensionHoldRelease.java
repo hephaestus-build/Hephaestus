@@ -19,7 +19,7 @@ class SuspensionHoldRelease {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void onAccessRestored(ConnectionAccessRestoredEvent event) {
-        // Only the tool of the reviewed code can hold them. Slack or Outline says nothing about its suspension.
+        // Restoring a messaging connection does not resume a paused channel.
         if (event.kind().family() == IntegrationFamily.SCM)
             runs.releaseHolds(event.workspaceId(), AgentRunHold.SOURCE_PAUSED);
     }

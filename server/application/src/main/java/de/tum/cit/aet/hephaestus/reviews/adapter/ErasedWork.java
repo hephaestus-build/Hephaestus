@@ -10,22 +10,28 @@ import org.jspecify.annotations.Nullable;
  *
  * @param kinds the SQL pattern of the items' kinds
  * @param sources the source ids of the items; null for every item of these kinds
- * @param person the account that the review members and results are about; null for every person
+ * @param person the account that the review members and results are about
+ * @param copiedPerson the identity that a trial copied, as JSON. With neither person nor identity, erase all.
  */
 record ErasedWork(
         String kinds,
         @Nullable Collection<Long> sources,
-        @Nullable Long person) {
-    static final ErasedWork CODE = new ErasedWork("scm.%", null, null);
-    static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null);
-    static final ErasedWork THREADS = new ErasedWork("chat.%", null, null);
+        @Nullable Long person,
+        @Nullable String copiedPerson) {
+    static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null);
+    static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null);
+    static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null);
 
     static ErasedWork of(ItemKind kind, Collection<Long> sources) {
-        return new ErasedWork(kind.value(), sources, null);
+        return new ErasedWork(kind.value(), sources, null, null);
     }
 
-    ErasedWork about(long person) {
-        return new ErasedWork(kinds, sources, person);
+    ErasedWork about(@Nullable Long account, @Nullable String copied) {
+        return new ErasedWork(kinds, sources, account, copied);
+    }
+
+    boolean personal() {
+        return person != null || copiedPerson != null;
     }
 
     boolean everySource() {

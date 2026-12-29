@@ -93,7 +93,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         lenient().when(uiLinks.userSettingsUrl()).thenReturn("https://heph.example/settings");
         lenient()
                 .when(workspaces.findById(7L))
-                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(7L, "team", "Team Alpha")));
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary("Team Alpha")));
     }
 
     @Test

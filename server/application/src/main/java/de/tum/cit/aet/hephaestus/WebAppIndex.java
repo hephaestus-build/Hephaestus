@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.Set;
@@ -60,6 +61,7 @@ public class WebAppIndex {
             PublicUsageLink publicUsage,
             PublicApiSettings auth,
             WebAppRelease release,
+            Clock clock,
             @Value("${spring.application.version}") String version,
             @Value("${hephaestus.webapp.url}") String clientUrl,
             @Value("${hephaestus.features.flags.browser-fault-reports:false}") boolean browserFaultReports,
@@ -88,6 +90,7 @@ public class WebAppIndex {
                 auth.csrfCookieName(),
                 release.environment(),
                 release.commit(),
+                clock.instant().toString(),
                 browserFaultReports,
                 pageExperienceMetrics,
                 pageTools,

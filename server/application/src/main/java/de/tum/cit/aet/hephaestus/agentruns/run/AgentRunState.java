@@ -16,7 +16,7 @@ public enum AgentRunState implements Lifecycle<AgentRunState> {
     QUEUED,
     /** One holder drives it under the current {@code lease_epoch} until {@code leased_until}. */
     LEASED,
-    /** Final. A run that must go on gets a new run ({@link AgentRuns#continueAfter}). */
+    /** The run has ended. */
     ENDED;
 
     private static final Map<AgentRunState, Set<AgentRunState>> LEGAL = Map.of(

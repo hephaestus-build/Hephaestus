@@ -46,6 +46,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	ClearPracticeCaseExpectedResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -55,6 +56,7 @@ import type {
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
 	CreateWorkspaceResponse,
+	CreateWorkspaceWithoutSourceResponse,
 	DeadlinePassedCard,
 	DeclineGitHubInstallationResponse,
 	DismissRestoreNoticeResponse,
@@ -84,6 +86,7 @@ import type {
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -114,6 +117,7 @@ import type {
 	GetPublicUsagePeriodResponse,
 	GetPublicUsageResponse,
 	GetRestoreNoticeResponse,
+	GetReviewCallResponse,
 	GetReviewFeedbackResponse,
 	GetReviewLineageResponse,
 	GetReviewOverviewResponse,
@@ -122,10 +126,10 @@ import type {
 	GetReviewReportResponse,
 	GetReviewResponse,
 	GetReviewResultResponse,
-	GetReviewStepResponse,
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	JudgedScanReportItem,
@@ -147,8 +151,8 @@ import type {
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
 	ListMyProductFeedbackResponse,
+	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
-	ListMyReviewStepsResponse,
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
 	ListOwnItemReviewsResponse,
@@ -165,6 +169,7 @@ import type {
 	ListResponse,
 	ListResultMarksResponse,
 	ListReviewBatchesResponse,
+	ListReviewCallsResponse,
 	ListReviewFeedbackChecksResponse,
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
@@ -174,7 +179,6 @@ import type {
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
-	ListReviewStepsResponse,
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
@@ -203,6 +207,7 @@ import type {
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
+	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
 	ReplayInstanceFailedEventResponse,
 	RequestReviewResponse,
@@ -211,7 +216,6 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
-	ReusedScanReportItem,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
 	ScheduleErasureResponse,
@@ -222,6 +226,7 @@ import type {
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
 	SetOwnMilestoneResponse,
+	SetPracticeCaseExpectedResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1439,6 +1444,13 @@ export const createWorkspaceResponseTransformer = async (
 	return data;
 };
 
+export const createWorkspaceWithoutSourceResponseTransformer = async (
+	data: any,
+): Promise<CreateWorkspaceWithoutSourceResponse> => {
+	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getWorkspaceResponseTransformer = async (data: any): Promise<GetWorkspaceResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
 	return data;
@@ -2281,6 +2293,27 @@ export const assignMemberRoleResponseTransformer = async (
 	return data;
 };
 
+const workspaceJoinLinkSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	return data;
+};
+
+export const getWorkspaceJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceJoinLinkResponse> => {
+	data = workspaceJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replaceWorkspaceJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<ReplaceWorkspaceJoinLinkResponse> => {
+	data = workspaceJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getOwnMembershipResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnMembershipResponse> => {
@@ -2354,23 +2387,44 @@ export const listMyReviewsResponseTransformer = async (
 	return data;
 };
 
-const reviewStepSchemaResponseTransformer = (data: any) => {
+const reviewCallSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
-	data.startedAt = new Date(data.startedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
 	return data;
 };
 
-const reviewStepsSchemaResponseTransformer = (data: any) => {
-	data.steps = data.steps.map((item: any) => reviewStepSchemaResponseTransformer(item));
+const reviewCallsSchemaResponseTransformer = (data: any) => {
+	data.calls = data.calls.map((item: any) => reviewCallSchemaResponseTransformer(item));
 	return data;
 };
 
-export const listMyReviewStepsResponseTransformer = async (
+export const listMyReviewCallsResponseTransformer = async (
 	data: any,
-): Promise<ListMyReviewStepsResponse> => {
-	data = reviewStepsSchemaResponseTransformer(data);
+): Promise<ListMyReviewCallsResponse> => {
+	data = reviewCallsSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewCallDetailSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+export const getMyReviewCallResponseTransformer = async (
+	data: any,
+): Promise<GetMyReviewCallResponse> => {
+	data = reviewCallDetailSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2667,8 +2721,16 @@ export const startPracticeTrialResponseTransformer = async (
 	return data;
 };
 
+const expectedAnswerSchemaResponseTransformer = (data: any) => {
+	data.setAt = new Date(data.setAt);
+	return data;
+};
+
 const savedCaseSchemaResponseTransformer = (data: any) => {
 	data.capturedAt = new Date(data.capturedAt);
+	if (data.expected) {
+		data.expected = expectedAnswerSchemaResponseTransformer(data.expected);
+	}
 	data.expiresAt = new Date(data.expiresAt);
 	if (data.noteEditedAt) {
 		data.noteEditedAt = new Date(data.noteEditedAt);
@@ -2691,6 +2753,20 @@ export const listPracticeCasesResponseTransformer = async (
 export const savePracticeCaseResponseTransformer = async (
 	data: any,
 ): Promise<SavePracticeCaseResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<ClearPracticeCaseExpectedResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeCaseExpectedResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
@@ -3498,6 +3574,9 @@ const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
+	if (data.response) {
+		data.response = feedbackResponseSchemaResponseTransformer(data.response);
+	}
 	data.sends = data.sends.map((item: any) => feedbackSendSchemaResponseTransformer(item));
 	return data;
 };
@@ -3801,6 +3880,20 @@ export const getReviewResponseTransformer = async (data: any): Promise<GetReview
 	return data;
 };
 
+export const listReviewCallsResponseTransformer = async (
+	data: any,
+): Promise<ListReviewCallsResponse> => {
+	data = reviewCallsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getReviewCallResponseTransformer = async (
+	data: any,
+): Promise<GetReviewCallResponse> => {
+	data = reviewCallDetailSchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -3851,26 +3944,11 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 	data = ((
 		value:
 			| JudgedScanReportItem
-			| ReusedScanReportItem
 			| WithheldScanReportItem
 			| ListedScanReportItem
 			| NotReviewedScanReportItem,
 	) => {
 		if (value.status === "JUDGED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.recordedAt) {
-					value.recordedAt = new Date(value.recordedAt);
-				}
-			}
-		}
-		if (value.status === "REUSED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -4016,25 +4094,6 @@ export const listReviewReportProblemsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewReportProblemsResponse> => {
 	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listReviewStepsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewStepsResponse> => {
-	data = reviewStepsSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewStepDetailSchemaResponseTransformer = (data: any) => {
-	data.step = reviewStepSchemaResponseTransformer(data.step);
-	return data;
-};
-
-export const getReviewStepResponseTransformer = async (
-	data: any,
-): Promise<GetReviewStepResponse> => {
-	data = reviewStepDetailSchemaResponseTransformer(data);
 	return data;
 };
 

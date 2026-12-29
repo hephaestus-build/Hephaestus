@@ -103,6 +103,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -248,6 +249,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
+                mapper,
                 context.getBean(SlackAnswerDeletions.class),
                 slack,
                 identityResolver,
@@ -385,6 +387,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(events.get(0).eventKey()).isEqualTo(new ProviderEventKey(connectionId, "EvQuestion"));
         assertThat(events.get(0).binding()).isEqualTo(new Binding(workspaceId, connectionId, TEAM));
         assertThat(events.get(0).sourceRef()).isEqualTo("provider-event:" + rowId("EvQuestion"));
+        var receivedAt = jdbc.queryForObject(
+                "SELECT received_at FROM provider_event WHERE workspace_id = ? AND id = ?",
+                (row, index) -> row.getTimestamp(1).toInstant(),
+                workspaceId,
+                rowId("EvQuestion"));
+        assertThat(events.get(0).receivedAt()).isEqualTo(receivedAt);
         assertThat(events.get(3).sourceRef()).isEqualTo("provider-event:" + rowId("EvDelete"));
         // The mentor's questions never reach the queue. Each change does, so the stored conversation is erased too.
         assertThat(state("EvQuestion")).isEqualTo("DONE");
@@ -415,7 +423,11 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldQueueAQuestionUnchangedAndStillTellTheMentorOfItsDeletionOnALegacyRoute() throws Exception {
         when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
         String source = SlackTs.ofInstant(Instant.now());
-        byte[] question = delivery("EvLegacy", message(source));
+        byte[] question = ("\uFEFF  "
+                        + new String(
+                                delivery("EvLegacy", message(source).put("text", "Grüße 👋")), StandardCharsets.UTF_8)
+                        + "\n")
+                .getBytes(StandardCharsets.UTF_8);
         accept(question);
         verify(mentor, never()).admit(any());
         assertThat(state("EvLegacy")).isEqualTo("QUEUED");
@@ -425,6 +437,17 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvLegacyDelete", deletion(source)));
         assertThat(state("EvLegacyDelete")).isEqualTo("QUEUED");
         verify(mentor).admit(any());
+    }
+
+    @Test
+    void shouldRollBackTheReceiptWhenTheMessageCannotBeRead() {
+        var signed = delivery("EvMalformed", message(SlackTs.ofInstant(Instant.now())));
+        var event = new SlackSubjectKeyDeriver().read(mapper.readTree(signed));
+        byte[] malformed = "{".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> receiver.receive(IntegrationKind.SLACK, event, "slack-EvMalformed", malformed))
+                .isInstanceOf(JacksonException.class);
+        assertThat(deliveries("EvMalformed")).isZero();
+        verify(mentor, never()).admit(any());
     }
 
     @Test
@@ -604,11 +627,18 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
         accept(channelDelivery("EvNeverDelete", "CNEVER", deletion(ts)));
 
+        var expected = mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
+                 "channel":"CONCE","deleted_ts":"%s"}}
+                """.formatted(ts));
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvOnceDelete"))))
-                .isEqualTo(mapper.readTree("""
-                        {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
-                         "channel":"CONCE","deleted_ts":"%s"}}
-                        """.formatted(ts)));
+                .isEqualTo(expected);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        byte[].class,
+                        workspaceId,
+                        rowId("EvOnceDelete")))
+                .isEqualTo(mapper.writeValueAsBytes(expected));
         assertThat(deliveries("EvNeverDelete")).isZero();
     }
 
@@ -868,6 +898,11 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         // Neither a row of another producer nor one that the queue still holds is the mentor's receipt.
         insertReceipt(workspaceId, "EvOtherProducer", "DONE", source, false);
         insertReceipt(workspaceId, "EvStillQueued", "QUEUED", source, true);
+        insertReceipt(workspaceId, "EvOtherTool", "DONE", source, true);
+        jdbc.update(
+                "UPDATE provider_event SET provider = 'github' WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                rowId("EvOtherTool"));
 
         accept(withoutAuthor(delivery("EvNotAReceipt", deletion(source))));
 

@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -34,9 +34,9 @@ public final class SlackPostTestSupport {
                         context.getBean(ConversationSlackReplies.class),
                         context.getBean(ConversationSlackMessages.class),
                         context.getBean(ConversationTurnCompletion.class),
-                        context.getBean(ModelLinkHosts.class),
+                        context.getBean(LinkHosts.class),
                         context.getBean(ObjectMapper.class),
-                        context.getBean(WorkspaceSummaryQuery.class),
+                        context.getBean(Workspaces.class),
                         EgressGuards.open(),
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),

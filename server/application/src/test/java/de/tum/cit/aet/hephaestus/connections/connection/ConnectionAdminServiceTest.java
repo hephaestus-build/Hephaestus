@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -24,7 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
+import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import java.util.EnumSet;
@@ -55,7 +54,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
-    private WorkspaceAdmins admins;
+    private MemberLocks memberLocks;
 
     @Mock
     private EntityManager entityManager;
@@ -93,7 +92,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 connectionRepository,
                 connectionLifecycle,
                 workspaces,
-                admins,
+                memberLocks,
                 tools,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
                 adoption,
@@ -103,6 +102,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 dataSweeper,
                 endingTokens);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        lenient().when(memberLocks.holdAdmin(17L, 42L)).thenReturn(true);
         lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
     }
 
@@ -116,12 +116,12 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
             call.<Consumer<Connection>>getArgument(3).accept(connection);
             return true;
         });
-        var lostRole = new AccessForbiddenException("no longer an admin");
-        doThrow(lostRole).when(admins).require(42L, 9L);
+        when(memberLocks.holdAdmin(42L, 9L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.disconnect(
                         connection, 9L, ConnectionLifecycle.Cause.credentialReplaced(7L, 9L), null, null))
-                .isSameAs(lostRole);
+                .isInstanceOf(AccessForbiddenException.class);
+        verify(memberLocks).holdAdmin(42L, 9L);
         verifyNoInteractions(dataSweeper);
     }
 
@@ -241,12 +241,12 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(namespaces, workspaces, admins, adoption, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, memberLocks, adoption, connectionRepository, entityManager);
         // The copy fence comes before the workspace row (ProviderSyncLocks).
         order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
         // The role is asked under the workspace row, which each role change locks first.
-        order.verify(admins).require(17L, 42L);
+        order.verify(memberLocks).holdAdmin(17L, 42L);
         order.verify(adoption).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
         order.verify(entityManager).refresh(previous);

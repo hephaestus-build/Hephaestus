@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefus
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -94,24 +93,23 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
-import de.tum.cit.aet.hephaestus.testconfig.NodeScript;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -121,7 +119,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -130,7 +128,6 @@ import io.micrometer.tracing.Tracer;
 import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -142,6 +139,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -156,7 +154,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -174,7 +171,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
@@ -291,10 +287,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private PracticeVersionService versions;
 
-    @Autowired
-    private PracticeReviewProperties reviewLimits;
-
     private final List<Practice> practices = new ArrayList<>();
+    private final Map<UUID, PracticeSession> agentCalls = new ConcurrentHashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -1174,17 +1168,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource({"GET,''", "GET,/workspace", "GET,/frames", "POST,/result"})
-    void shouldAuthorizeRuntimeRoutesOnlyForThePersistedWorkerAndAttempt(String method, String suffix)
-            throws Exception {
+    @Test
+    void shouldRejectTheModelCredentialWhenTheLeaseExpiresOrMoves() throws Exception {
         ReviewJob job = runningJob(true);
         String token = tokenFor(job);
-        String path = "/internal/llm/runtime/" + job.getId() + suffix;
+        String method = "POST";
+        String path = "/internal/llm/chat/completions";
         assertThat(authenticate(method, path, token).status()).isEqualTo(200);
-        assertThat(authenticate(method, "/internal/llm/runtime/" + UUID.randomUUID() + suffix, token)
-                        .status())
-                .isEqualTo(401);
 
         RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
         assertThat(authenticate(method, path, token).status()).isEqualTo(409);
@@ -1197,9 +1187,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(
             strings = {
                 "/internal/llm/chat/completions",
-                "/internal/llm/practice-script/decision/decisions",
-                "/internal/llm/admit-results",
-                "/internal/llm/stage-result"
+                "/internal/llm/responses",
+                "/internal/llm/v1/messages",
+                "/internal/llm/admit-results"
             })
     void shouldAuthenticateTheJobsOneTokenWhenItCallsAnyModelRouteOrAdmission(String path) throws Exception {
         ReviewJob job = reviewJob("https://models.example.com/v1");
@@ -1595,11 +1585,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var body = objectMapper.createObjectNode().put("model", "caller-model").put("stream", true);
         body.putArray("messages").addObject().put("role", "user").put("content", "Review.");
         AtomicReference<@Nullable ResponseEntity<?>> ownAnswer = new AtomicReference<>();
+        var headers = agentHeaders(job);
         filter.doFilter(
                 request,
                 response,
-                (ignoredRequest, ignoredResponse) -> ownAnswer.set(
-                        service.proxy(request, response, new HttpHeaders(), objectMapper.writeValueAsBytes(body))));
+                (ignoredRequest, ignoredResponse) ->
+                        ownAnswer.set(service.proxy(request, response, headers, objectMapper.writeValueAsBytes(body))));
         return new Call(callPools.findById(poolId).orElseThrow(), ownAnswer.get());
     }
 
@@ -1718,6 +1709,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.start();
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
+            var headers = agentHeaders(job);
             long person = reviewedPerson(job);
             for (String leftAt : List.of("now()", "NULL"))
                 jdbc.update(
@@ -1735,7 +1727,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             filter.doFilter(
                     request,
                     response,
-                    (filtered, ignored) -> served.set(service.proxy(request, response, new HttpHeaders(), body)));
+                    (filtered, ignored) -> served.set(service.proxy(request, response, headers, body)));
 
             var refused = Objects.requireNonNull(served.get());
             assertThat(refused.getStatusCode().value()).isEqualTo(409);
@@ -1758,26 +1750,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @Test
-    void shouldRecordThePracticeThatTheSandboxNamesOnlyWhenTheJobMeasuresIt() throws Exception {
-        try (MockWebServer upstream = new MockWebServer()) {
-            upstream.start();
-            ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            long assigned = job.getInput().assignments().getFirst().practiceId();
-            var named = List.of(
-                    Long.toString(assigned), Long.toString(assigned + 998), "abc", "0", "-1", "99999999999999999999");
-            named.forEach(_ -> upstream.enqueue(json("{\"choices\":[]}")));
-
-            for (String practice : named)
-                assertThat(callChat(proxyService(), job, practiceHeader(practice)))
-                        .isEqualTo(200);
-
-            assertThat(jdbc.queryForList(
-                            "SELECT practice_id FROM llm_usage_event WHERE source_id = ?", Long.class, job.getId()))
-                    .containsExactlyInAnyOrder(assigned, null, null, null, null, null);
-        }
-    }
-
     private static List<Long> practiceIds(ReviewJob job) {
         return job.getInput().assignments().stream()
                 .map(ReviewAssignmentId::practiceId)
@@ -1785,19 +1757,18 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .toList();
     }
 
-    /** The open step of the first practice, in one run for both practices or in a run of its own. */
-    private PracticeSession session(ReviewJob job, boolean together) {
+    private PracticeSession session(ReviewJob job) {
         var ids = practiceIds(job);
-        var runs = together
-                ? List.of(new WorkflowInvocation(10, ids))
-                : List.of(
-                        new WorkflowInvocation(10, List.of(ids.getFirst())),
-                        new WorkflowInvocation(20, List.of(ids.getLast())));
-        return new PracticeSession(ReviewStepFixtures.agents(job, runs).getFirst(), ids.getFirst());
+        return new PracticeSession(ReviewStepFixtures.agents(job, ids).getFirst(), null);
+    }
+
+    /** The one open agent call that a job's plain model calls name. */
+    private HttpHeaders agentHeaders(ReviewJob job) {
+        return stepHeaders(agentCalls.computeIfAbsent(job.getId(), _ -> session(job)));
     }
 
     private static HttpHeaders stepHeaders(PracticeSession session) {
-        var headers = practiceHeader(Long.toString(session.practiceId()));
+        var headers = new HttpHeaders();
         headers.set(
                 ProxyCallLedger.STEP_HEADER,
                 Objects.requireNonNull(session.stepId()).toString());
@@ -1805,82 +1776,11 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldLetTheRunnerContinueWithTheSecondPracticeAfterTwoRefusals(@TempDir Path directory) throws Exception {
-        try (var upstream = new MockWebServer();
-                var gateway = new MockWebServer()) {
-            upstream.start();
-            var job = reviewJob(upstream.url("/v1").toString());
-            var ids = practiceIds(job);
-            var steps = ReviewStepFixtures.agents(
-                    job,
-                    List.of(
-                            new WorkflowInvocation(10, List.of(ids.getFirst())),
-                            new WorkflowInvocation(20, List.of(ids.getLast()))));
-            // One answer spends the responding practice's input allowance.
-            var answer = new MockResponse.Builder()
-                    .addHeader("Content-Type", "text/event-stream")
-                    .body(
-                            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Ready\"},\"finish_reason\":\"stop\"}]}\n\n"
-                                    + "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1000000,\"completion_tokens\":1,\"total_tokens\":1000001}}\n\n"
-                                    + "data: [DONE]\n\n")
-                    .build();
-            upstream.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    return answer;
-                }
-            });
-            var service = proxyService();
-            var failure = new AtomicReference<Exception>();
-            gateway.setDispatcher(new Dispatcher() {
-                @Override
-                public MockResponse dispatch(RecordedRequest request) {
-                    try {
-                        var headers = new HttpHeaders();
-                        request.getHeaders().toMultimap().forEach(headers::addAll);
-                        var reply = chatResponse(
-                                service,
-                                job,
-                                Objects.requireNonNull(request.getBody()).utf8(),
-                                headers);
-                        var result = new MockResponse.Builder()
-                                .code(reply.getStatusCode().value());
-                        var rule = reply.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER);
-                        if (rule != null) result.addHeader(LlmProxyService.REFUSAL_HEADER, rule);
-                        else result.addHeader("Content-Type", "text/event-stream");
-                        return result.body(Objects.toString(reply.getBody(), ""))
-                                .build();
-                    } catch (Exception error) {
-                        failure.set(error);
-                        return new MockResponse.Builder().code(500).build();
-                    }
-                }
-            });
-            gateway.start();
-            var ended = NodeScript.run(
-                    Path.of("src/test/resources/agent/review-call-client.ts"), new byte[0],
-                    directory.toString(), gateway.url("/internal/llm").toString(),
-                    ids.getFirst().toString(), steps.getFirst().toString(),
-                    ids.getLast().toString(), steps.getLast().toString());
-            assertThat(failure.get()).isNull();
-            assertThat(ended.exitCode()).as(ended::errors).isZero();
-            assertThat(gateway.getRequestCount()).isEqualTo(4);
-            assertThat(upstream.getRequestCount()).isEqualTo(2);
-            assertThat(jdbc.queryForList(
-                            "SELECT review_step_id FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND total_calls > 0 ORDER BY practice_id",
-                            UUID.class,
-                            workspace.getId(),
-                            job.getId()))
-                    .containsExactlyElementsOf(steps);
-        }
-    }
-
-    @Test
-    void shouldPayOnceForACallAndCountItForItsPractice() throws Exception {
+    void shouldPayOnceForAJournalCall() throws Exception {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.start();
             var job = reviewJob(upstream.url("/v1").toString());
-            var session = session(job, true);
+            var session = session(job);
             var headers = stepHeaders(session);
             upstream.enqueue(json(ONE_DOLLAR_ANSWER));
             var service = proxyService();
@@ -1889,12 +1789,11 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(callChat(service, job, headers)).isEqualTo(200);
             var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
             assertThat(sent.getHeaders().get(ProxyCallLedger.STEP_HEADER)).isNull();
-            assertThat(sent.getHeaders().get(ProxyCallLedger.PRACTICE_HEADER)).isNull();
             assertThat(jdbc.queryForMap("""
                 SELECT review_step_id, practice_id, total_calls FROM llm_usage_event WHERE workspace_id=? AND source_id=?
                 """, workspace.getId(), job.getId()))
                     .containsEntry("review_step_id", session.stepId())
-                    .containsEntry("practice_id", session.practiceId())
+                    .containsEntry("practice_id", null)
                     .containsEntry("total_calls", 1);
             assertThat(usageEvents
                             .reviewSpend(workspace.getId(), job.getReviewId())
@@ -1912,32 +1811,23 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .getInstanceConfirmedUsd())
                     .isEqualByComparingTo("1");
             assertThat((BigDecimal) instanceBalance().get("confirmed_usd")).isEqualByComparingTo("1");
-            // The measured input of the first call spent the room of the practice.
-            assertRefusal(service, job, headers, ProxyRefusal.PRACTICE_BUDGET);
             assertThat(calls(job)).hasSize(1);
             assertThat(upstream.getRequestCount()).isOne();
         }
     }
 
     @Test
-    void shouldHoldOnlyTheLastCallOfAPracticeWithRoomForOne() throws Exception {
+    void shouldReserveTheLastModelCallOfAnAgentOnlyOnce() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
-        // Calls without a step count too.
-        int previous = ReviewCallFixtures.WORK_MARGIN * reviewLimits.practiceModelCalls() - 1;
+        var session = session(job);
+        int previous = 39;
         jdbc.update(
                 """
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,
-                model_kind,practice_id,started_at,occurred_at,pricing_state,cost_usd)
+                model_kind,review_step_id,started_at,occurred_at,pricing_state,cost_usd)
             SELECT gen_random_uuid(),?,'PRACTICE_REVIEW','REVIEW_JOB',?,?,?,'CHAT',?,now(),now(),'PRICED',0
             FROM generate_series(1,?)
-            """,
-                workspace.getId(),
-                job.getId(),
-                job.getAttempt(),
-                job.getReviewId(),
-                session.practiceId(),
-                previous);
+            """, workspace.getId(), job.getId(), job.getAttempt(), job.getReviewId(), session.stepId(), previous);
         var route = routingOf(authenticate(tokenFor(job)));
         var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
         var bound = new ProxyCallLedger.Bound(100, 100L);
@@ -1952,7 +1842,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     }
                 }));
         assertThat(race.secondWaited()).isTrue();
-        assertThat(race.second()).isEqualTo("PRACTICE_BUDGET");
+        assertThat(race.second()).isEqualTo("AGENT_LIMIT");
         assertThat(calls(job)).hasSize(previous + 1);
         assertThat(usageEvents.reviewSpend(workspace.getId(), job.getReviewId()).cost())
                 .isEqualByComparingTo("0.000200");
@@ -1971,7 +1861,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMakeTheStepFinishWaitForTheCallToOpen() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
+        var session = session(job);
         var step = Objects.requireNonNull(session.stepId());
         var route = routingOf(authenticate(tokenFor(job)));
         var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
@@ -1987,37 +1877,44 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStopAtTheOutputLimitAloneAfterAllowingTheGatewayMargin() throws Exception {
+    void shouldAllowFortyAnswersAfterThreeProviderFailuresAndKeepAllCharges() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
+        var session = session(job);
         var route = routingOf(authenticate(tokenFor(job)));
         var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
-        int output = reviewLimits.practiceOutputTokens();
-        var bound = new ProxyCallLedger.Bound(100, (long) output);
-        var usage = new LlmUsageRecorder.CallUsage(0, output, 0, 0, 0, 0);
-        for (int i = 0; i < ReviewCallFixtures.WORK_MARGIN; i++) {
+        var bound = new ProxyCallLedger.Bound(100, 100L);
+        var usage = new LlmUsageRecorder.CallUsage(40, 10, 0, 0, 0, 0);
+        for (int i = 0; i < 3; i++) {
+            var call = ledger.open(route, bound, "chat-upstream", session);
+            ledger.complete(route, call, usage, new ModelCallFailure("upstream_status", 502));
+        }
+        for (int i = 0; i < 40; i++) {
             var call = ledger.open(route, bound, "chat-upstream", session);
             ledger.complete(route, call, usage, null);
         }
         assertThatThrownBy(() -> ledger.open(route, bound, "chat-upstream", session))
                 .isInstanceOfSatisfying(
                         ProxyCallLedger.BudgetHeld.class,
-                        held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.PRACTICE_BUDGET));
+                        held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.AGENT_LIMIT));
+        assertThat(calls(job)).hasSize(43);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM llm_usage_event WHERE source_id=? AND total_calls=1 AND cost_usd>0",
+                                Long.class,
+                                job.getId()))
+                .isEqualTo(43L);
     }
 
     @Test
-    void shouldAllowTwoOpenCallsButKeepThePracticeOfTheStep() throws Exception {
+    void shouldAllowTwoOpenCallsForOneAgent() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
+        var session = session(job);
         var route = routingOf(authenticate(tokenFor(job)));
         var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
         var bound = new ProxyCallLedger.Bound(100, 100L);
         var first = ledger.open(route, bound, "chat-upstream", session);
         var second = ledger.open(route, bound, "chat-upstream", session);
         assertThat(second).isNotEqualTo(first);
-        var changed = new PracticeSession(session.stepId(), practiceIds(job).getLast());
-        assertThatThrownBy(() -> ledger.open(route, bound, "chat-upstream", changed))
-                .isInstanceOf(StepRefused.class);
         assertThat(calls(job)).hasSize(2);
         ledger.complete(route, first, LlmUsageRecorder.CallUsage.NONE, null);
         ledger.complete(route, second, LlmUsageRecorder.CallUsage.NONE, null);
@@ -2026,7 +1923,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSpendARetryWhenTheGatewayRefusesAStepAfterAProviderOutage() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
+        var session = session(job);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var usage = beans.getBean(RunModelUsage.class);
         ledger(new ProxyBudgetGate(liveBudgetService), CallOwnerFixtures.owners(beans))
@@ -2072,7 +1969,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .toSeconds(),
                 fence.workspaceId(),
                 job.getId());
-        SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
         var waiting = jobRepository.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isOne();
@@ -2080,49 +1977,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldOpenACallWithoutAStepForThePracticeOutsideTheWorkflow() throws Exception {
+    void shouldRefuseCallsOutsideTheOpenStepOfTheCurrentAttempt() throws Exception {
         var job = reviewJob("http://127.0.0.1:9/v1");
-        var ids = practiceIds(job);
-        ReviewStepFixtures.agents(job, List.of(new WorkflowInvocation(10, List.of(ids.getFirst()))));
-        var route = routingOf(authenticate(tokenFor(job)));
-        var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
-        var session = ProxyCallLedger.namedSession(practiceHeader(ids.getLast().toString()));
-        var call = ledger.open(route, new ProxyCallLedger.Bound(100, 100L), "chat-upstream", session);
-        ledger.complete(route, call, LlmUsageRecorder.CallUsage.NONE, null);
-        assertThat(jdbc.queryForMap(
-                        "SELECT practice_id, review_step_id FROM llm_usage_event WHERE workspace_id=? AND id=?",
-                        workspace.getId(),
-                        call))
-                .containsEntry("practice_id", ids.getLast())
-                .containsEntry("review_step_id", null);
-    }
-
-    @Test
-    void shouldRefuseAPracticeOfAnotherWorkflowInvocation() throws Exception {
-        var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = new PracticeSession(
-                session(job, false).stepId(), practiceIds(job).getLast());
-        assertRefusal(proxyService(), job, stepHeaders(session), ProxyRefusal.STEP_REFUSED);
-        assertThat(calls(job)).isEmpty();
-        assertThat(usageEvents.aggregateByJobType(
-                        workspace.getId(),
-                        Instant.now().minusSeconds(120),
-                        Instant.now().plusSeconds(120)))
-                .singleElement()
-                .satisfies(report -> {
-                    assertThat(report.getEvents()).isZero();
-                    assertThat(report.getTotalCalls()).isZero();
-                });
-    }
-
-    @Test
-    void shouldRefuseCallsOutsideTheOpenStepAndItsAssignments() throws Exception {
-        var job = reviewJob("http://127.0.0.1:9/v1");
-        var session = session(job, true);
+        var session = session(job);
         var service = proxyService();
         var headers = stepHeaders(session);
         var another = reviewJob("http://127.0.0.1:9/v1");
-        var otherStep = session(another, true);
+        var otherStep = session(another);
         assertRefusal(service, another, headers, ProxyRefusal.STEP_REFUSED);
         // The job no longer holds the copy that the step opened on.
         jdbc.update(
@@ -2130,62 +1991,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 another.getId());
         assertRefusal(service, another, stepHeaders(otherStep), ProxyRefusal.STEP_REFUSED);
-        assertRefusal(service, job, practiceHeader(Long.toString(session.practiceId())), ProxyRefusal.STEP_REFUSED);
-        var unknown = stepHeaders(session);
-        unknown.set(
-                ProxyCallLedger.PRACTICE_HEADER, Long.toString(practiceIds(job).getLast() + 1));
-        assertRefusal(service, job, unknown, ProxyRefusal.STEP_REFUSED);
+        assertRefusal(service, job, new HttpHeaders(), ProxyRefusal.STEP_REFUSED);
         ReviewStepFixtures.changeEpoch(job, 1);
         assertRefusal(service, job, headers, ProxyRefusal.STEP_REFUSED);
         ReviewStepFixtures.changeEpoch(job, -1);
-        // The invocation serves both practices, but the job has only the other one to check.
-        var input = job.getInput();
-        job.setInput(new ReviewJobInput(
-                input.itemId(),
-                input.assignments().stream()
-                        .filter(id -> id.practiceId() != session.practiceId())
-                        .toList()));
-        jobRepository.saveAndFlush(job);
-        assertRefusal(service, job, headers, ProxyRefusal.STEP_REFUSED);
-        job.setInput(input);
-        jobRepository.saveAndFlush(job);
         ReviewStepFixtures.closeAgent(job);
         assertRefusal(service, job, headers, ProxyRefusal.STEP_REFUSED);
         assertThat(calls(job)).isEmpty();
         assertThat(calls(another)).isEmpty();
-    }
-
-    @Test
-    void shouldRankACallsPracticeByItsPlaceInItsJobsStartOrder() {
-        ReviewJob job = reviewJob("http://127.0.0.1:9/v1");
-        UUID review = job.getReviewId();
-        job.setInput(new ReviewJobInput(
-                1, List.of(new ReviewAssignmentId(review, 7, 1), new ReviewAssignmentId(review, 3, 1))));
-        jobRepository.saveAndFlush(job);
-        var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
-        var routing = new ProxyRouting(
-                "job",
-                "openai-completions",
-                "http://127.0.0.1:9/v1",
-                null,
-                null,
-                null,
-                job.getWorkspaceId(),
-                new ProxyRouting.BilledAttempt(
-                        UsageSourceType.REVIEW_JOB, job.getId(), job.getAttempt(), null, job.getWorkspaceId()),
-                Instant.now().plusSeconds(60),
-                null);
-
-        assertThat(ledger.sessionRank(routing, 7L)).isZero();
-        assertThat(ledger.sessionRank(routing, 3L)).isEqualTo(1);
-        assertThat(ledger.sessionRank(routing, 5L)).isNull();
-        assertThat(ledger.sessionRank(routing, null)).isNull();
-    }
-
-    private static HttpHeaders practiceHeader(String practiceId) {
-        var headers = new HttpHeaders();
-        headers.add("X-Agent-Practice", practiceId);
-        return headers;
     }
 
     private static final Pattern CAPTURE_COLUMN = Pattern.compile("\\bcapture\\b");
@@ -2242,11 +2055,11 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The breaker is open, so no call leaves. The end of the attempt reads the pause from the ledger, also when paused
-     * calls alone reached the attempt's call limit and the limit refused the last call.
+     * The breaker is open, so no call leaves. Paused calls never meet the limit of model calls of an agent, and the end of
+     * the attempt reads the pause from the ledger.
      */
     @Test
-    void shouldSpendNoRetryWhenPausedCallsAloneReachTheCallLimitOfAReview() throws Exception {
+    void shouldSpendNoRetryWhenAnAgentOnlyMetThePause() throws Exception {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.start();
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
@@ -2258,15 +2071,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .failed(new IllegalStateException("The provider is down"));
             ProxyRequestPolicy policy = mock(ProxyRequestPolicy.class);
             when(policy.refusal(any())).thenReturn(null);
-            var limits = ReviewCallFixtures.limits(
-                    jobRepository,
-                    agentRuns,
-                    reviewSnapshots,
-                    mock(ScanBudget.class),
-                    new GatewayLimits(10_000, 120, 1000),
-                    new PracticeReviewProperties(5, null, 1, 48_000, 342_000, Duration.ofMinutes(10)),
-                    beans.getBean(RunModelUsage.class),
-                    new AtomicReference<>());
             var service = proxyService(
                     guardedClient(),
                     liveBudgetService,
@@ -2275,31 +2079,33 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
                             health,
-                            new AttemptCallGuard(CallOwnerFixtures.owners(beans, limits), objectMapper)),
+                            new AttemptCallGuard(
+                                    CallOwnerFixtures.owners(
+                                            beans,
+                                            ReviewCallFixtures.limits(
+                                                    jobRepository,
+                                                    agentRuns,
+                                                    reviewSnapshots,
+                                                    beans.getBean(ScanBudget.class),
+                                                    beans.getBean(GatewayLimits.class),
+                                                    beans.getBean(RunModelUsage.class),
+                                                    new AtomicReference<>())),
+                                    objectMapper)),
                     mock(MentorCallSources.class),
                     mock(MentorDispatchFence.class));
             var fence = RuntimeJobTestData.fence(jdbc, job);
 
-            int paused = 0;
-            ResponseStatusException refused = null;
-            while (refused == null && paused < 100) {
-                try {
-                    assertThat(callChat(service, job)).isEqualTo(503);
-                    paused++;
-                } catch (ResponseStatusException limit) {
-                    refused = limit;
-                }
-            }
+            int paused = ReviewCallLimits.STANDARD.modelCallsOfAgent() + 1;
+            for (int call = 0; call < paused; call++)
+                assertThat(callChat(service, job)).isEqualTo(503);
 
-            assertThat(refused).isNotNull();
-            assertThat(refused.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
             assertThat(upstream.getRequestCount()).isZero();
-            assertThat(calls(job)).hasSize(paused).isNotEmpty().allSatisfy(call -> {
+            assertThat(calls(job)).hasSize(paused).allSatisfy(call -> {
                 assertThat(call.state()).isEqualTo("ENDED");
                 assertThat(call.unreported()).isZero();
             });
 
-            SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+            SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
 
             var waiting = jobRepository.findById(job.getId()).orElseThrow();
             assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -2328,7 +2134,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var before = instanceBalance();
 
         ledger(new ProxyBudgetGate(liveBudgetService), CallOwnerFixtures.owners(beans))
-                .recordPaused(routingOf(authenticate(tokenFor(job))), "catalog-model", null);
+                .recordPaused(routingOf(authenticate(tokenFor(job))), "catalog-model", session(job));
 
         assertThat(jdbc.queryForMap(
                         "SELECT call_state, cost_usd, unreported_calls, call_failure ->> 'kind' AS failure"
@@ -2354,13 +2160,16 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
         var current = new AtomicReference<ReviewJob>();
         var routing = new AtomicReference<ProxyRouting>();
+        var agent = new AtomicReference<PracticeSession>();
         meetings.meetInBothOrders(
                 () -> {
                     current.set(reviewJob("http://127.0.0.1:9/v1"));
                     routing.set(routingOf(current.get()));
+                    agent.set(session(current.get()));
                 },
                 Tx.stopping(
-                        () -> ledger.open(routing.get(), new ProxyCallLedger.Bound(10, 10L), "chat-upstream", null),
+                        () -> ledger.open(
+                                routing.get(), new ProxyCallLedger.Bound(10, 10L), "chat-upstream", agent.get()),
                         "SELECT 1 FROM agent_run"),
                 Tx.stopping(
                         () -> transactionTemplate.execute(status -> {
@@ -2408,7 +2217,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private int callChat(LlmProxyService service, ReviewJob job, String json) throws Exception {
-        return callChat(service, job, json, new HttpHeaders());
+        return callChat(service, job, json, agentHeaders(job));
     }
 
     private void assertRefusal(LlmProxyService service, ReviewJob job, HttpHeaders headers, ProxyRefusal expected)
@@ -2515,32 +2324,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
             }
             assertThat(upstream.getRequestCount()).isBetween(capUsd, capUsd + attempts);
-        }
-    }
-
-    @Test
-    void shouldQueueACallAtThePlaceOfThePracticeItsSessionNames() throws Exception {
-        try (MockWebServer upstream = new MockWebServer()) {
-            upstream.start();
-            upstream.enqueue(json("{\"choices\":[]}"));
-            ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            long second = job.getInput().assignments().getLast().practiceId();
-            var capacity = LlmCallPermitsTestFixtures.admitting();
-            var queued = new AtomicReference<LlmCallPermits.@Nullable Caller>();
-            doAnswer(wait -> {
-                        queued.set(wait.getArgument(2));
-                        return LlmCallPermitsTestFixtures.permit();
-                    })
-                    .when(capacity)
-                    .acquire(anyLong(), any(), any(), any(), any());
-
-            assertThat(callChat(
-                            proxyService(guardedClient(), capOf("100"), capacity),
-                            job,
-                            practiceHeader(Long.toString(second))))
-                    .isEqualTo(200);
-
-            assertThat(Objects.requireNonNull(queued.get()).sessionRank()).isEqualTo(1);
         }
     }
 
@@ -2814,7 +2597,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(snapshot);
-        return jobRepository.save(RuntimeJobTestData.persistParent(jdbc, job));
+        return jobRepository.save(RuntimeJobTestData.persistParent(jdbc, job, practices));
     }
 
     private ReviewJob reviewJob(String baseUrl) {
@@ -2868,10 +2651,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User member = persistUser("reviewed-" + UUID.randomUUID());
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         long person = accountId(member);
-        jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
-                person,
-                job.getReviewId());
+        ReviewPeopleFixtures.authorOfAllPractices(jdbc, job.getWorkspaceId(), job.getReviewId(), person);
         return person;
     }
 

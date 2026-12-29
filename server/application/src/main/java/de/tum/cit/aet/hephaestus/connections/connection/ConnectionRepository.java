@@ -256,10 +256,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             nativeQuery = true)
     Optional<Long> findAndLockLifecycleConnection(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
-    /** Whether the connection is still in the state and lifecycle of an earlier read, from the database. */
-    boolean existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
-            long id, long workspaceId, ConnectionState state, long lifecycleGeneration);
-
     /** At most one row for an installation, or for a Slack or Outline workspace. The newest of a GitLab group. */
     @Query("""
             SELECT c FROM Connection c

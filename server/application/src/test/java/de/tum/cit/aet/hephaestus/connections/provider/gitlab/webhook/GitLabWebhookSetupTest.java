@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceT
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
@@ -50,7 +49,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -399,8 +398,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         void shouldLearnTheAddressAndReplaceTheHookAsSoonAsAWorkingTokenIsStored() {
             StoredConnectionQuery connections = mock();
             when(connections.findActiveWorkspaceIds(IntegrationKind.GITLAB)).thenReturn(List.of(1L));
-            ActiveWorkspaceIds workspaces = mock();
-            when(workspaces.isActive(1L)).thenReturn(true);
+            var workspaces = WorkspaceSummaryFixtures.active(1L);
             var upkeep = new ConnectionUpkeep(
                     List.of(),
                     List.of(setup),

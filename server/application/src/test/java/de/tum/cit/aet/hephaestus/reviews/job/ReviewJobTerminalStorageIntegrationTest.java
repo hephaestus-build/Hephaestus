@@ -87,7 +87,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running(
                 "runtime-outcome-" + status.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         var fence = RuntimeJobTestData.fence(jdbc, job);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, runs, event -> {});
 
         assertThat(transactions.<Integer>execute(
                         tx -> terminal.transition(job.getId(), fence, status, Instant.now(), null)))
@@ -107,7 +107,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
     void shouldPreserveARefusalAndEndItsRunAsFailed() {
         var job = running("runtime-refused");
         var fence = RuntimeJobTestData.fence(jdbc, job);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, runs, event -> {});
 
         assertThat(transactions.<Integer>execute(
                         tx -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null)))
@@ -125,7 +125,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running("runtime-outcome-stale");
         var stale = mock(AgentRuns.class);
         when(stale.end(any(), any())).thenReturn(AgentRuns.EndOutcome.STALE);
-        var terminal = new ReviewJobTerminal(jobs, stale, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, stale, event -> {});
         var fence = RuntimeJobTestData.fence(jdbc, job);
 
         assertThatThrownBy(() -> transactions.execute(tx ->
@@ -241,18 +241,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         null);
             }
         },
-        END_UNCONFIRMED {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.failCompositionUnconfirmed(
-                        held.getId(),
-                        held.getRunId(),
-                        held.getAttempt(),
-                        ReviewJobStatus.RUNNING,
-                        AT,
-                        RefusalOutcome.PROVIDER_UNAVAILABLE);
-            }
-        },
         START_EXECUTION {
             @Override
             int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
@@ -263,18 +251,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
             @Override
             int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.requeueRunning(held.getId(), held.getRunId(), held.getAttempt());
-            }
-        },
-        CONTINUE {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.queueOnNextRun(held.getId(), held.getRunId(), held.getAttempt(), next);
-            }
-        },
-        HAND_OFF {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.handOffToRun(held.getId(), held.getRunId(), held.getAttempt(), next);
             }
         },
         CAPTURE {
@@ -288,13 +264,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         new JsonMapper().createObjectNode().put("image", "late"));
             }
         },
-        COMPOSITION_CLAIM {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.saveCompositionClaim(
-                        held.getId(), held.getWorkspaceId(), held.getRunId(), held.getAttempt(), "{}");
-            }
-        },
         DIAGNOSIS {
             @Override
             int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
@@ -303,7 +272,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         held.getWorkspaceId(),
                         held.getAttempt(),
                         held.getRunId(),
-                        RunnerEnd.PROGRAM_FAILURE_KEY,
+                        RunnerEnd.WORKFLOW_FAILURE_KEY,
                         "{}");
             }
         };

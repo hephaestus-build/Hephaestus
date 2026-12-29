@@ -82,13 +82,23 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     private static final Set<String> FEEDBACK_DETAIL =
             Set.of("FeedbackDecisionDTO.actor", "ReviewFeedbackDetailDTO.person");
 
+    /** The case owner records their own expectation. The response uses the account of the case owner. */
+    private static final Set<String> EXPECTED_BY = Set.of("ExpectedAnswerDTO.setByAccountId");
+
     /** The responses that hold both, each with every field through which it may name a person. */
-    private static final Map<String, Set<String>> SANCTIONED = Map.of(
-            "FeedbackReviewController.detail", FEEDBACK_DETAIL,
-            "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
-            "FeedbackReviewController.retry", FEEDBACK_DETAIL,
-            "PracticeReviewOutputController.result", MARKED_BY,
-            "RepositoryReviewController.getReviewReport", REQUESTED_BY);
+    private static final Map<String, Set<String>> SANCTIONED = Map.ofEntries(
+            Map.entry("FeedbackReviewController.detail", FEEDBACK_DETAIL),
+            Map.entry("FeedbackReviewController.recheck", FEEDBACK_DETAIL),
+            Map.entry("FeedbackReviewController.retry", FEEDBACK_DETAIL),
+            Map.entry("PracticeReviewOutputController.result", MARKED_BY),
+            Map.entry("RepositoryReviewController.getReviewReport", REQUESTED_BY),
+            Map.entry("ReviewDetailController.get", Set.of("ReviewDetailDTO.requestedBy")),
+            Map.entry("PracticeCaseController.save", EXPECTED_BY),
+            Map.entry("PracticeCaseController.list", EXPECTED_BY),
+            Map.entry("PracticeCaseController.editNote", EXPECTED_BY),
+            Map.entry("PracticeCaseController.setExpected", EXPECTED_BY),
+            Map.entry("PracticeCaseController.clearExpected", EXPECTED_BY),
+            Map.entry("PracticeComparisonController.get", EXPECTED_BY));
 
     @Test
     void shouldReturnNoAccountBesideAnOutcomeFromAStaffRoute() {

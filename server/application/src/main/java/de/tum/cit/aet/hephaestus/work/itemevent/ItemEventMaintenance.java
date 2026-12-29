@@ -13,7 +13,6 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Work retains evidence and retries a version only until the event deadline. */
 @Component
@@ -21,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ItemEventMaintenance {
     private final ItemEventService events;
+    private final ItemEventRetention retention;
     private final ItemEventTiming properties;
     private final Clock clock;
     private final Environment environment;
@@ -28,10 +28,9 @@ public class ItemEventMaintenance {
     @Scheduled(fixedDelay = 15, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
     @SchedulerLock(name = "pending-item-event-reaper", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Work retires old facts across workspaces and requests each version with its workspace.")
-    @Transactional
     public void sweep() {
         Instant now = clock.instant();
-        events.retire(now);
+        retention.retire(now);
         if (environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false))
             events.requestPins(now, properties.sweepBatchSize());
     }

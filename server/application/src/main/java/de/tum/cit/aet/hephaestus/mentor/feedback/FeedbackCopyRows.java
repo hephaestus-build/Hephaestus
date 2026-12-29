@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository.ChatCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository.RemovableCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository.UnsettledClaim;
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -355,108 +353,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
            OR cp.external_ref IS NOT NULL OR coalesce(cp.state,c.chat_state) IN ('WRITE_STARTED','POSTED','RETRACTED'))
         """, nativeQuery = true)
     List<UUID> writeFencedFeedbackIds(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
-    /**
-     * When the running attempt of a Hephaestus turn of {@code developerId} started, or empty when the turn is not running
-     * with that attempt. Shares the turn row, so a claim waits for an end that holds it and then sees the turn ended:
-     * an ended attempt claims nothing.
-     */
-    @Query(value = """
-        SELECT t.started_at FROM conversation_turn t
-        JOIN conversation mc ON mc.id=t.conversation_id AND mc.workspace_id=t.workspace_id
-        WHERE t.id=:turnId AND t.workspace_id=:workspaceId AND mc.account_id=:developerId
-          AND t.status='RUNNING' AND t.attempt=:attempt AND t.started_at IS NOT NULL
-        FOR SHARE OF t
-        """, nativeQuery = true)
-    Optional<Instant> runningAttemptStartedAt(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("turnId") UUID turnId,
-            @Param("attempt") int attempt);
-
-    /**
-     * Claims the conversation copy for a Hephaestus turn. The database clock stamps the claim, as it stamps the start of the
-     * turn's attempt, so a claim compares with the attempt that made it.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET chat_state='WRITE_STARTED',chat_write_started_at=now(),conversation_turn_id=:turnId,
-          stop_reason='DELIVERY_UNCONFIRMED',chat_last_error=NULL,chat_readback='UNKNOWN'
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND chat_state='PLANNED' AND chat_write_started_at IS NULL AND chat_posted_at IS NULL
-          AND conversation_turn_id IS NULL AND conversation_entry_id IS NULL AND body IS NULL AND chat_write_key IS NOT NULL
-        """, nativeQuery = true)
-    int claimConversation(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId);
-
-    /**
-     * The words a completed Hephaestus answer shows for one piece of feedback, by the database function
-     * {@code conversation_receipt_words}: the one rule that the receipt guard on this table applies too. The answer is
-     * the one home of these words; a receipt keeps none.
-     */
-    @Query(
-            value = "SELECT conversation_receipt_words(:workspaceId, :feedbackId, :entryId, :turnId)",
-            nativeQuery = true)
-    Optional<String> completedConversationText(
-            @Param("workspaceId") long workspaceId,
-            @Param("turnId") UUID turnId,
-            @Param("entryId") UUID entryId,
-            @Param("feedbackId") UUID feedbackId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at=:at,conversation_entry_id=:entryId,
-          stop_reason=NULL,chat_last_error=NULL,chat_readback=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND conversation_turn_id=:turnId AND chat_write_started_at IS NOT NULL AND chat_posted_at IS NULL
-          AND chat_state IN ('WRITE_STARTED','FAILED') AND body IS NULL
-        """, nativeQuery = true)
-    int recordConversationDelivered(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId,
-            @Param("entryId") UUID entryId,
-            @Param("at") Instant at);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback_copy SET chat_state=:state,stop_reason=:reason,chat_last_error=:detail,chat_readback=:readback
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND kind='CHAT_TURN'
-          AND conversation_turn_id=:turnId AND chat_write_started_at IS NOT NULL AND chat_posted_at IS NULL
-          AND chat_state IN ('WRITE_STARTED','FAILED')
-        """, nativeQuery = true)
-    int recordConversationOutcome(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("copyId") UUID copyId,
-            @Param("turnId") UUID turnId,
-            @Param("state") String state,
-            @Param("reason") @Nullable String reason,
-            @Param("readback") String readback,
-            @Param("detail") @Nullable String detail);
-
-    /**
-     * The conversation copies a Hephaestus turn claimed from {@code since} to {@code until} that have no receipt yet,
-     * each with the person its feedback is for. A receipt sets {@code chat_posted_at}, the chat_state FAILED, or for an
-     * unconfirmed write its reason in {@code chat_last_error}.
-     */
-    @Query(value = """
-        SELECT c.feedback_id AS feedbackId, c.id AS copyId, c.chat_write_started_at AS writeStartedAt,
-          f.person_account_id AS personAccountId
-        FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-        WHERE c.workspace_id=:workspaceId AND c.conversation_turn_id=:turnId AND c.kind='CHAT_TURN'
-          AND c.chat_posted_at IS NULL AND c.chat_state='WRITE_STARTED' AND c.chat_last_error IS NULL
-          AND c.chat_write_started_at>=:since AND c.chat_write_started_at<=:until
-        ORDER BY c.chat_write_started_at, c.id
-        """, nativeQuery = true)
-    List<UnsettledClaim> findUnsettledConversationClaims(
-            @Param("workspaceId") long workspaceId,
-            @Param("turnId") UUID turnId,
-            @Param("since") Instant since,
-            @Param("until") Instant until);
 
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM feedback_copy newer JOIN LATERAL public.comment_receipts(newer.workspace_id,ARRAY[newer.id]) later ON later.owner_id=newer.feedback_id JOIN feedback latest ON latest.id=newer.feedback_id AND latest.workspace_id=newer.workspace_id
@@ -471,10 +367,9 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("externalRef") String externalRef);
 
     /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved where it never reopens: a
-     * provider that cannot tell its own reopen from a person's. Any resolve that began counts, also one that was
-     * withdrawn or whose confirmation failed, so a problem that came back is raised again rather than held back behind
-     * a resolved thread. A thread that a person changed is theirs: its note counts as said, even after a stop.
+     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved, or a restore check confirmed it. A withdrawn or
+     * unconfirmed resolve can still have reached the provider. A reply, a missing thread or a refusal of ownership
+     * ends the attempt without a resolve. A thread that a person changed stays in the history.
      */
     @Query(value = """
         SELECT c.id FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
@@ -482,7 +377,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
         JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written AND m.reopens = false
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND (m.resolve_written OR m.seen IS TRUE)
+          AND (t.stop_reason IS NULL OR t.stop_reason NOT IN ('REPLIED', 'GONE', 'UNSUPPORTED', 'WRITTEN_BY_ANOTHER_ACCOUNT'))
           AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN LATERAL public.comment_receipts(h.workspace_id,ARRAY[h.id]) other ON other.owner_id=h.feedback_id JOIN feedback hf ON hf.id = h.feedback_id
               AND hf.workspace_id = h.workspace_id
             WHERE h.workspace_id = t.workspace_id AND other.thread_ref = t.thread_ref AND hf.item_id = t.item_id

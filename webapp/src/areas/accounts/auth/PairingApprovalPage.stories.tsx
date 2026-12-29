@@ -328,7 +328,7 @@ export const Approved = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Request approved")).toHaveFocus();
 		await expect(canvas.getByText(/Return to the Figma plugin/u)).toBeVisible();
-		await expect(canvas.getByText(/under Active sessions/u)).toBeVisible();
+		await expect(canvas.getByText(/under Security/u)).toBeVisible();
 	},
 });
 

@@ -52,7 +52,7 @@ const FIGURES: { key: FigureKey; label: string; definition: string }[] = [
 		key: "reviewedWork",
 		label: "Reviewed work",
 		definition:
-			"Pull requests and merge requests with at least one observation in a review created in this half-year. Each counts once for each workspace in the half-year. An observation reused from an earlier review counts too.",
+			"Pull requests and merge requests with at least one observation in a review created in this half-year. Each counts once for each workspace in the half-year.",
 	},
 	{
 		key: "practiceReviews",
@@ -109,7 +109,7 @@ function figureOf(period: PublicUsagePeriod, key: FigureKey): number | undefined
 	return period.status === "PUBLISHED" ? (period.figures[key] ?? undefined) : undefined;
 }
 
-/** Hephaestus in numbers: the released half-years of this server, as rounded totals. */
+/** The Statistics page: the released half-years of this server, as rounded totals. */
 export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
@@ -118,7 +118,7 @@ export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 			<PageHeader
 				back={back}
 				headingId={headingId}
-				title="Hephaestus in numbers"
+				title="Statistics"
 				description={
 					state.status === "unavailable"
 						? "This server does not publish its figures."

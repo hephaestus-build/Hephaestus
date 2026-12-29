@@ -52,7 +52,7 @@ public class PublicUsageController {
     @RateLimited(RateLimit.PUBLIC_USAGE)
     @GetMapping(value = "/public/usage", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
-    @Operation(operationId = "getPublicUsage", summary = "Read the released half-years of Hephaestus in numbers")
+    @Operation(operationId = "getPublicUsage", summary = "Read the released half-years of the Statistics page")
     @ApiResponse(responseCode = "200", description = "Released periods, newest first")
     @ApiResponse(responseCode = "304", description = "The released periods have not changed", content = @Content)
     @ApiResponse(
@@ -70,7 +70,7 @@ public class PublicUsageController {
     @RateLimited(RateLimit.PUBLIC_USAGE)
     @GetMapping(value = "/public/usage/{period}", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
-    @Operation(operationId = "getPublicUsagePeriod", summary = "Read one released half-year of Hephaestus in numbers")
+    @Operation(operationId = "getPublicUsagePeriod", summary = "Read one released half-year of the Statistics page")
     @ApiResponse(responseCode = "200", description = "The released period")
     @ApiResponse(responseCode = "304", description = "The released period has not changed", content = @Content)
     @ApiResponse(

@@ -15,8 +15,6 @@ reads:
   sources:
     - source: scm.pull-request.core
       need: COMPLETE
-    - source: scm.pull-request.diff
-      need: REQUIRED
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
@@ -40,11 +38,13 @@ REVIEW FOCUS: each authored commit subject names a specific action and object, s
 Judge whether the pull request's commit SUBJECTS let a reviewer follow the change step by step. A legible subject names a specific action and object, so someone reading the history understands the described step without opening the diff. Judge clarity, not format: a `type:` prefix (feat, fix, refactor, chore) is acceptable but never required, and terse is fine when the object of the change is clear ("wire up depth buffer", "cache detection results", "split parser into lexer + reader" are all legible). Uninformative: a subject that carries no specific information about the change — a bare "wip", "fix", "update", "lint" or "stuff" with no object, a lone punctuation mark, placeholder junk, a bare issue reference or branch slug with no description, "address comments" with no specifics, a subject cut off mid-phrase, or the same subject repeated verbatim across commits. The test is the object: "update changelog", "rename settings tab" and "ignore build output" name what was touched and are legible however terse; "small changes", "fix" and "cleanup" name nothing. These are open examples, not a closed list; reason as an experienced reviewer would about whether each subject carries real information. A subject pairing a reference WITH a real summary ("#39: switch logging to the shared Logger") is legible, not noise. This is a workflow practice about how history is written, never a claim about the code itself.
 
 ## Applicability
-This is a gate. Automatic merge commits ("Merge branch ...", "Merge pull request ...", or two or more `parents`) are git plumbing, not authored summaries; exclude them from the judgment. Record DOES_NOT_APPLY, say so, and stop when only merge commits remain after that exclusion: no authored subject was written here.
+The workflow checks the parent list of each captured commit before assessment. A missing list stops the review with a collection gap. An empty list identifies a root commit.
+The workflow excludes commits with two or more parents. If no commits remain, record DOES_NOT_APPLY and stop.
+Assess every subject the workflow sends, even if it starts with “Merge”.
 
 ## Sources
 1. The commits (`context/commits.json`), staged from the pinned range of the change: each subject, its body and its `parents`. They establish what each authored subject says. Judge each subject on its own. The subject describes the step; the record does not establish what the code does or whether it matches that description.
-The leads from the practice script below these criteria, when present, show authored subjects and their shapes: bare, repeated or cut off. They are places to look, never verdicts. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
+If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
 
 ## Judge
 Assess conformance to the standard in this context.

@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -208,7 +208,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         Workspace workspace = workspace();
         Connection connection = gitLabConnection(workspace, Map.of(projectId(), 31L));
         // A removal disconnected the connection, then its purge did not run, and an admin reconnected it.
-        providerResourceCleanup.removeBeforePurge(workspace.getId());
+        providerResourceCleanup.removeBeforePurge(workspace.getId(), () -> true);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Connection reconnected = connections
                     .findByIdAndWorkspaceId(Objects.requireNonNull(connection.getId()), workspace.getId())

@@ -14,15 +14,15 @@ import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import Header from "@/components/patterns/navigation/Header";
+import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
+import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { Route as rootDefinition } from "@/routes/__root";
 import { Route as adminDefinition } from "@/routes/_authenticated/admin";
-import { Route as settingsDefinition } from "@/routes/_authenticated/settings";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 
 vi.mock("@/runtime/auth/AuthContext", () => ({
@@ -35,27 +35,29 @@ function Chrome() {
 	const { pathname } = useLocation();
 	return (
 		<SidebarProvider>
-			<Header
-				version="1.0.0"
-				isAppAdmin
-				environmentName="test"
-				isProduction
-				session="signed-in"
-				sessionRetryPending={false}
-				workspaceSlug={active.chromeWorkspaceSlug}
-				name="Test developer"
-				onLogin={vi.fn()}
-				onLogout={vi.fn()}
-				onRetrySession={vi.fn()}
-			/>
 			<AppSidebar
+				brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
+				account={
+					<AccountMenu
+						name="Test developer"
+						isAppAdmin
+						workspaceSlug={active.chromeWorkspaceSlug}
+						help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
+						onSendFeedback={vi.fn()}
+						onSignOut={vi.fn()}
+					/>
+				}
+				area={
+					pathname.startsWith("/admin") ? (
+						<InstanceNavigation workspaceSlug={active.chromeWorkspaceSlug} />
+					) : undefined
+				}
 				isAdmin={false}
 				showConversation
-				context={pathname.startsWith("/admin") ? "admin" : "main"}
 				workspaces={active.workspaces}
 				activeWorkspace={active.chromeWorkspace}
 			/>
-			<output>
+			<output aria-label="Workspaces">
 				{[active.workspaceSlug, active.chromeWorkspaceSlug, active.providerType]
 					.map(String)
 					.join("|")}
@@ -85,12 +87,6 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 		path: "w/$workspaceSlug",
 		component: () => <h1>Workspace home</h1>,
 	});
-	const settings = createRoute({
-		getParentRoute: () => root,
-		path: "settings",
-		component: () => <h1>Your settings page</h1>,
-		search: settingsDefinition.options.search,
-	});
 	const admin = createRoute({
 		getParentRoute: () => root,
 		path: "admin",
@@ -112,7 +108,6 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 		routeTree: root.addChildren([
 			workspace,
 			workspaceHome,
-			settings,
 			admin.addChildren([adminIndex, adminSettings]),
 		]),
 		history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -125,70 +120,53 @@ function renderNavigation(initialEntry = "/w/beta/conversation") {
 	return { router, ...view };
 }
 
-async function openFromAccountMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
-	await user.click(screen.getByRole("button", { name: /^Account/u }));
-	await user.click(await screen.findByRole("menuitem", { name }));
+async function openInstanceAdministration(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(screen.getByRole("button", { name: "Test developer" }));
+	await user.click(await screen.findByRole("menuitem", { name: "Instance administration" }));
+	await screen.findByRole("heading", { name: "Instance administration page" });
 }
 
+const adminContext = async () =>
+	waitFor(() =>
+		expect(screen.getByRole("status", { name: "Workspaces" }).textContent).toBe(
+			"undefined|beta|GITLAB",
+		),
+	);
+
 describe("workspace context on global routes", () => {
-	it("keeps the selected second workspace when User settings is opened from its sidebar", async () => {
-		const user = userEvent.setup();
-		const { router } = renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
-		await openFromAccountMenu(user, "Your settings");
-		await screen.findByRole("heading", { name: "Your settings page" });
-		expect(router.state.location.pathname).toBe("/settings");
-		await waitFor(() =>
-			expect(screen.getByRole("status").textContent).toBe("undefined|beta|GITLAB"),
-		);
-		expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/w/beta/work");
-	});
-	it("preserves global context through admin subnavigation, history and a URL reload", async () => {
+	it("preserves the selected workspace through admin subnavigation, history and a URL reload", async () => {
 		const user = userEvent.setup();
 		const view = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
-		await openFromAccountMenu(user, "Instance administration");
-		await screen.findByRole("heading", { name: "Instance administration page" });
+		await openInstanceAdministration(user);
 		await user.click(screen.getByRole("link", { name: "Settings" }));
 		await screen.findByRole("heading", { name: "Instance settings page" });
 		expect(view.router.state.location.search).toMatchObject({ chromeWorkspace: "beta" });
-		await openFromAccountMenu(user, "Your settings");
-		await screen.findByRole("heading", { name: "Your settings page" });
 		await act(async () => {
 			view.router.history.back();
 		});
-		await screen.findByRole("heading", { name: "Instance settings page" });
+		await screen.findByRole("heading", { name: "Instance administration page" });
 		await act(async () => {
 			view.router.history.forward();
 		});
-		await screen.findByRole("heading", { name: "Your settings page" });
+		await screen.findByRole("heading", { name: "Instance settings page" });
 		const { href } = view.router.state.location;
 		view.unmount();
 		renderNavigation(href);
-		await screen.findByText("undefined|beta|GITLAB");
-		expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/w/beta/work");
-	});
-
-	it("keeps the selected workspace through the account menu's User settings", async () => {
-		const user = userEvent.setup();
-		renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
-		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await user.click(await screen.findByRole("menuitem", { name: "Your settings" }));
-		await screen.findByRole("heading", { name: "Your settings page" });
-		await screen.findByText("undefined|beta|GITLAB");
-		expect(screen.getByRole("link", { name: "Hephaestus home" }).getAttribute("href")).toBe(
-			"/w/beta",
-		);
+		await adminContext();
+		expect(
+			screen
+				.getByRole("link", { name: "Instance administration: back to app" })
+				.getAttribute("href"),
+		).toBe("/w/beta");
 	});
 
 	it("returns from actual instance administration to the selected workspace", async () => {
 		const user = userEvent.setup();
 		const { router } = renderNavigation();
 		await screen.findByText("beta|beta|GITLAB");
-		await openFromAccountMenu(user, "Instance administration");
-		await screen.findByRole("heading", { name: "Instance administration page" });
-		const back = screen.getByRole("link", { name: "Back to app" });
+		await openInstanceAdministration(user);
+		const back = screen.getByRole("link", { name: "Instance administration: back to app" });
 		expect(back.getAttribute("href")).toBe("/w/beta");
 		await user.click(back);
 		await screen.findByRole("heading", { name: "Workspace home" });
@@ -199,6 +177,10 @@ describe("workspace context on global routes", () => {
 	it("keeps the normal app fallback when global context names no eligible membership", async () => {
 		renderNavigation("/admin?chromeWorkspace=missing");
 		await screen.findByRole("heading", { name: "Instance administration page" });
-		expect(screen.getByRole("link", { name: "Back to app" }).getAttribute("href")).toBe("/");
+		expect(
+			screen
+				.getByRole("link", { name: "Instance administration: back to app" })
+				.getAttribute("href"),
+		).toBe("/");
 	});
 });

@@ -1,9 +1,5 @@
 # debt: shrink-only
 Accounts account database-writes
 Mentor mentoring_plan_person database-writes
-Reviews ReviewScopeMode
-Reviews ReviewScopeRepository
-Reviews ReviewScopeRepositoryRepository
-Reviews WorkspaceReviewScope
 Work SyncSchedulerProperties
 Work organization key

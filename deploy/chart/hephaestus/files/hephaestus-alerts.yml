@@ -119,7 +119,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Hephaestus in numbers could not release its due half-years; the page keeps showing the last release
+          summary: The Statistics page could not release its due half-years; the page keeps showing the last release
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProductFeedbackMoveRefused
         expr: sum(increase(product_feedback_steps_total{job="hephaestus",step="transition",outcome="refused"}[1h])) > 0
@@ -769,7 +769,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The server answered a review's results with its own error, so the review ended without them
+          summary: The server failed to save a practice or end a review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A busy answer now and then is normal. The floor of 20 answers keeps one busy call of a quiet server out.
       - alert: HephaestusReviewAnswersBusy
@@ -847,13 +847,6 @@ groups:
           severity: warning
         annotations:
           summary: Review attempts kept failing before their sandbox started, so they run again
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewZeroEvaluated
-        expr: (max(max_over_time(agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus"}[1h])) > 0) > time() - 3600
-        labels:
-          severity: warning
-        annotations:
-          summary: A review attempt had eligible practices and evaluated none in the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewStageSlow
@@ -984,12 +977,12 @@ groups:
         annotations:
           summary: A record that Hephaestus stored of some work is not valid, so no review of that work can read it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewFeedbackUnconfirmed
-        expr: sum(increase(agent_job_composition_stopped_total{job="hephaestus",outcome="unrecorded"}[1h])) > 0
+      - alert: HephaestusReviewFeedbackFailed
+        expr: sum(increase(practice_review_feedback_failed_total{job="hephaestus"}[1h])) > 0
         labels:
           severity: warning
         annotations:
-          summary: A review closed as partial because every attempt ended before it confirmed where its feedback went
+          summary: A review saved its observations but could not write feedback
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSettlementFailing
         expr: sum(increase(agent_review_settlement_failures_total{job="hephaestus"}[10m])) > 0
@@ -1001,27 +994,27 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStepsFailing
         expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h])) > 10
           and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h]))
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h]))
           / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: More than a quarter of the steps of reviews ended because of a fault
+          summary: More than a quarter of review calls ended because of a fault
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewStepsRepeated
         expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h])) > 10
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h])) > 10
           and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h]))
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h]))
           / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: More than a quarter of the steps of reviews were cut off and had to begin again
+          summary: More than a quarter of review calls began again after an interruption
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
         expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
@@ -1537,15 +1530,15 @@ groups:
         annotations:
           summary: A due copy on the work waits for proof of a write that ended more than six hours ago
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
+      # A thread that Hephaestus tried to resolve, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.
       - alert: HephaestusFeedbackThreadChangeFailing
         expr: >-
           sum by (direction) (
-            increase(practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"}[1d]) > 0
-            or (practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"} > 0
-              unless practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"} offset 1d)
+            increase(practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"}[1d]) > 0
+            or (practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"} > 0
+              unless practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"} offset 1d)
           ) > 0
         labels:
           severity: warning

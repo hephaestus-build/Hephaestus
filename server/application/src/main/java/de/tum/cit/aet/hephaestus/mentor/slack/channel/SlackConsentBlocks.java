@@ -36,19 +36,20 @@ public final class SlackConsentBlocks {
 
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
-    private static final String OTHER_PEOPLE_LINE =
-            "It also uses them in its reviews and answers for other people who wrote in the same thread.";
+    private static final String OTHER_USES_LINE =
+            "It also uses them in its reviews and answers for other people who wrote in the same thread. "
+                    + "A workspace admin can try a practice on a thread and read the lines the trial quotes.";
 
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
                     + "from before this notice. It uses them to record observations about software practices, such as "
                     + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
                     + "profile, and to answer that person in the app. "
-                    + OTHER_PEOPLE_LINE;
+                    + OTHER_USES_LINE;
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
-     * in the words of the web app's {@code feedback-trust.ts}.
+     * as the note on the sign-in page does.
      */
     private static final String CAN_BE_WRONG_LINE =
             "AI writes those observations and those answers, and can make mistakes. Check them against your work.";
@@ -64,7 +65,7 @@ public final class SlackConsentBlocks {
             "Hephaestus may use your messages and thread replies in this channel. "
                     + "It uses them to record observations about software practices on your private Practice profile, "
                     + "and to answer you in the app. "
-                    + OTHER_PEOPLE_LINE;
+                    + OTHER_USES_LINE;
 
     private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 

@@ -14,11 +14,12 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -36,6 +37,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ClassUtils;
 
 @Service
 public class WorkspaceLifecycleService {
@@ -181,9 +183,21 @@ public class WorkspaceLifecycleService {
             return workspace;
         }
 
-        Long workspaceId = workspace.getId();
-        purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+        requireReadyForPurge(workspace.getId());
         return purge(workspace);
+    }
+
+    private void requireReadyForPurge(long workspaceId) {
+        for (var guard : purgeGuards) {
+            var reason = guard.reasonToWait(workspaceId);
+            if (reason.isPresent()) {
+                log.info(
+                        "Blocked workspace purge: workspaceId={}, guard={}",
+                        workspaceId,
+                        ClassUtils.getUserClass(guard).getSimpleName());
+                throw new WorkspacePurgeBlockedException(reason.get());
+            }
+        }
     }
 
     /**
@@ -375,7 +389,7 @@ public class WorkspaceLifecycleService {
                     .map(this::current)
                     .orElse(null);
             if (workspace == null || !due.test(workspace)) return false;
-            purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+            requireReadyForPurge(workspaceId);
             purge(workspace);
             return true;
         });
@@ -398,7 +412,7 @@ public class WorkspaceLifecycleService {
                 .map(this::current)
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && admits.test(workspace))
                 .map(workspace -> {
-                    purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+                    requireReadyForPurge(workspaceId);
                     onStart.accept(workspace);
                     workspaceRepository.save(workspace);
                     return true;

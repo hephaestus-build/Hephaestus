@@ -9,6 +9,7 @@ import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
+import { settingsLink } from "@/lib/commands/settings-pages";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
@@ -98,8 +99,11 @@ export function PublicActivityPage({
 						) : (
 							<>
 								On this page? Hide yourself in{" "}
-								<InlineLink render={<Link to="/settings" hash="public-activity" />} tone="prose">
-									Your settings
+								<InlineLink
+									render={<Link {...settingsLink("privacy", "public-activity")} />}
+									tone="prose"
+								>
+									your settings
 								</InlineLink>
 								.
 							</>

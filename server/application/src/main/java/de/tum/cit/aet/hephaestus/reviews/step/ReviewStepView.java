@@ -1,61 +1,82 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/**
- * A step, as a reader of the review learns of it.
- *
- * @param path the place of the step; a run and a round of a loop have a number there, counted over the steps of the review, and in
- *     the other paths
- * @param practice the practice that the step checks: a practice of its run whose key in the package is the loop key of the
- *     step; null for every other step
- * @param endedAt null while the step runs, and when its attempt ended before the step
- * @param loopKey the readable key of the round; null when the step has none, and unless {@code content} is STORED
- * @param output the stored output, only of a single step that was asked for
- */
 public record ReviewStepView(
         UUID id,
         UUID jobId,
-        String path,
-        @Nullable String parentPath,
-        String name,
-        @Nullable String label,
+        String key,
+        int attempt,
+        @Nullable UUID parentId,
         ReviewStepKind kind,
-        @Nullable CheckedPractice practice,
-        int jobAttempt,
-        UUID evidenceCopyId,
-        String workflowDigest,
+        List<String> practiceSlugs,
+        @Nullable String phase,
+        @Nullable Model model,
+        @Nullable String modelName,
+        @Nullable Effort effort,
         State state,
-        @Nullable ReviewStepReason reason,
-        Instant startedAt,
+        Instant askedAt,
+        @Nullable Instant startedAt,
         @Nullable Instant endedAt,
-        Content content,
-        @Nullable String loopKey,
-        @Nullable JsonNode output,
-        @Nullable String error) {
+        long modelCalls,
+        long inputTokens,
+        long cachedTokens,
+        long outputTokens,
+        @Nullable ReviewCostDTO cost,
+        int refusedAnswers,
+        @Nullable FailureReason failureReason,
+        @Nullable JsonNode content,
+        boolean privateCall,
+        boolean hasContent) {
 
-    /** @param name the name in the version that the review used */
-    public record CheckedPractice(String slug, String name) {}
-
-    /** {@link ReviewStepStatus}, and what became of an open step whose attempt or job ended. */
-    @Schema(name = "ReviewStepState")
-    public enum State {
+    @Schema(name = "ReviewCallState")
+    public enum State implements Lifecycle<State> {
         RUNNING,
         SUCCEEDED,
         FAILED,
-        INTERRUPTED,
-        CANCELLED
+        STOPPED;
+
+        /** A later attempt asks again for a call that gave no answer. An answer stands. */
+        @Override
+        public boolean canTransitionTo(State next) {
+            return switch (this) {
+                case RUNNING -> true;
+                case FAILED, STOPPED -> next == RUNNING;
+                case SUCCEEDED -> false;
+            };
+        }
     }
 
-    public enum Content {
-        STORED,
-        /** The step had contents, and Hephaestus deleted them. */
-        EXPIRED,
-        /** The step stored none. */
-        NONE
+    @Schema(name = "ReviewCallModel")
+    public enum Model {
+        QUICK,
+        STRONG
+    }
+
+    @Schema(name = "ReviewCallEffort")
+    public enum Effort {
+        LOW,
+        MEDIUM,
+        HIGH
+    }
+
+    @Schema(name = "ReviewCallFailureReason")
+    public enum FailureReason {
+        NOT_CAPTURED,
+        NO_ACCESS,
+        MODEL_FAILED,
+        TIME,
+        BUDGET,
+        LIMIT,
+        WORKFLOW_FAILED,
+        PROVIDER_AWAY,
+        INTERRUPTED
     }
 }

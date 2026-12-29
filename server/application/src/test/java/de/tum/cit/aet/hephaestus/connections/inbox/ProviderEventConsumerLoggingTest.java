@@ -12,11 +12,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException.WorkspacePaused;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
 import java.sql.SQLException;
@@ -32,6 +32,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -68,6 +69,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         EventHandler handler = mock();
+        when(handler.tool()).thenReturn("github");
+        when(handler.eventName()).thenReturn("message");
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).handle(any(), any());
@@ -83,11 +86,10 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 store,
                 dispatcher,
                 List.of(),
-                PassThroughDispatch.create(),
+                StoredEventHandling.dispatchFor(store),
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
@@ -132,17 +134,22 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         verify(failures).handleFailure(claimed, failure);
     }
 
-    @Test
-    void shouldGiveAnEventBackWithoutAFailureWhenItsWorkspaceWasPausedAfterTheClaim() {
+    private static List<RuntimeException> pauses() {
+        return List.of(new ProviderEventPausedException(), new WorkspacePaused(41L));
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauses")
+    void shouldGiveAnEventBackWithoutAFailureWhenItsWorkspaceWasPausedAfterTheClaim(RuntimeException pause) {
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         EventHandler handler = mock();
+        when(handler.tool()).thenReturn("github");
+        when(handler.eventName()).thenReturn("message");
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
-        doThrow(new IllegalStateException("wrapped", new ProviderEventPausedException()))
-                .when(handler)
-                .handle(any(), any());
+        doThrow(new IllegalStateException("wrapped", pause)).when(handler).handle(any(), any());
         when(store.release(1234L, 7)).thenReturn(true);
         var claimed = new ProviderEventStore.Claimed(
                 1234L,
@@ -156,11 +163,10 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 store,
                 dispatcher,
                 List.of(),
-                PassThroughDispatch.create(),
+                StoredEventHandling.dispatchFor(store),
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
@@ -225,7 +231,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 new ProviderEventErrorHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),

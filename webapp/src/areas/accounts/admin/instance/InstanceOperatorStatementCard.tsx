@@ -56,7 +56,7 @@ export function InstanceOperatorStatementCard({
 				/>
 				<CardDescription>
 					Tell people who runs this instance and where to get help. Anyone signed in can read this
-					in Your settings before joining a workspace.
+					in their settings, under Privacy, also without a workspace.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -165,8 +165,8 @@ function StatementForm({
 					<FieldContent>
 						<FieldLabel>Not the employer of the people who use this server</FieldLabel>
 						<FieldDescription>
-							Turn this on only when it is true. People then read “Your employer sees nothing about
-							you.”
+							Turn this on only when it is true. People then read that you say you are not their
+							employer.
 						</FieldDescription>
 					</FieldContent>
 					<Switch checked={notEmployer} onCheckedChange={(next) => setNotEmployer(next)} />

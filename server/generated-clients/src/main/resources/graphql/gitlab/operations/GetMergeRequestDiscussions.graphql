@@ -5,6 +5,7 @@ query GetMergeRequestDiscussions($fullPath: ID!, $iid: String!, $first: Int!, $a
     }
     project(fullPath: $fullPath) {
         mergeRequest(iid: $iid) {
+            diffHeadSha
             id
             discussions(first: $first, after: $after) {
                 pageInfo {

@@ -265,7 +265,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
         var other = negativeResult();
         var draft = draft(false);
-        store.prepareAll(
+        workflowStore.write(
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(
@@ -633,7 +633,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         asDeveloper(() -> answers.replaceResponse(
                 WorkspaceContext.fromWorkspace(workspace, null, null),
                 card,
-                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment)));
+                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment, null, null)));
     }
 
     private void undo(UUID card) {

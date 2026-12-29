@@ -2,25 +2,22 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.awaitility.Awaitility.await;
 
+import com.auth0.jwt.JWT;
 import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +34,6 @@ import java.util.function.Function;
 import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -49,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
  * requests sandboxes through, so it holds each sandbox's token and gateway; {@link #drive} then pulls each sandbox's run
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
- * uploads its output, and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
+ * and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
  * pull request's title, or the first element of a board unless a test names the lines ({@link #citeBoardLines}). In
  * a scan, {@link #judgeFiles} decides each file for each practice, and the sandbox pulls each file's run in turn.
  */
@@ -92,6 +88,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     private final HttpClient http =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+    private volatile @Nullable String words;
+
     final List<Call> calls = new CopyOnWriteArrayList<>();
     private final Map<String, Claim> claims = new ConcurrentHashMap<>();
     private final Set<String> measured = ConcurrentHashMap.newKeySet();
@@ -101,14 +99,30 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** How much of the work the captured version's folder index says that it holds, by review. */
     private final Map<String, String> extents = new ConcurrentHashMap<>();
 
+    private volatile Consumer<Map<String, byte[]>> observer = workspace -> {};
+
+    void observeWorkspace(Consumer<Map<String, byte[]>> observer) {
+        this.observer = observer;
+    }
+
+    private record MeasuringClaim(String base, Map<String, String> headers) {}
+
+    private volatile boolean checkHandoff;
+    private volatile @Nullable MeasuringClaim measuringClaim;
+
+    void checkHandoff() {
+        checkHandoff = true;
+    }
+
     private volatile Runnable beforeStart = () -> {};
     /** Where the next measurement loses its server. */
     private enum Loss {
         AFTER_FIRST_START,
         BEFORE_SEAL,
-        /** The sandbox stops after its first staged result, with no upload and no end, as a crashed replica leaves it. */
+        /** The sandbox stops after its first staged result, without ending its run, as a crashed replica leaves it. */
         AFTER_FIRST_STAGE,
-        /** The runner reaches its work limit with practices still open and uploads its partial measurement. */
+        AFTER_FEEDBACK,
+        /** The runner reaches its work limit with practices still open and hands the run on. */
         AFTER_FIRST_STAGE_AT_DEADLINE
     }
 
@@ -123,12 +137,29 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
     private volatile Consumer<String> afterLostAttempt = runId -> {};
-    private volatile Runnable beforePartialUpload = () -> {};
+    private volatile Runnable beforeDeadline = () -> {};
     private volatile @Nullable BiFunction<String, String, Judgement> files;
     private volatile Function<String, Judgement> repository = slug -> Judgement.met();
     final List<Judged> judged = new CopyOnWriteArrayList<>();
     /** The lines of the board version that each judgement cites; empty for the first element's. */
     private volatile List<String> boardLines = List.of();
+
+    private record Comment(String text, @Nullable Consumer<String> afterSaved) {}
+
+    private final Map<UUID, Comment> comments = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<Long, String>> privateCards = new ConcurrentHashMap<>();
+
+    void writeCards(UUID review, Map<Long, String> cards) {
+        privateCards.put(review, Map.copyOf(cards));
+    }
+
+    void writeComment(UUID review, String text, @Nullable Consumer<String> afterSaved) {
+        comments.put(review, new Comment(text, afterSaved));
+    }
+
+    void clearComment(UUID review) {
+        comments.remove(review);
+    }
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
@@ -159,6 +190,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     void prepare(Runnable betweenCaptureAndStart) {
+        checkHandoff = false;
+        measuringClaim = null;
         title = null;
         programsFail = false;
         calls.clear();
@@ -172,13 +205,20 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
     void resetScan() {
+        words = null;
         claims.clear();
         measured.clear();
         served.clear();
+        observer = workspace -> {};
         calls.clear();
         judged.clear();
         files = null;
         repository = slug -> Judgement.met();
+    }
+
+    /** The sandbox meets each practice and cites the line {@code quoted}. */
+    void quote(String quoted) {
+        words = quoted;
     }
 
     /**
@@ -203,13 +243,12 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     /**
      * The next measurement loses its server after its first practice starts, as a hard restart of the only replica
-     * does: the runner waits out the refused gateway until its work ends, exits retryable, and uploads that exit once
-     * the server is back. The sandbox then pulls the review's next attempt.
+     * does. The driver reports SERVER_UNAVAILABLE when the server is back. The sandbox then pulls the review's next attempt.
      *
-     * @param afterUpload reads what the lost attempt left, given its run's id
+     * @param afterHandOn reads what the lost attempt left, given its run's id
      */
-    void loseGatewayDuringNextMeasurement(Consumer<String> afterUpload) {
-        afterLostAttempt = afterUpload;
+    void loseGatewayDuringNextMeasurement(Consumer<String> afterHandOn) {
+        afterLostAttempt = afterHandOn;
         loss.set(Loss.AFTER_FIRST_START);
     }
 
@@ -217,15 +256,15 @@ final class ReviewSandboxStub implements SandboxClaims {
      * The next measurement loses its server after its practice starts and before it seals, as a hard restart of the
      * only replica does. Unlike {@link #loseGatewayDuringNextMeasurement}, this holds also when every start was withheld.
      *
-     * @param afterUpload reads what the lost attempt left, given its run's id
+     * @param afterHandOn reads what the lost attempt left, given its run's id
      */
-    void loseGatewayBeforeNextSeal(Consumer<String> afterUpload) {
-        afterLostAttempt = afterUpload;
+    void loseGatewayBeforeNextSeal(Consumer<String> afterHandOn) {
+        afterLostAttempt = afterHandOn;
         loss.set(Loss.BEFORE_SEAL);
     }
 
     /**
-     * The next measurement stops after its first staged result. It uploads nothing and does not end its run, so the
+     * The next measurement stops after its first staged result. It does not end its run, so the
      * run keeps its lease until it expires, as when the replica that held the sandbox crashes.
      *
      * @param afterCrash ends what the crash left, given its run's id
@@ -235,8 +274,8 @@ final class ReviewSandboxStub implements SandboxClaims {
         loss.set(Loss.AFTER_FIRST_STAGE);
     }
 
-    void reachDeadlineAfterNextStage(Runnable beforeUpload) {
-        beforePartialUpload = beforeUpload;
+    void reachDeadlineAfterNextStage(Runnable beforeHandOn) {
+        beforeDeadline = beforeHandOn;
         loss.set(Loss.AFTER_FIRST_STAGE_AT_DEADLINE);
     }
 
@@ -263,8 +302,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     /**
-     * Pulls the due run of each sandbox, as its driver does, and measures its review once. The composition that follows
-     * runs on the composer's own kind, which its own test drives; this sandbox pulls no more.
+     * Pulls the due run of each sandbox and measures its review and writes its feedback, as the driver does.
      */
     void drive() throws IOException, InterruptedException {
         drive(null);
@@ -304,20 +342,21 @@ final class ReviewSandboxStub implements SandboxClaims {
                     "X-Agent-Epoch",
                     Integer.toString(run.path("epoch").asInt()));
             String base = gateway + "/internal/agent/runs/" + runId;
-            var context = send(base + "/context", headers, null);
-            if (context.statusCode() == 409) {
+            var runtime = send(base + "/runtime", headers, null);
+            if (runtime.statusCode() == 409) {
                 // The attempt ended while it prepared, with nothing left to measure. The runner stops on a 409.
-                calls.add(new Call("context", 409, new String(context.body(), StandardCharsets.UTF_8)));
+                calls.add(new Call("runtime", 409, new String(runtime.body(), StandardCharsets.UTF_8)));
                 continue;
             }
             Loss lost;
             try {
-                lost = measure(claim.name(), gateway + "/internal/llm", base, headers);
+                lost = measure(claim.name(), gateway + "/internal/llm", base, headers, token);
             } catch (RunEnded ended) {
-                // The server ended the run. The runner stops on a 409, and nothing is left to upload or to end.
+                // The runner stops on a 409. The sandbox then pulls the review's next attempt.
+                measured.remove(claim.name());
                 continue;
             }
-            if (lost != Loss.AFTER_FIRST_STAGE) {
+            if (lost == null) {
                 var ended = send(
                         base + "/end",
                         headers,
@@ -326,129 +365,213 @@ final class ReviewSandboxStub implements SandboxClaims {
             }
             if (lost != null) {
                 measured.remove(claim.name());
-                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE) afterLostAttempt.accept(runId);
+                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE && lost != Loss.AFTER_FEEDBACK)
+                    afterLostAttempt.accept(runId);
             } else if (files != null) measured.remove(claim.name());
         }
     }
 
-    /**
-     * The runner's review: {@code runReviewJob} in {@code pi-runner.ts}, with a fixed judgement.
-     *
-     * @return where it lost its server, or null when it measured
-     */
-    private @Nullable Loss measure(String name, String proxy, String base, Map<String, String> token)
+    /** Measures the frozen practices from the archive and saves the answers through the gateway. */
+    private @Nullable Loss measure(String name, String proxy, String base, Map<String, String> token, String credential)
             throws IOException, InterruptedException {
-        String runtime = base + "/runtime";
-        Map<String, byte[]> workspace =
-                untar(send(runtime + "/workspace", token, null).body());
-        JsonNode task = mapper.readTree(workspace.get(SandboxLayout.TASK_ENVELOPE_FILENAME));
-        served.put(name, task.path("reviewId").asString());
-        JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
+        var workspace = untar(send(base + "/runtime/workspace", token, null).body());
+        observer.accept(workspace);
+        JsonNode input = mapper.readTree(workspace.get("review.json"));
+        if (checkHandoff)
+            checkHandoff(base, token, input.path("feedback").path("measuring").asBoolean());
+        String reviewId =
+                JWT.decode(credential).getClaim("subject_key").asString().substring("review:".length());
+        served.put(name, reviewId);
+        var manifestBytes = workspace.get(SandboxLayout.MANIFEST_PATH);
+        JsonNode manifest = manifestBytes == null ? mapper.createObjectNode() : mapper.readTree(manifestBytes);
         for (var source : manifest.path("sources")) {
             var extent = source.path("state").path("extent");
-            if (extent.isString()) extents.put(task.path("reviewId").asString(), extent.asString());
+            if (extent.isString()) extents.put(reviewId, extent.asString());
         }
         var scan = files;
-        List<JsonNode> assigned = new ArrayList<>();
-        workspace.forEach((path, bytes) -> {
-            if (path.startsWith(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX)
-                    && path.endsWith(SandboxLayout.PRACTICE_SCRIPT_INPUTS_SUFFIX)) assigned.add(mapper.readTree(bytes));
-        });
         beforeStart.run();
-
-        var results = mapper.createArrayNode();
-        var nonResults = mapper.createArrayNode();
-        var programs = programs(workspace);
-        var roots = new LinkedHashMap<String, String>();
-        var read = new HashSet<String>();
-        for (JsonNode inputs : assigned) {
-            String slug = inputs.path("practice").path("slug").asString();
-            var started = post(
-                    proxy + "/start-practice", token, mapper.createObjectNode().put("practiceSlug", slug));
-            if (!mapper.readTree(started).path("current").asBoolean()) continue;
+        for (var practice : input.path("practices")) {
+            String slug = practice.path("key").asString();
             if (loss.compareAndSet(Loss.AFTER_FIRST_START, null)) {
-                upload(runtime, token, Map.of(), SandboxLayout.EXIT_SERVER_UNREACHABLE);
+                handOn(base, token, "SERVER_UNAVAILABLE");
                 return Loss.AFTER_FIRST_START;
             }
-            var program = programs.get(slug);
-            if (program != null && !roots.containsKey(program.root()))
-                roots.put(program.root(), begin(base, token, program.rootStep()));
-            if (program != null && program.agent() != null) {
-                if (program.read() != null && read.add(program.root()))
-                    finish(base, token, begin(base, token, program.readStep()), mapper.createObjectNode());
-                String agent = begin(base, token, program.agentStep());
-                var session = new HashMap<>(token);
-                session.put("X-Agent-Practice", practiceId(workspace, slug));
-                session.put("X-Agent-Step", agent);
-                complete(proxy, session, slug);
-                finish(base, token, agent, mapper.createObjectNode().put("answer", "MET"));
-            } else if (workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) complete(proxy, token, slug);
             if (programsFail) {
-                var ended = mapper.createArrayNode();
-                ended.addObject().put("practiceSlug", slug).put("reason", "EXECUTION_FAILED");
-                post(
-                        proxy + "/stage-result",
-                        token,
-                        admission(task, mapper.createArrayNode()).set("nonResults", ended));
+                var failure = mapper.createObjectNode();
+                failure.putObject("failure").put("reason", "WORKFLOW_FAILED").put("message", "The practice failed.");
+                put(base + "/review/results/" + slug, token, failure);
                 continue;
             }
-            var result = results.addObject()
-                    .put("practiceSlug", slug)
-                    .put("itemId", inputs.path("scope").path("item").path("id").asString())
-                    .put("itemVersion", inputs.path("scope").path("version").asString());
-            var receipts = result.putArray("readReceipts");
-            if (scan == null) {
-                result.set("candidate", judge(manifest, workspace));
-            } else {
-                var item = inputs.path("scope").path("item").path("path");
-                // The repository's own pair has no path: it cites the first file that its capture holds.
-                @Nullable String path = item.isString() && !item.asString().isEmpty() ? item.asString() : null;
+            if (workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
+                var callBase = base + "/review/calls";
+                var root = mapper.createObjectNode()
+                        .put("key", callDigest("workflow:" + slug))
+                        .put("kind", "WORKFLOW");
+                var asked = root.putObject("asked")
+                        .put("workflow", practice.path("workflow").asString());
+                asked.putArray("practices").add(slug);
+                var people = asked.putArray("people");
+                for (var person : practice.path("people"))
+                    people.add(person.path("id").asString());
+                String parent =
+                        mapper.readTree(post(callBase, token, root)).path("id").asString();
+                put(callBase + "/" + parent + "/start", token, mapper.createObjectNode());
+                var call = mapper.createObjectNode()
+                        .put("key", callDigest("agent:" + slug))
+                        .put("kind", "AGENT")
+                        .put("parent", parent)
+                        .put("model", "strong");
+                call.putObject("asked").put("prompt", "Review " + slug).putArray("parts");
+                var started = mapper.readTree(post(callBase, token, call));
+                String id = started.path("id").asString();
+                if (!started.has("answer")) {
+                    put(callBase + "/" + id + "/start", token, mapper.createObjectNode());
+                    var session = new HashMap<>(token);
+                    session.put("X-Agent-Step", id);
+                    complete(proxy, session, slug);
+                    put(callBase + "/" + id, token, mapper.createObjectNode().put("answer", "Measured"));
+                }
+                put(callBase + "/" + parent, token, mapper.createObjectNode().putNull("answer"));
+            }
+            ObjectNode fixture;
+            if (words != null) fixture = quoting(manifest, workspace, Objects.requireNonNull(words));
+            else if (scan == null) fixture = judge(manifest, workspace);
+            else {
+                String path = input.path("item").path("path").asString(null);
                 judged.add(new Judged(slug, path == null ? "" : path));
-                result.set(
-                        "candidate",
-                        file(
-                                manifest,
-                                workspace,
-                                path,
-                                path == null ? repository.apply(slug) : scan.apply(slug, path),
-                                receipts));
+                fixture = file(
+                        manifest,
+                        workspace,
+                        path,
+                        path == null ? repository.apply(slug) : scan.apply(slug, path),
+                        mapper.createArrayNode());
             }
-            if (program != null) {
-                String check = begin(base, token, program.check(result.path("candidate")));
-                finish(base, token, check, mapper.createObjectNode().set("candidate", result.path("candidate")));
-                result.put("stepPath", program.checkPath());
-            }
-            post(
-                    proxy + "/stage-result",
-                    token,
-                    admission(task, mapper.createArrayNode().add(result.deepCopy())));
+            var end = mapper.createObjectNode();
+            var results = end.putArray("results");
+            if (practice.path("people").isEmpty())
+                results.add(ReviewAnswerFixtures.result(slug, fixture).result());
+            else
+                for (var person : practice.path("people"))
+                    results.add(ReviewAnswerFixtures.result(
+                                    slug, fixture, person.path("id").asLong())
+                            .result());
+            end.set("facts", mapper.valueToTree(WorkflowFacts.empty()));
+            put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {
-                beforePartialUpload.run();
-                upload(
-                        runtime,
-                        token,
-                        Map.of("result.json", mapper.writeValueAsBytes(admission(task, results))),
-                        SandboxLayout.EXIT_PARTIAL_REVIEW);
+                beforeDeadline.run();
+                handOn(base, token, "DEADLINE");
                 return Loss.AFTER_FIRST_STAGE_AT_DEADLINE;
             }
         }
-        if (programsFail) {
-            upload(runtime, token, Map.of(), 1);
-            return null;
-        }
-        for (String root : roots.values()) finish(base, token, root, mapper.createObjectNode());
         if (loss.compareAndSet(Loss.BEFORE_SEAL, null)) {
-            upload(runtime, token, Map.of(), SandboxLayout.EXIT_SERVER_UNREACHABLE);
+            handOn(base, token, "SERVER_UNAVAILABLE");
             return Loss.BEFORE_SEAL;
         }
-        post(proxy + "/admit-results", token, envelope(task));
-
-        // As the runner does, a review whose practices each started or were withheld at their start writes its result,
-        // which is empty when every start was withheld.
-        var written = admission(task, results).set("nonResults", nonResults);
-        upload(runtime, token, Map.of("result.json", mapper.writeValueAsBytes(written)), 0);
+        if (!input.path("feedback").path("measuring").asBoolean()
+                && feedback(
+                        proxy,
+                        base,
+                        token,
+                        UUID.fromString(reviewId),
+                        input.path("feedback").path("enabled").asBoolean())) return Loss.AFTER_FEEDBACK;
+        post(base + "/review/end", token, mapper.createObjectNode());
         return null;
+    }
+
+    private void checkHandoff(String base, Map<String, String> headers, boolean measuring)
+            throws IOException, InterruptedException {
+        if (measuring) {
+            measuringClaim = new MeasuringClaim(base, headers);
+            return;
+        }
+        var previous = Objects.requireNonNull(measuringClaim);
+        if (!previous.base().equals(base)) throw new IllegalStateException("Feedback moved to another run.");
+        var old = new LinkedHashMap<>(headers);
+        old.put("Authorization", previous.headers().get("Authorization"));
+        for (String route : List.of("/runtime/workspace", "/review/feedback/readers")) {
+            int status = send(base + route, old, null).statusCode();
+            calls.add(new Call("retired" + route, status, ""));
+        }
+    }
+
+    private boolean feedback(String proxy, String base, Map<String, String> token, UUID reviewId, boolean enabled)
+            throws IOException, InterruptedException {
+        var route = base + "/review/feedback";
+        var submission = mapper.createObjectNode();
+        var pieces = submission.putArray("pieces");
+        var comment = comments.get(reviewId);
+        var cards = privateCards.getOrDefault(reviewId, Map.of());
+        if (enabled) {
+            var response = send(route + "/readers", token, null);
+            if (response.statusCode() == 409) throw new RunEnded(route);
+            if (response.statusCode() != 200)
+                throw new IllegalStateException(route + " readers answered " + response.statusCode());
+            for (var reader : mapper.readTree(response.body())) {
+                String id = reader.path("id").asString();
+                var answer = mapper.createObjectNode();
+                String card = reader.path("place").asString().equals("PAGE")
+                        ? cards.get(Long.parseLong(reader.path("person").asString()))
+                        : null;
+                if (card != null) {
+                    var result = reader.path("results").path(0);
+                    answer.putArray("cards")
+                            .addObject()
+                            .put("practice", result.path("practice").path("key").asString())
+                            .put("title", "Explain the change")
+                            .put("text", card)
+                            .putArray("results")
+                            .add(result.path("id").asString());
+                } else if (comment != null && reader.path("place").asString().equals("WORK")) {
+                    answer.put("text", comment.text());
+                    answer.putArray("results")
+                            .add(reader.path("results").path(0).path("id").asString());
+                    answer.putArray("notes");
+                } else answer.put("nothing", true);
+                var piece = mapper.createObjectNode().put("reader", id);
+                piece.set("answer", answer);
+                String calls = base + "/review/calls";
+                var offer = mapper.createObjectNode()
+                        .put("key", callDigest("feedback:" + id))
+                        .put("kind", "AGENT")
+                        .put("model", "strong")
+                        .put("reader", id);
+                offer.putObject("asked").put("prompt", "Write feedback.").putArray("parts");
+                var started = mapper.readTree(post(calls, token, offer));
+                String callId = started.path("id").asString();
+                if (!started.has("answer")) {
+                    put(calls + "/" + callId + "/start", token, mapper.createObjectNode());
+                    if (card != null) {
+                        var session = new HashMap<>(token);
+                        session.put("X-Agent-Step", callId);
+                        complete(proxy, session, "feedback");
+                    }
+                    post(route + "/check", token, piece);
+                    var end = mapper.createObjectNode();
+                    end.set("answer", answer);
+                    put(calls + "/" + callId, token, end);
+                }
+                pieces.add(piece);
+            }
+        }
+        put(route, token, submission);
+        if (!pieces.isEmpty() && comment != null && comment.afterSaved() != null) {
+            comments.put(reviewId, new Comment(comment.text(), null));
+            comment.afterSaved().accept(Objects.requireNonNull(token.get("X-Agent-Run")));
+            return true;
+        }
+        return false;
+    }
+
+    private static String callDigest(String value) {
+        return ProvenanceDigest.sha256Hex(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void handOn(String base, Map<String, String> token, String cause) throws IOException, InterruptedException {
+        post(
+                base + "/end",
+                token,
+                mapper.createObjectNode().put("outcome", "handed_on").put("cause", cause));
     }
 
     /** As the runner's model calls do: the proxy serves only streamed chat calls. */
@@ -462,148 +585,25 @@ final class ReviewSandboxStub implements SandboxClaims {
         post(proxy + "/chat/completions", headers, completion);
     }
 
-    private String practiceId(Map<String, byte[]> workspace, String slug) {
-        for (JsonNode listed : mapper.readTree(workspace.get(SandboxLayout.PRACTICES_PREFIX + "index.json")))
-            if (listed.path("slug").asString().equals(slug))
-                return listed.path("practiceId").asString();
-        throw new IllegalStateException("The index names no practice " + slug);
-    }
-
-    /**
-     * The staged run of a workflow package for one practice, with the step of the package that checks the practice. The
-     * paths and digests are those of {@code review-steps.ts}.
-     */
-    private record Program(
-            ObjectMapper mapper,
-            String packageKey,
-            String digest,
-            String identity,
-            @Nullable String read,
-            @Nullable String agent,
-            String step,
-            String practice) {
-        String root() {
-            return packageKey + round(identity);
+    /** Met, with a citation of the first captured line that holds the words, whatever kind of work it is. */
+    private ObjectNode quoting(JsonNode manifest, Map<String, byte[]> workspace, String quoted) {
+        for (var text : manifest.path("citableTexts")) {
+            String staged = text.path("stagedPath").asString();
+            var lines = List.of(
+                    new String(Objects.requireNonNull(workspace.get(staged)), StandardCharsets.UTF_8).split("\n"));
+            int line = lines.indexOf(quoted);
+            if (line < 0) continue;
+            var candidate = candidate("The work names its decision", "The cited words name the decision.");
+            cite(
+                    candidate,
+                    text.path("source").asString(),
+                    staged,
+                    text.path("path").asString(),
+                    line + 1,
+                    quoted);
+            return candidate;
         }
-
-        String checkPath() {
-            return root() + "/" + step + round(practice);
-        }
-
-        ObjectNode rootStep() {
-            return step(
-                    root(),
-                    "WORKFLOW",
-                    identity,
-                    mapper.createObjectNode().put("identity", identity).put("package", digest));
-        }
-
-        ObjectNode check(JsonNode decided) {
-            return step(checkPath(), "CODE", practice, mapper.createObjectNode().set("value", decided));
-        }
-
-        ObjectNode readStep() {
-            return step(root() + "/" + read, "READ", null, mapper.createObjectNode());
-        }
-
-        ObjectNode agentStep() {
-            return step(root() + "/" + agent + round(practice), "AGENT", practice, mapper.createObjectNode());
-        }
-
-        private ObjectNode step(String path, String kind, @Nullable String loopKey, JsonNode input) {
-            return mapper.createObjectNode()
-                    .put("path", path)
-                    .put("kind", kind)
-                    .put("loopKey", loopKey)
-                    .put("workflowDigest", digest)
-                    .put("inputDigest", HexFormat.of().formatHex(sha256(mapper.writeValueAsBytes(input))));
-        }
-
-        private static String round(String key) {
-            String hex = HexFormat.of().formatHex(sha256(key.getBytes(StandardCharsets.UTF_8)));
-            return "[" + hex.substring(0, 32) + "]";
-        }
-    }
-
-    /** The practices that a workflow package checks, by slug, as {@code readWorkflowRuns} finds them. */
-    private Map<String, Program> programs(Map<String, byte[]> workspace) {
-        var programs = new LinkedHashMap<String, Program>();
-        workspace.forEach((path, bytes) -> {
-            if (!path.startsWith(SandboxLayout.WORKFLOWS_PREFIX)
-                    || !path.endsWith("/" + SandboxLayout.WORKFLOW_RUN_FILENAME)) return;
-            String folder = path.substring(0, path.length() - SandboxLayout.WORKFLOW_RUN_FILENAME.length());
-            var names = new HashMap<String, String>();
-            for (JsonNode listed :
-                    mapper.readTree(workspace.get(folder + "workflow.json")).path("steps"))
-                names.putIfAbsent(
-                        listed.path("kind").asString(), listed.path("name").asString());
-            String step = names.get("CODE");
-            if (step == null) throw new IllegalStateException("The stub decides only in a code step: " + folder);
-            var run = mapper.readTree(bytes);
-            for (JsonNode open : run.path("assignments"))
-                programs.put(
-                        open.path("slug").asString(),
-                        new Program(
-                                mapper,
-                                run.path("packageKey").asString(),
-                                run.path("packageDigest").asString(),
-                                run.path("identity").asString(),
-                                names.get("READ"),
-                                names.get("AGENT"),
-                                step,
-                                open.path("practice").asString()));
-        });
-        return programs;
-    }
-
-    /** Begins a step, and returns the id of its try. */
-    private String begin(String base, Map<String, String> token, ObjectNode step)
-            throws IOException, InterruptedException {
-        var begun = mapper.readTree(post(base + "/steps/begin", token, step));
-        if (begun.path("done").asBoolean()) throw new IllegalStateException("The stub repeats no ended step: " + begun);
-        return begun.path("stepId").asString();
-    }
-
-    private void finish(String base, Map<String, String> token, String step, JsonNode output)
-            throws IOException, InterruptedException {
-        var end = mapper.createObjectNode().put("status", "SUCCEEDED");
-        end.set("output", output);
-        post(base + "/steps/" + step + "/finish", token, end);
-    }
-
-    /** What gateway-run does after the runner exits: it uploads the output with the runner's exit. */
-    private void upload(String runtime, Map<String, String> token, Map<String, byte[]> files, int exitCode)
-            throws IOException, InterruptedException {
-        byte[] output = tar(files);
-        var upload = HttpRequest.newBuilder(URI.create(runtime + "/result"));
-        token.forEach(upload::header);
-        var uploaded = http.send(
-                upload.header("Content-Type", "application/x-tar")
-                        .header("x-sandbox-exit-code", Integer.toString(exitCode))
-                        .header("x-sandbox-timed-out", "false")
-                        .header(
-                                "Content-Digest",
-                                "sha-256=:" + Base64.getEncoder().encodeToString(sha256(output)) + ":")
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(output))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        calls.add(new Call("result", uploaded.statusCode(), uploaded.body()));
-        if (uploaded.statusCode() != 204) throw new IllegalStateException("The result upload failed: " + uploaded);
-    }
-
-    private ObjectNode envelope(JsonNode task) {
-        return mapper.createObjectNode()
-                .put("contractVersion", 3)
-                .put("reviewId", task.path("reviewId").asString())
-                .put("jobId", task.path("jobId").asString())
-                .put("attempt", task.path("attempt").asInt());
-    }
-
-    private ObjectNode admission(JsonNode task, ArrayNode results) {
-        var request = envelope(task);
-        request.set("results", results);
-        request.putArray("nonResults");
-        return request;
+        throw new IllegalStateException("The capture has no line: " + quoted + " in " + manifest);
     }
 
     private ObjectNode judge(JsonNode manifest, Map<String, byte[]> workspace) {
@@ -780,16 +780,30 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     private String post(String url, Map<String, String> token, JsonNode body) throws IOException, InterruptedException {
-        byte[] request = mapper.writeValueAsBytes(body);
-        // As the runtime does (untilGatewayDecides): another transaction held what the proxy reads, so the call asks
-        // again. A proxy that stays busy fails the test.
-        var response = await("a decision of the model proxy at " + url)
-                .atMost(Duration.ofSeconds(40))
-                .pollDelay(Duration.ZERO)
-                .pollInterval(Duration.ofSeconds(1))
-                .until(() -> send(url, token, request), answer -> !isBusy(answer));
+        return write("POST", url, token, body);
+    }
+
+    private String put(String url, Map<String, String> token, JsonNode body) throws IOException, InterruptedException {
+        return write("PUT", url, token, body);
+    }
+
+    private String write(String method, String url, Map<String, String> token, JsonNode body)
+            throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30));
+        token.forEach(request::header);
+        request.header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
+        var sent = request.build();
+        var response = await("a decision of the review gateway at " + url)
+                .atMost(Duration.ofSeconds(30))
+                .until(() -> http.send(sent, HttpResponse.BodyHandlers.ofByteArray()), answer -> !isBusy(answer));
         String text = new String(response.body(), StandardCharsets.UTF_8);
-        calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
+        String path = url.endsWith("/review/end")
+                ? "review/end"
+                : url.contains("/review/results/")
+                        ? url.substring(url.lastIndexOf("/results/") + 1)
+                        : url.substring(url.lastIndexOf('/') + 1);
+        calls.add(new Call(path, response.statusCode(), text));
         if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200 && response.statusCode() != 204)
             throw new IllegalStateException(url + " answered " + response + ": " + text);
@@ -821,27 +835,5 @@ final class ReviewSandboxStub implements SandboxClaims {
                 if (entry.isFile()) files.put(entry.getName().replaceFirst("^\\./", ""), tar.readAllBytes());
         }
         return files;
-    }
-
-    private static byte[] tar(Map<String, byte[]> files) throws IOException {
-        var bytes = new ByteArrayOutputStream();
-        try (var tar = new TarArchiveOutputStream(bytes)) {
-            for (var file : files.entrySet()) {
-                var entry = new TarArchiveEntry("out/" + file.getKey());
-                entry.setSize(file.getValue().length);
-                tar.putArchiveEntry(entry);
-                tar.write(file.getValue());
-                tar.closeArchiveEntry();
-            }
-        }
-        return bytes.toByteArray();
-    }
-
-    private static byte[] sha256(byte[] bytes) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(bytes);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }

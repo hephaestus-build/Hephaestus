@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -46,7 +45,6 @@ public class TurnRunKind implements WorkspaceRunHandler {
 
     private final ConversationTurnService turns;
     private final ConversationTurnCompletion completion;
-    private final ConversationTurnProgress progress;
     private final MeterRegistry meters;
 
     @Override
@@ -142,8 +140,7 @@ public class TurnRunKind implements WorkspaceRunHandler {
                                                 ? "its holder did not end it within " + TurnRunsAdapter.GRACE
                                                         + " after its deadline"
                                                 : "a boundary refused it because it may no longer go on",
-                                null,
-                                progress.snapshotForSettlement(turn)));
+                                null));
             }
             default -> {
                 // The lost holder spent the turn's last retry.

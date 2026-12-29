@@ -1,16 +1,24 @@
+import environment from "@/environment";
+
 const APP_NAME = "Hephaestus";
 
 const SEPARATOR = " · ";
 
+/** Tells the tab of a deployment that is not production from the others. */
+const { nameBesideProduction } = environment.deployment;
+const ENVIRONMENT = nameBesideProduction === undefined ? [] : [nameBesideProduction];
+
 /** `"AI usage · Instance administration · Hephaestus"` — page name first, because a narrow tab truncates from the end. */
 export function pageTitle(...parts: string[]): string {
-	return [...parts, APP_NAME].join(SEPARATOR);
+	return [...ENVIRONMENT, ...parts, APP_NAME].join(SEPARATOR);
 }
 
-/** A title without the app's name: `"Practice profile · Hephaestus"` becomes `"Practice profile"`. */
-export function withoutAppName(title: string): string {
+/** The page alone, as its title names it: `"Practice profile · Hephaestus"` becomes `"Practice profile"`. */
+export function pageOfTitle(title: string): string {
+	const prefix = ENVIRONMENT.map((name) => `${name}${SEPARATOR}`).join("");
 	const suffix = `${SEPARATOR}${APP_NAME}`;
-	return title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+	const page = title.startsWith(prefix) ? title.slice(prefix.length) : title;
+	return page.endsWith(suffix) ? page.slice(0, -suffix.length) : page;
 }
 
 export function instanceAdminHead(page: string) {

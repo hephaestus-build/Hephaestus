@@ -18,7 +18,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
@@ -46,7 +45,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -147,7 +145,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
         var service = settling(job, ReviewKind.SCAN);
-        when(assignments.hasStaged(job)).thenThrow(new IllegalStateException("unavailable"));
+        when(assignments.hasSavedResults(job)).thenThrow(new IllegalStateException("unavailable"));
         service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
         verify(members)
@@ -303,25 +301,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheMeasurementFailureReasonAfterComposition() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("proof");
-        job.setExitCode(1);
-        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.EXECUTION_FAILED));
-    }
-
-    @Test
     void shouldCloseAReviewAsUnconfirmedOnlyWhenRecoveryEndedIt() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
@@ -385,7 +364,9 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setExitCode(SandboxLayout.EXIT_WORKSPACE_UNPREPARED);
+        var capture = new JsonMapper().createObjectNode();
+        capture.putObject("preparationFailure").put("stage", "WORKSPACE");
+        job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -604,7 +585,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "BOARD_REVIEWS_OFF");
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -619,18 +600,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheBoardStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
+    void shouldKeepTheBoardStopWhenAnAdmittedJobTimedOutBeforeComposition() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")
                 .put("withholdOnly", "BOARD_REVIEWS_OFF")
                 .put("withheld", true);
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -685,7 +665,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         boardWithheld(capture);
         job.setCapture(capture);
 
@@ -727,62 +707,16 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
-    /** #5527 row 7: results that capture reused stay, so a refused review that keeps only those ends partial. */
-    @Test
-    void shouldEndARefusedReviewThatKeepsOnlyReusedResultsAsPartial() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("reused-only");
-        var capture = new JsonMapper().createObjectNode();
-        boardWithheld(capture);
-        job.setCapture(capture);
-        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
-    }
-
-    /**
-     * P2 row 9: a result that capture reused stays when the claim of a later attempt cancels the job for the board switch,
-     * so the review ends partial with the board reason, not cancelled.
-     */
-    @Test
-    void shouldEndAReviewThatKeepsAReusedResultAsPartialWhenItsClaimCancelledItForTheBoardSwitch() {
-        var job = RuntimeReviewTestData.job();
-        job.setStartedAt(Instant.now());
-        job.cancel(ReviewJobCancellationReason.BOARD_REVIEWS_OFF, "Board work.", Instant.now());
-        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(members)
-                .fail(
-                        1,
-                        RuntimeReviewTestData.assignment(null, null).id(),
-                        job.getId(),
-                        ReviewStopReason.BOARD_REVIEWS_OFF,
-                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
-    }
-
     /**
      * P2 row 7: an admin can turn board reviews off after a review delivered its feedback. A job that completed, or that
      * admitted and then failed, records no stop of the board, so settlement keeps its own outcome and does not read the rule.
      */
     @ParameterizedTest
-    @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
+    @CsvSource({
+        "COMPLETED,,COMPLETE,",
+        "FAILED,,PARTIAL,EXECUTION_FAILED",
+        "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"
+    })
     void shouldNotRelabelADeliveredReviewWhenTheBoardSwitchChangesAfterwards(
             ReviewJobStatus ended,
             @Nullable RefusalOutcome outcome,
@@ -794,7 +728,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("delivered");
         if (outcome != null) job.dropReport(outcome);
         var capture = new JsonMapper().createObjectNode();
-        keptResult(capture);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -805,13 +739,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == status && completion.reason() == reason));
-    }
-
-    /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
-    private static void keptResult(ObjectNode capture) {
-        capture.putObject("admission")
-                .putArray("resultIds")
-                .add(UUID.randomUUID().toString());
     }
 
     /** A practice that staging or the seal withheld for the board switch, as the seal records it in the capture. */

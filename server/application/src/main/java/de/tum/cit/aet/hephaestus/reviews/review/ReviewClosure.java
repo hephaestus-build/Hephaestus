@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -44,6 +46,7 @@ class ReviewClosure {
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
     private final ResultRepository results;
+    private final ReviewReaderOutcomes feedbackOutcomes;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -72,16 +75,15 @@ class ReviewClosure {
         if (review.getKind() == ReviewKind.TRIAL) outcomes.trialEnded(review);
         else outcomes.ended(review);
         if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
-                        workspace, id, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
+                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(workspace, id, List.of(ReviewItemState.JUDGED)))
             events.publishEvent(new ReviewCompleted(id, workspace));
         followUp.askIfOwed(review);
         // Last: it can take a person's write fence, which a send of feedback takes after the item that this end locked.
         tellEnded(review, completedAndSealed);
     }
 
-    void stopComposition(Review review) {
-        ended.compositionStopped(review.getWorkspaceId(), review.getId());
+    void stopOpenFeedback(Review review) {
+        ended.stopOpenFeedback(review.getWorkspaceId(), review.getId());
     }
 
     private void tellEnded(Review review, boolean completedAndSealed) {
@@ -89,13 +91,19 @@ class ReviewClosure {
         if (review.getKind() != ReviewKind.ITEM) return;
         long workspace = review.getWorkspaceId();
         var id = review.getId();
-        var people = new TreeSet<Long>();
-        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, id)) {
-            if (member.leftOutAtSelection()) continue;
-            var detail = member.getDetail();
-            if (detail != null && detail.path("developerId").isIntegralNumber())
-                people.add(detail.path("developerId").asLong());
+        var people = new TreeSet<>(memberships.people(workspace, id));
+        var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
+        Set<Long> notWritten = Set.of();
+        if (review.getFeedbackWriting() != null) {
+            var pages = feedbackOutcomes.pageFailures(workspace, id);
+            notWritten =
+                    !pages.planned() && review.getFeedbackWriting() == FeedbackWriting.FAILED ? notMet : pages.people();
         }
+        var unavailable = ReviewFeedbackWriting.hasUnavailableModel(review)
+                ? ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE
+                : completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL
+                        ? ReviewEnded.FeedbackUnavailable.OBSERVATIONS_ONLY
+                        : null;
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
@@ -107,7 +115,10 @@ class ReviewClosure {
                 review.getStopReason(),
                 completedAndSealed,
                 people,
-                new HashSet<>(results.findPeopleOfNotMet(workspace, id))));
+                notMet,
+                notWritten,
+                review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false),
+                unavailable));
     }
 
     /**
@@ -154,8 +165,7 @@ class ReviewClosure {
      * Ends what the closed review still holds open. It is the one place that ends a practice of an item review: done
      * exactly when its run produced a candidate ({@link ReviewItem#producedCandidate}), kept or refused, and withheld
      * otherwise, for the reason of its withheld membership or for the reason the review stopped, however far its capture
-     * got. A scan keeps its listed files: its report counts them as not reached. Its practice that no file started is
-     * done when it reused every pair, however the scan ended, since nothing was left to measure, and withheld otherwise.
+     * got. A scan keeps its listed files: its report counts them as not reached. A practice that no file started is withheld.
      */
     private void closeMembers(Review review, Instant at) {
         long workspaceId = review.getWorkspaceId();
@@ -175,17 +185,13 @@ class ReviewClosure {
                     at);
         }
         var byPractice = members.stream().collect(Collectors.groupingBy(ReviewItem::getPracticeId));
-        var reusedInFull = review.getKind() == ReviewKind.SCAN
-                ? memberships.practicesReusedInFull(workspaceId, review.getId())
-                : Set.<Long>of();
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {
             var status = assignment.getStatus();
             if (status == ReviewPracticeStatus.DONE
                     || status == ReviewPracticeStatus.WITHHELD
                     || status == ReviewPracticeStatus.FAILED) continue;
             if (review.getKind() == ReviewKind.SCAN) {
-                if (status == ReviewPracticeStatus.QUEUED && !reusedInFull.contains(assignment.getPracticeId()))
-                    assignment.withhold(reason);
+                if (status == ReviewPracticeStatus.QUEUED) assignment.withhold(reason);
                 else assignment.finish();
                 continue;
             }

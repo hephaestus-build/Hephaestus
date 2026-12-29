@@ -109,6 +109,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     private static final int GATEWAY_PORT = FixedGatewayPort.pick();
     private static final Path ROOT = temporaryRoot();
+    protected static final String OUTLINE = "https://wiki.example.com";
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
 
     /** The local upstream of each repository that a test created, by its id. */
@@ -124,6 +125,9 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         // A scan pins and captures the repository from its mirror.
         registry.add("hephaestus.git.enabled", () -> "true");
         registry.add("hephaestus.fabric.root", () -> ROOT.resolve("fabric").toString());
+        // A test of a practice can read a document.
+        registry.add("hephaestus.integration.outline.enabled", () -> "true");
+        registry.add("hephaestus.integration.outline.allowed-origins", () -> OUTLINE);
     }
 
     /** A repository that a workspace monitors, on a local upstream at {@code source}, and the admin who scans it. */
@@ -369,14 +373,14 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /**
      * Requests a scan of the default branch as an admin does: of the {@code selected} practices, or of
-     * every scan practice when none is selected. Without {@code reuse} the sandbox judges every file again.
+     * every scan practice when none is selected.
      */
-    protected Scan scan(Upstream upstream, boolean reuse, Practice... selected) {
-        return scan(upstream, reuse, new BigDecimal("10"), selected);
+    protected Scan scan(Upstream upstream, Practice... selected) {
+        return scan(upstream, new BigDecimal("10"), selected);
     }
 
-    /** As {@link #scan(Upstream, boolean, Practice...)}, with the budget {@code budgetUsd}. */
-    protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
+    /** As {@link #scan(Upstream, Practice...)}, with the budget {@code budgetUsd}. */
+    protected Scan scan(Upstream upstream, BigDecimal budgetUsd, Practice... selected) {
         long workspace = upstream.workspace().getId();
         var id = reviewService.request(ReviewRequest.builder()
                 .workspaceId(workspace)
@@ -388,7 +392,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .requestKey(UUID.randomUUID())
                 .requestDigest("a".repeat(64))
                 .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
-                .reuse(reuse)
                 .build());
         return new Scan(workspace, id);
     }
@@ -412,8 +415,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /**
      * Runs each pass that a scheduler runs outside the test profile until the scan closes: the driver enumerates and
      * queues the next file, the dispatcher starts a sandbox, the sandbox measures, and completion admits its results.
-     * Each file's job also queues a composition on the sandbox's subject, which {@link
-     * AgentRuntimeTestSupport#composeQueued} runs first.
      *
      * @return the closed review's status and stop reason
      */
@@ -427,9 +428,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                         // A sandbox whose scan just closed would wait out its pull of a next run (AgentNextWaits).
                         if (closed(scan)) return true;
                         dispatcher.dispatch();
-                        runtime.composeQueued(scan.id());
                         sandbox.drive(scan.id());
-                        runtime.composeQueued(scan.id());
                         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
                         completion.tick();
                         return closed(scan);
@@ -453,7 +452,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     private String state(Scan scan) {
         return jdbc.queryForList(
-                        "SELECT status, processing_status, exit_code, error_message FROM review_job"
+                        "SELECT status, processing_status, error_message FROM review_job"
                                 + " WHERE review_id = ? ORDER BY id",
                         scan.id())
                 .toString();
@@ -476,7 +475,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                         scan.id(),
                         null,
                         200,
-                        new ScanMembershipQueries.ItemFilter(null, null, null, null, null))
+                        new ScanMembershipQueries.ItemFilter(null, null, null, null))
                 .content();
     }
 
@@ -508,10 +507,11 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
             // One statement, because the application role may not create a temporary table for the new ids.
             jdbc.update("""
                     WITH copied AS MATERIALIZED (
-                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
+                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, saved.id AS source_result,
                         i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
                         gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
                       FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
+                      JOIN result saved ON (saved.workspace_id,saved.review_id,saved.practice_id,saved.item_id)=(m.workspace_id,m.review_id,m.practice_id,m.item_id)
                       CROSS JOIN generate_series(1, ?) g
                       WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
                     ), items AS (
@@ -536,7 +536,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                     JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
                       AND m.workspace_id = c.workspace_id
                     CROSS JOIN LATERAL jsonb_populate_record(m,
-                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path, 'result_id', c.result_id)) n
+                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path)) n
                     """, count, scan.workspaceId(), scan.id(), path, problems);
         });
         // Only the owner of a table may analyze it.
@@ -545,7 +545,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The scan's SARIF as the export writes it. */
     protected byte[] rawSarif(Scan scan) {
-        return exports.sarif(scan.workspaceId(), scan.id());
+        return exports.sarif(scan.workspaceId(), scan.id(), 0);
     }
 
     /**

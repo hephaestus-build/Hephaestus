@@ -12,10 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -35,26 +33,25 @@ class GetReviewTool implements McpTool {
             """;
 
     private static final String OUTPUT_SCHEMA = """
-            {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices", "linkedIssueNotes", "jobCount", "activeJobCount"],
-             "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board review. It list no practices."},
-                 "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
-                 "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
-                 "linkedIssueNotes": {"type": "array", "items": {"type": "string"}}, "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
-            """.formatted(ItemReference.SCHEMA, ReviewStatusProjection.SCHEMA);
+            {"type": "object",
+             "description": "The review with the fields of its page. contentState HIDDEN: a board review, which lists no practices. practices lists each practice with its outcome counts, and live says where each one stands now"}
+            """;
 
     private final ReviewDetailQueryService reviews;
+    private final JsonMapper jsonMapper;
     private final McpSchema.Tool definition;
 
     GetReviewTool(ReviewDetailQueryService reviews, JsonMapper jsonMapper) {
         this.reviews = reviews;
+        this.jsonMapper = jsonMapper;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "get_review",
                 "Get a review",
-                "Returns where one practice review stands: its status, its stop reason, and for each practice its"
-                        + " status and reason code. Where the page shows coverage, it gives the number of items listed and"
-                        + " finished. It never returns outcomes or feedback.",
+                "Returns one practice review with everything that its page shows: the work, who requested it, its"
+                        + " status and stop reason, each practice with its reason and outcome counts, its feedback"
+                        + " counts, model and cost."
+                        + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
     }
@@ -67,48 +64,13 @@ class GetReviewTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        UUID reviewId;
-        try {
-            reviewId = UUID.fromString(McpTools.requiredString(arguments, "reviewId"));
-        } catch (IllegalArgumentException malformed) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "The argument reviewId is not a review id.", malformed);
-        }
-        // A trial reads only for the admin who started it; to anyone else it reads as an unknown review (ADR 0118).
+        UUID reviewId = McpTools.requiredId(arguments, "reviewId");
+        // A trial reads as an unknown review to an admin who may not read the repository of its work.
         ReviewDetailDTO review = reviews.detailForRequester(
                 WorkspaceContextHolder.getContext().id(),
                 reviewId,
                 SecurityUtils.getCurrentAccountId()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)));
-        var live = review.live();
-        return McpTools.result(new Result(
-                review.id().toString(),
-                review.contentState().name(),
-                review.kind().name(),
-                review.origin().name(),
-                live.status().name(),
-                review.createdAt().toString(),
-                McpTool.time(review.completedAt()),
-                review.stopReason() == null ? null : review.stopReason().name(),
-                ItemReference.of(review.item()),
-                live.practices().stream().map(ReviewStatusProjection::of).toList(),
-                review.linkedIssueNotes(),
-                review.jobCount(),
-                review.activeJobCount()));
+        return McpTools.pageResult(jsonMapper, review);
     }
-
-    record Result(
-            String id,
-            String contentState,
-            String kind,
-            String origin,
-            String status,
-            String createdAt,
-            @Nullable String completedAt,
-            @Nullable String stopReason,
-            ItemReference item,
-            List<ReviewStatusProjection> practices,
-            List<String> linkedIssueNotes,
-            int jobCount,
-            int activeJobCount) {}
 }

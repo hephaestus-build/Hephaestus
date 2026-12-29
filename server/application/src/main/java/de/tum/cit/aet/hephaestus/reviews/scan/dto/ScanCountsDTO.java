@@ -9,7 +9,6 @@ public record ScanCountsDTO(
         @Nullable Integer practiceItemPairs,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int reviewed,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int reused,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int met,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int notMet,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int doesNotApply,

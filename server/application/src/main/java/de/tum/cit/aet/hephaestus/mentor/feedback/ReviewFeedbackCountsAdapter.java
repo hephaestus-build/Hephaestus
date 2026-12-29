@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,30 +21,50 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
     private final ReviewFeedbackCountQuery counts;
+    private final FeedbackFiguresRepository figures;
 
     @Override
-    public Map<UUID, ReviewFeedbackCountsDTO> byReview(long workspaceId, Collection<UUID> reviewIds) {
+    public Overview overview(long workspaceId, Instant from, Instant to, Long[] bucketStarts) {
+        return new Overview(
+                figures.states(workspaceId, from, to),
+                figures.practices(workspaceId, from, to),
+                figures.buckets(workspaceId, from, to, bucketStarts));
+    }
+
+    @Override
+    public Map<UUID, FirstTimes> firstTimes(long workspaceId, Collection<UUID> reviewIds) {
+        return figures.firstTimes(workspaceId, reviewIds).stream()
+                .collect(Collectors.toMap(FirstTimes::reviewId, row -> row));
+    }
+
+    @Override
+    public Withheld withheldAfterMerge(long workspaceId, Instant from, Instant to) {
+        return figures.withheldAfterMerge(workspaceId, from, to);
+    }
+
+    @Override
+    public Map<UUID, Counts> byReview(long workspaceId, Collection<UUID> reviewIds) {
         return tally(counts.ofReviews(workspaceId, reviewIds));
     }
 
     @Override
-    public Map<UUID, ReviewFeedbackCountsDTO> byResult(long workspaceId, Collection<UUID> resultIds) {
+    public Map<UUID, Counts> byResult(long workspaceId, Collection<UUID> resultIds) {
         return tally(counts.ofResults(workspaceId, resultIds));
     }
 
-    private static Map<UUID, ReviewFeedbackCountsDTO> tally(List<ReviewFeedbackCountQuery.StateCount> rows) {
+    private static Map<UUID, Counts> tally(List<ReviewFeedbackCountQuery.StateCount> rows) {
         var byOwner = new HashMap<UUID, Map<FeedbackState, Integer>>();
         for (var row : rows) {
             byOwner.computeIfAbsent(row.owner(), ignored -> new EnumMap<>(FeedbackState.class))
                     .put(row.state(), Math.toIntExact(row.count()));
         }
-        var tallies = new HashMap<UUID, ReviewFeedbackCountsDTO>();
+        var tallies = new HashMap<UUID, Counts>();
         byOwner.forEach((id, states) -> tallies.put(id, counts(states)));
         return tallies;
     }
 
-    private static ReviewFeedbackCountsDTO counts(Map<FeedbackState, Integer> counts) {
-        return new ReviewFeedbackCountsDTO(
+    private static Counts counts(Map<FeedbackState, Integer> counts) {
+        return new Counts(
                 counts.getOrDefault(FeedbackState.READY, 0),
                 counts.getOrDefault(FeedbackState.DELIVERED, 0),
                 counts.getOrDefault(FeedbackState.UNCONFIRMED, 0),

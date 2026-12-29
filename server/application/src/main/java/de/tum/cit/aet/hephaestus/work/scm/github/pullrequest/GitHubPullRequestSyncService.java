@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -418,7 +420,7 @@ public class GitHubPullRequestSyncService {
                         break;
                     }
                 }
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
@@ -595,7 +597,10 @@ public class GitHubPullRequestSyncService {
             }
         }
 
-        discussionReads.settle(pullRequestRepository);
+        sourceWrites.write(grant, () -> {
+            discussionReads.settle(pullRequestRepository);
+            return null;
+        });
         SyncResult.Status finalStatus = abortReason != null ? abortReason : discussionReads.status();
 
         log.info(
@@ -697,7 +702,7 @@ public class GitHubPullRequestSyncService {
                                         .withObservedAt(fetchedAt))
                         != null;
             });
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn(
@@ -760,8 +765,10 @@ public class GitHubPullRequestSyncService {
             // same entity, same table as issue comments. Keyed by PR number, which the processor
             // resolves against the PullRequest rows the IssueRepository lookup skips.
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
+            var branch = prWithReviews.pullRequest().head();
+            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
                 }
             }

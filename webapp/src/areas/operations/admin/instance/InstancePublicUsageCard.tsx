@@ -46,7 +46,7 @@ function withdrawalLabel({ period, figure }: PublicUsageWithdrawal): string {
 		: `${period}: ${FIGURE_LABELS[figure] ?? figure}`;
 }
 
-/** Whether this server publishes Hephaestus in numbers, and what an instance admin withdrew from it. */
+/** Whether this server publishes the Statistics page, and what an instance admin withdrew from it. */
 export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePublicUsageCardProps) {
 	const id = useId();
 	// Turning the page on publishes every released half-year to anyone, so it asks first. Turning it off does not.
@@ -59,7 +59,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 					render={
 						<h2>
 							<ChartColumn className="size-4 text-muted-foreground" aria-hidden />
-							Hephaestus in numbers
+							Statistics
 						</h2>
 					}
 				/>
@@ -76,8 +76,8 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the Hephaestus in numbers setting"
-						retrySubject="Hephaestus in numbers setting"
+						title="We could not load the Statistics setting"
+						retrySubject="Statistics setting"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -87,7 +87,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						{state.refreshFailure !== undefined && (
 							<QueryErrorAlert
 								title="This setting may be out of date"
-								retrySubject="Hephaestus in numbers setting"
+								retrySubject="Statistics setting"
 								{...state.refreshFailure}
 							/>
 						)}
@@ -104,7 +104,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						</AlertRegion>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
+								<FieldLabel>Publish statistics</FieldLabel>
 								{!state.withdrawalsUnreadable && (
 									<FieldDescription>
 										{" "}
@@ -147,7 +147,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 			</CardContent>
 			<AlertDialog open={confirming} onOpenChange={setConfirming}>
 				<ConfirmDialogContent
-					title="Publish Hephaestus in numbers?"
+					title="Publish statistics?"
 					description="Anyone can read the totals at /usage without signing in and keep a copy. Turning the page off later cannot recall those copies."
 					confirmVariant="default"
 					confirmLabel="Publish figures"

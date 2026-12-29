@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
@@ -100,7 +100,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ReviewRunKind reviewRuns;
 
     @Mock
-    private SealedAdmissions admissions;
+    private ResultAdmissionService admissions;
 
     @Mock
     private MentorCallSources mentorCalls;
@@ -138,6 +138,10 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     }
 
     private ProxyRouting request(UsageSourceType source) {
+        return request(source, 0);
+    }
+
+    private ProxyRouting request(UsageSourceType source, int attempt) {
         return new ProxyRouting(
                 "test",
                 "openai-completions",
@@ -146,7 +150,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 7L,
                 8L,
                 1L,
-                new ProxyRouting.BilledAttempt(source, id, 0, LEASE),
+                new ProxyRouting.BilledAttempt(source, id, attempt, LEASE),
                 source == UsageSourceType.CONVERSATION_TURN
                         ? null
                         : Instant.now().plusSeconds(60),
@@ -255,16 +259,17 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldEndTheAttemptOfACallWhoseCaptureHoldsWordsOfAPersonWhoRefusesAi() {
         var job = reviewJob(null);
         when(receipts.writerRefusesAi(id, 1L, 2)).thenReturn(false, true);
+        var current = request(UsageSourceType.REVIEW_JOB, job.attempt());
 
-        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
-        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.INPUTS_OUTDATED);
+        assertThat(policy.refusal(current)).isNull();
+        assertThat(policy.refusal(current)).isEqualTo(ProxyRefusal.INPUTS_OUTDATED);
         verifyNoInteractions(reviewRuns);
 
-        policy.inputsOutdated(request(UsageSourceType.REVIEW_JOB));
+        policy.inputsOutdated(current);
         verify(reviewRuns)
                 .requeue(
                         job.id(),
-                        new AgentRunFence(LEASE, 1L, ReviewRunKind.epoch(0)),
+                        new AgentRunFence(job.runId(), job.workspaceId(), ReviewRunKind.epoch(job.attempt())),
                         AgentRuns.Charge.SPEND,
                         Duration.ZERO,
                         null);
@@ -351,6 +356,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         entity.setId(id);
         RuntimeJobTestData.initialize(entity, 1L);
         RuntimeJobTestData.attempt(entity, 2);
+        entity.setRunId(LEASE);
+        entity.start(Instant.EPOCH);
         if (admitted != null) {
             entity.setAdmissionAttempt(admitted);
             entity.setAdmissionDigest("admitted");

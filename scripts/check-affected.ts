@@ -61,7 +61,7 @@ const webappInputsOfTheExtension = [
 	/^webapp\/brand\/hephaestus-mark\.webp$/u,
 	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
-	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
+	/^webapp\/src\/components\/icons\/(?:brand\.tsx|concept-icons\.ts)$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
 	/^webapp\/src\/lib\/(?:dates|item-kinds|provider\/provider-terms|sign-in-providers|text)\.ts$/u,

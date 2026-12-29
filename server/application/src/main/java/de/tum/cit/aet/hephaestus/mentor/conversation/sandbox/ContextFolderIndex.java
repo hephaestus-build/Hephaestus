@@ -49,7 +49,6 @@ final class ContextFolderIndex {
                         + " `results[]`, with fields such as `resultId`, `practiceName`, `outcome`, `summary`,"
                         + " `problems` and `work.number`");
         documents.put("delivered_feedback.json", "practice feedback Hephaestus delivered to them");
-        documents.put("prepared_conversation_feedback.json", "practice feedback queued to raise in this conversation");
         documents.put("practice_profile.json", "their standing in each practice, as their Practice profile shows it");
         documents.put("practice_catalog.json", "the workspace's practices and their guidance");
         documents.put("slack_conversations.json", "Slack threads they took part in, in channels that allow it");

@@ -42,17 +42,18 @@ public class ReviewEngines {
         BUSY
     }
 
-    /** The first real start, including the inventory of a scan, under the parent lock. */
-    boolean pin(Review review) {
-        var started = review.getEngineBuild();
-        if (started != null) return started.equals(BUILD);
+    /**
+     * Records the build at the first real start, including the inventory of a scan, under the parent lock. A later start
+     * keeps it: {@link #check} ends an unfinished review that another build started. Feedback for an item goes before its seal.
+     */
+    void pin(Review review) {
+        if (review.getEngineBuild() != null) return;
         review.setEngineBuild(BUILD);
         for (var practice : practices.lockAssignments(review.getWorkspaceId(), review.getId())) {
             var method = practice.getMethod();
             if (method != null)
                 practice.setMethod(new ReviewMethod(method.epoch(), method.modelDigest(), method.models(), BUILD));
         }
-        return true;
     }
 
     /** Ends the review if another build started it. The caller holds the review, so this does not wait for an erasure. */
@@ -68,7 +69,7 @@ public class ReviewEngines {
         var locked = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (locked.getStatus().isTerminal()) locked.stopResumed();
         else closure.close(locked, ReviewStatus.CANCELLED, ReviewStopReason.ENGINE_CHANGED, clock.instant());
-        closure.stopComposition(locked);
+        closure.stopOpenFeedback(locked);
         return Check.ENDED;
     }
 }

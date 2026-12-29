@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
@@ -39,6 +41,10 @@ public final class StoredEventHandling {
 
     /** A handler of {@code key} that does the {@code work} of a test. */
     static EventHandler handler(EventTypeKey key, Consumer<EventSteps> work) {
+        return handler(key, (event, attempt) -> work.accept(attempt));
+    }
+
+    static EventHandler handler(EventTypeKey key, BiConsumer<Event, EventSteps> work) {
         return new EventHandler() {
             @Override
             public String tool() {
@@ -52,10 +58,16 @@ public final class StoredEventHandling {
 
             @Override
             public Answer handle(Event delivery, EventSteps attempt) {
-                work.accept(attempt);
+                work.accept(delivery, attempt);
                 return new Answer.Done();
             }
         };
+    }
+
+    /** Runs the real dispatch for a consumer with an in-memory store. */
+    static ProviderEventDispatch dispatchFor(ProviderEventStore store) {
+        return new ProviderEventDispatch(
+                store, new PassThroughTransactionTemplate(), ProviderEventConsumerPropertiesFixture.defaults());
     }
 
     /** Dispatches a delivery without recording its steps or settling a row. */
@@ -84,7 +96,15 @@ public final class StoredEventHandling {
 
     public static boolean dispatch(
             ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, EventHandler handler) {
-        return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+        return dispatch(inbox, claimed, handler, null);
+    }
+
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            EventHandler handler,
+            Event.@Nullable Connection connection) {
+        return inbox.dispatch(claimed, handler, connection).erased();
     }
 
     /** Dispatches a leased delivery with the application's mapper and write transactions. */
@@ -96,6 +116,17 @@ public final class StoredEventHandling {
             TransactionTemplate transactions) {
         TestEventAttempt.configure(handler, transactions, mapper);
         return dispatch(inbox, claimed, handler);
+    }
+
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            EventHandler handler,
+            Event.Connection connection,
+            ObjectMapper mapper,
+            TransactionTemplate transactions) {
+        TestEventAttempt.configure(handler, transactions, mapper);
+        return dispatch(inbox, claimed, handler, connection);
     }
 
     /** Registers test handlers after wiring those constructed outside Spring. */

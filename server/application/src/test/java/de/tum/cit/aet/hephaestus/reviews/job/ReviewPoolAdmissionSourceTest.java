@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,8 +34,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** The dispatch asks the source of a due review before it starts a sandbox for it. */
 class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
@@ -56,7 +56,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
             progress,
             assignments,
             runs,
-            mock(ActiveWorkspaceIds.class),
+            mock(Workspaces.class),
             sourceHold,
             new SimpleMeterRegistry());
 
@@ -78,11 +78,9 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
                 .thenReturn(SourceWait.REFUSED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = AgentRunKind.class,
-            names = {"REVIEW", "REVIEW_COMPOSE"})
-    void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
+    @Test
+    void shouldHoldTheRunForItsSourceAndStartNoSandbox() {
+        var kind = AgentRunKind.REVIEW;
         when(runs.hold(run, AgentRunHold.SOURCE, Duration.ofHours(1))).thenReturn(true);
         var pass = admission.pass(EnumSet.of(kind));
 
@@ -91,6 +89,35 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
         verify(jobs).deleteCapturedWork(refused.getWorkspaceId(), refused.getId());
         verify(jobs).clearStepsWithoutResult(refused.getWorkspaceId(), refused.getId());
+    }
+
+    @Test
+    void shouldHoldFeedbackWithSavedResultsWhileTheProviderIsSuspended() {
+        refused.setAdmissionAttempt(refused.getAttempt());
+        refused.setAdmissionDigest("a".repeat(64));
+        when(starts.sourceWait(refused.getWorkspaceId(), refused.getInput().itemId()))
+                .thenReturn(SourceWait.PAUSED);
+
+        assertThat(sourceHold.hold(run)).isTrue();
+
+        verify(runs).hold(run, AgentRunHold.SOURCE_PAUSED, Duration.ofHours(1));
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
+    }
+
+    @Test
+    void shouldHoldFeedbackWithSavedResultsWhileTheChannelIsPaused() {
+        refused.setAdmissionAttempt(0);
+        refused.setAdmissionDigest("a".repeat(64));
+        ReflectionTestUtils.setField(refused, "attempt", 1);
+        when(assignments.caseState(refused.getWorkspaceId(), refused.getReviewId()))
+                .thenReturn(SavedTrialInputs.State.LIVE_PAUSED);
+        when(starts.sourceWait(refused.getWorkspaceId(), refused.getInput().itemId()))
+                .thenReturn(SourceWait.PAUSED);
+
+        assertThat(sourceHold.hold(run)).isTrue();
+
+        verify(runs).hold(run, AgentRunHold.SOURCE_PAUSED, Duration.ofHours(1));
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
     }
 
     @Test
@@ -163,6 +190,8 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
 
     @Test
     void shouldStartTheSandboxOnceTheReviewIsOlderThanSevenDays() {
+        when(assignments.caseState(refused.getWorkspaceId(), refused.getReviewId()))
+                .thenReturn(SavedTrialInputs.State.REFUSED);
         refused.setSubmittedAt(Instant.now().minus(Duration.ofDays(7)).minusSeconds(1));
 
         assertThat(admission

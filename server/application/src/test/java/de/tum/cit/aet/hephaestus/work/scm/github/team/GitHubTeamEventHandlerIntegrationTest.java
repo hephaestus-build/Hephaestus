@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
-import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -109,9 +108,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     private SourceWrites sourceWrites;
 
     @Autowired
-    private ScopeIdResolver scopeIdResolver;
-
-    @Autowired
     private TeamRepositoryPermissionRepository permissionRepository;
 
     // The handler checks GitHub before its write transaction. A plain mock answers for GitHub.
@@ -138,13 +134,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubTeamEventHandler handler(SourceWrites sourceWrites) {
-        return handler(sourceWrites, scopeIdResolver);
-    }
-
-    private GitHubTeamEventHandler handler(SourceWrites sourceWrites, ScopeIdResolver scopes) {
         return new GitHubTeamEventHandler(
                 teamProcessor,
-                scopes,
                 providerLookup,
                 teamRepository,
                 repositoryRepository,
@@ -213,7 +204,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                         required(event.team().id()), gitProviderId()))
                 .isEmpty();
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         assertThat(teamRepository.findByNativeIdAndProviderId(
                         required(event.team().id()), gitProviderId()))
@@ -239,11 +230,11 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         original.setName(event.team().name());
         teamRepository.saveAndFlush(original);
         githubReportsRepositoryRole("maintain");
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
         assertThat(storedPermission(original)).isPresent();
 
-        handle(handler, event);
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
+        handleIn(workspaceId, handler, event);
 
         var replacement = teamRepository
                 .findByNativeIdAndProviderId(required(event.team().id()), gitProviderId())
@@ -274,7 +265,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var foreign = storePreviousTeam(
                 other, sameOrganizationThere, required(event.team().id()), event);
 
-        handle(handler, event);
+        handleIn(workspaceId, handler, event);
 
         var created = teamRepository
                 .findByNativeIdAndProviderId(required(event.team().id()), gitProviderId())
@@ -305,12 +296,12 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldUpdateTeamOnEditedEvent() throws Exception {
         // Given - first create the team
         GitHubTeamEventDTO createEvent = loadPayload("team.org.created");
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Load edited event
         GitHubTeamEventDTO editEvent = loadPayload("team.org.edited");
 
-        handle(handler, editEvent);
+        handleIn(workspaceId, handler, editEvent);
 
         assertThat(teamRepository.findByNativeIdAndProviderId(
                         required(editEvent.team().id()), gitProviderId()))
@@ -333,12 +324,12 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var holder = storePreviousTeam(gitProvider, testOrganization, 777L, edited);
         testOrganization.setLogin("FormerOrganization");
         organizationRepository.saveAndFlush(testOrganization);
-        handle(handler, loadPayload("team.org.created"));
+        handleIn(workspaceId, handler, loadPayload("team.org.created"));
         var renamed = teamRepository
                 .findByNativeIdAndProviderId(required(edited.team().id()), gitProviderId())
                 .orElseThrow();
 
-        handle(handler, edited);
+        handleIn(workspaceId, handler, edited);
 
         assertThat(teamRepository.findById(renamed.getId()).orElseThrow().getSlug())
                 .isEqualTo(edited.team().slug());
@@ -350,7 +341,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldNotLetADelayedEditTakeBackAReassignedSlug() throws Exception {
         var edited = loadPayload("team.org.edited");
         var current = storePreviousTeam(gitProvider, testOrganization, 777L, edited);
-        handle(handler, loadPayload("team.org.created"));
+        handleIn(workspaceId, handler, loadPayload("team.org.created"));
         when(accessReader.teamMatches(
                         workspaceId,
                         "HephaestusTest",
@@ -358,7 +349,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                         required(edited.team().id())))
                 .thenReturn(false);
 
-        handle(handler, edited);
+        handleIn(workspaceId, handler, edited);
 
         assertThat(teamRepository.findById(current.getId()).orElseThrow().getSlug())
                 .isEqualTo(edited.team().slug());
@@ -372,8 +363,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotRestoreADeletedTeamFromADelayedCreation() throws Exception {
         var created = loadPayload("team.org.created");
-        handle(handler, created);
-        handle(handler, loadPayload("team.org.deleted"));
+        handleIn(workspaceId, handler, created);
+        handleIn(workspaceId, handler, loadPayload("team.org.deleted"));
         when(accessReader.teamMatches(
                         workspaceId,
                         "HephaestusTest",
@@ -381,7 +372,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                         required(created.team().id())))
                 .thenReturn(false);
 
-        handle(handler, created);
+        handleIn(workspaceId, handler, created);
 
         assertThat(teamRepository.findByNativeIdAndProviderId(
                         required(created.team().id()), gitProviderId()))
@@ -392,7 +383,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteTeamOnDeletedEvent() throws Exception {
         // Given - first create the team
         GitHubTeamEventDTO createEvent = loadPayload("team.org.created");
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
         assertThat(teamRepository.findByNativeIdAndProviderId(
@@ -402,7 +393,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Load deleted event
         GitHubTeamEventDTO deleteEvent = loadPayload("team.org.deleted");
 
-        handle(handler, deleteEvent);
+        handleIn(workspaceId, handler, deleteEvent);
 
         assertThat(teamRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.team().id()), gitProviderId()))
@@ -412,7 +403,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTakeTheTeamOffPullRequestsThatAskItWhenTheTeamIsDeleted() throws Exception {
         GitHubTeamEventDTO createEvent = loadPayload("team.org.created");
-        handle(handler, createEvent);
+        handleIn(workspaceId, handler, createEvent);
         Team team = teamRepository
                 .findByNativeIdAndProviderId(required(createEvent.team().id()), gitProviderId())
                 .orElseThrow();
@@ -430,7 +421,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         stored.replaceRequestedTeams(Set.of(team), Instant.now());
         Long askingId = pullRequestRepository.save(stored).getId();
 
-        handle(handler, loadPayload("team.org.deleted"));
+        handleIn(workspaceId, handler, loadPayload("team.org.deleted"));
 
         assertThat(teamRepository.findById(required(team.getId()))).isEmpty();
         Boolean stillAsked = transactionTemplate.execute(status -> !pullRequestRepository
@@ -451,8 +442,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var added = loadPayload("team.repo.added_to_repository");
 
         // The inbox delivers each event again, to the connection of then.
-        assertThatThrownBy(() -> handle(ended, added)).isInstanceOf(ConnectionEndedException.class);
-        assertThatThrownBy(() -> handle(ended, created)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> handleIn(workspaceId, ended, added)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> handleIn(workspaceId, ended, created)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedPermission(team)).isEmpty();
         assertThat(teamRepository.findByNativeIdAndProviderId(
@@ -467,14 +458,12 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("admin");
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
         WorkspaceTestFixtures.connectGitHubApp(
                 connections, workspaceRepository.findById(workspaceId).orElseThrow(), 4711L);
         githubReportsRepositoryRole("read");
         var delivery = new InterruptedDelivery(context, workspaceId);
-        var suspended = inStep
-                ? handler(delivery.suspendingInTheStep())
-                : handler(sourceWrites, delivery.suspendingBeforeTheRead());
+        var suspended = inStep ? handler(delivery.suspendingInTheStep()) : handler(delivery.suspendingBeforeTheRead());
 
         assertThat(delivery.handle(
                         repositoryHandler(suspended),
@@ -503,7 +492,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("maintain");
 
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
         assertThat(storedPermission(team))
                 .get()
@@ -515,7 +504,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldEndTheSharedListingWhenReconciliationDropsATeamPermission() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("pull");
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
         var permission = storedPermission(team).orElseThrow();
         long provider = required(gitProvider.getId());
         var repository = repositoryRepository
@@ -541,7 +530,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         organizationRepository.saveAndFlush(testOrganization);
         githubReportsRepositoryRole("maintain");
 
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
         assertThat(storedPermission(team)).isPresent();
     }
@@ -549,10 +538,10 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotGrantTheCurrentSlugHoldersRepositoryAccessToThePreviousTeam() throws Exception {
         Team previous = storeFixtureTeam();
-        handle(handler, loadPayload("team.org.created"));
+        handleIn(workspaceId, handler, loadPayload("team.org.created"));
         githubReportsRepositoryRole("maintain");
 
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
         assertThat(storedPermission(previous)).isEmpty();
     }
@@ -564,7 +553,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         when(accessReader.teamMatches(workspaceId, "HephaestusTest", previous.getSlug(), previous.getNativeId()))
                 .thenReturn(false);
 
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
         assertThat(storedPermission(previous)).isEmpty();
     }
@@ -572,10 +561,10 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndTheReaderProofWhenGitHubConfirmsOnlyTheNewSlugHoldersAccess() throws Exception {
         var previous = storeFixtureTeam();
-        handle(handler, loadPayload("team.org.created"));
+        handleIn(workspaceId, handler, loadPayload("team.org.created"));
         githubReportsRepositoryRole("maintain");
 
-        handle(handler, loadPayload("team.repo.removed_from_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         assertThat(storedPermission(previous)).isEmpty();
         verify(readers).recordRepositoryReadersStale(required(gitProvider.getId()), 998279771L);
@@ -586,7 +575,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole(null);
 
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
         assertThat(storedPermission(team)).isEmpty();
     }
@@ -595,10 +584,10 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveARemovalToTheReconciliationEvenWhenGitHubReportsNoAccess() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("pull");
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
         githubReportsRepositoryRole(null);
 
-        handle(handler, loadPayload("team.repo.removed_from_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         // The team may still reach the repository through a parent team; the next sync reads the whole team.
         assertThat(storedPermission(team)).isPresent();
@@ -613,7 +602,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole(null);
 
-        handle(handler, loadPayload("team.repo.removed_from_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         assertThat(storedPermission(team)).isEmpty();
         verify(readers).recordRepositoryReadersStale(required(gitProvider.getId()), 998279771L);
@@ -623,9 +612,9 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheRepositoryAccessWhenTheOldRemovalIsDeliveredAgain() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("pull");
-        handle(handler, loadPayload("team.repo.added_to_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.added_to_repository"));
 
-        handle(handler, loadPayload("team.repo.removed_from_repository"));
+        handleIn(workspaceId, handler, loadPayload("team.repo.removed_from_repository"));
 
         assertThat(storedPermission(team)).isPresent();
     }
@@ -637,7 +626,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
         GitHubTeamEventDTO added = loadPayload("team.repo.added_to_repository");
 
-        assertThatThrownBy(() -> handle(handler, added)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> handleIn(workspaceId, handler, added)).isInstanceOf(IllegalStateException.class);
 
         assertThat(storedPermission(team)).isEmpty();
     }

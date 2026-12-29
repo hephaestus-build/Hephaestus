@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Collection;
 import java.util.List;
@@ -21,6 +20,7 @@ class FeedbackReviewsService implements FeedbackReviews {
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
     private final ReviewItemRepository memberships;
+    private final WorkReadAccess access;
 
     @Override
     public Optional<Timing> timing(long workspaceId, UUID reviewId) {
@@ -63,12 +63,8 @@ class FeedbackReviewsService implements FeedbackReviews {
     private CommentedReview.Did did(Review review) {
         var counts = memberships.stateCounts(review.getWorkspaceId(), review.getId());
         boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
-        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
-            return review.getStopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED
-                    ? CommentedReview.Did.WRITING_UNCONFIRMED
-                    : CommentedReview.Did.REVIEWED;
-        return complete && counts.getReused() > 0 && counts.getReused() == counts.getListed()
-                ? CommentedReview.Did.KEPT_EVERY_RESULT
+        return counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL)
+                ? CommentedReview.Did.REVIEWED
                 : CommentedReview.Did.NOT_REVIEWED;
     }
 
@@ -87,7 +83,7 @@ class FeedbackReviewsService implements FeedbackReviews {
     @Override
     public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(row -> !row.hiddenFromReviewHistory(readerAccountId) && BoardAudience.shown(row))
+                .filter(row -> access.permitsInHistory(row, readerAccountId) && BoardAudience.shown(row))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         return review.getId();
     }

@@ -3,19 +3,13 @@ package de.tum.cit.aet.hephaestus.agentruns.metrics;
 public final class AgentMetrics {
     public static final String AGENT_JOB_BUDGET_HELD = "agent.job.budget.held";
     public static final String AGENT_JOB_BUDGET_REFUSED = "agent.job.budget.refused";
-    public static final String AGENT_JOB_COMPOSITION_STOPPED = "agent.job.composition.stopped";
-    public static final String AGENT_JOB_COMPOSITION_INPUTS_READ = "agent.job.composition.inputs.read";
     public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_INFRA_RETRY_REQUEUED = "agent.job.infra.retry.requeued";
     public static final String AGENT_JOB_MODEL_REFUSED = "agent.job.model.refused";
-    public static final String AGENT_JOB_SERVER_ERROR = "agent.job.server.error";
     public static final String AGENT_JOB_RETENTION_DELETED = "agent.job.retention.deleted";
     public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
     public static final String AGENT_JOB_STAGE_DURATION = "agent.job.stage.duration";
     public static final String AGENT_JOB_TOTAL = "agent.job.total";
-    /** Seals by the producer that they chose and why: {@code producer} and {@code reason}. */
-    public static final String AGENT_JOB_FEEDBACK_PRODUCER = "agent.job.feedback_producer";
-
     public static final String AGENT_RUN_REAPED = "agent.run.reaped";
     /** Runs that have not ended, by kind, band, state and hold; the sampler's gauge. */
     public static final String AGENT_RUN_RUNS = "agent.run.runs";
@@ -64,17 +58,9 @@ public final class AgentMetrics {
     /** Sandboxes whose claim the server deleted, by {@code kind} and by how the sandbox ended ({@code reason}). */
     public static final String AGENT_SANDBOX_ENDED = "agent.sandbox.ended";
 
-    public static final String AGENT_PI_ENVELOPE_MISMATCH = "agent.pi.envelope.mismatch";
-    public static final String AGENT_PI_RESULT_PARSE_FAILURE = "agent.pi.result.parse.failure";
-    public static final String AGENT_REVIEW_PRACTICE_COVERAGE_ELIGIBLE = "agent.review.practice.coverage.eligible";
-    public static final String AGENT_REVIEW_PRACTICE_COVERAGE_EVALUATED = "agent.review.practice.coverage.evaluated";
     /** Ended review jobs that a settlement pass could not settle. A job that keeps failing counts in each pass. */
     public static final String AGENT_REVIEW_SETTLEMENT_FAILURES = "agent.review.settlement.failures";
 
-    public static final String AGENT_REVIEW_ZERO_EVALUATED = "agent.review.zero.evaluated";
-    public static final String AGENT_REVIEW_LAST_ZERO_EVALUATED_TIMESTAMP_SECONDS =
-            "agent.review.last_zero_evaluated.timestamp_seconds";
-    public static final String AGENT_REVIEW_PRACTICE_COVERAGE_RATIO = "agent.review.practice.coverage.ratio";
     public static final String ATTEMPT_KEY_SYNC_FAILURES = "attempt.key.sync.failures";
     public static final String ATTEMPT_TOKEN_VERIFY = "attempt.token.verify";
     public static final String LLM_BUDGET_ALERT_FAILURE = "llm.budget.alert.failure";

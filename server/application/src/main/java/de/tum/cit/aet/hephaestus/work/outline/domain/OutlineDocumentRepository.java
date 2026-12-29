@@ -69,6 +69,29 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
+    /**
+     * Tombstones one collection's live rows and returns their ids. It locks them in id order. It clears the same fields
+     * as {@code OutlineMirrorRetentionService#clear}, and {@code version} moves, so an update that loaded a row before
+     * fails instead of writing the text back. The caller changed the registration to deleted first, so no write adds a row
+     * behind this one.
+     */
+    @Query(value = """
+            UPDATE outline_document d
+            SET deleted_at = now(), body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
+                created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
+                collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
+            FROM (SELECT id FROM outline_document
+                  WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+                    AND collection_id = :collectionId AND deleted_at IS NULL
+                  ORDER BY id FOR UPDATE) live
+            WHERE d.workspace_id = :workspaceId AND d.id = live.id
+            RETURNING d.id
+            """, nativeQuery = true)
+    List<Long> tombstoneCollection(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId);
+
     /** The ids among these of the workspace's documents that are not tombstoned. A plain read. */
     @Query(
             value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId"
@@ -105,14 +128,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId")
     List<OutlineDocumentSnapshot> findSnapshotsByWorkspaceIdAndConnectionId(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
-
-    /** One collection's mirrored rows, body-free — the scope of a collection-delete tombstone sweep. */
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.collectionId = :collectionId")
-    List<OutlineDocumentSnapshot> findSnapshotsByCollectionId(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("collectionId") String collectionId);
 
     /** One mirrored document's snapshot — the webhook targeted-refresh routing lookup (no body loaded). */
     @Query(
@@ -226,8 +241,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /**
      * Frees mirrored bodies for the size cap: null {@code body_markdown} and stamp
-     * {@code body_evicted_at} for the given rows. {@code content_hash} is deliberately KEPT so the
-     * unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
+     * {@code body_evicted_at} for the given rows, which it locks in id order.
+     * {@code content_hash} is deliberately KEPT so the unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
      * re-evicted) on every pass; the body comes back only when upstream changes or a targeted refresh
      * asks for it. {@code version} moves, because another writer shares the connection with this one: an update that
      * loaded the row before fails instead of writing the body back. Returns rows affected.
@@ -238,10 +253,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Modifying
     @Transactional
-    @Query(
-            value =
-                    "UPDATE outline_document SET body_markdown = NULL, body_evicted_at = now(), version = version + 1 WHERE workspace_id = :workspaceId AND id IN (:ids)",
-            nativeQuery = true)
+    @Query(value = """
+            UPDATE outline_document d
+            SET body_markdown = NULL, body_evicted_at = now(), version = d.version + 1
+            FROM (SELECT id FROM outline_document
+                  WHERE workspace_id = :workspaceId AND id IN (:ids)
+                  ORDER BY id FOR UPDATE) held
+            WHERE d.workspace_id = :workspaceId AND d.id = held.id
+            """, nativeQuery = true)
     int evictBodies(@Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids);
 
     /**
