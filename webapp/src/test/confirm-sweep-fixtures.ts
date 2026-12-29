@@ -84,6 +84,7 @@ import {
 	ITEM_ENTRIES,
 	PROBLEM_ENTRIES,
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
+import { callJournal } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
@@ -968,8 +969,8 @@ export function workspaceHandlers() {
 				reviews: [ownItemTrace.review],
 			}),
 		),
-		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}/steps`, () =>
-			HttpResponse.json({ reviewId: ownItemTrace.review.id, contentState: "SHOWN", steps: [] }),
+		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}/calls`, () =>
+			HttpResponse.json(callJournal(ownItemTrace.review.id, [])),
 		),
 		http.get(`*/workspaces/:workspaceSlug/my-reviews/${ownItemTrace.review.id}`, () =>
 			HttpResponse.json({
