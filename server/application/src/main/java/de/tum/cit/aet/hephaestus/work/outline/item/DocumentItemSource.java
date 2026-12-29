@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -88,19 +87,36 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        return OutlineDocumentPermission.READS
-                .shape(item, ItemReadRule.Kind.DOCUMENT)
-                .isEmpty();
+        Long sourceId = item.sourceId();
+        return sourceId != null
+                && item.connectionId() != null
+                && OutlineDocumentPermission.READS
+                        .shape(item, ItemReadRule.Kind.DOCUMENT)
+                        .isEmpty()
+                && documents
+                        .findAccess(item.workspaceId(), sourceId)
+                        .filter(row -> Objects.equals(row.connectionId(), item.connectionId()))
+                        .isPresent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
-        var ids = ItemReferenceSource.bySource(workspaceId, items, DocumentEvents.DOCUMENT);
+        record Document(long connectionId, long sourceId) {}
+        var ids = new HashMap<Document, Long>();
+        for (var item : items) {
+            Long source = item.sourceId();
+            Long connection = item.connectionId();
+            if (item.workspaceId() == workspaceId
+                    && item.kind().equals(DocumentEvents.DOCUMENT)
+                    && source != null
+                    && connection != null) ids.put(new Document(connection, source), item.itemId());
+        }
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var label : documents.findLabels(workspaceId, ids.keySet())) {
-            Long id = ids.get(label.getId());
+        for (var label : documents.findLabels(
+                workspaceId, ids.keySet().stream().map(Document::sourceId).toList())) {
+            Long id = ids.get(new Document(label.getConnectionId(), label.getId()));
             if (id == null) continue;
             var title = label.getTitle();
             var name = title == null || title.isBlank() ? "Document" : title;
@@ -138,9 +154,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private ItemSnapshot currentSnapshot(ItemRef item) {
         long sourceId = requireStored(item);
         if (!permission.permits(item.workspaceId(), sourceId)) throw notAvailable();
-        return readable(item.workspaceId(), sourceId)
-                .map(doc -> snapshot(item, doc))
-                .orElseThrow(DocumentItemSource::notAvailable);
+        return readable(item, sourceId).map(doc -> snapshot(item, doc)).orElseThrow(DocumentItemSource::notAvailable);
     }
 
     @Override
@@ -169,8 +183,10 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
     }
 
-    private Optional<OutlineDocument> readable(long workspaceId, long documentId) {
+    private Optional<OutlineDocument> readable(ItemRef item, long documentId) {
+        long workspaceId = item.workspaceId();
         return activeServers.active(workspaceId).stream()
+                .filter(source -> Objects.equals(item.connectionId(), source.connectionId()))
                 .flatMap(source ->
                         documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
                 .findFirst();
@@ -226,10 +242,11 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         var integration = pinned.integration();
-        if (!supports(pinned.item())
+        if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
                 || integration == null
                 || !IntegrationKind.OUTLINE.equals(integration.kind())
-                || pinned.item().workspaceId() != integration.workspaceId())
+                || pinned.item().workspaceId() != integration.workspaceId()
+                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured document source does not match the pinned item");
         byte[] bytes = capturedFiles.get(DocumentContentSource.METADATA_KEY);
@@ -256,7 +273,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
                 || integration == null
                 || !IntegrationKind.OUTLINE.equals(integration.kind())
-                || pinned.item().workspaceId() != integration.workspaceId())
+                || pinned.item().workspaceId() != integration.workspaceId()
+                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");
         if (!request.sources().contains(DocumentContentSource.SOURCE))
@@ -264,9 +282,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
-        if (!permission.permits(pinned.item().workspaceId(), sourceId))
+        if (!supports(pinned.item()) || !permission.permits(pinned.item().workspaceId(), sourceId))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var readable = readable(pinned.item().workspaceId(), sourceId);
+        var readable = readable(pinned.item(), sourceId);
         if (readable.isEmpty()) {
             return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId)
                     ? withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED)

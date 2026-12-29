@@ -194,8 +194,7 @@ class RepositoryConnectionMigrationTest {
                 """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT proof_reason FROM repository_proof WHERE monitor_id=981009 ORDER BY monitor_id
-                """))
-                .containsExactly("PROVIDER_SUSPENDED");
+                """)).containsExactly("PROVIDER_SUSPENDED");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id::text FROM item WHERE id BETWEEN 981001 AND 981015 AND removed_at > '2024-01-01' ORDER BY id
                 """)).containsExactly("981004", "981014");
@@ -208,7 +207,8 @@ class RepositoryConnectionMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT coalesce(connection_id::text,'unassigned') FROM stopped_repository
                 WHERE workspace_id IN (981001,981005,981012) AND native_id IN (91,92) AND receipt IS NULL ORDER BY workspace_id
-                """)).containsExactly("unassigned", "unassigned", "unassigned");
+                """))
+                .containsExactly("unassigned", "unassigned", "unassigned");
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO repository_to_monitor(id,workspace_id,connection_id,name_with_owner,native_id,generated_paths)
                 VALUES (981020,981001,981020,'lab/api',42,'[]');

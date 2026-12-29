@@ -24,7 +24,18 @@ public interface WorkItems {
             @Nullable Long sourceId,
             @Nullable Long parentId,
             @Nullable String path,
-            @Nullable Instant removedAt) {}
+            @Nullable Instant removedAt,
+            @Nullable Long connectionId) {
+        public Stored(
+                long id,
+                String kind,
+                @Nullable Long sourceId,
+                @Nullable Long parentId,
+                @Nullable String path,
+                @Nullable Instant removedAt) {
+            this(id, kind, sourceId, parentId, path, removedAt, null);
+        }
+    }
 
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);

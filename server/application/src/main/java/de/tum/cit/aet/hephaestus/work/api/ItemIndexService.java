@@ -36,8 +36,21 @@ public class ItemIndexService {
         return repository.findSource(workspaceId, kind, sourceId).map(ItemIndexService::ref);
     }
 
-    /** An item's source as its adapter names it: the kind and the source's own id. */
-    public record Source(String kind, long sourceId) {}
+    /** Resolves an import without guessing which adapter owns a local row number. */
+    @Transactional(readOnly = true)
+    public Optional<ItemRef> findOnConnection(long workspaceId, long connectionId, String kind, long sourceId) {
+        return repository
+                .findOnConnection(workspaceId, kind, sourceId, connectionId)
+                .map(ItemIndexService::ref);
+    }
+
+    /** A shared mirror can be erased across all its imports. Adapter-local rows name their connection. */
+    public record Source(
+            String kind, long sourceId, @Nullable Long connectionId) {
+        public Source(String kind, long sourceId) {
+            this(kind, sourceId, null);
+        }
+    }
 
     /**
      * Each item ID and its source, including all earlier imports of the same mirror row. A source that the
@@ -53,8 +66,13 @@ public class ItemIndexService {
         var ids = new HashMap<Long, Source>();
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
         for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
-            var source = new Source(row.getKind(), row.getSourceId());
-            if (wanted.contains(source)) ids.put(row.getId(), source);
+            var source = new Source(row.getKind(), row.getSourceId(), row.getConnectionId());
+            if (wanted.contains(source)) {
+                ids.put(row.getId(), source);
+            } else {
+                var shared = new Source(row.getKind(), row.getSourceId());
+                if (wanted.contains(shared)) ids.put(row.getId(), shared);
+            }
         }
         return Map.copyOf(ids);
     }
@@ -227,6 +245,7 @@ public class ItemIndexService {
                 item.getKind(),
                 item.getSourceId(),
                 item.getParentId(),
-                item.getPath());
+                item.getPath(),
+                item.getConnectionId());
     }
 }

@@ -572,6 +572,38 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
+    @Test
+    void shouldKeepDocumentItemsSeparateWhenAnotherSourceUsesTheSameRowNumber() {
+        var current = readableDocument("https://wiki.example.com").item();
+        long workspace = current.workspaceId();
+        long id = Objects.requireNonNull(current.sourceId());
+        var other = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                new OutlineConfig(
+                        "https://elsewhere.example.test", UUID.randomUUID().toString()));
+        ConnectionFixtures.reachState(other, ConnectionState.DISCONNECTED);
+        long earlier = connections.saveAndFlush(other).getId();
+        var registration = new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null, null);
+        var peer = items.importRoot(registration, earlier);
+        assertThat(peer.itemId()).isNotEqualTo(current.itemId());
+        assertThat(items.findOnConnection(workspace, earlier, DocumentEvents.DOCUMENT.value(), id))
+                .contains(peer);
+        assertThat(items.findSource(workspace, DocumentEvents.DOCUMENT.value(), id))
+                .isEmpty();
+        var key = new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), id, earlier);
+        assertThat(items.idsOfSources(workspace, List.of(key))).containsOnlyKeys(peer.itemId());
+        assertThat(resolver.labels(workspace, List.of(current, peer))).containsOnlyKeys(current.itemId());
+        assertThat(resolver.permits(peer, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isFalse();
+        assertUnavailable(peer, ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThat(items.remove(workspace, peer.itemId(), Instant.now())).isTrue();
+        assertThat(items.find(workspace, current.itemId()).orElseThrow().removed())
+                .isFalse();
+        assertThat(resolver.permits(current, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isTrue();
+    }
+
     private ReadableDocument readableDocument(String serverUrl) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("doc-source-" + UUID.randomUUID()));
         String team = UUID.randomUUID().toString();
@@ -598,8 +630,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCreatedByName("Creator");
         document.setCollaboratorSubjects(List.of("collaborator"));
         document = documents.saveAndFlush(document);
-        var item = items.upsert(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null));
+        var item = items.importRoot(
+                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null),
+                connection.getId());
         return new ReadableDocument(item, collaborator, providerId, team);
     }
 
@@ -715,7 +748,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ItemRef item(long workspaceId, OutlineDocument document) {
-        return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null);
+        return new ItemRef(
+                workspaceId,
+                document.getId(),
+                DocumentEvents.DOCUMENT,
+                document.getId(),
+                null,
+                null,
+                document.getConnectionId());
     }
 
     private void collection(
