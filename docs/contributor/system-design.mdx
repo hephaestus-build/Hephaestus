@@ -478,6 +478,11 @@ The adapter checks the request and selects the connection flow.
 The manifest declares each `Capability` that the adapter supports, and gives a reason for each one that it lacks.
 It grants no access to a workspace or a resource.
 
+The `ItemDescriptor` lists the events for a kind of work.
+For each event that a tool can raise, its `IntegrationManifest` lists the provider events that cause it.
+At startup, the server checks that each of these provider events has a handler for that tool if the tool is on.
+A scheduled event, such as a discussion that settles, needs no provider event.
+
 A tool that a workspace can connect registers a `ConnectableTool`, which also says whether this instance turns it on.
 `ConnectionStrategyCheck` stops the start of the server if a tool that is on lacks its `ConnectionStrategy`, or if a strategy has no `ConnectableTool`.
 
