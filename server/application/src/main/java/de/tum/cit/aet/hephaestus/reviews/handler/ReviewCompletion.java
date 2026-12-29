@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -78,14 +79,14 @@ public class ReviewCompletion {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void save(
+    public @Nullable String save(
             ReviewJob job,
             ReviewAssignmentSnapshot assignment,
             String digest,
             ResultAdmissionService.PracticeEnd end,
             UUID copy,
             AnswerInputs inputs) {
-        var capture = copyCapture(job);
+        String nonResult = null;
         if (end.failure() != null) {
             membership.fail(
                     job.getWorkspaceId(),
@@ -93,12 +94,9 @@ public class ReviewCompletion {
                     job.getId(),
                     ReviewWithholdings.unmeasured(end.failure()),
                     ReviewJobOutput.detail(Objects.requireNonNull(end.message())));
-            var nonResults = capture.withArray("nonResults").deepCopy();
-            nonResults
-                    .addObject()
+            nonResult = mapper.writeValueAsString(mapper.createObjectNode()
                     .put("practiceSlug", assignment.practiceSlug())
-                    .put("reason", end.failure().name());
-            capture.set("nonResults", nonResults);
+                    .put("reason", end.failure().name()));
         } else {
             var receipt = output.save(job, end.results(), inputs.captured());
             var review = assignments.review(job);
@@ -109,7 +107,7 @@ public class ReviewCompletion {
                 if (expiry != null && expiry.isBefore(expires)) expires = expiry;
                 var original = inputs.original();
                 if (original == null) throw new StaleAttemptException();
-                var basis = compositionInputs(job, copy, expires, original);
+                var basis = compositionInputs(job, copy, expires, original, inputs.includesContext());
                 var pinned = new LinkedHashMap<String, byte[]>();
                 catalog.inject(pinned, List.of(assignment), Map.of());
                 CompositionEvidence.add(
@@ -133,24 +131,27 @@ public class ReviewCompletion {
                 .orElseThrow();
         var detail = row.getDetail() instanceof ObjectNode data ? data.deepCopy() : mapper.createObjectNode();
         row.setDetail(detail.put("answerDigest", digest));
-        job.setCapture(capture.put("answerAttempt", job.getAttempt()));
+        return nonResult;
     }
 
     record AnswerInputs(
-            CapturedTextProbe captured, @Nullable Map<String, byte[]> original) {}
+            CapturedTextProbe captured, @Nullable Map<String, byte[]> original, boolean includesContext) {}
 
-    AnswerInputs answerInputs(ReviewJob job, AdmissionIdentity identity, ResultAdmissionService.PracticeEnd end) {
-        if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null);
+    AnswerInputs answerInputs(ReviewJob job, ResultAdmissionService.PracticeEnd end) {
+        if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
         var captured = output.quoteProbe(job);
-        if (assignments.review(job).kind() != ReviewKind.ITEM) return new AnswerInputs(captured, null);
+        if (assignments.review(job).kind() != ReviewKind.ITEM) return new AnswerInputs(captured, null, false);
         var quotes = end.results().stream()
                 .flatMap(result -> CompositionEvidence.citations(result).stream())
                 .toList();
+        if (bases.existsByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId()))
+            return new AnswerInputs(
+                    captured, reads.quotedCompositionInputs(job, quotes).orElse(null), false);
         var original = (quotes.isEmpty()
-                        ? reads.originalCompositionInputs(identity)
-                        : reads.originalCompositionInputs(identity, quotes))
+                        ? reads.originalCompositionInputs(job)
+                        : reads.originalCompositionInputs(job, quotes))
                 .orElse(null);
-        return new AnswerInputs(captured, original);
+        return new AnswerInputs(captured, original, true);
     }
 
     ObjectNode copyCapture(ReviewJob job) {
@@ -316,11 +317,11 @@ public class ReviewCompletion {
         var copy = receipts.completeReceipt(identity).orElse(null);
         if (copy == null || !receipts.holdVouchingReceipt(identity, copy)) return;
         var original = (job.isLegacyProducer()
-                        ? reads.originalCompositionInputs(identity)
-                        : reads.publicCompositionInputs(identity))
+                        ? reads.originalCompositionInputs(job)
+                        : reads.publicCompositionInputs(job))
                 .orElse(null);
         if (original == null) return;
-        bases.save(compositionInputs(job, copy, expiresAt, original));
+        bases.save(compositionInputs(job, copy, expiresAt, original, true));
     }
 
     /**
@@ -335,9 +336,10 @@ public class ReviewCompletion {
     }
 
     private ReviewCompositionBasis compositionInputs(
-            ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original) {
+            ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original, boolean includesContext) {
         var previous = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
         if (previous.isPresent()) return previous.orElseThrow();
+        if (!includesContext) throw new AttemptFolderBusyException("The retained composition inputs changed");
         var basis = new ReviewCompositionBasis();
         basis.setJobId(job.getId());
         basis.setWorkspaceId(job.getWorkspaceId());

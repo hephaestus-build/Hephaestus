@@ -1321,7 +1321,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     evidenceReceipts,
                     captures,
                     inputs);
-            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
+            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()));
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
                     captures,

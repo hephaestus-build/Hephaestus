@@ -88,31 +88,39 @@ public class ResultAdmissionService {
 
     public <T> T readAnswer(AdmissionIdentity identity, Function<ReviewJob, T> read) {
         receipts.ensureAttemptFolder(identity);
-        var first = readableAnswer(identity);
+        var first = answerSnapshot(identity);
+        recheckRead(identity, first);
         T answer;
         try {
             answer = receipts.readLiveCopy(first, () -> read.apply(first));
         } catch (RuntimeException invalid) {
-            requireSameCopy(first, readableAnswer(identity));
+            recheckRead(identity, first);
             throw invalid;
         }
-        requireSameCopy(first, readableAnswer(identity));
+        recheckRead(identity, first);
         return answer;
     }
 
-    private ReviewJob readableAnswer(AdmissionIdentity identity) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var open = open(identity, false);
-            if (isAdmitted(open.job())
+    private ReviewJob answerSnapshot(AdmissionIdentity identity) {
+        return jobs.findAnswerSnapshot(identity.jobId(), identity.workspaceId())
+                .filter(job -> job.isHeldBy(identity.runId(), identity.attempt()))
+                .orElseThrow(StaleAttemptException::new);
+    }
+
+    private void recheckRead(AdmissionIdentity identity, ReviewJob first) {
+        transactions.executeWithoutResult(status -> {
+            var current = holdAnswer(identity).job();
+            requireSameCopy(first, current);
+            if (current.isAdmitted()
                     || !receipts.vouchesForLiveAttempt(identity)
                     || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
                 throw new StaleAttemptException();
-            return open.job();
-        }));
+        });
     }
 
-    private static void requireSameCopy(ReviewJob first, ReviewJob current) {
-        if (!Objects.equals(first.getEvidenceCopyId(), current.getEvidenceCopyId())) throw new StaleAttemptException();
+    private static void requireSameCopy(ReviewJob first, ReviewJobRepository.AnswerHold current) {
+        if (!first.getReviewId().equals(current.getReviewId())
+                || !Objects.equals(first.getEvidenceCopyId(), current.getCopyId())) throw new StaleAttemptException();
     }
 
     public record PracticeEnd(
@@ -132,40 +140,48 @@ public class ResultAdmissionService {
             BiFunction<ReviewJob, ReviewAssignmentSnapshot, PracticeEnd> check) {
         receipts.ensureAttemptFolder(identity);
         String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
-        var first = transactions.execute(status -> openAnswer(identity, practice, digest, requireAuthority));
+        var snapshot = answerSnapshot(identity);
+        var first = transactions.execute(status -> openAnswer(identity, snapshot, practice, digest, requireAuthority));
         if (first == null) return;
         CheckedAnswer checked;
         try {
             checked = receipts.readLiveCopy(first.job(), () -> {
                 var result = check.apply(first.job(), first.assignment());
-                return new CheckedAnswer(result, completion.answerInputs(first.job(), identity, result));
+                return new CheckedAnswer(result, completion.answerInputs(first.job(), result));
             });
         } catch (RuntimeException invalid) {
             // A correction may refer to this capture. Only the still-owning attempt may receive it.
-            var current = transactions.execute(status -> openAnswer(identity, practice, digest, requireAuthority));
-            if (current == null) return;
-            requireSameAnswer(first, current);
+            if (!Boolean.TRUE.equals(
+                    transactions.execute(status -> recheckAnswer(identity, first, digest, requireAuthority)))) return;
             throw invalid;
         }
         transactions.executeWithoutResult(status -> {
-            var current = openAnswer(identity, practice, digest, requireAuthority);
-            if (current == null) return;
-            requireSameAnswer(first, current);
-            completion.save(
-                    current.job(), current.assignment(), digest, checked.end(), current.copy(), checked.inputs());
+            if (!recheckAnswer(identity, first, digest, requireAuthority)) return;
+            var nonResult = completion.save(
+                    first.job(), first.assignment(), digest, checked.end(), first.copy(), checked.inputs());
             requireAuthority.run();
-            jobs.saveAndFlush(current.job());
+            // PostgreSQL rewrites the JSON value when a key changes. Set the progress marker once.
+            if (nonResult == null && first.job().progressed()) return;
+            if (jobs.recordAnswer(
+                            identity.jobId(),
+                            identity.workspaceId(),
+                            identity.runId(),
+                            identity.attempt(),
+                            first.job().getEvidenceCopyId(),
+                            nonResult)
+                    != 1) throw new StaleAttemptException();
         });
     }
 
     private @Nullable OpenAnswer openAnswer(
-            AdmissionIdentity identity, String practice, String digest, Runnable requireAuthority) {
-        var opened = open(identity, false);
-        var job = opened.job();
+            AdmissionIdentity identity, ReviewJob job, String practice, String digest, Runnable requireAuthority) {
+        var current = holdAnswer(identity);
         requireAuthority.run();
         // The attempt goes on to its seal, which records that it kept nothing of an ended version.
-        if (opened.ended()) return null;
-        if (isAdmitted(job)
+        if (current.ended()) return null;
+        requireSameCopy(job, current.job());
+        if (current.job().isAdmitted()
+                || !current.job().isCaptured()
                 || !receipts.vouchesForLiveAttempt(identity)
                 || receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
             throw new StaleAttemptException();
@@ -179,9 +195,39 @@ public class ResultAdmissionService {
         return new OpenAnswer(job, assignment, copy);
     }
 
-    private static void requireSameAnswer(OpenAnswer first, OpenAnswer current) {
-        if (!first.copy().equals(current.copy()) || !first.assignment().equals(current.assignment()))
+    private boolean recheckAnswer(
+            AdmissionIdentity identity, OpenAnswer first, String digest, Runnable requireAuthority) {
+        var current = holdAnswer(identity);
+        requireAuthority.run();
+        if (current.ended()) return false;
+        requireSameCopy(first.job(), current.job());
+        if (current.job().isAdmitted()
+                || !current.job().isCaptured()
+                || !receipts.vouchesForLiveAttempt(identity)
+                || receipts.writerRefusesAiHeld(identity.jobId(), identity.workspaceId(), identity.attempt()))
             throw new StaleAttemptException();
+        var assignment = assignments.admissible(first.job()).stream()
+                .filter(first.assignment()::equals)
+                .findFirst()
+                .orElseThrow(StaleAttemptException::new);
+        if (completion.alreadySaved(first.job(), assignment, digest)) return false;
+        if (receipts.completeReceipt(identity).filter(first.copy()::equals).isEmpty()
+                || !receipts.holdVouchingReceipt(identity, first.copy())) throw new StaleAttemptException();
+        return true;
+    }
+
+    private record HeldAnswer(ReviewJobRepository.AnswerHold job, boolean ended) {}
+
+    private HeldAnswer holdAnswer(AdmissionIdentity identity) {
+        receipts.holdCopyAdmission();
+        var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
+        boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
+        writeGuard.lock(identity.workspaceId(), call.reviewId());
+        var held = jobs.lockRunningAttempt(
+                        identity.jobId(), identity.workspaceId(), identity.runId(), identity.attempt())
+                .orElseThrow(StaleAttemptException::new);
+        requireCurrentRun(identity);
+        return new HeldAnswer(held, ended);
     }
 
     public void finishAnswers(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
@@ -415,6 +461,11 @@ public class ResultAdmissionService {
         var job = jobs.findByIdAndWorkspaceIdForUpdate(identity.jobId(), identity.workspaceId())
                 .orElseThrow(StaleAttemptException::new);
         if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
+        requireCurrentRun(identity);
+        return job;
+    }
+
+    private void requireCurrentRun(AdmissionIdentity identity) {
         // The job row first, then its run, as every writer of both takes them; the lease holds until this commits.
         try {
             runs.requireCurrent(new AgentRunFence(
@@ -422,7 +473,6 @@ public class ResultAdmissionService {
         } catch (StaleRunException lost) {
             throw new StaleAttemptException(lost);
         }
-        return job;
     }
 
     static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {

@@ -6,9 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.safePath
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -26,9 +24,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +37,9 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The reads of a review attempt's captured files that admission makes: the folder it verifies, a captured text by its
@@ -54,12 +55,10 @@ public class EvidenceFileReads {
 
     private final JobEvidenceFiles folders;
     private final FabricLayout layout;
-    private final ReviewJobRepository jobs;
 
-    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout, ReviewJobRepository jobs) {
+    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout) {
         this.folders = folders;
         this.layout = layout;
-        this.jobs = jobs;
     }
 
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
@@ -101,84 +100,75 @@ public class EvidenceFileReads {
      * attempt still owns its folder; a context record the manifest does not list with these exact bytes, or any
      * unreadable file, leaves nothing to retain rather than a part.
      */
-    public Optional<Map<String, byte[]>> originalCompositionInputs(ResultAdmissionService.AdmissionIdentity identity) {
-        return originalCompositionInputs(identity, List.of());
+    public Optional<Map<String, byte[]>> originalCompositionInputs(ReviewJob job) {
+        return originalCompositionInputs(job, List.of());
     }
 
-    public Optional<Map<String, byte[]>> originalCompositionInputs(
-            ResultAdmissionService.AdmissionIdentity identity, List<EvidenceCitation> quotes) {
-        return compositionInputs(identity, true, quotes);
+    public Optional<Map<String, byte[]>> originalCompositionInputs(ReviewJob job, List<EvidenceCitation> quotes) {
+        return compositionInputs(job, true, true, quotes);
+    }
+
+    /** A later answer adds its quotes to the context and history that the first answer kept. */
+    public Optional<Map<String, byte[]>> quotedCompositionInputs(ReviewJob job, List<EvidenceCitation> quotes) {
+        return compositionInputs(job, false, false, quotes);
     }
 
     /**
      * {@link #originalCompositionInputs} without the staged history of earlier results, which this read never opens:
      * for a seal whose producer composes nothing from that history (ADR 0160).
      */
-    public Optional<Map<String, byte[]>> publicCompositionInputs(ResultAdmissionService.AdmissionIdentity identity) {
-        return compositionInputs(identity, false, List.of());
+    public Optional<Map<String, byte[]>> publicCompositionInputs(ReviewJob job) {
+        return compositionInputs(job, true, false, List.of());
     }
 
     private Optional<Map<String, byte[]>> compositionInputs(
-            ResultAdmissionService.AdmissionIdentity identity, boolean history, List<EvidenceCitation> quotes) {
-        Path root = directory(
-                layout.jobsRoot(), identity.workspaceId(), identity.jobId(), identity.attempt(), identity.runId());
-        jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                .filter(job -> directory(layout.jobsRoot(), job).equals(root))
-                .ifPresent(folders::requireAttemptFolder);
+            ReviewJob job, boolean context, boolean history, List<EvidenceCitation> quotes) {
+        Path root = directory(layout.jobsRoot(), job);
+        folders.requireAttemptFolder(job);
         try {
             var files = new TreeMap<String, byte[]>();
             if (!Files.isReadable(regularFile(root, SandboxLayout.MANIFEST_PATH))) return Optional.empty();
-            var recordedJob = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                    .orElseThrow();
-            var capture = Objects.requireNonNull(recordedJob.getCapture());
+            var capture = Objects.requireNonNull(job.getCapture());
             var json = new JsonMapper();
-            var manifest = json.treeToValue(capture.path("manifest"), JobFolderIndex.class);
-            var cited = citedTexts(manifest, quotes);
-            files.put(
-                    SandboxLayout.MANIFEST_PATH,
-                    json.writeValueAsBytes(new JobFolderIndex(
-                            manifest.contractVersion(),
-                            manifest.catalogDigest(),
-                            manifest.itemKind(),
-                            manifest.capturedAt(),
-                            manifest.sources(),
-                            manifest.refusals(),
-                            manifest.files(),
-                            cited)));
-            // The rendered index beside the manifest, only as this attempt was staged with it.
-            Path rendered = root.resolve(INDEX_MARKDOWN_PATH);
-            if (Files.isRegularFile(rendered, LinkOption.NOFOLLOW_LINKS))
-                files.put(INDEX_MARKDOWN_PATH, Files.readAllBytes(rendered));
-            for (String prefix : history
-                    ? List.of(
-                            SandboxLayout.CONTEXT_PREFIX, SandboxLayout.PRACTICES_PREFIX, SandboxLayout.HISTORY_PREFIX)
-                    : List.of(SandboxLayout.CONTEXT_PREFIX, SandboxLayout.PRACTICES_PREFIX)) {
-                Path directory = root.resolve(prefix);
-                if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
-                try (var entries = Files.walk(directory)) {
-                    for (Path path : entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                            .toList()) {
-                        files.put(root.relativize(path).toString(), Files.readAllBytes(path));
-                    }
-                }
-            }
+            if (!(capture.path("manifest") instanceof ObjectNode original)) return Optional.empty();
+            var inventory = original.path("citableTexts");
+            if (!inventory.isArray()) return Optional.empty();
+            var cited = citedTexts(json, inventory, quotes);
+            // Validate and render the retained manifest without constructing every possible quote.
+            var manifestNode = json.createObjectNode().setAll(original);
+            manifestNode.set("citableTexts", json.valueToTree(cited));
+            var manifest = json.treeToValue(manifestNode, JobFolderIndex.class);
+            files.put(SandboxLayout.MANIFEST_PATH, json.writeValueAsBytes(manifest));
+            if (context) readCompositionContext(root, history, files);
             var listed = new HashMap<String, CapturedSource>();
             manifest.files().forEach(sourceFile -> listed.put(sourceFile.file().path(), sourceFile.file()));
-            var textDigests = new HashMap<String, String>();
-            for (var text : manifest.citableTexts()) textDigests.putIfAbsent(text.stagedPath(), text.sha256());
+            var verified = new HashMap<String, String>();
             for (var text : cited) {
                 byte[] bytes = files.get(text.stagedPath());
                 if (bytes == null) bytes = Files.readAllBytes(regularFile(root, text.stagedPath()));
                 requireDigest(text.sha256(), ProvenanceDigest.sha256Hex(bytes));
                 files.put(text.stagedPath(), bytes);
+                verified.put(text.stagedPath(), text.sha256());
             }
+            Map<String, String> textDigests = null;
             for (var file : files.entrySet()) {
                 boolean recorded = file.getKey().startsWith(SandboxLayout.CONTEXT_PREFIX)
                         || file.getKey().startsWith(SandboxLayout.REPO_MOUNT_RELATIVE);
                 if (!recorded) continue;
                 CapturedSource sourceFile = listed.get(file.getKey());
-                String sha = ProvenanceDigest.sha256Hex(file.getValue());
-                if (sourceFile == null && sha.equals(textDigests.get(file.getKey()))) continue;
+                String sha = verified.get(file.getKey());
+                if (sourceFile == null && sha != null) continue;
+                if (sha == null) sha = ProvenanceDigest.sha256Hex(file.getValue());
+                if (sourceFile == null) {
+                    if (textDigests == null) {
+                        textDigests = new HashMap<>();
+                        for (var text : inventory)
+                            textDigests.putIfAbsent(
+                                    text.path("stagedPath").asString(),
+                                    text.path("sha256").asString());
+                    }
+                    if (sha.equals(textDigests.get(file.getKey()))) continue;
+                }
                 if (sourceFile == null
                         || sourceFile.bytes() != file.getValue().length
                         || !sourceFile.sha256().equals(sha)) {
@@ -186,41 +176,68 @@ public class EvidenceFileReads {
                 }
             }
             for (String path : listed.keySet()) {
-                if (path.startsWith(SandboxLayout.CONTEXT_PREFIX) && !files.containsKey(path)) return Optional.empty();
+                if (context && path.startsWith(SandboxLayout.CONTEXT_PREFIX) && !files.containsKey(path))
+                    return Optional.empty();
             }
             return Optional.of(Collections.unmodifiableMap(files));
         } catch (IOException | RuntimeException exception) {
             log.warn(
                     "Original writer inputs unreadable: jobId={}, type={}",
-                    identity.jobId(),
+                    job.getId(),
                     exception.getClass().getSimpleName());
             return Optional.empty();
+        }
+    }
+
+    private static void readCompositionContext(Path root, boolean history, Map<String, byte[]> files)
+            throws IOException {
+        Path rendered = root.resolve(INDEX_MARKDOWN_PATH);
+        if (Files.isRegularFile(rendered, LinkOption.NOFOLLOW_LINKS))
+            files.put(INDEX_MARKDOWN_PATH, Files.readAllBytes(rendered));
+        for (String prefix : history
+                ? List.of(SandboxLayout.CONTEXT_PREFIX, SandboxLayout.PRACTICES_PREFIX, SandboxLayout.HISTORY_PREFIX)
+                : List.of(SandboxLayout.CONTEXT_PREFIX, SandboxLayout.PRACTICES_PREFIX)) {
+            Path directory = root.resolve(prefix);
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+            try (var entries = Files.walk(directory)) {
+                for (Path path : entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                        .toList()) {
+                    files.put(root.relativize(path).toString(), Files.readAllBytes(path));
+                }
+            }
         }
     }
 
     private record QuoteKey(
             String source,
             String path,
-            CitationSide side,
+            String side,
             @Nullable String commit,
             String sha) {}
 
-    private static List<CitableText> citedTexts(JobFolderIndex manifest, List<EvidenceCitation> quotes) {
+    private static List<CitableText> citedTexts(JsonMapper json, JsonNode inventory, List<EvidenceCitation> quotes) {
         if (quotes.isEmpty()) return List.of();
-        var index = new HashMap<QuoteKey, CitableText>();
-        for (var text : manifest.citableTexts())
-            index.putIfAbsent(
-                    new QuoteKey(text.source(), text.path(), text.side(), text.commit(), text.sha256()), text);
-        var selected = new LinkedHashSet<CitableText>();
+        var wanted = new HashSet<QuoteKey>();
         for (var quote : quotes) {
-            var key = new QuoteKey(
+            wanted.add(new QuoteKey(
                     quote.sourceKind().value(),
                     quote.path(),
-                    Objects.requireNonNullElse(quote.side(), CitationSide.NEW),
+                    Objects.requireNonNullElse(quote.side(), CitationSide.NEW).name(),
                     quote.commit(),
-                    Objects.requireNonNull(quote.verification()).itemSha256());
-            selected.add(Objects.requireNonNull(index.get(key), "The quoted text was not captured"));
+                    Objects.requireNonNull(quote.verification()).itemSha256()));
         }
+        var selected = new ArrayList<CitableText>();
+        for (var text : inventory) {
+            var key = new QuoteKey(
+                    text.path("source").asString(),
+                    text.path("path").asString(),
+                    text.path("side").asString(),
+                    text.path("commit").asString(null),
+                    text.path("sha256").asString());
+            if (wanted.remove(key)) selected.add(json.treeToValue(text, CitableText.class));
+            if (wanted.isEmpty()) break;
+        }
+        if (!wanted.isEmpty()) throw new IllegalArgumentException("The quoted text was not captured");
         return List.copyOf(selected);
     }
 

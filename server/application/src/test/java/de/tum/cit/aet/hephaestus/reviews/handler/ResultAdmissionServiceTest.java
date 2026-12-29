@@ -182,6 +182,19 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .when(receipts.readLiveCopy(any(), any()))
                 .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
         lenient()
+                .when(jobs.lockRunningAttempt(any(), anyLong(), any(), anyInt()))
+                .thenAnswer(call -> {
+                    var held = mock(ReviewJobRepository.AnswerHold.class);
+                    when(held.getReviewId()).thenReturn(job.getReviewId());
+                    lenient().when(held.getCopyId()).thenReturn(job.getEvidenceCopyId());
+                    lenient().when(held.isAdmitted()).thenReturn(ResultAdmissionService.isAdmitted(job));
+                    lenient().when(held.isCaptured()).thenReturn(job.getCapture() != null);
+                    return Optional.of(held);
+                });
+        lenient()
+                .when(jobs.recordAnswer(any(), anyLong(), any(), anyInt(), any(), any()))
+                .thenReturn(1);
+        lenient()
                 .when(feedback.compositionContext(anyLong(), any(), any()))
                 .thenReturn(new FeedbackCompositionContext(null, null));
         lenient()
@@ -224,6 +237,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         job.setRunId(LEASE);
         job.setCapture(mapper.createObjectNode());
         when(jobs.findByIdAndWorkspaceId(job.getId(), 1L)).thenReturn(Optional.of(job));
+        lenient().when(jobs.findAnswerSnapshot(job.getId(), 1L)).thenReturn(Optional.of(job));
         when(jobs.findCall(job.getId(), 1L)).thenAnswer(read -> Optional.of(RuntimeJobTestData.call(job)));
         when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenReturn(Optional.of(job));
         when(jobs.databaseClock()).thenReturn(Instant.now());
@@ -265,6 +279,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
             throw new AssertionError("A repeat must not check or save a second answer");
         });
         assertThat(checked.get()).isOne();
+        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
+        verify(jobs).recordAnswer(eq(job.getId()), eq(1L), eq(LEASE), eq(0), any(), any());
         assertThatThrownBy(() -> service.saveAnswer(
                         attempt, assignment.practiceSlug(), body.put("result", "other"), () -> {}, (owned, pinned) -> {
                             throw new AssertionError();
@@ -275,9 +291,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         .isEqualTo(409));
     }
 
-    @Test
-    void shouldKeepTheAttemptWhenThePersonOfOnePracticeLeftTheReview() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheAttemptWhenThePersonOfOnePracticeLeftTheReview(boolean progressed) {
         var assignment = sealable();
+        if (progressed) job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
         var member = ReviewItem.builder()
                 .workspaceId(1L)
                 .jobId(job.getId())
@@ -308,10 +326,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(), null, null));
 
         assertThat(member.getDetail()).isNotNull();
-        assertThat(Objects.requireNonNull(job.getCapture())
-                        .path("answerAttempt")
-                        .isIntegralNumber())
-                .isTrue();
+        if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
+        else verify(jobs).recordAnswer(job.getId(), 1L, LEASE, 0, job.getEvidenceCopyId(), null);
         verify(bases, never()).save(any());
     }
 
@@ -334,6 +350,17 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
                 .as("the answer is final")
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+    }
+
+    @Test
+    void shouldDiscardEvidenceWhenItsWriterWithdrawsDuringTheRead() {
+        var attempt = identity();
+        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
+        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true);
+
+        assertThatThrownBy(() -> service.readAnswer(attempt, ReviewJob::getId))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
     }
 
     @Test
@@ -1050,7 +1077,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .withObject("state")
                 .put("content", "EMPTY");
         var history = SandboxLayout.HISTORY_PREFIX + "previous.json";
-        when(reads.originalCompositionInputs(identity()))
+        when(reads.originalCompositionInputs(job))
                 .thenReturn(Optional.of(Map.of(
                         SandboxLayout.MANIFEST_PATH,
                         mapper.writeValueAsBytes(snapshot.path("manifest")),
@@ -1107,7 +1134,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var copyId = UUID.randomUUID();
         when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copyId));
         when(receipts.holdVouchingReceipt(identity(), copyId)).thenReturn(true);
-        when(reads.originalCompositionInputs(identity()))
+        when(reads.originalCompositionInputs(job))
                 .thenReturn(
                         Optional.of(Map.of("context/original.txt", "Original work".getBytes(StandardCharsets.UTF_8))));
 
@@ -1136,7 +1163,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var copyId = UUID.randomUUID();
         when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copyId));
         when(receipts.holdVouchingReceipt(identity(), copyId)).thenReturn(true);
-        when(reads.originalCompositionInputs(identity()))
+        when(reads.originalCompositionInputs(job))
                 .thenReturn(
                         Optional.of(Map.of("context/current.txt", "Current work".getBytes(StandardCharsets.UTF_8))));
         var before = Instant.now();
