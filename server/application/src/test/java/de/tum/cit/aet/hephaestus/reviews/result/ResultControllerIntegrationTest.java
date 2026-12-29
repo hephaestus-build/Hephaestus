@@ -67,6 +67,28 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReturnNoDetailsWhenTheResultOrCitationIsUnavailable() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        for (String path : List.of(
+                UUID.randomUUID() + "/evidence/HEADER",
+                result.getId() + "/evidence/CITATION?index=2147483647",
+                result.getId() + "/evidence/PROBLEM?problemId=" + UUID.randomUUID(),
+                result.getId() + "/evidence/QUESTION?index=-1")) {
+            get("/practices/results/" + path)
+                    .expectStatus()
+                    .isOk()
+                    .expectHeader()
+                    .valueEquals("Cache-Control", "no-store")
+                    .expectBody(String.class)
+                    .isEqualTo("{\"kind\":\"UNAVAILABLE\"}");
+        }
+        get("/practices/results/" + result.getId() + "/evidence/CITATION?index=oops")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void detailUsesDecimalItemAndVersionIds() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         get("/practices/results/" + r.getId())

@@ -165,13 +165,7 @@ public class SlackThreadProjector implements ThreadProjection {
                 .orElse(null);
         if (team == null) return unavailable(root, "Slack is not connected or not active for this workspace.");
         // A read never registers the Slack provider. Without its row, no account has a Slack identity yet.
-        List<String> subjects = providers
-                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
-                .map(slack -> identities.activeLinksForAccount(audienceAccountId).stream()
-                        .filter(link -> slack.equals(link.providerId()) && team.equals(link.providerTeamId()))
-                        .map(AccountIdentityQuery.IdentityView::providerUserKey)
-                        .toList())
-                .orElse(List.of());
+        List<String> subjects = linkedSubjects(audienceAccountId, team);
         // An opted-out author's messages are never stored, so their threads cannot be found either.
         if (subjects.stream().anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, team, subject)))
             return unavailable(
@@ -220,6 +214,24 @@ public class SlackThreadProjector implements ThreadProjection {
         // Older threads past the cap were left out as well: the file never reads as all of them.
         root.put("truncated", left > 0 || shortened || found.size() > MAX_THREADS);
         return root;
+    }
+
+    private List<String> linkedSubjects(long audienceAccountId, String team) {
+        return providers
+                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .map(slack -> identities.activeLinksForAccount(audienceAccountId).stream()
+                        .filter(link -> slack.equals(link.providerId()) && team.equals(link.providerTeamId()))
+                        .map(AccountIdentityQuery.IdentityView::providerUserKey)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    /** The reader must still have a link to this team and must allow ingestion on every linked identity. */
+    public boolean permitsReader(long workspaceId, long accountId, String team) {
+        var subjects = linkedSubjects(accountId, team);
+        return !subjects.isEmpty()
+                && subjects.stream()
+                        .allMatch(subject -> participantConsent.ingestionAllowed(workspaceId, team, subject));
     }
 
     private static ObjectNode unavailable(ObjectNode root, String reason) {

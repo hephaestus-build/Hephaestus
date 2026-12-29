@@ -1,0 +1,74 @@
+package de.tum.cit.aet.hephaestus.work.provider.scm;
+
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import java.time.Instant;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.repository.Repository;
+
+interface ScmEvidenceStore extends Repository<Issue, Long> {
+    record Work(
+            long id,
+            long providerId,
+            long repositoryId,
+            String repositoryPath,
+            int number,
+            String title,
+            boolean draft,
+            @Nullable String base,
+            @Nullable String head,
+            @Nullable String sha,
+            @Nullable Instant observedAt,
+            @Nullable String checks,
+            @Nullable Boolean whole,
+            @Nullable String notes,
+            @Nullable Instant discussionAt) {}
+
+    @NativeQuery("""
+        SELECT w.id,w.provider_id,r.id AS repository_id,r.name_with_owner,w.number,
+               w.title,coalesce(w.is_draft,false),w.base_ref_name,w.head_ref_name,w.head_ref_oid,
+               w.read_whole_at,CAST(w.head_check_runs AS text),w.discussion_read_whole,w.discussion_unstored_notes,w.discussions_observed_at
+        FROM item i
+        JOIN item p ON p.workspace_id=i.workspace_id AND p.removed_at IS NULL
+          AND p.id=CASE WHEN i.kind=:review THEN i.parent_id ELSE i.id END
+          AND p.kind=CASE WHEN i.kind=:review THEN :pull ELSE i.kind END
+        JOIN issue w ON w.id=p.source_id AND w.deleted_at IS NULL AND NOT w.authored_text_erased
+          AND w.issue_type=CASE WHEN p.kind=:pull THEN 'PULL_REQUEST' ELSE 'ISSUE' END
+        JOIN item parent ON parent.workspace_id=p.workspace_id AND parent.id=p.parent_id
+          AND parent.source_id=w.repository_id AND parent.kind=:repo AND parent.removed_at IS NULL
+        JOIN repository r ON r.id=parent.source_id AND r.provider_id=w.provider_id
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.removed_at IS NULL
+          AND length(w.title)<=512 AND length(r.name_with_owner)<=512
+          AND (i.kind<>:review OR EXISTS (SELECT 1 FROM pull_request_review pr WHERE pr.id=i.source_id
+             AND pr.provider_id=w.provider_id AND pr.pull_request_id=w.id))
+        """)
+    Optional<Work> work(long workspaceId, long itemId, String review, String pull, String repo);
+
+    /** No partial index can establish an occurrence in the ordered comment record. */
+    @NativeQuery("""
+        SELECT count(*) BETWEEN 1 AND 48 AND sum(octet_length(c.body)+coalesce(octet_length(c.diff_hunk),0))<=131072
+          AND bool_and(c.provider_id=w.provider_id AND c.author_id IS NOT NULL AND c.body IS NOT NULL
+            AND NOT c.authored_text_erased AND length(c.path)<=1024 AND t.provider_id=w.provider_id
+            AND t.pull_request_id=w.id AND t.id IS NOT NULL)
+        FROM item i JOIN issue w ON i.source_id=w.id
+        JOIN pull_request_review_comment c ON c.pull_request_id=w.id
+        LEFT JOIN pull_request_review_thread t ON t.id=c.thread_id
+        WHERE i.workspace_id=:workspaceId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id
+        """)
+    boolean boundedComments(long workspaceId, long id, String pull);
+
+    record ThreadState(
+            String state,
+            @Nullable Instant changedAt,
+            @Nullable Integer startLine) {}
+
+    @NativeQuery("""
+        SELECT t.state,t.resolution_changed_at,c.start_line
+        FROM item i JOIN issue w ON i.source_id=w.id AND w.deleted_at IS NULL
+        JOIN pull_request_review_thread t ON t.pull_request_id=w.id AND t.provider_id=w.provider_id
+        JOIN pull_request_review_comment c ON c.thread_id=t.id AND c.pull_request_id=w.id AND c.provider_id=w.provider_id
+        WHERE i.workspace_id=:workspaceId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id AND t.id=:threadId AND c.id=:commentId
+        """)
+    Optional<ThreadState> thread(long workspaceId, long id, String pull, long threadId, long commentId);
+}

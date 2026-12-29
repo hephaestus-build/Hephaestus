@@ -1,0 +1,128 @@
+package de.tum.cit.aet.hephaestus.mentor.provider.slack;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class MessageEvidenceTest {
+    private final MessageTeams teams = mock();
+    private final SlackThreadRepository threads = mock();
+    private final SlackThreadRepository.SettledCandidateRow thread = mock();
+    private final SlackMessageRepository messages = mock();
+    private final SlackThreadProjector projection = mock();
+    private final JsonMapper json = new JsonMapper();
+    private final MessageEvidence evidence = new MessageEvidence(teams, threads, messages, projection, json);
+    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
+    private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
+            ThreadItemDescriptor.RECORD_SOURCE,
+            "context/conversation_thread.json#/messages/2/text",
+            null,
+            null,
+            1,
+            1,
+            "Hello",
+            CanonicalDigest.sha256Hex("Hello"));
+    private final EvidenceReader.Request request;
+
+    MessageEvidenceTest() {
+        var payload = json.createObjectNode();
+        var rows = payload.putArray("messages");
+        rows.addObject().put("text", "Bearer secret").put("ts", "1").put("author", "A");
+        rows.addObject().put("text", "Left out");
+        rows.addObject().put("text", "Hello").put("ts", "3").put("author", "C");
+        rows.addObject().put("text", "<script>").put("ts", "4").put("author", "D");
+        rows.addObject().put("text", "x".repeat(4100)).put("ts", "5").put("author", "E");
+        rows.addObject().put("text", "outside").put("ts", "6").put("author", "F");
+        when(projection.threadPayload(1, "C", "1")).thenReturn(payload);
+        var version = ThreadEvents.version(json.writeValueAsBytes(payload), "6");
+        request = new EvidenceReader.Request(item, 7, version.value(), Instant.EPOCH, Map.of(), citation, false);
+    }
+
+    @BeforeEach
+    void authorize() {
+        when(teams.findUse(1)).thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 1, "T", 20)));
+        when(threads.findConsentedCandidateRow(1, 3)).thenReturn(Optional.of(thread));
+        when(thread.getWorkspaceId()).thenReturn(1L);
+        when(thread.getSlackTeamId()).thenReturn("T");
+        when(thread.getSlackChannelId()).thenReturn("C");
+        when(thread.getSlackThreadTs()).thenReturn("1");
+        when(thread.getLastTs()).thenReturn("6");
+        when(thread.getParticipantAccountIds()).thenReturn(new long[] {7});
+        when(projection.permitsReader(1, 7, "T")).thenReturn(true);
+        when(projection.threadReadability(1, "C", "1")).thenReturn(ThreadReadability.READABLE);
+        when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(true);
+        for (int i = 1; i <= 6; i++)
+            when(projection.sourceEffectiveAt(Integer.toString(i))).thenReturn(Instant.ofEpochSecond(i));
+    }
+
+    @Test
+    void shouldSelectAfterFilteringWhenANeighborRefuses() {
+        assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePieceDTO.Message.class, m -> {
+            assertThat(m.selected()).isOne();
+            assertThat(m.turns())
+                    .extracting(EvidencePieceDTO.Turn::text)
+                    .containsExactly("Bearer ***", "Hello", "<script>");
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ThreadReadability.class, names = "READABLE", mode = EnumSource.Mode.EXCLUDE)
+    void shouldWithholdWhenThreadIsClosed(ThreadReadability reason) {
+        when(projection.threadReadability(1, "C", "1")).thenReturn(reason);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldWithholdWhenReaderLeavesOrOptsOut() {
+        when(thread.getParticipantAccountIds()).thenReturn(new long[] {9});
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(thread.getParticipantAccountIds()).thenReturn(new long[] {7});
+        when(projection.permitsReader(1, 7, "T")).thenReturn(false);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldWithholdWhenTeamOrChannelOrWorkspaceChanges() {
+        when(thread.getWorkspaceId()).thenReturn(2L);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(thread.getWorkspaceId()).thenReturn(1L);
+        when(thread.getSlackTeamId()).thenReturn("other");
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(threads.findConsentedCandidateRow(1, 3)).thenReturn(Optional.empty());
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldWithholdWhenOverBudgetOrEdited() {
+        when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(false);
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+        when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(true);
+        when(thread.getLastTs()).thenReturn("7");
+        assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
+    }
+}

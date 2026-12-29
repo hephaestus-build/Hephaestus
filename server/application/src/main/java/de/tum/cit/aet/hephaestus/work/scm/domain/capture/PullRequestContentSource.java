@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -414,7 +416,8 @@ public class PullRequestContentSource {
     }
 
     private void storeComments(Map<String, byte[]> files, CommentCapture comments, ScmCaptureContext capture) {
-        JsonNode serialized = buildReviewComments(comments, capture);
+        JsonNode serialized = buildReviewComments(
+                comments, Objects.requireNonNull(capture.pinned().integration()).kind(), capture::leftOut);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -525,12 +528,18 @@ public class PullRequestContentSource {
         return new CommentCapture(comments, posted);
     }
 
-    private JsonNode buildReviewComments(CommentCapture comments, ScmCaptureContext capture) {
-        var kind = Objects.requireNonNull(capture.pinned().integration()).kind();
+    /** The same record used for the source fingerprint, after the reader bounds and authorizes this discussion. */
+    public JsonNode commentsForRead(
+            long workspaceId, long pullId, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
+        return buildReviewComments(loadComments(workspaceId, pullId), kind, leftOut);
+    }
+
+    private JsonNode buildReviewComments(
+            CommentCapture comments, IntegrationKind kind, Predicate<@Nullable User> leftOut) {
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments.comments()) {
             var commentNode = objectMapper.createObjectNode();
-            if (capture.leftOut(comment.getAuthor())) {
+            if (leftOut.test(comment.getAuthor())) {
                 // The marker keeps its place in the order, with nothing that leads to its author.
                 commentsArray.add(commentNode.put("body", LeftOutWords.MARKER));
                 continue;
@@ -546,7 +555,7 @@ public class PullRequestContentSource {
             PullRequestReviewComment parent = comment.getInReplyTo();
             if (parent != null && parent.getId() != null && !ReviewCommand.matches(parent.getBody())) {
                 commentNode.put("in_reply_to", parent.getId());
-                String omitted = capture.leftOut(parent.getAuthor())
+                String omitted = leftOut.test(parent.getAuthor())
                         ? LeftOutWords.LIMITATION
                         : comments.omittedParentReason(parent);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);

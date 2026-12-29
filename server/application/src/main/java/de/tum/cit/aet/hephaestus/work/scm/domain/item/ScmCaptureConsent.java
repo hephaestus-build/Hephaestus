@@ -125,6 +125,10 @@ public class ScmCaptureConsent {
     }
 
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
+    public boolean mayRead(User user, IdentityProviderLookup.Provider provider) {
+        return provider.id() == user.getProviderId() && mayRead(Contributor.of(user, provider));
+    }
+
     boolean mayRead(Contributor contributor) {
         var decision = decision(contributor);
         return decision == Decision.PERMITTED || decision == Decision.BLOCKED;
