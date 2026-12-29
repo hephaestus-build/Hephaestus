@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import tools.jackson.databind.json.JsonMapper;
 
 class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
 
@@ -23,10 +21,7 @@ class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
      */
     private static final String PINNED = "bda91db5849fd6d92795d99bb6646b48c8e92d78ee215d2e661222554b8e73f5";
 
-    private static final SourceKind TREE = new SourceKind("scm.repository.tree");
     private static final String ROOT = "repos/reviewed/";
-
-    private final JsonMapper mapper = new JsonMapper();
 
     @TempDir
     Path root;

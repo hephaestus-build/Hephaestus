@@ -53,7 +53,9 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             base + "reviews/review/admission/CitationVerification.java",
                             // The journal names the shown quote of a place, which is not the exact one.
                             base + "reviews/step/ReviewStepContent.java",
-                            base + "reviews/trace/ReviewStepsService.java");
+                            base + "reviews/trace/ReviewStepsService.java",
+                            // Export finds citations to drop others' "by" without reading the quoted text.
+                            base + "mentor/adapter/privacy/CapturedPersonDataContributor.java");
         }
     }
 

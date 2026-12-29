@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -145,6 +147,41 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         choose(AiChoice.NO_AI);
         assertThat(permission.ask(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
         assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+    }
+
+    @Test
+    void shouldStopWhenTheAuthorOfARunningReviewIsGone() {
+        var pending = review(author);
+        var run = run(pending);
+        assertThat(permission.ask(run)).isInstanceOf(May.class);
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "DELETE FROM review_person WHERE workspace_id=? AND review_id=?",
+                                workspace,
+                                pending.review().getId()))
+                .isOne();
+
+        assertThat(permission.ask(run)).isEqualTo(new Never(Why.GONE, null));
+        assertThat(held(run)).isEqualTo(new Never(Why.GONE, null));
+    }
+
+    @Test
+    void shouldContinueWhenTheAssigneeOfAPracticeWithheldBeforeTheJobLeaves() {
+        long assignee = Objects.requireNonNull(data.member(workspace).getId());
+        var pending = review(author);
+        var practice = anotherPractice(AboutRole.ASSIGNEE);
+        admissions.withheld(pending, "READINESS_REFUSED", practice);
+        data.freeze(pending.review(), assignee, practice);
+        var run = run(pending);
+
+        assertThat(jobs.findReviewedPeople(run.id(), workspace))
+                .extracting(ReviewJobRepository.ReviewedPerson::getAccountId)
+                .containsExactly(author);
+
+        write(Writer.LEAVES, assignee);
+        assertThat(permission.ask(run)).isInstanceOf(May.class);
+        assertThat(held(run)).isInstanceOf(May.class);
     }
 
     @Test
@@ -580,7 +617,13 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer, @Nullable AboutRole role) {
-        var practice = versions.create(new PracticeVersionService.NewPractice(
+        admissions.assigned(
+                new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), developer),
+                anotherPractice(role));
+    }
+
+    private Practice anotherPractice(@Nullable AboutRole role) {
+        return versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "another-" + UUID.randomUUID().toString().substring(0, 8),
                 scenario.item().getKind(),
@@ -588,8 +631,6 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 null,
                 1,
                 author));
-        admissions.assigned(
-                new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), developer), practice);
     }
 
     /** As the review was before its first claim. */

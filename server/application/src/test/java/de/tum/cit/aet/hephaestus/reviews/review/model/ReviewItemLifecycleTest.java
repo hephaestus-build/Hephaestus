@@ -8,13 +8,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ReviewItemLifecycleTest extends BaseUnitTest {
-    private static final UUID RESULT = UUID.fromString("00000000-0000-0000-0000-000000000042");
 
     /**
      * pair that a rule or a failure withheld, and one still listed or staged, produced none.

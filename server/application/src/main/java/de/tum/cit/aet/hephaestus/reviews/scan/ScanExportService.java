@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -54,7 +53,6 @@ public class ScanExportService {
     private final ProblemComparison comparison;
     private final ReviewablePractices practices;
     private final ResultProofMapper proof;
-    private final ReviewItemRepository members;
     private final ReviewPracticeRepository assignments;
     private final ResultRepository results;
     private final ScanReportExporter exporter;

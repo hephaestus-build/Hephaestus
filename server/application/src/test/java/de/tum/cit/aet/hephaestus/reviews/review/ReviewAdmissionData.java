@@ -252,6 +252,13 @@ public class ReviewAdmissionData {
                 null,
                 0,
                 scenario.account().getId()));
+        withheld(pending, reason, practice);
+    }
+
+    /** Planning withheld this practice before the job received its assignments. */
+    @Transactional
+    public void withheld(Pending pending, String reason, Practice practice) {
+        var scenario = pending.scenario();
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),

@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -130,9 +129,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ReviewRuntimeRepository runtimeRows;
-
-    @Autowired
-    private PracticeVersionService versions;
 
     @Autowired
     private DerivedResultEraser eraser;

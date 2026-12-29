@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -61,11 +61,6 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
         }
 
         @Test
-        void reviewLoadsItsModulesFromTheImage() {
-            assertThat(PRACTICE.sidecarScripts()).isEmpty();
-        }
-
-        @Test
         void promptDigest_isStableAcrossBuilds_andIndependentOfModel() {
             // An evaluation groups runs by this digest; settings.json and pi-provider.json are excluded from it.
             String first = factory.build(spec("openai-completions", "model-a")).promptDigest();
@@ -77,12 +72,8 @@ class PiRuntimeFactoryTest extends BaseUnitTest {
         @Test
         void promptDigest_matchesScaffoldingBytes() {
             var plan = factory.build(spec("openai-completions", "m"));
-            var scaffolding = new LinkedHashMap<String, byte[]>();
-            scaffolding.put(
+            var scaffolding = Map.of(
                     SandboxLayout.RUNNER_SCRIPT_FILENAME, plan.inputFiles().get(SandboxLayout.RUNNER_SCRIPT_FILENAME));
-            for (String sidecar : PRACTICE.sidecarScripts()) {
-                scaffolding.put(sidecar, plan.inputFiles().get(sidecar));
-            }
 
             assertThat(plan.promptDigest()).isEqualTo(ProvenanceDigest.rootDigestHex(scaffolding));
         }

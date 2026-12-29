@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,14 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public Optional<Trial> find(long workspaceId, UUID reviewId) {
+    public Optional<Trial> find(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isSavedTrial()
                         || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf())
                                 && saved.available(workspaceId, reviewId)))
+                .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
+                .filter(row -> Objects.equals(row.getRequestedById(), accountId)
+                        || access.permits(workspaceId, row.getItemId(), accountId))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),
@@ -51,12 +55,6 @@ class TrialReviewsService implements TrialReviews {
                         review.getCreatedAt(),
                         review.getCompletedAt(),
                         review.getReport()));
-    }
-
-    @Override
-    public boolean mayRead(long workspaceId, Trial trial, long accountId) {
-        return Objects.equals(trial.requestedById(), accountId)
-                || access.permits(workspaceId, trial.itemId(), accountId);
     }
 
     @Override

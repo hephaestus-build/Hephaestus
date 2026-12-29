@@ -16,6 +16,18 @@ public final class ReviewPeopleFixtures {
         name(jdbc, review, account, AboutRole.AUTHOR);
     }
 
+    /** For job fixtures that otherwise use practices about nobody. */
+    public static void authorOfAllPractices(JdbcTemplate jdbc, long workspace, UUID review, long account) {
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
+                WITH pinned AS (
+                  UPDATE review_practice SET about='AUTHOR' WHERE workspace_id=? AND review_id=?
+                  RETURNING workspace_id, review_id, about
+                )
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                SELECT DISTINCT workspace_id,review_id,?,about FROM pinned ON CONFLICT DO NOTHING
+                """, workspace, review, account));
+    }
+
     public static void name(JdbcTemplate jdbc, UUID review, long account, AboutRole role) {
         var workspace = jdbc.queryForObject("SELECT workspace_id FROM review WHERE id=?", Long.class, review);
         if (workspace == null) throw new IllegalStateException("The review has no workspace: " + review);

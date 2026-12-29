@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -23,7 +22,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
-import tools.jackson.databind.json.JsonMapper;
 
 class EvidenceFileReadsTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
@@ -31,9 +29,6 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     private static final String WITNESS = "repository/HEAD";
     private static final byte[] BYTES = "Captured text\n".getBytes(StandardCharsets.UTF_8);
     private static final String DIGEST = ProvenanceDigest.sha256Hex(BYTES);
-    private final JsonMapper mapper = new JsonMapper();
-    private final ClasspathSourceCatalogRegistry catalogs =
-            new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
 
     @TempDir
     Path root;

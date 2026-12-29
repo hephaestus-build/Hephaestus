@@ -794,7 +794,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void freezeAuthor(ReviewJob job, long account) {
-        ReviewPeopleFixtures.author(jdbc, job.getReviewId(), account);
+        ReviewPeopleFixtures.authorOfAllPractices(jdbc, job.getWorkspaceId(), job.getReviewId(), account);
     }
 
     private long member() {

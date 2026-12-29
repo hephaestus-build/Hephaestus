@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -88,12 +87,11 @@ class PracticeTrialServiceTest {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null));
-        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER))).thenReturn(true);
     }
 
     @Test
     void shouldHideTheTrialFromAnotherAdminWithoutAccessToTheRepository() {
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.get(WORKSPACE, TRIAL, REQUESTER + 1))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -104,9 +102,8 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldShowTheTrialToAnotherAdminWhoMayReadTheRepository() {
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(individualWorkTrial()));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER + 1)).thenReturn(Optional.of(individualWorkTrial()));
         givenPracticeVersion();
-        when(trials.mayRead(eq(WORKSPACE), any(), eq(REQUESTER + 1))).thenReturn(true);
 
         assertThat(service.get(WORKSPACE, TRIAL, REQUESTER + 1).id()).isEqualTo(TRIAL);
     }
@@ -114,7 +111,7 @@ class PracticeTrialServiceTest {
     @Test
     void shouldShowARemovedOutcomeWhenErasureClearsTheReportAndMembership() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of());
 
@@ -135,7 +132,7 @@ class PracticeTrialServiceTest {
     @Test
     void shouldRecheckTheErasureAndAudienceWhenBuildingTheClientResponse() {
         var trial = individualWorkTrial();
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         long person = REQUESTER + 1;
         long colleague = person + 1;

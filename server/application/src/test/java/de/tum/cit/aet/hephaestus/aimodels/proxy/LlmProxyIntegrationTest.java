@@ -2651,7 +2651,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User member = persistUser("reviewed-" + UUID.randomUUID());
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         long person = accountId(member);
-        ReviewPeopleFixtures.author(jdbc, job.getReviewId(), person);
+        ReviewPeopleFixtures.authorOfAllPractices(jdbc, job.getWorkspaceId(), job.getReviewId(), person);
         return person;
     }
 
