@@ -46,11 +46,16 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, pending);
         assertThat(owner.queryForObject("SELECT request_id FROM mentor_event WHERE id = ?", UUID.class, pending))
                 .isEqualTo(request);
+    }
 
+    @Test
+    void shouldRefuseTheRetiredEventReason() {
+        long workspace = workspace();
+        long board = BoardRows.board(workspace);
         UUID recorded = event(workspace, review(workspace), board, "RECORDED", null);
         owner.update("UPDATE mentor_event SET reason = 'BOARD_GONE' WHERE id = ?", recorded);
         refused(
-                () -> owner.update("UPDATE mentor_event SET reason = 'GONE' WHERE id = ?", recorded),
+                () -> owner.update("UPDATE mentor_event SET reason = 'AUTHOR_MISMATCH' WHERE id = ?", recorded),
                 "ck_mentor_event_reason");
     }
 
@@ -68,10 +73,33 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         refused(
                 () -> owner.update("UPDATE mentor_request SET " + column + " = 'SAID' WHERE id = ?", request),
                 "ck_mentor_request_" + column);
+    }
+
+    @Test
+    void shouldRefuseTheRetiredRequestEndReason() {
+        long workspace = workspace();
+        long board = BoardRows.board(workspace);
+        UUID review = review(workspace);
+        UUID request = reviewRequest(workspace, review, event(workspace, review, board, "PENDING", null), board);
         owner.update("UPDATE mentor_request SET state = 'ANSWERED', end_reason = 'REVIEWED' WHERE id = ?", request);
         refused(
-                () -> owner.update("UPDATE mentor_request SET end_reason = 'DONE' WHERE id = ?", request),
+                () -> owner.update("UPDATE mentor_request SET end_reason = 'ALREADY_ANSWERED' WHERE id = ?", request),
                 "ck_mentor_request_end_reason");
+    }
+
+    @Test
+    void shouldRefuseTheRetiredAttemptEndReason() {
+        long workspace = workspace();
+        long board = BoardRows.board(workspace);
+        UUID review = review(workspace);
+        UUID request = reviewRequest(workspace, review, event(workspace, review, board, "PENDING", null), board);
+        UUID attempt = attempt(request, board, workspace, 1);
+        owner.update(
+                "UPDATE mentor_attempt SET state = 'ENDED', ended_at = now(), end_reason = 'ANSWERED' WHERE id = ?",
+                attempt);
+        refused(
+                () -> owner.update("UPDATE mentor_attempt SET end_reason = 'CONTINUED' WHERE id = ?", attempt),
+                "ck_mentor_attempt_end_reason");
     }
 
     /** The refusing step is one of its codes, and only a work outcome of CHECK_REFUSED carries one. */
