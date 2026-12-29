@@ -33,3 +33,17 @@ void test("a series of merges has no authored subjects", async () => {
 	const { result } = await run({ records: { "commits.json": { commits: [merged] } } });
 	assert.equal(result.outcome, "DOES_NOT_APPLY");
 });
+
+void test("a root commit has a subject to assess, but a missing parent list stops assessment", async () => {
+	const root = await run({
+		records: { "commits.json": { commits: [{ ...human, parents: [] }] } },
+		reply: (options) => verdicts(options, { says: "SPECIFIC" }),
+	});
+	assert.equal(root.result.outcome, "MET");
+
+	const missing = await run({
+		records: { "commits.json": { commits: [{ ...human, parents: undefined }, merged] } },
+	});
+	assert.deepEqual(missing.calls, []);
+	assert.deepEqual(missing.results, []);
+});
