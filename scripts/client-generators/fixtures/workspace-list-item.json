@@ -7,6 +7,7 @@
 	"onlyOwner": false,
 	"practicesEnabled": true,
 	"publishesPublicActivity": false,
+	"sites": [],
 	"status": "ACTIVE",
 	"workspaceAddress": "https://hephaestus.example/w/octo-org",
 	"workspaceSlug": "octo-org",
