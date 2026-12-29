@@ -136,7 +136,9 @@ class PersonDataServiceTest extends BaseUnitTest {
         Mockito.verifyNoInteractions(registry);
 
         var identity = new PersonIdentity(7L, "42", null);
-        var approved = withoutAdministrator(new PersonScope(null, List.of(identity), List.of()));
+        var person = new PersonScope(null, List.of(identity), List.of());
+        var approved = withoutAdministrator(person);
+        when(resolver.resolve(null, person.identities())).thenReturn(person);
         var module = mock(DataOwner.class);
         when(module.erase(ArgumentMatchers.any())).thenReturn(new DataOwner.Done(0));
         when(module.find(ArgumentMatchers.any()))
