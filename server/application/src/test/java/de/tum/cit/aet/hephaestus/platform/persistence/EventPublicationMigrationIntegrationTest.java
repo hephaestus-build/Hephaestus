@@ -66,9 +66,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
             // No release had this listener or its event.
-            Identity.of(
-                            "workspaces.WorkspaceActivationService.onResumed",
-                            "workspaces.contract.WorkspaceResumedEvent")
+            Identity.of("workspaces.WorkspaceActivationService.onResumed", "workspaces.contract.WorkspaceResumedEvent")
                     .listener(),
             Identity.of(
                             "mentor.conversation.turn.ConversationTurnCompletion.settle",
