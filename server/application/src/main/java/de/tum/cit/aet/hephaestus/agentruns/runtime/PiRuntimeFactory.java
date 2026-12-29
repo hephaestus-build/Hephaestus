@@ -75,15 +75,9 @@ public class PiRuntimeFactory {
 
         // Digested as the run's prompt version, so settings.json and pi-provider.json stay out: they
         // vary by model, which the job's config snapshot already pins.
-        Map<String, byte[]> promptScaffolding = new LinkedHashMap<>();
-        promptScaffolding.put(
-                SandboxLayout.RUNNER_SCRIPT_FILENAME,
-                loadClasspathResource(spec.runnerProfile().runnerScript()));
-        for (String sidecar : spec.runnerProfile().sidecarScripts()) {
-            promptScaffolding.put(sidecar, loadClasspathResource(sidecar));
-        }
-        String promptDigest = ProvenanceDigest.rootDigestHex(promptScaffolding);
-        inputFiles.putAll(promptScaffolding);
+        byte[] runner = loadClasspathResource(spec.runnerProfile().runnerScript());
+        String promptDigest = ProvenanceDigest.rootDigestHex(Map.of(SandboxLayout.RUNNER_SCRIPT_FILENAME, runner));
+        inputFiles.put(SandboxLayout.RUNNER_SCRIPT_FILENAME, runner);
 
         long agentTimeoutMs = (spec.timeoutSeconds() - TIMEOUT_BUFFER_SECONDS) * 1000L;
         env.put("AGENT_BUDGET_MS", Long.toString(agentTimeoutMs));
