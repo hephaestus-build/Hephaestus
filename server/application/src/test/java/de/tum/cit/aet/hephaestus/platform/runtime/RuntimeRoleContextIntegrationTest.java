@@ -9,12 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -174,6 +176,8 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(ReviewJobCompletionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
+            assertThat(application).hasSingleBean(AuditLog.class);
+            assertThat(application).hasSingleBean(ElevatedAccess.class);
             assertThat(application).hasSingleBean(AccountReferenceService.class);
             assertThat(application).hasSingleBean(ResearchParticipationQuery.class);
             assertThat(application).hasSingleBean(MonitoredRepositoryQuery.class);

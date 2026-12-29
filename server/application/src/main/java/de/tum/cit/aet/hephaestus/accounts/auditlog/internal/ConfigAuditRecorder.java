@@ -6,11 +6,14 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AdminActionRecorder;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.WorkspaceElevationRecorder;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,12 +27,24 @@ import tools.jackson.databind.JsonNode;
  * role.
  */
 @Component
+@Slf4j
 @RequiredArgsConstructor
 class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
 
     private final ConfigAuditEventRepository repository;
     private final Clock clock;
+    private final ElevatedAccess elevatedAccess;
     private final Optional<AdminActionRecorder> actions;
+    private final Optional<WorkspaceElevationRecorder> elevations;
+
+    @Override
+    public void elevatedAccess(long accountId, long workspaceId) {
+        if (elevations.isEmpty()) {
+            log.warn("Cannot record elevated workspace access without the server role");
+            return;
+        }
+        elevations.get().record(accountId, workspaceId);
+    }
 
     @Override
     public boolean adminAction(AdminAction action) {
@@ -58,10 +73,11 @@ class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
             return;
         }
 
+        Long workspaceId = entry.workspaceId();
         repository.save(ConfigAuditEvent.create(
                 clock.instant(),
-                entry.workspaceId(),
-                ConfigAuditActor.fromSecurityContext(entry.workspaceId()),
+                workspaceId,
+                ConfigAuditActor.fromSecurityContext(workspaceId != null && elevatedAccess.reached(workspaceId)),
                 entry.entityType(),
                 entry.entityId(),
                 action,

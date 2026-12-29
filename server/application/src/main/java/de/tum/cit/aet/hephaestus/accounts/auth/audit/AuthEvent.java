@@ -122,7 +122,7 @@ public class AuthEvent {
         ACCOUNT_STATUS_CHANGED,
         RESEARCH_CONSENT_REVOKED,
         // An instance admin reached a workspace they are not a member of. One marker per access
-        // window, not per request — see WorkspaceElevationAuditAdapter.
+        // window, not per request — see WorkspaceElevationRecorder.
         WORKSPACE_ELEVATION,
         INSTANCE_EVENT_REPLAYED,
         /** The earlier spelling of {@link #INSTANCE_EVENT_REPLAYED}. Only earlier rows carry it. */

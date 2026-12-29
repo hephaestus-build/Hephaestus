@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ScmConversationWorkQuery implements ConversationWorkQuery {
     private final GitProviderRegistry providers;
-    private final WorkspaceActorSelector selector;
+    private final RepositorySources repositorySources;
     private final ConversationContextQueryRepository queries;
     private final RepositoryReadAccess access;
 
@@ -56,7 +56,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
     }
 
     private Optional<Actors> linked(long workspaceId, long accountId) {
-        return selector.connectedProviderId(workspaceId).map(connected -> {
+        return repositorySources.providerId(workspaceId).map(connected -> {
             var linked = providers.accountActors(accountId).stream()
                     .filter(actor -> actor.providerId() == connected)
                     .toList();

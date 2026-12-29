@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.event;
+package de.tum.cit.aet.hephaestus.work.contract;
 
 /**
  * Signals that a workspace's mirrored SCM data (repositories, issues, pull requests, reviews,
@@ -9,8 +9,6 @@ package de.tum.cit.aet.hephaestus.workspaces.event;
  * listeners that copied SCM data can erase the copies while the artifacts they point at still
  * exist. The practice results are not among them: Reviews erases them through {@code
  * ConnectionDataErasure} when a connection ends, and through its own purge.
- *
- * <p>Lives in {@code workspaces.event} because the Mentor listens too, and Work may not depend on the Mentor.
  *
  * <p>Listeners must be plain {@code @EventListener}s (synchronous, joining the publisher's
  * transaction) and must be idempotent — the erase is re-runnable by design.

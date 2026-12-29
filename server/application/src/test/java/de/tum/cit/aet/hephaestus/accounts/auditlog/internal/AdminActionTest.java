@@ -308,8 +308,9 @@ class AdminActionTest extends BaseUnitTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         var settings = mock(ConfigAuditEventRepository.class);
         var writer = mock(AuthEventWriter.class);
-        var actions = new AdminActionRecorder(new AuthEventLogger(writer), JSON);
-        AuditLog log = new ConfigAuditRecorder(settings, Clock.systemUTC(), Optional.of(actions));
+        var actions = new AdminActionRecorder(new AuthEventLogger(writer, _ -> false), JSON);
+        AuditLog log = new ConfigAuditRecorder(
+                settings, Clock.systemUTC(), _ -> false, Optional.of(actions), Optional.empty());
         var data = ArgumentCaptor.forClass(AuthEventData.class);
         switch (entry.write()) {
             case INDEPENDENT -> when(writer.write(data.capture())).thenReturn(true);

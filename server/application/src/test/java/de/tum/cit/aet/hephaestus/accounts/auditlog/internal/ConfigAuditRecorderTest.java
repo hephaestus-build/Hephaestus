@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
@@ -13,7 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.WorkspaceElevationRecorder;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -26,6 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -36,7 +45,11 @@ class ConfigAuditRecorderTest {
 
     private final ConfigAuditEventRepository repository = mock(ConfigAuditEventRepository.class);
     private final ConfigAuditRecorder recorder = new ConfigAuditRecorder(
-            repository, Clock.fixed(Instant.parse("2026-07-16T10:15:30Z"), ZoneOffset.UTC), Optional.empty());
+            repository,
+            Clock.fixed(Instant.parse("2026-07-16T10:15:30Z"), ZoneOffset.UTC),
+            _ -> false,
+            Optional.empty(),
+            Optional.empty());
 
     record Snap(@Nullable Integer cooldownMinutes) implements ConfigAuditSnapshot {}
 
@@ -78,6 +91,28 @@ class ConfigAuditRecorderTest {
         assertThat(recorder.adminAction(new AdminAction.ModelSettingsChanged(true)))
                 .isTrue();
         assertThat(recorder.adminAction(new AdminAction.EventReplayed(42, 1))).isFalse();
+    }
+
+    @ComponentScan(
+            basePackageClasses = WorkspaceContext.class,
+            useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = ElevatedAccess.class))
+    static class ElevationConfiguration {}
+
+    @Test
+    void shouldAcceptAnElevationCallWithoutWritingWhenTheServerRoleIsOff() {
+        new ApplicationContextRunner()
+                .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=false")
+                .withUserConfiguration(
+                        ElevationConfiguration.class, ConfigAuditRecorder.class, WorkspaceElevationRecorder.class)
+                .withBean(Clock.class, Clock::systemUTC)
+                .withBean(ConfigAuditEventRepository.class, () -> repository)
+                .run(app -> {
+                    assertThat(app).hasSingleBean(AuditLog.class).hasSingleBean(ElevatedAccess.class);
+                    assertThat(app).doesNotHaveBean(WorkspaceElevationRecorder.class);
+                    app.getBean(AuditLog.class).elevatedAccess(42L, 7L);
+                    verifyNoInteractions(repository);
+                });
     }
 
     @ParameterizedTest
