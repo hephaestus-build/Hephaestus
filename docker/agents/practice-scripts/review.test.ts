@@ -373,16 +373,17 @@ void test("a resumed feedback step reuses its journal and an ended step uses no 
 		pending = false;
 	};
 	await assert.rejects(
-		scenario.run((task) => accept(task, publicAnswer)),
+		scenario.run(async (task) => accept(task, publicAnswer)),
 		AttemptEndedError,
 	);
-	const noModel: RunAgent = () => assert.fail("A saved answer must not use a model.");
-	await scenario.run(noModel);
-	await scenario.run(noModel);
+	await scenario.run(noFeedbackModel);
+	await scenario.run(noFeedbackModel);
 	assert.equal(scenario.calls.size, 1);
 	assert.equal(writes, 3);
 	assert.equal(scenario.local.finished, true);
 });
+
+const noFeedbackModel: RunAgent = async () => assert.fail("A saved answer must not use a model.");
 
 void test("failed feedback leaves the saved result and ends the review", async (t) => {
 	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`));
@@ -1031,12 +1032,15 @@ void test("feedback readers can each call the model after practices use their ag
 	scenario.local.server.feedback = async (result) => {
 		writes.push(result);
 	};
-	await scenario.run((task) => {
+	await scenario.run(async (task) => {
 		const reader = scenario.calls.get(task.call)?.reader;
-		return accept(
-			task,
-			reader === "work" ? publicAnswer : reader === "page" ? privateAnswer : "Measured",
-		);
+		if (reader === "work") {
+			return accept(task, publicAnswer);
+		}
+		if (reader === "page") {
+			return accept(task, privateAnswer);
+		}
+		return accept(task, "Measured");
 	});
 
 	assert.deepEqual(writes, [

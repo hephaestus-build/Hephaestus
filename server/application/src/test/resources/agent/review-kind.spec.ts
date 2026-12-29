@@ -221,22 +221,27 @@ void test("the server adapter reads readers, passes a correction and retries the
 	const writes: (BodyInit | null | undefined)[] = [];
 	const entry = { id: "reader", person: "41", place: "PAGE", results: [], said: [] };
 	const server = reviewServer(context("http://gateway.invalid"), async (input, init) => {
-		const route = new URL(input instanceof Request ? input.url : input).pathname.split(
-			"/review/",
-		)[1];
-		paths.push(`${init?.method} ${route}`);
+		const pathname = new URL(input instanceof Request ? input.url : input).pathname;
+		const route = pathname.slice(pathname.indexOf("/review/") + "/review/".length);
+		const method = init?.method;
+		assert.ok(init && method);
+		paths.push(`${method} ${route}`);
 		switch (route) {
-			case "feedback/readers":
-				assert.equal(init?.body, undefined);
+			case "feedback/readers": {
+				assert.equal(init.body, undefined);
 				return Response.json([entry]);
-			case "feedback/check":
-				assert.equal(init?.body, JSON.stringify({ reader: "reader", answer: { nothing: true } }));
+			}
+			case "feedback/check": {
+				assert.equal(init.body, JSON.stringify({ reader: "reader", answer: { nothing: true } }));
 				return Response.json({ detail: "Check the cards field." }, { status: 422 });
-			case "feedback":
-				writes.push(init?.body);
+			}
+			case "feedback": {
+				writes.push(init.body);
 				return new Response(null, { status: writes.length === 1 ? 503 : 204 });
-			default:
+			}
+			default: {
 				return assert.fail(`Unexpected route ${route}`);
+			}
 		}
 	});
 	assert.deepEqual(await server.readers(), [entry]);

@@ -122,7 +122,7 @@ export type Check<T> = (answer: T) => string | undefined;
 
 /** One agent with its own context. It throws when the agent does not answer: a failure is never an empty answer. */
 export interface Agent {
-	<S extends z.ZodType>(prompt: string, options: ReaderOptions & { schema: S }): Promise<null>;
+	(prompt: string, options: ReaderOptions & { schema: z.ZodType }): Promise<null>;
 	(prompt: string, options?: AgentOptions): Promise<string>;
 	<S extends z.ZodType>(
 		prompt: string,

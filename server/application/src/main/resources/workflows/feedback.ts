@@ -35,7 +35,7 @@ export default (async ({ readers }) => {
 	await parallel(
 		readers.map(
 			({ id, place }) =>
-				() =>
+				async () =>
 					place === "WORK"
 						? agent("Write feedback on the current work.", { reader: id, schema: work })
 						: agent("Write cards for the practice page.", { reader: id, schema: page }),

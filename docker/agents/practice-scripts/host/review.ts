@@ -144,7 +144,9 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 		const phase = phaseOf(message, request.phase);
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
-		if (reader === undefined) countCall();
+		if (reader === undefined) {
+			countCall();
+		}
 		const effort =
 			request.effort === undefined
 				? (modelSpec.efforts.at(-1) ?? null)
@@ -647,8 +649,7 @@ export const runReview: RunReview = async (input, outside) => {
 							if (error instanceof AttemptEndedError) {
 								throw error;
 							}
-							// Model errors and corrections can contain the reader's text.
-							throw new Error("The agent could not write feedback for this reader.");
+							// Keep model errors and corrections in the reader's own journal call.
 						}
 						return null;
 					},

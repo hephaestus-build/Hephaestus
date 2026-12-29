@@ -4,9 +4,9 @@ import type { Result } from "./result.ts";
 import { runtime, labels } from "./runtime.ts";
 import type { AgentOptions, Check, Person, Practice, ReaderOptions } from "./workflow.ts";
 
-export function agent<S extends z.ZodType>(
+export function agent(
 	prompt: string,
-	options: ReaderOptions & { schema: S },
+	options: ReaderOptions & { schema: z.ZodType },
 ): Promise<null>;
 export function agent<S extends z.ZodType>(
 	prompt: string,

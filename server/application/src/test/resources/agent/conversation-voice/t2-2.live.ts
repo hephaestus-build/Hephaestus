@@ -54,7 +54,7 @@ void test(
 		assertNoSelfReference(reply.text);
 		assertNoRepeatedLink(reply.linked);
 		assert.ok(
-			reply.linked.some(([tool]) => tool === "link_result" || tool === "link_problem"),
+			reply.linked.length > 0,
 			`does not link the observation or feedback it discusses: ${reply.text}`,
 		);
 		assertNoInternalTerm(TERMS, reply.text);

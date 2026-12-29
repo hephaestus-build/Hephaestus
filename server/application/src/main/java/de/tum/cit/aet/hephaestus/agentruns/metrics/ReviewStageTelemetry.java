@@ -84,18 +84,6 @@ public final class ReviewStageTelemetry {
         }
     }
 
-    /** Records a stage that spans requests, such as the run that composes a review, once it ended. */
-    public void record(Stage stage, Duration duration, Outcome outcome) {
-        Objects.requireNonNull(Objects.requireNonNull(timers.get(stage)).get(outcome))
-                .record(duration);
-        log.atInfo()
-                .addKeyValue("event.name", "practice_review.stage.ended")
-                .addKeyValue("review.stage.name", stage.tag)
-                .addKeyValue("review.stage.outcome", outcome.tag)
-                .addKeyValue("duration.ms", duration.toMillis())
-                .log("Review stage ended");
-    }
-
     /** Starts a stage on this thread. End it on the same thread. */
     public Running start(Stage stage) {
         Span span = tracer.nextSpan().name("practice_review." + stage.tag).start();

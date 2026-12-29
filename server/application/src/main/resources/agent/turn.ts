@@ -1730,7 +1730,6 @@ export async function runTurn(
 	let ended = false;
 	// An answer cut off before its first word and the request for another, which no later turn reads.
 	const leftOut = new Set<string>();
-	let partials: PartialStream | null = null;
 	// The only write of the turn's entries (ConversationTurnService.end).
 	const end: Ending = async (outcome, reason, detail, failure) => {
 		const turnEntries =
@@ -1839,7 +1838,7 @@ export async function runTurn(
 		agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
 		state.session = agent;
 		appended = { manager: sessionManager, stored };
-		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
+		const partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
 		const stream = partials;
 		const summaries = summaryThinkingOff(agent);
 		const unsubscribe = agent.subscribe((event) => {
