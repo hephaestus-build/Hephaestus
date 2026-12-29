@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
