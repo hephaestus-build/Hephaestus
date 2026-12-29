@@ -1,25 +1,20 @@
-import { Ban, CheckCircle, Clock, Hourglass, OctagonPause, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import type { SavedCase, TrialCitation } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { durationText, formatDateTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import { caseLimitation, type Comparison, type TestPlan, type VersionTest } from "./calibration";
+import type { Comparison, TestPlan } from "./calibration";
+import { SavedWork, SideBySide } from "./CalibrationWork";
 import { useCalibrationClock } from "./use-calibration-clock";
 
-import { TrialResult } from "./WorkspacePracticeProposals";
+import { PracticeTestMatrix } from "./PracticeTestMatrix";
 import { WorkspaceSavedCases, type WorkspaceSavedCasesProps } from "./WorkspaceSavedCases";
 
 type View =
@@ -36,7 +31,8 @@ type View =
 	| { kind: "unavailable"; onChoose: () => void };
 
 export interface WorkspaceCalibrationLevelProps {
-	path: LevelPath;
+	path?: LevelPath;
+	workPicker?: ReactNode;
 	nested?: boolean;
 	action: "Test workflow" | "Compare versions";
 	state: PanelState<{
@@ -46,6 +42,7 @@ export interface WorkspaceCalibrationLevelProps {
 }
 
 export function WorkspaceCalibrationLevel({
+	workPicker,
 	path,
 	nested,
 	action,
@@ -57,20 +54,31 @@ export function WorkspaceCalibrationLevel({
 	const expired = saved !== undefined && saved.expiresAt.getTime() <= now;
 	const refusal = state.status === "ready" ? state.refusal : undefined;
 	const selection = selectionFor(view);
+	const Body = path ? DrawerBody : "div";
+	const Footer = path ? DrawerFooter : "div";
 	return (
 		<>
-			<LevelHeader
-				current="Calibration"
-				title={action}
-				path={path}
-				nested={nested}
-				description="Tests send no feedback. They do not publish a version, put it in use or change live reviews."
-			/>
-			<DrawerBody>
+			{path && (
+				<LevelHeader
+					current="Calibration"
+					title={action}
+					path={path}
+					nested={nested}
+					description={
+						view?.kind === "cases"
+							? "Tests don’t send feedback, publish or activate versions, or change live reviews."
+							: undefined
+					}
+				/>
+			)}
+			{path === undefined && view?.kind !== "report" && (
+				<h2 className="text-lg font-semibold">{action}</h2>
+			)}
+			<Body>
 				<div className="space-y-5 text-sm wrap-anywhere" data-agent-hidden="">
 					<AlertRegion>
 						{state.status === "loading" && <span className="sr-only">Loading the test…</span>}
-						{expired && <p>This saved work is unavailable. Choose work you can still read.</p>}
+						{expired && <p>This saved work is unavailable. Choose work you can open.</p>}
 					</AlertRegion>
 					{state.status === "loading" && (
 						<div className="space-y-3" aria-hidden>
@@ -81,11 +89,11 @@ export function WorkspaceCalibrationLevel({
 						</div>
 					)}
 					{state.status === "error" && (
-						<QueryErrorAlert title="We could not load the test" {...state} />
+						<QueryErrorAlert title="Couldn’t load the test" {...state} />
 					)}
 
 					{view?.kind === "unavailable" && (
-						<p>This saved work is unavailable. Choose work you can still read.</p>
+						<p>This saved work is unavailable. Choose work you can open.</p>
 					)}
 					{view?.kind === "unavailable" && (
 						<Button variant="outline" onClick={view.onChoose}>
@@ -96,24 +104,25 @@ export function WorkspaceCalibrationLevel({
 						<>
 							{refusal !== undefined && (
 								<Alert variant="destructive">
-									<AlertTitle>We could not complete this request</AlertTitle>
+									<AlertTitle>Couldn’t complete this request</AlertTitle>
 									<AlertDescription>{refusal}</AlertDescription>
 								</Alert>
 							)}
 							{selection && (
 								<div hidden={view?.kind === "plan"}>
+									{workPicker}
 									<WorkspaceSavedCases {...selection} />
 								</div>
 							)}
 							{view?.kind === "plan" && <Plan plan={view.plan} />}
-							{view?.kind === "report" && <Report report={view.report} />}
+							{view?.kind === "report" && <PracticeTestMatrix reports={[view.report]} />}
 						</>
 					)}
 				</div>
-			</DrawerBody>
+			</Body>
 			{view?.kind === "plan" && (
-				<DrawerFooter>
-					<Button variant="outline" disabled={view.starting} onClick={view.onEdit}>
+				<Footer className={path ? undefined : "flex flex-wrap justify-end gap-2"}>
+					<Button variant="ghost" disabled={view.starting} onClick={view.onEdit}>
 						{expired ? "Choose work" : "Change plan"}
 					</Button>
 					{!expired && (
@@ -121,7 +130,7 @@ export function WorkspaceCalibrationLevel({
 							{view.starting === true ? "Starting…" : startLabel(view.plan)}
 						</Button>
 					)}
-				</DrawerFooter>
+				</Footer>
 			)}
 		</>
 	);
@@ -142,168 +151,44 @@ function startLabel({ versions }: TestPlan) {
 	return versions.length === 1 ? "Start test" : "Start tests";
 }
 
-function SavedWork({ saved, limitations }: { saved: SavedCase; limitations: string[] }) {
-	return (
-		<Section
-			level={3}
-			size="sm"
-			title={`Work ${saved.itemId} · ${saved.itemVersion}`}
-			description={`Captured ${formatDateTime(saved.capturedAt)} · Expires by ${formatDateTime(saved.expiresAt)}`}
-		>
-			{saved.note !== undefined && <p className="whitespace-pre-wrap">Your note: {saved.note}</p>}
-			{saved.noteEditedAt && <p>Note last edited {formatDateTime(saved.noteEditedAt)}</p>}
-			{limitations.map((code) => (
-				<p key={code}>{caseLimitation(code)}</p>
-			))}
-		</Section>
-	);
-}
-
-function SideBySide({ children }: { children: ReactNode }) {
-	return (
-		<div className="@container">
-			<div className="grid gap-5 @lg:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
-				{children}
-			</div>
-		</div>
-	);
-}
-
 function Plan({ plan }: { plan: TestPlan }) {
 	return (
 		<>
-			<SavedWork saved={plan.saved} limitations={plan.limitations} />
 			<SideBySide>
 				{plan.versions.map(({ title, name, scope, model }) => (
-					<Section key={title} level={3} size="sm" title={title} description={name}>
-						<DescriptionList variant="compact">
-							<DescriptionListRow label="Scope">{scope}</DescriptionListRow>
-							<DescriptionListRow label="Model">{model}</DescriptionListRow>
-						</DescriptionList>
-					</Section>
+					<Card key={title} size="sm">
+						<CardHeader band>
+							<CardTitle render={<h3>{title}</h3>} />
+							<CardDescription>{name}</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<DescriptionList variant="compact">
+								<DescriptionListRow label="Scope">{scope}</DescriptionListRow>
+								<DescriptionListRow label="Model">{model}</DescriptionListRow>
+							</DescriptionList>
+						</CardContent>
+					</Card>
 				))}
 			</SideBySide>
-			<p>
-				{plan.estimatedCost === undefined
-					? "No cost estimate is available."
-					: `Estimated total: about ${formatCostUsd(plan.estimatedCost)}.`}
-			</p>
-			<p>Actual costs can vary. A test stops when the budget runs out.</p>
+			<Card size="sm">
+				<CardContent>
+					<SavedWork saved={plan.saved} limitations={plan.limitations} />
+				</CardContent>
+			</Card>
+			<div className="space-y-1">
+				<p className="font-semibold">
+					{plan.estimatedCost === undefined
+						? "No cost estimate is available."
+						: `Estimated total: about ${formatCostUsd(plan.estimatedCost)}.`}
+				</p>
+				<p className="text-muted-foreground">
+					Actual costs can vary. A test stops when the budget runs out.
+				</p>
+				<p className="text-muted-foreground">
+					Tests send no feedback. They do not publish a version, put it in use or change live
+					reviews.
+				</p>
+			</div>
 		</>
 	);
-}
-
-const testStatus = {
-	queued: {
-		label: "Queued",
-		description: "Waiting for a place to run.",
-		icon: Hourglass,
-		badgeVariant: "secondary",
-	},
-	running: {
-		label: "Running",
-		description: "The test is in progress.",
-		icon: Clock,
-		badgeVariant: "secondary",
-	},
-	finished: {
-		label: "Finished",
-		description: "The test finished.",
-		icon: CheckCircle,
-		badgeVariant: "outline",
-	},
-	blocked: {
-		label: "Blocked",
-		description: "The test could not run.",
-		icon: Ban,
-		badgeVariant: "warning",
-	},
-	incomplete: {
-		label: "Incomplete",
-		description: "The test gave no answer.",
-		icon: TriangleAlert,
-		badgeVariant: "warning",
-	},
-	budget: {
-		label: "Stopped at the budget",
-		description: "The remaining budget did not cover this test.",
-		icon: OctagonPause,
-		badgeVariant: "warning",
-	},
-} satisfies StatusDefs<string>;
-
-function Report({ report: { saved, tests } }: { report: Comparison }) {
-	return (
-		<>
-			<p>These results describe this saved work only.</p>
-			<SavedWork saved={saved} limitations={saved.limitations} />
-			<SideBySide>
-				{tests.map((test) => (
-					<VersionResult key={test.reviewId} test={test} />
-				))}
-			</SideBySide>
-		</>
-	);
-}
-
-function VersionResult({ test }: { test: VersionTest }) {
-	const { title, name, outcome } = test;
-	const facts = [
-		{ label: "Model", value: test.model },
-		{
-			label: "Time",
-			value: test.elapsedSeconds === undefined ? undefined : durationText(test.elapsedSeconds),
-		},
-		{ label: "Cost", value: test.cost === undefined ? undefined : formatCostUsd(test.cost) },
-	].filter(({ value }) => value !== undefined);
-	return (
-		<Section level={3} size="sm" title={title} description={name} className="min-w-0">
-			<StatusBadge def={definitionFor(testStatus, test.state)} wrap />
-			{facts.length > 0 && (
-				<DescriptionList variant="compact">
-					{facts.map(({ label, value }) => (
-						<DescriptionListRow key={label} label={label}>
-							{value}
-						</DescriptionListRow>
-					))}
-				</DescriptionList>
-			)}
-			{test.onCancel && (
-				<Button variant="outline" size="sm" pending={test.cancelling} onClick={test.onCancel}>
-					Cancel test <span className="sr-only">of {title}</span>
-				</Button>
-			)}
-			{test.reason !== undefined && <p>{test.reason}</p>}
-			{outcome && (
-				<>
-					<TrialResult
-						title={name}
-						result={{ status: "ready", trial: { outcome, outcomeRemoved: false } }}
-					/>
-					<p>{outcome.explanation}</p>
-					<Citations citations={outcome.citations} />
-					{outcome.problems.map((problem) => (
-						<div key={problem.summary}>
-							<p className="font-medium">{problem.summary}</p>
-							<p>{problem.explanation}</p>
-							<p>{problem.nextStep}</p>
-							<Citations citations={problem.citations} />
-						</div>
-					))}
-				</>
-			)}
-			{test.steps}
-		</Section>
-	);
-}
-
-function Citations({ citations }: { citations: TrialCitation[] }) {
-	return citations.map((citation) => (
-		<blockquote key={codeCitationLocator(citation)} className="space-y-1">
-			<p className="font-medium">
-				{citation.source} · {codeCitationLocator(citation)}
-			</p>
-			<p className="whitespace-pre-wrap">{citation.quote}</p>
-		</blockquote>
-	));
 }

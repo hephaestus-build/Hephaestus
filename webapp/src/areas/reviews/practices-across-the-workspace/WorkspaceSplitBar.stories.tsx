@@ -6,7 +6,7 @@ import { split } from "@/stories/practices-across-the-workspace-story-data";
 import { LevelSplit, WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
 /**
- * One bar for a practice group and for a practice, each developer counted once. The text
+ * One bar for a practice group and for a practice, each person counted once. The text
  * alternative names every count, and each part carries its count and icon, so colour carries
  * nothing a reader can miss.
  */
@@ -26,10 +26,10 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet. You are in the Mixed feedback part.",
+			"28 people in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet. You are in the Mixed feedback part.",
 		);
 		await expect(canvas.getByText("You")).toBeVisible();
-		await expect(canvas.getByText("28 developers")).toBeVisible();
+		await expect(canvas.getByText("28 people")).toBeVisible();
 		// A range, not a point: the bracket is as wide as the part it stands over.
 		const bracket = canvasElement.querySelector<HTMLElement>('[data-slot="you-bracket"]');
 		const part = canvas.getByTitle("Mixed feedback: 7");
@@ -48,14 +48,14 @@ export const Default = meta.story({
 /** The parts and the You bracket carry colour meaning, so dark mode is drawn, not assumed. */
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-/** One developer: the bar is their one part. */
+/** One person: the bar is their one part. */
 export const OneDeveloper = meta.story({
 	args: { split: split(0, 1, 0, 0) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"1 developer in this workspace: 0 Needs attention, 1 Mixed feedback, 0 Going well, 0 none yet. You are in the Mixed feedback part.",
+			"1 person in this workspace: 0 Needs attention, 1 Mixed feedback, 0 Going well, 0 none yet. You are in the Mixed feedback part.",
 		);
-		await expect(canvas.getByText("1 developer")).toBeVisible();
+		await expect(canvas.getByText("1 person")).toBeVisible();
 	},
 });
 
@@ -65,7 +65,7 @@ export const ReaderNotCounted = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("You")).toBeNull();
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet.",
+			"28 people in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet.",
 		);
 	},
 });
@@ -75,7 +75,7 @@ export const NobodyYet = meta.story({
 	args: { split: split(0, 0, 0, 0), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
-		await expect(canvas.getByText("No developer has a standing yet.")).toBeVisible();
+		await expect(canvas.getByText("Nobody has a standing yet.")).toBeVisible();
 	},
 });
 

@@ -135,9 +135,9 @@ export function PracticeReleaseReview({
 			</div>
 			{!baseKnown && (
 				<Alert variant="warning">
-					<AlertTitle>The version you adopted is not recorded</AlertTitle>
+					<AlertTitle>The version you adopted isn’t recorded</AlertTitle>
 					<AlertDescription>
-						We cannot tell your edits from the changes in this update. Choose a version for each
+						We can’t tell your edits from the changes in this update. Choose a version for each
 						changed field.
 					</AlertDescription>
 				</Alert>
@@ -311,8 +311,8 @@ export function PracticeReleasePackageWarning({
 		<Alert variant="warning">
 			<AlertTitle>
 				{changes.after == null
-					? "Accepting removes the workflow package from this practice"
-					: "Accepting changes the workflow package"}
+					? "The proposed version removes the workflow package"
+					: "The proposed version changes the workflow package"}
 			</AlertTitle>
 			<AlertDescription>
 				<PracticePackageChanges changes={changes} />

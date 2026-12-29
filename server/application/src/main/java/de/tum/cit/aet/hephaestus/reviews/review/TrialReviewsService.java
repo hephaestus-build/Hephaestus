@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,6 +79,19 @@ class TrialReviewsService implements TrialReviews {
     @Override
     public List<TrialRun> runs(long workspaceId, Set<Long> versionIds) {
         return versionIds.isEmpty() ? List.of() : reviews.findTrialRuns(workspaceId, versionIds);
+    }
+
+    @Override
+    public Page<HistoryEntry> history(long workspaceId, long practiceId, Pageable page) {
+        long reader = PersonAct.fromPrincipal().requireSelf();
+        var rows = reviews.findTrialHistory(workspaceId, practiceId, page);
+        var available = saved.availableTrials(workspaceId, reader, rows.getContent());
+        return rows.map(row -> new HistoryEntry(
+                row.versionId(),
+                row.reviewId(),
+                Objects.equals(row.requestedById(), reader) && (!row.saved() || available.contains(row.reviewId())),
+                row.status(),
+                row.createdAt()));
     }
 
     @Override

@@ -32,7 +32,7 @@ function describeOrigin({ origin, kind }: CatalogOriginProps) {
 				explanation:
 					kind === "practice"
 						? "The catalog has a newer version. Your copy is untouched until you decide in Catalog updates."
-						: "The catalog now has different group details. Your copy is untouched. Reset to catalog brings them across.",
+						: "The group details changed in the catalog. Select Reset to catalog to replace your local details.",
 			};
 		}
 		case "NO_LONGER_SHIPPED": {

@@ -55,15 +55,15 @@ export function WorkspaceStopPracticeDialog({
 						Stop practice “{practice === null ? "" : currentDefinition(practice).name}”?
 					</AlertDialogTitle>
 					<AlertDialogDescription>
-						Hephaestus starts no new review of it. Feedback that still waits is not sent, even after
-						you resume the practice. Its version, results, feedback mode and group stay. You can
-						resume it at any time.
+						New reviews skip this practice. Pending feedback won’t be sent, even after you resume.
+						The version, results, feedback mode and group stay unchanged. You can resume at any
+						time.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{error !== undefined && (
 					<Alert variant="destructive">
 						<CircleAlert />
-						<AlertTitle>We could not stop the practice</AlertTitle>
+						<AlertTitle>Couldn’t stop the practice</AlertTitle>
 						<AlertDescription>{error}</AlertDescription>
 					</Alert>
 				)}

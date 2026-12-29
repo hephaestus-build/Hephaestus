@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ComparisonTest, SavedCase } from "@/api/types.gen";
+import type { ComparisonTest, SavedCase, ResultOutcome } from "@/api/types.gen";
 
 export type Versions<T> = [T] | [T, T];
 
@@ -12,11 +12,13 @@ export interface TestPlan {
 
 export interface VersionTest extends Pick<
 	ComparisonTest,
-	"reviewId" | "state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome"
+	"state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome"
 > {
+	reviewId?: string;
 	title: string;
 	name: string;
 	steps?: ReactNode;
+	repeatedOutcomes?: ResultOutcome[];
 	onCancel?: () => void;
 	cancelling?: boolean;
 }
@@ -24,6 +26,9 @@ export interface VersionTest extends Pick<
 export interface Comparison {
 	saved: SavedCase;
 	tests: VersionTest[];
+	workTitle?: string;
+	expected?: ResultOutcome;
+	onExpect?: (outcome: ResultOutcome | undefined) => void;
 }
 
 export function caseLimitation(code: string) {
@@ -35,7 +40,7 @@ export function caseLimitation(code: string) {
 			return "The saved work leaves out some text.";
 		}
 		default: {
-			return "The saved work has a limitation this version cannot describe.";
+			return "The saved work has a limitation this version can’t describe.";
 		}
 	}
 }

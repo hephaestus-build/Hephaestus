@@ -95,7 +95,7 @@ describe("the definition an edit submits", () => {
 	it("shows the kind of an existing practice without offering to change it", async () => {
 		await renderEditForm(vi.fn());
 		expect(screen.queryByRole("radio", { name: /^Issue/u })).toBeNull();
-		const note = screen.getByText("You cannot change this after the practice exists.");
+		const note = screen.getByText("You can’t change this after the practice exists.");
 		expect(note.previousElementSibling?.textContent).toBe("Pull request");
 	});
 

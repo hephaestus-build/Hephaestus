@@ -87,7 +87,7 @@ export const LoadFailed = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(bundledPractice.whyItMatters)).toBeVisible();
 		await expect(
-			canvas.getByText(/^We could not load the picture and guide for this practice\./u),
+			canvas.getByText(/^Couldn’t load the picture and guide for this practice\./u),
 		).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: GUIDE_HEADING })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
@@ -125,5 +125,12 @@ export const NoteOnly = meta.story({
 		await expect(canvas.getByText(args.note ?? "")).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Introduction" })).toBeNull();
 		await expect(canvas.queryByRole("heading")).toBeNull();
+	},
+});
+
+export const WithRecentWork = meta.story({
+	args: { afterIntro: <p>Review of the retry change</p> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review of the retry change")).toBeVisible();
 	},
 });

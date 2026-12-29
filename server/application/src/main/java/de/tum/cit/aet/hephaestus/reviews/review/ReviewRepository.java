@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -30,6 +32,18 @@ public interface ReviewRepository
         extends JpaRepository<Review, UUID>, ReviewQueries, ReviewFlowQueries, ScanMembershipQueries {
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
+
+    record HistoryRow(
+            long versionId,
+            UUID reviewId,
+            @Nullable Long requestedById,
+            ReviewStatus status,
+            ReviewPracticeStatus practiceStatus,
+            Instant createdAt,
+            boolean saved,
+            @Nullable UUID caseId,
+            long itemId,
+            @Nullable String itemVersion) {}
 
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
@@ -268,6 +282,18 @@ public interface ReviewRepository
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
     @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository$HistoryRow(
+            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt,
+            coalesce(cast(function('jsonb_extract_path_text', r.checks, 'savedTrial') AS String), 'false') = 'true',
+            r.savedCaseId, r.itemId, r.itemVersion)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceId = :practiceId AND p.practiceVersionId IS NOT NULL
+        ORDER BY r.createdAt DESC, r.id DESC
+        """)
+    Page<HistoryRow> findTrialHistory(long workspaceId, long practiceId, Pageable page);
+
+    @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(
             p.practiceId, r.id, r.status, p.status)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
@@ -465,6 +491,34 @@ public interface ReviewRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** A later failure must not fall through to a successful earlier test. */
+    @Query(value = """
+        SELECT DISTINCT ON (r.saved_case_id,p.practice_version_id) r.id
+        FROM review r JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+        WHERE r.workspace_id=:ws AND r.requested_by_id=:owner AND r.kind='TRIAL' AND r.origin='TRIAL'
+          AND r.checks->>'savedTrial'='true' AND r.saved_case_id IN :caseRefs
+          AND p.practice_id=:practiceId AND p.practice_version_id IN :versions
+        ORDER BY r.saved_case_id,p.practice_version_id,r.created_at DESC,r.id DESC
+        """, nativeQuery = true)
+    List<UUID> latestSavedTrials(long ws, long owner, long practiceId, List<UUID> caseRefs, List<Long> versions);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialComparisons$SavedTest(
+          r.savedCaseId,
+          new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$Trial(
+            r.id,r.origin,r.requestedById,r.audience,r.itemId,r.itemVersion,r.versionKind,r.status,r.stopReason,
+            r.createdAt,r.completedAt,r.report),
+          new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialPractice(
+            p.practiceId,p.practiceVersionId,p.captureDecision),
+          i.state,i.reason)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId=r.workspaceId AND p.reviewId=r.id
+        LEFT JOIN ReviewItem i ON i.workspaceId=r.workspaceId AND i.reviewId=r.id
+            AND i.practiceId=p.practiceId AND i.itemId=r.itemId
+        WHERE r.workspaceId=:ws AND r.requestedById=:owner AND r.id IN :ids AND r.savedCaseId IS NOT NULL
+          AND r.origin=de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+        """)
+    List<TrialComparisons.SavedTest> savedTests(long ws, long owner, List<UUID> ids);
 
     /** Operational fields only. Access to a saved case and the test report remains with the requester. */
     @Query(value = """

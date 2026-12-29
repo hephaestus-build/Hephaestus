@@ -118,7 +118,7 @@ export function WorkspaceResetToCatalogDialog({
 					<AlertDialogDescription>
 						{practice
 							? "The catalog’s version is saved as a new version of this practice. Earlier versions and their observations stay."
-							: "The catalog’s details replace this group’s. Its practices stay where they are."}
+							: "Catalog details replace this group’s details. Its practices stay in the group."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 
@@ -142,7 +142,7 @@ export function WorkspaceResetToCatalogDialog({
 					{state.status === "error" && (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load the catalog’s version"
+							title="Couldn’t load the catalog’s version"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -160,7 +160,7 @@ export function WorkspaceResetToCatalogDialog({
 						</Alert>
 					)}
 					{ready && unchanged && (
-						<p className="text-sm text-muted-foreground">Nothing differs from the catalog.</p>
+						<p className="text-sm text-muted-foreground">No differences from the catalog</p>
 					)}
 					{ready && rows.length > 0 && (
 						<div role="group" aria-label="What the reset changes" className="divide-y">

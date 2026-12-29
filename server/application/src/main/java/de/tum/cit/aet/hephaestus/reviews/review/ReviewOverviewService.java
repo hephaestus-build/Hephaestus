@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.PracticeActivityDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewBucketDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewFeedbackCountsDTO;
@@ -57,6 +58,54 @@ public class ReviewOverviewService {
         var end = to == null || to.isAfter(now) ? now : to;
         var first = counts.first(ws, liveOnly);
         return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PracticeActivityDTO activity(long ws, TimeRange requested) {
+        var range = requested.utcDays();
+        var weeks = counts.weeklyResults(ws, range.from(), range.to()).stream()
+                .collect(Collectors.groupingBy(
+                        PracticeActivityQueries.Week::getPracticeId,
+                        Collectors.mapping(
+                                row -> new PracticeActivityDTO.Week(
+                                        row.getWeekStart(),
+                                        row.getMet(),
+                                        row.getNotMet(),
+                                        row.getDoesNotApply(),
+                                        row.getCouldNotDetermine()),
+                                Collectors.toList())));
+        var runs = counts.runsByPractice(ws, range.from(), range.to()).stream()
+                .collect(Collectors.groupingBy(
+                        PracticeActivityQueries.Runs::getPracticeId,
+                        Collectors.mapping(
+                                row -> {
+                                    var cost = row.getCostUsd();
+                                    return new PracticeActivityDTO.Runs(
+                                            row.getPractices(),
+                                            row.getTotal(),
+                                            row.getFailed(),
+                                            row.getWithheld(),
+                                            row.getTimed(),
+                                            row.getMedianSeconds(),
+                                            cost == null ? null : cost.toPlainString());
+                                },
+                                Collectors.toList())));
+        var answers = counts.answersByPractice(ws, range.from(), range.to()).stream()
+                .collect(Collectors.toMap(PracticeActivityQueries.Answers::getPracticeId, Function.identity()));
+        var rows = practices.inUse(ws).stream()
+                .filter(p -> weeks.containsKey(p.id()) || runs.containsKey(p.id()) || answers.containsKey(p.id()))
+                .map(p -> {
+                    var answer = answers.get(p.id());
+                    return new PracticeActivityDTO.Practice(
+                            Long.toString(p.id()),
+                            weeks.getOrDefault(p.id(), List.of()),
+                            runs.getOrDefault(p.id(), List.of()),
+                            answer == null ? 0 : answer.getAnswered(),
+                            answer == null ? 0 : answer.getDisagree(),
+                            answer == null ? 0 : answer.getDoesNotFit());
+                })
+                .toList();
+        return new PracticeActivityDTO(range.from(), range.to(), rows);
     }
 
     /** The caller supplies whole UTC days. A hidden review counts at its UTC midnight (ADR 0125 decision 14). */

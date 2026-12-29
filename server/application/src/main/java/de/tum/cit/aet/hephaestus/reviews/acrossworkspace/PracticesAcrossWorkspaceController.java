@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/practices")
-@PreAuthorize("@workspaceSecure.isMember()")
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequiredArgsConstructor
 public class PracticesAcrossWorkspaceController {
     private final PracticesAcrossWorkspaceService service;

@@ -23,7 +23,7 @@ export const EveryRegistry = meta.story({
 	),
 	play: async ({ canvas }) => {
 		canvas.getByText("On Practices pages");
-		canvas.getByText("Tried, no answer");
+		canvas.getByText("No trial result");
 		canvas.getByText("Run limit reached");
 	},
 });

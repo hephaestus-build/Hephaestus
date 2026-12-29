@@ -28,10 +28,12 @@ export function usePracticeCatalogReset({
 	groups,
 	practices,
 	mutations,
+	onReset,
 }: {
 	workspaceSlug: string;
 	groups: PracticeGroup[] | undefined;
 	practices: Practice[] | undefined;
+	onReset: () => Promise<void>;
 	mutations: Pick<ReturnType<typeof usePracticeCatalogMutations>, "resetGroup" | "resetPractice">;
 }) {
 	const [resetTarget, setResetTarget] = useState<ResetTarget | null>(null);
@@ -148,7 +150,7 @@ export function usePracticeCatalogReset({
 	};
 	const resetRefused = (error: unknown) => {
 		if (problemStatusOf(error) !== 412 && problemStatusOf(error) !== 409) {
-			toast.error("We could not reset to the catalog. Nothing was changed.", {
+			toast.error("Couldn’t reset to the catalog. Nothing was changed.", {
 				description: problemDetailOf(error),
 			});
 			return;
@@ -165,7 +167,10 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": `"${preview.data.proposal.etag}"` },
 				},
 				{
-					onSuccess: closeReset,
+					onSuccess: () => {
+						closeReset();
+						void onReset();
+					},
 					onError: resetRefused,
 				},
 			);
@@ -176,7 +181,10 @@ export function usePracticeCatalogReset({
 					headers: { "If-Match": resetGroupQuery.data.etag },
 				},
 				{
-					onSuccess: closeReset,
+					onSuccess: () => {
+						closeReset();
+						void onReset();
+					},
 					onError: resetRefused,
 				},
 			);

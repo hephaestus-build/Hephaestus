@@ -53,7 +53,7 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByRole("checkbox", { name: "Ready for review" })).toBeChecked();
 		await expect(canvas.getByRole("group", { name: "Reads" })).toBeVisible();
 		// Feedback can appear on a pull request, so the editor names no other place.
-		await expect(canvas.queryByText(/puts no feedback on the work itself/u)).toBeNull();
+		await expect(canvas.queryByText(/doesn’t post feedback on the work/u)).toBeNull();
 	},
 });
 
@@ -61,8 +61,8 @@ export const PullRequest = meta.story({
 export const AboutTheWork = meta.story({
 	args: { feedbackOnWork: false, aboutADeveloper: false },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
-		await expect(canvas.queryByText(/The developer it is about/u)).toBeNull();
+		await expect(canvas.getByText(/doesn’t post feedback on the work/u)).toBeVisible();
+		await expect(canvas.queryByText(/The developer it’s about/u)).toBeNull();
 	},
 });
 
@@ -99,7 +99,7 @@ export const Document = meta.story({
 		await expect(strip.getByRole("checkbox", { name: /^Published/u })).toBeChecked();
 		await expect(strip.getByRole("checkbox", { name: /^Archived/u })).not.toBeChecked();
 		// Outline gets no feedback, so the editor says where it goes instead.
-		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
+		await expect(canvas.getByText(/doesn’t post feedback on the work/u)).toBeVisible();
 	},
 });
 
@@ -116,7 +116,7 @@ export const ConversationHasOneEvent = meta.story({
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.getAllByRole("checkbox")).toHaveLength(1);
 		await expect(canvas.queryByText("Along the way")).toBeNull();
-		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
+		await expect(canvas.getByText(/doesn’t post feedback on the work/u)).toBeVisible();
 	},
 });
 
@@ -150,7 +150,7 @@ export const ReviewedByPeople = meta.story({
 	args: { reviewedBy: "PEOPLE" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No automated review runs, so this practice reads nothing."),
+			canvas.getByText("This practice doesn’t run automated reviews or read sources."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("group", { name: "Reads" })).toBeNull();
 		await expect(canvas.queryByText(/request this review/u)).toBeNull();
@@ -164,17 +164,17 @@ export const ReviewedByPeople = meta.story({
 export const Invalid = meta.story({
 	args: {
 		value: { reviewOn, reads: [] },
-		error: "Set at least one source to Required. A review cannot run without one.",
+		error: "Set at least one source to Required. A review can’t run without one.",
 		errorFocusId: "practice-review-on-reads",
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(String(args.error));
 		await expect(canvas.getByRole("group", { name: "Reads" })).toHaveAccessibleDescription(
-			"Set at least one source to Required. A review cannot run without one.",
+			"Set at least one source to Required. A review can’t run without one.",
 		);
 		// Describing both groups would make the message mean "something on this form is wrong".
 		await expect(canvas.getByRole("group", { name: "Review on" })).not.toHaveAccessibleDescription(
-			"Set at least one source to Required. A review cannot run without one.",
+			"Set at least one source to Required. A review can’t run without one.",
 		);
 	},
 });

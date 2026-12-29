@@ -323,7 +323,7 @@ export function draftErrors(
 				message:
 					draft.slug.length <= CreatePracticeRequestSchema.properties.slug.maxLength &&
 					DEFINITION_SLUG.test(draft.slug)
-						? "This identifier is not available. Choose a different one."
+						? "This identifier isn’t available. Choose a different one."
 						: "Enter an identifier of 1–64 lowercase letters, numbers and single hyphens.",
 				reveal: reveals.revealTechnical,
 			},

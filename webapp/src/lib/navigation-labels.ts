@@ -22,7 +22,7 @@ export const PAGE_LABELS = {
 	"my-reviews": `${work}: My reviews`,
 	"practice-profile": `${practices}: ${yours}`,
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
-	"practice-setup": "Practice setup",
+	"practice-setup": "Manage practices",
 	"practice-updates": "Catalog updates",
 	"create-practice": "Create practice",
 	teams: people,

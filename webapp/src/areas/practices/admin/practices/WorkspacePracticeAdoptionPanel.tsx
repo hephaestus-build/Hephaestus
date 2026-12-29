@@ -141,8 +141,8 @@ export function WorkspacePracticeAdoptionPanel({
 									<ItemContent>
 										<ItemTitle>Create a copy this workspace owns</ItemTitle>
 										<ItemDescription>
-											Edit it freely. Later catalog changes do not change your copy unless you
-											accept them, and your edits never reach the catalog.
+											You can edit your copy without changing the catalog. Catalog updates apply
+											only when you accept them.
 										</ItemDescription>
 									</ItemContent>
 								</Item>
@@ -217,7 +217,7 @@ function PracticeAdoptionPlaceholder({
 				) : (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the adoption preview"
+						title="Couldn’t load the adoption preview"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -250,11 +250,6 @@ function GroupOutcome({ preview }: { preview: PracticeAdoptionPreview }) {
 }
 
 function FeedbackModeOutcome({ preview }: { preview: PracticeAdoptionPreview }) {
-	// The adopted practice sets no mode of its own. It follows its group, or else the workspace.
-	const follows =
-		preview.inheritedFeedbackModeSource === "GROUP"
-			? (preview.group.definition?.name ?? "its group")
-			: WORKSPACE_DEFAULT_SOURCE;
 	const postsNothing =
 		preview.inheritedFeedbackMode === "AUTOMATIC" && !preview.inheritedWorkCopyEnabled;
 	return (
@@ -262,7 +257,9 @@ function FeedbackModeOutcome({ preview }: { preview: PracticeAdoptionPreview }) 
 			<ItemContent>
 				<ItemTitle className="flex flex-wrap items-center gap-2">
 					<FeedbackModeBadge feedbackMode={preview.inheritedFeedbackMode} />
-					<span className="text-xs font-normal text-muted-foreground">Follows {follows}</span>
+					<span className="text-xs font-normal text-muted-foreground">
+						Follows {WORKSPACE_DEFAULT_SOURCE}
+					</span>
 				</ItemTitle>
 				<ItemDescription>
 					{postsNothing

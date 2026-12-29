@@ -174,6 +174,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
 			HttpResponse.json(Object.values(groupStandings)),
 		),
+		http.get("*/workspaces/acme/practice-pages", () => HttpResponse.json([])),
 		http.get(STANDINGS, () => HttpResponse.json(practiceStandings)),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
@@ -311,9 +312,16 @@ describe("practice profile route", () => {
 		fireEvent.click(
 			await screen.findByRole("link", { name: "See all practice groups" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
+		const level = within(
+			await screen.findByRole("dialog", { name: "All practice groups" }, ROUTE_RENDER_WAIT),
+		);
+		await level.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No practices set up yet")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		fireEvent.click(
+			level.getByRole("button", {
+				name: practice.name,
+			}),
+		);
 		await waitFor(() =>
 			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
 		);
@@ -371,11 +379,10 @@ describe("practice profile route", () => {
 
 		fireEvent.click(await screen.findByRole("link", { name: "See all practice groups" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual(["practice-groups:all"]));
-		const table = await screen.findByRole(
-			"table",
-			{ name: "All practice groups" },
-			ROUTE_RENDER_WAIT,
+		const level = within(
+			await screen.findByRole("dialog", { name: "All practice groups" }, ROUTE_RENDER_WAIT),
 		);
+		const table = await level.findByRole("table", { name: "All practice groups" });
 		const openGroup = { name: `Open group ${packagingGroup.name}` };
 		await within(table).findByRole("button", openGroup, ROUTE_RENDER_WAIT);
 		const sorted = async (direction: string) =>
@@ -440,7 +447,10 @@ describe("practice profile route", () => {
 		expect(adminGroups).not.toHaveBeenCalled();
 
 		// A level is a side panel, so the search opens over it.
-		fireEvent.keyDown(await screen.findByRole("button", openGroup, ROUTE_RENDER_WAIT), {
+		const reopened = within(
+			await screen.findByRole("dialog", { name: "All practice groups" }, ROUTE_RENDER_WAIT),
+		);
+		fireEvent.keyDown(await reopened.findByRole("button", openGroup, ROUTE_RENDER_WAIT), {
 			key: "k",
 			code: "KeyK",
 			ctrlKey: true,

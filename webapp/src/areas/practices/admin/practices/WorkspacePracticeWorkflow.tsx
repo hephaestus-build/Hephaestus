@@ -101,7 +101,7 @@ export function WorkspacePracticeWorkflow({
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load the workflow"
+				title="Couldn’t load the workflow"
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}
@@ -254,7 +254,7 @@ function WorkflowForm({
 	);
 }
 
-function WorkflowChange({
+export function WorkflowChange({
 	candidate,
 	practiceSlug,
 	disabled,
@@ -300,7 +300,7 @@ function WorkflowChange({
 	if (!candidate.targets.some((target) => target.pin.practiceSlug === practiceSlug)) {
 		return (
 			<Alert variant="warning">
-				<AlertTitle>This preview does not include the open practice</AlertTitle>
+				<AlertTitle>This preview doesn’t include the open practice</AlertTitle>
 				<AlertDescription className="whitespace-pre-wrap">
 					Reopen the practice to check which versions are available.
 				</AlertDescription>
@@ -427,7 +427,10 @@ function WorkflowChange({
 					);
 				})}
 				{candidate.kind === "draft" && (
-					<p>Publishing makes this version available here. The version in use stays the same.</p>
+					<p>
+						Publishing makes this version available for future use. It doesn’t change the active
+						version.
+					</p>
 				)}
 				{untested && (
 					<Field orientation="horizontal">
@@ -488,7 +491,7 @@ function WorkflowRefusal({
 	const { stale } = refusal;
 	return (
 		<Alert variant="destructive">
-			<AlertTitle>{stale ? "The version changed" : "We could not apply this change"}</AlertTitle>
+			<AlertTitle>{stale ? "The version changed" : "Couldn’t apply this change"}</AlertTitle>
 			<AlertDescription className="whitespace-pre-wrap">
 				{refusal.detail}
 				{stale && (

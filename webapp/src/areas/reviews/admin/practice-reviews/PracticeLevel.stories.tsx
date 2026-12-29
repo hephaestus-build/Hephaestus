@@ -70,15 +70,15 @@ export const Default = meta.story({
 		await expectSectionHeadings(panelElement);
 		await expect(panel.getAllByRole("heading", { level: 2 })).toHaveLength(1);
 		panel.getByRole("heading", { level: 4, name: "What good looks like" });
-		panel.getByRole("heading", { level: 4, name: "How it decides" });
+		panel.getByRole("heading", { level: 4, name: "Review criteria" });
 		await expectSectionsFold(panelElement, userEvent);
 		// No counts: the Practices table's row has them.
 		await expect(panel.queryByText(/^Counts/u)).toBeNull();
 		await expect(panel.queryByText("Feedback delivered")).toBeNull();
 		await expect(panelElement.querySelectorAll("[data-sheet-status]")).toHaveLength(1);
-		await expect(panel.getByRole("link", { name: "Edit in Practice setup" })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: "Edit guide and details" })).toHaveAttribute(
 			"href",
-			expect.stringContaining("practice-edit"),
+			expect.stringContaining("editGuide=true"),
 		);
 	},
 });

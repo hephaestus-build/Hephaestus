@@ -55,9 +55,8 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         group.setCreatedAt(Instant.EPOCH);
 
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
-        when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
-                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
+                        new PracticeDeletionTags(mock(PracticeRepository.class), mock()),
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
@@ -85,6 +84,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         practice.setSlug("local");
         practice.setKind(new ItemKind("scm.pull_request"));
         practice.setCurrentVersion(version);
+        practice.setSendingDecided(true);
         practice.setCreatedAt(Instant.EPOCH);
         var current = new PracticeVersionDTO(
                 "12",
@@ -102,7 +102,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         when(versions.view(version, null, null, null)).thenReturn(current);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
-                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
+                        new PracticeDeletionTags(mock(PracticeRepository.class), mock()),
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
                         versions,

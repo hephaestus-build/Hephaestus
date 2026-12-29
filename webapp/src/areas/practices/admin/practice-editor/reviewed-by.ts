@@ -10,7 +10,8 @@ import { hasText } from "@/lib/text";
 
 export const MAX_REASON_LENGTH = 500;
 
-export const PEOPLE_REASON_HINT = "Name what a person can see that the captured work cannot show.";
+export const PEOPLE_REASON_HINT =
+	"Describe what a person can see that’s missing from the captured work.";
 
 /** Who reviews every practice of a bulk change. People need one reason, which every practice records. */
 export type BulkReviewer = { by: "HEPHAESTUS" | "NOBODY" } | { by: "PEOPLE"; reason: string };
@@ -107,7 +108,7 @@ export function reviewedByProblem(draft: ReviewedByDraft): ReviewedByProblem | u
 		? undefined
 		: {
 				message: kept
-					? "Two kept review limits say the same. Choose Hephaestus to edit them."
+					? "Two saved review limits are identical. Select Hephaestus to edit them."
 					: "Describe each limit once.",
 				focusId: reviewerFieldId(draft.by),
 			};

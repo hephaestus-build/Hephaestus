@@ -9,8 +9,10 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-h
 
 import { practiceSetupHandlers, practicesHandlers, wirePractice } from "./-practice-server";
 
-const path = "/w/acme/admin/practices";
-beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
+const path = "/w/acme/practices?view=workspace";
+const manage = "/w/acme/practices/50/manage";
+const versions = "/w/acme/practices/50/versions";
+beforeAll(async () => loadRouteCode(path, versions, manage), ROUTE_RENDER_WAIT.timeout);
 
 const proposal: PracticeProposal = {
 	etag: '"first"',
@@ -24,28 +26,42 @@ const proposal: PracticeProposal = {
 	trialState: "NOT_TRIED",
 };
 
-async function review(saved: PracticeProposal, versionNumber = 1) {
+const savedDraft: PracticeProposal = { ...proposal, state: "DRAFT", expectedVersionId: "505" };
+
+function setup(saved: PracticeProposal, versionNumber = 1) {
 	const writes: unknown[] = [];
-	const practice = wirePractice({ slug: saved.slug, definition: definitionOf(), versionNumber });
 	const draft = saved.state === "DRAFT";
+	const practice = {
+		...wirePractice({
+			slug: saved.slug,
+			definition: definitionOf({ name: "Explain the change" }),
+			versionNumber,
+			versionId: saved.expectedVersionId,
+		}),
+		state: saved.state,
+		etag: saved.etag,
+	};
+	const requests: (string | null)[] = [];
+	const cases = [practice];
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practice-drafts/proposals", () =>
 			HttpResponse.json(writes.length > 0 ? [] : [saved]),
 		),
-
 		http.get("*/workspaces/acme/practices/explain-the-change/workflow", ({ request }) => {
+			requests.push(new URL(request.url).searchParams.get("versionId"));
 			const status = {
 				state: "PUBLISHED",
 				testState: "TESTED",
+				lastTrialId: saved.trialId,
 				needsExpectation: false,
 				removed: false,
 				workflow: { kind: "STANDARD", itemKind: "scm.pull_request" },
 			};
 			const candidate = {
 				...practice.currentVersion,
-				id: new URL(request.url).searchParams.get("versionId"),
+				id: saved.versionId,
 				number: saved.versionNumber,
+				definition: saved.definition,
 				status,
 			};
 			return HttpResponse.json({
@@ -55,19 +71,10 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 				current: draft
 					? undefined
 					: { ...practice.currentVersion, status: { ...status, state: "IN_USE" } },
-				candidate,
+				candidate: writes.length === 0 ? candidate : undefined,
 				choices: [],
-				changedFields: [],
-				targets: [
-					{
-						practiceSlug: saved.slug,
-						name: saved.definition.name,
-						expectedVersionId: saved.expectedVersionId,
-						after: candidate,
-						testState: "TESTED",
-						needsExpectation: false,
-					},
-				],
+				changedFields: [{ field: "CRITERIA", after: saved.definition.criteria }],
+				targets: [],
 			});
 		}),
 		http.post("*/workspaces/acme/practices/explain-the-change/use", async ({ request }) => {
@@ -78,48 +85,25 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 			writes.push({ dismissed: params.versionId });
 			return new HttpResponse(null, { status: 204 });
 		}),
-		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", async () => {
-			// The question closes and gives focus back before the draft and its button leave.
-			await waitFor(() =>
-				expect(document.activeElement).toBe(screen.getByRole("button", { name: "Deleting…" })),
-			);
-			writes.push({ deleted: "explain-the-change" });
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", ({ request }) => {
+			writes.push({ deleted: practice.slug, tag: request.headers.get("If-Match") });
+			cases.length = 0;
 			return new HttpResponse(null, { status: 204 });
 		}),
-		...practicesHandlers(draft ? [] : [practice]),
+		...practicesHandlers(cases),
 		...practiceSetupHandlers(),
 	);
-	renderRouteAt(path);
-	if (!draft) {
-		await screen.findByText("Version waiting for review", {}, ROUTE_RENDER_WAIT);
-	}
-	fireEvent.click(await screen.findByRole("button", { name: "Review drafts" }, ROUTE_RENDER_WAIT));
-	if (versionNumber > saved.versionNumber) {
-		fireEvent.click(await screen.findByText("Earlier versions", {}, ROUTE_RENDER_WAIT));
-	}
-	fireEvent.click(
-		await screen.findByRole("button", { name: /Review version 5/u }, ROUTE_RENDER_WAIT),
-	);
-	await screen.findByText("Explain the risk.", {}, ROUTE_RENDER_WAIT);
-	return writes;
+	return { requests, writes, practice };
 }
 
-it("puts the published version of a draft in use by ID", async () => {
-	const writes = await review({ ...proposal, state: "DRAFT", expectedVersionId: "505" });
-	screen.getByText("Nobody has tried this on real work yet.");
-	expect(writes).toStrictEqual([]);
-	fireEvent.click(await screen.findByRole("button", { name: "Use this version" }));
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(writes).toStrictEqual([
-		{ targets: [{ practiceSlug: proposal.slug, versionId: "505", expectedVersionId: "505" }] },
-	]);
-});
-
-it("shows the outcome for the selected proposal and pins the version it replaces", async () => {
+const trialId = "30daf33b-dbae-43eb-8e7c-58a48bd42bdf";
+const trialPath = `*/workspaces/acme/practice-trials/${trialId}`;
+it("shows the latest answer when the reviewer can read it", async () => {
+	setup({ ...proposal, trialState: "ANSWERED", trialId });
 	server.use(
-		http.get("*/workspaces/acme/practice-trials/latest", () =>
+		http.get(trialPath, () =>
 			HttpResponse.json({
-				id: "latest",
+				id: trialId,
 				status: "COMPLETE",
 				practiceVersionId: "505",
 				practiceVersionNumber: 5,
@@ -140,90 +124,83 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 			}),
 		),
 	);
-	const writes = await review({ ...proposal, trialState: "ANSWERED", trialId: "latest" });
-	await screen.findByText("Latest trial · Met", {}, ROUTE_RENDER_WAIT);
+
+	renderRouteAt(`${versions}?version=505`);
+	await screen.findByText("Latest test · Met", {}, ROUTE_RENDER_WAIT);
 	screen.getByText("Images were not read.");
-	screen.getByText(definitionOf().criteria);
-	expect(writes).toStrictEqual([]);
-	fireEvent.click(await screen.findByRole("button", { name: "Use this version" }));
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(writes).toStrictEqual([
-		{ targets: [{ practiceSlug: proposal.slug, versionId: "505", expectedVersionId: "501" }] },
-	]);
 });
-
-it("says that the outcome needs access to the repository when the server refuses the trial", async () => {
-	server.use(
-		http.get("*/workspaces/acme/practice-trials/latest", () =>
-			HttpResponse.json({ status: 404 }, { status: 404 }),
-		),
-	);
-	await review({ ...proposal, trialState: "ANSWERED", trialId: "latest" });
+it("explains why the latest answer is unavailable when repository access ends", async () => {
+	setup({ ...proposal, trialState: "ANSWERED", trialId });
+	server.use(http.get(trialPath, () => HttpResponse.json({ status: 404 }, { status: 404 })));
+	renderRouteAt(`${versions}?version=505`);
 	await screen.findByText(
-		"Trial complete. You need access to the repository to see the outcome.",
+		"You need access to the repository to see the test result.",
 		{},
 		ROUTE_RENDER_WAIT,
 	);
+	expect(screen.queryByText("The risk is clear.")).toBeNull();
 });
+it.each([
+	{ saved: savedDraft, current: 5 },
+	{ saved: proposal, current: 1 },
+	{ saved: proposal, current: 6 },
+])(
+	"opens the selected version and pins it to version $current before use",
+	async ({ saved, current }) => {
+		const { requests, writes } = setup(saved, current);
+		renderRouteAt(path);
+		fireEvent.click(
+			await screen.findByRole("link", { name: "Compare version 5" }, ROUTE_RENDER_WAIT),
+		);
+		const use = await screen.findByRole("button", { name: "Use this version" }, ROUTE_RENDER_WAIT);
+		expect(requests).toContain("505");
+		expect(writes).toStrictEqual([]);
+		expect(screen.queryByRole("button", { name: "Dismiss version" }) !== null).toBe(
+			saved.state !== "DRAFT",
+		);
+		fireEvent.click(use);
+		await waitFor(() =>
+			expect(writes).toStrictEqual([
+				{
+					targets: [
+						{
+							practiceSlug: saved.slug,
+							versionId: saved.versionId,
+							expectedVersionId: saved.expectedVersionId,
+						},
+					],
+				},
+			]),
+		);
+	},
+);
 
-it("does not open a trial that gave no answer", async () => {
-	let opened = 0;
+it("keeps a refused proposal open and dismisses it without changing the practice on retry", async () => {
+	const { writes } = setup(proposal);
+	const message = "Only a proposal for a practice in use can be dismissed.";
 	server.use(
-		http.get("*/workspaces/acme/practice-trials/latest", () => {
-			opened += 1;
-			return HttpResponse.json({}, { status: 500 });
-		}),
-	);
-	await review({ ...proposal, trialState: "NO_ANSWER", trialId: "latest" });
-	screen.getByText("This was tried on real work, but no trial gave an answer.");
-	// A read of the trial would start before this write and its new list.
-	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(opened).toBe(0);
-});
-
-it("keeps a previously applied definition out of new proposals after a later edit", async () => {
-	const writes = await review(proposal, 7);
-	expect(screen.queryByText(/Saved change/u)).toBeNull();
-	screen.getByText("This replaces the whole definition, including any newer edits.");
-	fireEvent.click(await screen.findByRole("button", { name: "Use this version" }));
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(writes).toStrictEqual([
-		{ targets: [{ practiceSlug: proposal.slug, versionId: "505", expectedVersionId: "501" }] },
-	]);
-});
-
-it("dismisses a proposal without changing the practice", async () => {
-	const writes = await review(proposal);
-	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(writes).toStrictEqual([{ dismissed: "505" }]);
-});
-
-it("says why a proposal was not dismissed and keeps it in the list", async () => {
-	const writes = await review(proposal);
-	server.use(
-		http.delete("*/workspaces/acme/practice-drafts/proposals/505", () =>
-			HttpResponse.json(
-				{ status: 400, detail: "Only a proposal for a practice in use can be dismissed." },
-				{ status: 400, headers: { "Content-Type": "application/problem+json" } },
-			),
+		http.delete(
+			"*/workspaces/acme/practice-drafts/proposals/505",
+			() =>
+				HttpResponse.json(
+					{ status: 400, detail: message },
+					{ status: 400, headers: { "Content-Type": "application/problem+json" } },
+				),
+			{ once: true },
 		),
 	);
-	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-	await screen.findByText(
-		"Only a proposal for a practice in use can be dismissed.",
-		{},
-		ROUTE_RENDER_WAIT,
-	);
-	screen.getByRole("button", { name: /version 5/u });
+	renderRouteAt(`${versions}?version=505`);
+	const dismiss = await screen.findByRole("button", { name: "Dismiss version" }, ROUTE_RENDER_WAIT);
+	fireEvent.click(dismiss);
+	await screen.findByText(message, {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([]);
+	fireEvent.click(dismiss);
+	await waitFor(() => expect(writes).toStrictEqual([{ dismissed: "505" }]));
+	await waitFor(() => expect(screen.queryByRole("button", { name: "Dismiss version" })).toBeNull());
 });
-
-const savedDraft: PracticeProposal = { ...proposal, state: "DRAFT", expectedVersionId: "505" };
 
 async function answerDelete(button: "Cancel" | "Delete draft") {
-	const trigger = screen.getByRole("button", { name: "Delete draft" });
+	const trigger = await screen.findByRole("button", { name: "Delete draft" }, ROUTE_RENDER_WAIT);
 	trigger.focus();
 	fireEvent.click(trigger);
 	const dialog = await screen.findByRole("alertdialog");
@@ -231,88 +208,38 @@ async function answerDelete(button: "Cancel" | "Delete draft") {
 	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
 
-it("deletes a draft only after the admin confirms", async () => {
-	const writes = await review(savedDraft);
+it("deletes a draft only after confirmation and rereads the workspace groups", async () => {
+	const { writes } = setup(savedDraft);
+	const groups = vi.fn(() => HttpResponse.json([]));
+	server.use(http.get("*/workspaces/acme/practice-groups", groups));
+	renderRouteAt(manage);
 	await answerDelete("Cancel");
 	expect(writes).toStrictEqual([]);
+	expect(groups).not.toHaveBeenCalled();
 	await answerDelete("Delete draft");
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(writes).toStrictEqual([{ deleted: "explain-the-change" }]);
-	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review drafts" }));
+	await waitFor(() => expect(groups.mock.calls.length).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
+	expect(writes).toStrictEqual([{ deleted: proposal.slug, tag: savedDraft.etag }]);
 });
 
-it("reads the groups again after deleting a draft", async () => {
-	const writes = await review(savedDraft);
-	const readGroups = vi.fn<(after: unknown[]) => void>();
-	server.use(
-		http.get("*/workspaces/acme/practice-groups", () => {
-			readGroups([...writes]);
-			return HttpResponse.json([]);
-		}),
-	);
-	await answerDelete("Delete draft");
-	await waitFor(() => expect(readGroups).toHaveBeenCalledWith([{ deleted: savedDraft.slug }]));
-});
-
-function changeDraftBeforeDelete() {
+it("requires a second confirmation after a draft changes", async () => {
+	const { practice, writes } = setup(savedDraft);
 	const tags: (string | null)[] = [];
-	const updated = {
-		...savedDraft,
-		etag: '"second"',
-		versionNumber: 6,
-		versionId: "506",
-		expectedVersionId: "506",
-	};
 	server.use(
-		http.get("*/workspaces/acme/practice-drafts/proposals", () =>
-			HttpResponse.json(tags.length === 1 ? [updated] : []),
+		http.delete(
+			"*/workspaces/acme/practice-drafts/explain-the-change",
+			({ request }) => {
+				tags.push(request.headers.get("If-Match"));
+				practice.etag = '"second"';
+				return HttpResponse.json({ status: 412 }, { status: 412 });
+			},
+			{ once: true },
 		),
-		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", ({ request }) => {
-			tags.push(request.headers.get("If-Match"));
-			return tags.length === 1
-				? HttpResponse.json(
-						{ status: 412 },
-						{ status: 412, headers: { "Content-Type": "application/problem+json" } },
-					)
-				: new HttpResponse(null, { status: 204 });
-		}),
 	);
-	return { tags, updated };
-}
-
-it("reads a changed draft again and waits for a new confirmation", async () => {
-	await review(savedDraft);
-	const { tags, updated } = changeDraftBeforeDelete();
-	fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
-	fireEvent.click(
-		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete draft" }),
-	);
-	const changed = await screen.findByRole(
-		"alertdialog",
-		{ name: "This draft changed" },
-		ROUTE_RENDER_WAIT,
-	);
-	fireEvent.click(within(changed).getByRole("button", { name: "Close" }));
-	fireEvent.click(
-		await screen.findByRole("button", { name: /Review version 6/u }, ROUTE_RENDER_WAIT),
-	);
+	const client = renderRouteAt(manage);
+	await answerDelete("Delete draft");
+	await waitFor(() => expect(client.isMutating()).toBe(0));
 	expect(tags).toStrictEqual([savedDraft.etag]);
+	expect(writes).toStrictEqual([]);
 	await answerDelete("Delete draft");
-	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
-	expect(tags).toStrictEqual([savedDraft.etag, updated.etag]);
-});
-
-it("says why a draft was not deleted and keeps it in the list", async () => {
-	await review(savedDraft);
-	server.use(
-		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", () =>
-			HttpResponse.json(
-				{ status: 409, detail: "This practice is in use." },
-				{ status: 409, headers: { "Content-Type": "application/problem+json" } },
-			),
-		),
-	);
-	await answerDelete("Delete draft");
-	await screen.findByText("This practice is in use.", {}, ROUTE_RENDER_WAIT);
-	screen.getByRole("button", { name: /version 5/u });
+	await waitFor(() => expect(writes).toStrictEqual([{ deleted: proposal.slug, tag: '"second"' }]));
 });

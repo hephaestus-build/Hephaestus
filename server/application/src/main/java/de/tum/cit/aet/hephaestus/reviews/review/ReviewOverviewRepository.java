@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** Review counts and the results and feedback that staff can read. */
-public interface ReviewOverviewRepository extends Repository<Review, UUID> {
+public interface ReviewOverviewRepository extends Repository<Review, UUID>, PracticeActivityQueries {
     String REVIEWS = "((:liveOnly = true AND q." + ReviewRepository.REVIEWED_WORK + ") OR (:liveOnly = false AND "
             + ReviewRepository.IN_REVIEW_HISTORY + "))";
 

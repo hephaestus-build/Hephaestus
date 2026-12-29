@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
@@ -83,7 +84,8 @@ class PracticeTrialServiceTest {
             removals,
             sources,
             JsonMapper.builder().build(),
-            mock(SavedCases.class));
+            mock(SavedCases.class),
+            mock(ReviewRuntimeQuery.class));
 
     @BeforeEach
     void setUp() {

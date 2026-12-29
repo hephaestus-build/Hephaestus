@@ -6,12 +6,15 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -28,8 +31,11 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,6 +59,7 @@ public class PracticeService {
     private final JsonMapper mapper;
     private final Clock clock;
     private final ObjectProvider<WorkflowVersionService> packages;
+    private final ObjectProvider<PracticeSettingsService> settings;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -182,7 +189,6 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         var current = versions.definitionOf(practice.getCurrentVersion());
-        // Who reviews decides if Hephaestus checks the work at all, so a client puts that in use with its own scope.
         if (fromClient
                 && (definition.changesCriteriaOf(current)
                         || !definition.reviewedBy().equals(current.reviewedBy()))) {
@@ -201,23 +207,88 @@ public class PracticeService {
     }
 
     @Transactional
+    public void changeSending(WorkspaceContext ctx, ChangePracticeSendingRequestDTO request) {
+        lock(ctx);
+        if (!settings.getObject().get(ctx).etag().equals(request.settingsEtag())) {
+            throw new PreconditionFailedException();
+        }
+        var byId = practices.findAllForCatalog(ctx.id()).stream()
+                .collect(Collectors.toMap(practice -> practice.getId().toString(), Function.identity()));
+        var seen = new HashSet<String>();
+        for (var change : request.changes()) {
+            String id = change.practiceId();
+            if (!seen.add(id)) throw new InvalidInputException("Choose each practice once.");
+            var practice = byId.get(id);
+            if (practice == null) throw new EntityNotFoundException("Practice", id);
+            var before = usageOf(practice);
+            var group = practice.getGroup();
+            @Nullable String groupSlug = group == null ? null : group.getSlug();
+            if (!before.equals(usageOf(change.expected())) || !Objects.equals(groupSlug, change.groupSlug())) {
+                throw new PreconditionFailedException();
+            }
+            saveUsage(ctx, practice, before, usageOf(change.next()));
+        }
+    }
+
+    private static PracticeUsageSnapshot usageOf(Practice practice) {
+        return new PracticeUsageSnapshot(
+                practice.getFeedbackMode(), practice.isWorkCopyEnabled(), practice.isSendingDecided());
+    }
+
+    private static PracticeUsageSnapshot usageOf(ChangePracticeSendingRequestDTO.Settings settings) {
+        return new PracticeUsageSnapshot(settings.mode(), settings.workCopyEnabled(), settings.decided());
+    }
+
+    private void saveUsage(
+            WorkspaceContext ctx, Practice practice, PracticeUsageSnapshot before, PracticeUsageSnapshot after) {
+        practice.setFeedbackMode(after.feedbackMode());
+        practice.setWorkCopyEnabled(after.workCopyEnabled());
+        practice.setSendingDecided(after.sendingDecided());
+        practices.save(practice);
+        audit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.PRACTICE_USAGE, practice.getId(), ctx.id(), before, after));
+    }
+
+    @Transactional
     public Practice setFeedbackMode(
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
-        practice.setFeedbackMode(mode);
-        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
-        if (mode == null) practice.setWorkCopyEnabled(true);
-        else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
-        practices.save(practice);
-        audit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.PRACTICE_USAGE,
-                practice.getId(),
-                ctx.id(),
-                before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled())));
+        var before = usageOf(practice);
+        var after = new PracticeUsageSnapshot(
+                mode, mode == null || (workCopyEnabled != null ? workCopyEnabled : before.workCopyEnabled()), true);
+        saveUsage(ctx, practice, before, after);
         return practice;
+    }
+
+    public List<Practice> listMemberPractices(WorkspaceContext ctx) {
+        var mode = defaults.rawDefaultFeedbackMode(ctx.id());
+        return practices.findAllForCatalog(ctx.id()).stream()
+                .filter(PracticeService::isShownToMembers)
+                .filter(practice -> !practice.isStopped())
+                .filter(practice -> FeedbackModeResolver.effectiveModeOf(practice, mode) != FeedbackMode.OFF)
+                .toList();
+    }
+
+    public Practice getMemberPractice(WorkspaceContext ctx, long id) {
+        return practices
+                .findByIdAndWorkspaceId(id, ctx.id())
+                .filter(PracticeService::isShownToMembers)
+                .orElseThrow(() -> new EntityNotFoundException("Practice", Long.toString(id)));
+    }
+
+    public Practice getPracticeForAdmin(WorkspaceContext ctx, long id) {
+        return practices
+                .findWithDraftsByIdAndWorkspaceId(id, ctx.id())
+                .orElseThrow(() -> new EntityNotFoundException("Practice", Long.toString(id)));
+    }
+
+    public List<Practice> listPracticePagesForAdmin(WorkspaceContext ctx) {
+        return practices.findAllForCatalogWithDrafts(ctx.id());
+    }
+
+    static boolean isShownToMembers(Practice practice) {
+        return practice.getGroup() == null || practice.getGroup().isShownToPeople();
     }
 
     @Transactional

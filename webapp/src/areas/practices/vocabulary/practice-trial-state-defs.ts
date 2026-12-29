@@ -13,19 +13,19 @@ export const PRACTICE_TRIAL_STATE_DEFS: StatusDefs<PracticeTrialState> = {
 		label: "Not tried",
 		icon: FlaskConicalOff,
 		badgeVariant: "warning",
-		description: "Nobody has tried this on real work yet.",
+		description: "No trials on real work yet",
 	},
 	RUNNING: {
 		label: "Trial running",
 		icon: Hourglass,
 		badgeVariant: "secondary",
-		description: "A trial is running. No trial has given an answer yet.",
+		description: "Trial in progress. No results yet.",
 	},
 	NO_ANSWER: {
-		label: "Tried, no answer",
+		label: "No trial result",
 		icon: MessageCircleOff,
 		badgeVariant: "warning",
-		description: "This was tried on real work, but no trial gave an answer.",
+		description: "Trials ran on real work but returned no result.",
 	},
 	ANSWERED: {
 		label: "Tried, with an answer",

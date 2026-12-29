@@ -3,14 +3,12 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReactElement } from "react";
 import type { Practice, PracticeVersion } from "@/api/types.gen";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mode-defs";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
-import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { PracticePackageChanges } from "@/components/practice-vocabulary/PracticePackageChanges";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -87,13 +85,13 @@ export function PracticeLevel({
 					<InlineLink
 						render={
 							<Link
-								to="/w/$workspaceSlug/admin/practices"
-								params={{ workspaceSlug }}
-								search={{ detail: [detailStackKey(practiceFormLevel(record.slug))] }}
+								to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+								params={{ workspaceSlug, practiceId: record.id }}
+								search={{ editGuide: true }}
 							/>
 						}
 					>
-						Edit in Practice setup
+						Edit guide and details
 					</InlineLink>
 				)
 			}

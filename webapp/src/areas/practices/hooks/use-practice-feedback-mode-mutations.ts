@@ -2,12 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
-import {
-	listPracticeGroupsQueryKey,
-	setGroupFeedbackModeMutation,
-	setPracticeFeedbackModeMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeGroup } from "@/api/types.gen";
+import { setPracticeFeedbackModeMutation } from "@/api/@tanstack/react-query.gen";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -25,25 +20,8 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 	const [bulk, setBulk] = useState<BulkProgress | null>(null);
 	// Mutation callbacks capture render state; a ref exposes the practices a bulk write is changing now.
 	const bulkPractices = useRef(new Set<string>());
-	const groupMutationKey = ["practice-feedback-mode", workspaceSlug, "groups"] as const;
-	const practiceMutationKey = ["practice-feedback-mode", workspaceSlug, "practices"] as const;
 
-	const setGroupFeedbackMode = useMutation({
-		...filedUnder(groupMutationKey, setGroupFeedbackModeMutation()),
-		onSuccess: (updated) => {
-			queryClient.setQueryData<PracticeGroup[]>(
-				listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-				(groups) => groups?.map((group) => (group.slug === updated.slug ? updated : group)),
-			);
-		},
-		onError: (error) =>
-			toast.error("We could not change the group", { description: problemDetailOf(error) }),
-		onSettled: async () => {
-			if (queryClient.isMutating({ mutationKey: groupMutationKey }) === 1) {
-				await refreshPracticeCatalog(queryClient, workspaceSlug);
-			}
-		},
-	});
+	const practiceMutationKey = ["practice-feedback-mode", workspaceSlug, "practices"] as const;
 
 	const setPracticeFeedbackMode = useMutation({
 		...filedUnder(practiceMutationKey, setPracticeFeedbackModeMutation()),
@@ -51,7 +29,7 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 		// practice would leave a pile to close. A single change made meanwhile still reports itself.
 		onError: (error, { path }) => {
 			if (!bulkPractices.current.has(path.practiceSlug)) {
-				toast.error("We could not change the practice", { description: problemDetailOf(error) });
+				toast.error("Couldn’t change the practice", { description: problemDetailOf(error) });
 			}
 		},
 		// Bulk writes share one final refetch instead of refetching after each member write.
@@ -96,27 +74,22 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 			toast.success(`Changed ${changed} ${changed === 1 ? "practice" : "practices"}`);
 		} else if (changed === 0) {
 			toast.error(
-				`We could not change ${failed} ${failed === 1 ? "practice" : "practices"}. Try again.`,
+				`Couldn’t change ${failed} ${failed === 1 ? "practice" : "practices"}. Try again.`,
 			);
 		} else {
 			toast.warning(
-				`Changed ${changed} of ${practiceSlugs.length}. ${failed} could not be changed.`,
+				`Changed ${changed} of ${practiceSlugs.length}. ${failed} couldn’t be changed.`,
 			);
 		}
 	};
 
-	const pendingGroupSlugs = usePendingMutationIds(groupMutationKey, (variables) =>
-		pathString(variables, "groupSlug"),
-	);
 	const pendingPracticeSlugs = usePendingMutationIds(practiceMutationKey, (variables) =>
 		pathString(variables, "practiceSlug"),
 	);
 
 	return {
 		bulk,
-		pendingGroupSlugs,
 		pendingPracticeSlugs,
-		setGroupFeedbackMode,
 		setPracticeFeedbackMode,
 		setManyPracticeFeedbackModes,
 	};

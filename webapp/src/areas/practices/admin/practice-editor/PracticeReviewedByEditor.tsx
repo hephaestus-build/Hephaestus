@@ -77,8 +77,7 @@ export function PracticeReviewedByEditor({
 					Reviewed by
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Choose who reviews this practice. Feedback mode decides separately whether its feedback is
-					sent.
+					Choose who reviews this practice. Feedback mode controls whether feedback is sent.
 				</p>
 			</div>
 
@@ -134,7 +133,7 @@ export function PracticeReviewedByEditor({
 			{value.by === "HEPHAESTUS" && (
 				<div className="space-y-3">
 					<div>
-						<p className="font-medium">What the review cannot support</p>
+						<p className="font-medium">What the review can’t support</p>
 						<p className="text-sm text-muted-foreground">
 							List the claims this kind of work can never support, even when every source is
 							captured.

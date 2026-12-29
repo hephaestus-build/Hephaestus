@@ -221,7 +221,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 				<FeedbackResponseForm
 					key={pendingResolution}
 					{...RESPONSE_LABELS[pendingResolution]}
-					placeholder="Note (optional)"
+					placeholder="Optional note"
 					adminsCanRead={adminsCanRead}
 					submitLabel={pendingResolution === "DISAGREE" ? "Save disagreement" : "Save response"}
 					removal={

@@ -2171,6 +2171,48 @@ export const CatalogPracticeUpdateSchema = {
 	required: ["definition", "groupSlug", "kind", "position", "workflow"],
 } as const;
 
+export const ChangeSchema = {
+	type: "object",
+	properties: {
+		expected: {
+			$ref: "#/components/schemas/Settings",
+		},
+		groupSlug: {
+			type: "string",
+			maxLength: 200,
+			minLength: 0,
+		},
+		next: {
+			$ref: "#/components/schemas/Settings",
+		},
+		practiceId: {
+			type: "string",
+			pattern: "^[1-9][0-9]{0,18}$",
+		},
+	},
+	required: ["expected", "next", "practiceId"],
+} as const;
+
+export const ChangePracticeSendingRequestSchema = {
+	type: "object",
+	properties: {
+		changes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Change",
+			},
+			maxItems: 250,
+			minItems: 1,
+		},
+		settingsEtag: {
+			type: "string",
+			maxLength: 64,
+			minLength: 1,
+		},
+	},
+	required: ["changes", "settingsEtag"],
+} as const;
+
 export const ChangePracticeStateRequestSchema = {
 	type: "object",
 	description:
@@ -2326,6 +2368,53 @@ export const CloseResearchDisclosureSchema = {
 export const ComparisonSchema = {
 	type: "string",
 	enum: ["COMPARABLE", "FIRST_SCAN", "METHOD_CHANGED", "STANDARD_CHANGED", "INCOMPLETE", "MIXED"],
+} as const;
+
+export const ComparisonCaseSchema = {
+	type: "object",
+	properties: {
+		caseRef: {
+			type: "string",
+			format: "uuid",
+		},
+		expected: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		tests: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonTest",
+			},
+		},
+		workTitle: {
+			type: "string",
+		},
+	},
+	required: ["caseRef", "tests"],
+} as const;
+
+export const ComparisonFiguresSchema = {
+	type: "object",
+	description:
+		"Compare costs only when every selected case has a finished, priced test of both versions.",
+	properties: {
+		cost: {
+			type: "number",
+			format: "decimal",
+		},
+		costDifferencePerReview: {
+			type: "number",
+			format: "decimal",
+		},
+		practiceVersionId: {
+			type: "string",
+		},
+		seconds: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["practiceVersionId"],
 } as const;
 
 export const ComparisonPlanSchema = {
@@ -5927,7 +6016,7 @@ export const FeedbackModeRollupSchema = {
 
 export const FeedbackModeSourceSchema = {
 	type: "string",
-	enum: ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"],
+	enum: ["PRACTICE", "WORKSPACE", "INSTANCE"],
 } as const;
 
 export const FeedbackOfResultsCopyStateSchema = {
@@ -9202,6 +9291,59 @@ export const MeasuredSpendSchema = {
 	},
 } as const;
 
+export const MemberPracticeSchema = {
+	type: "object",
+	properties: {
+		description: {
+			type: ["string", "null"],
+		},
+		group: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/GroupRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		id: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+		kind: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		reviewedBy: {
+			$ref: "#/components/schemas/ReviewedByKind",
+		},
+		sendsFeedback: {
+			type: "boolean",
+		},
+		slug: {
+			type: "string",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: [
+		"description",
+		"group",
+		"id",
+		"kind",
+		"name",
+		"reviewedBy",
+		"sendsFeedback",
+		"slug",
+		"version",
+	],
+} as const;
+
 export const MemberReviewReadinessSchema = {
 	type: "object",
 	description:
@@ -10027,6 +10169,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/LlmModelPrice",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOPracticeTestSummarySchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeTestSummary",
 			},
 		},
 		page: {
@@ -11048,6 +11224,19 @@ export const PackageRefSchema = {
 	required: ["key", "practiceKey", "version"],
 } as const;
 
+export const PageSchema = {
+	type: "object",
+	properties: {
+		guidance: {
+			$ref: "#/components/schemas/PracticeGuidance",
+		},
+		practice: {
+			$ref: "#/components/schemas/MemberPractice",
+		},
+	},
+	required: ["guidance", "practice"],
+} as const;
+
 export const PasskeyCredentialSchema = {
 	type: "object",
 	properties: {
@@ -11695,6 +11884,9 @@ export const PracticeSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		sendingDecided: {
+			type: "boolean",
+		},
 		slug: {
 			type: "string",
 		},
@@ -11718,10 +11910,68 @@ export const PracticeSchema = {
 		"id",
 		"kind",
 		"position",
+		"sendingDecided",
 		"slug",
 		"state",
 		"updatedAt",
 	],
+} as const;
+
+export const PracticeActivitySchema = {
+	type: "object",
+	description:
+		"Only live work. Weeks count results, runs count assignments, answers count pieces of feedback.",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		practices: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeActivityRow",
+			},
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["from", "practices", "to"],
+} as const;
+
+export const PracticeActivityRowSchema = {
+	type: "object",
+	properties: {
+		answered: {
+			type: "integer",
+			format: "int32",
+		},
+		disagree: {
+			type: "integer",
+			format: "int32",
+		},
+		doesNotFit: {
+			type: "integer",
+			format: "int32",
+		},
+		practiceId: {
+			type: "string",
+		},
+		runs: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeRuns",
+			},
+		},
+		weeks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeWeek",
+			},
+		},
+	},
+	required: ["answered", "disagree", "doesNotFit", "practiceId", "runs", "weeks"],
 } as const;
 
 export const PracticeComparisonSchema = {
@@ -11747,6 +11997,27 @@ export const PracticeComparisonSchema = {
 		},
 	},
 	required: ["comparisonId", "saved", "startedAt", "tests"],
+} as const;
+
+export const PracticeComparisonMatrixSchema = {
+	type: "object",
+	description:
+		"Rows follow the selected cases. A test is absent when that version has not run on the saved copy.",
+	properties: {
+		rows: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonCase",
+			},
+		},
+		totals: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonFigures",
+			},
+		},
+	},
+	required: ["rows", "totals"],
 } as const;
 
 export const PracticeConflictSchema = {
@@ -12183,9 +12454,6 @@ export const PracticeGroupSchema = {
 			type: "string",
 			description: "Strong entity tag to send in If-Match for deletion",
 		},
-		feedbackMode: {
-			$ref: "#/components/schemas/FeedbackModeAssignment",
-		},
 		icon: {
 			type: ["string", "null"],
 		},
@@ -12217,7 +12485,6 @@ export const PracticeGroupSchema = {
 		"createdAt",
 		"description",
 		"etag",
-		"feedbackMode",
 		"icon",
 		"id",
 		"name",
@@ -13229,6 +13496,42 @@ export const PracticeReviewScopeSummarySchema = {
 	],
 } as const;
 
+export const PracticeRunsSchema = {
+	type: "object",
+	description:
+		"Whole reviews grouped by the number of practices they checked. Time includes the wait. Cost is absent if a review has no usage or a call has no final price.",
+	properties: {
+		costUsd: {
+			type: "string",
+		},
+		failed: {
+			type: "integer",
+			format: "int32",
+		},
+		medianSeconds: {
+			type: "integer",
+			format: "int64",
+		},
+		practices: {
+			type: "integer",
+			format: "int32",
+		},
+		timed: {
+			type: "integer",
+			format: "int32",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+		withheld: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["failed", "practices", "timed", "total", "withheld"],
+} as const;
+
 export const PracticeSettingsSchema = {
 	type: "object",
 	description:
@@ -13236,7 +13539,7 @@ export const PracticeSettingsSchema = {
 	properties: {
 		defaultFeedbackMode: {
 			$ref: "#/components/schemas/FeedbackMode",
-			description: "The default feedback mode when neither the practice nor its group selects one.",
+			description: "The default feedback mode when the practice follows the workspace.",
 		},
 		defaultFeedbackModeOverride: {
 			anyOf: [
@@ -13427,6 +13730,30 @@ export const PracticeTargetSchema = {
 export const PracticeTestStateSchema = {
 	type: "string",
 	enum: ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
+} as const;
+
+export const PracticeTestSummarySchema = {
+	type: "object",
+	properties: {
+		costUsd: {
+			type: "string",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		ownTrialId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
 } as const;
 
 export const PracticeTraceEntrySchema = {
@@ -13650,6 +13977,34 @@ export const PracticeVisualSchema = {
 		},
 	},
 	required: ["alt", "svg"],
+} as const;
+
+export const PracticeWeekSchema = {
+	type: "object",
+	description: "Monday in UTC. Only results inside the requested period count.",
+	properties: {
+		couldNotDetermine: {
+			type: "integer",
+			format: "int32",
+		},
+		doesNotApply: {
+			type: "integer",
+			format: "int32",
+		},
+		met: {
+			type: "integer",
+			format: "int32",
+		},
+		notMet: {
+			type: "integer",
+			format: "int32",
+		},
+		start: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["couldNotDetermine", "doesNotApply", "met", "notMet", "start"],
 } as const;
 
 export const PracticeWorkflowSchema = {
@@ -21822,8 +22177,19 @@ export const SavedCaseSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		practiceId: {
+			type: "string",
+		},
 	},
-	required: ["capturedAt", "caseRef", "expiresAt", "itemId", "itemVersion", "limitations"],
+	required: [
+		"capturedAt",
+		"caseRef",
+		"expiresAt",
+		"itemId",
+		"itemVersion",
+		"limitations",
+		"practiceId",
+	],
 } as const;
 
 export const ScanAvailabilitySchema = {
@@ -22457,6 +22823,22 @@ export const SetReviewScheduleEnabledRequestSchema = {
 			type: "boolean",
 		},
 	},
+} as const;
+
+export const SettingsSchema = {
+	type: "object",
+	properties: {
+		decided: {
+			type: "boolean",
+		},
+		mode: {
+			$ref: "#/components/schemas/FeedbackMode",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+	required: ["decided", "workCopyEnabled"],
 } as const;
 
 export const SeveritySchema = {

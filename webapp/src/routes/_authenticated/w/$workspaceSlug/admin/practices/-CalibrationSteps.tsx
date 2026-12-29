@@ -49,7 +49,7 @@ function Steps({ path }: { path: Path }) {
 	return (
 		<div className="space-y-2">
 			{!steps.some((row) => row.kind === "READ") && <p>No read step was recorded.</p>}
-			<p>A step shows what the workflow did. It cannot tell you whether the answer was right.</p>
+			<p>Steps show what the workflow did. They can’t verify the result.</p>
 			<ReviewStepList steps={steps} />
 			{readable.map((row) => (
 				<Button

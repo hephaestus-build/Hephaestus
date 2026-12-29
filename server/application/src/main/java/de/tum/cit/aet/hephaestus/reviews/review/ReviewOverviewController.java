@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.PracticeActivityDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -54,6 +55,20 @@ public class ReviewOverviewController {
     private final ReviewQueueService queueService;
     private final ReviewHealthService healthService;
     private final Clock clock;
+
+    @GetMapping("/by-practice")
+    @Operation(
+            operationId = "getPracticeActivity",
+            summary = "Compare weekly results and checks by practice",
+            description = "Live work only. Results count by recording time, runs and feedback by creation time."
+                    + " Answers are the latest responses to that feedback." + WHOLE_DAYS)
+    public PracticeActivityDTO getPracticeActivity(
+            WorkspaceContext workspace,
+            @ParameterObject TimeRangeFilterParams range,
+            @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
+        var period = allTime ? overviewService.allTime(workspace.id(), true, range.to()) : range.toRange(clock);
+        return overviewService.activity(workspace.id(), period);
+    }
 
     @GetMapping("/overview")
     @Operation(

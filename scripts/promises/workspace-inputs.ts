@@ -27,6 +27,7 @@ const KIND: Readonly<Record<string, string>> = {
 	nameWithOwner: "project",
 	parentEntryId: "entry",
 	planId: "plan",
+	practiceId: "practiceId",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
@@ -60,7 +61,12 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/llm\/models\//u, { id: "model" }],
 	[
 		/^\/practice-trials\//u,
-		{ caseRef: "caseRef", comparisonId: "comparisonId", practiceVersionIds: "practiceVersion" },
+		{
+			caseRef: "caseRef",
+			caseRefs: "caseRef",
+			comparisonId: "comparisonId",
+			practiceVersionIds: "practiceVersion",
+		},
 	],
 	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
 	[
@@ -145,6 +151,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"If-Match",
 		"If-None-Match",
 		"bindingRevision",
+		"PATCH /practices/feedback-modes settingsEtag",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",

@@ -14,10 +14,12 @@ import {
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
-import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { count } from "@/components/practice-vocabulary/feedback-text";
 
 import type { InfoLine } from "@/components/patterns/content/InfoTip";
+
+import { WINDOW_VALUES } from "./workspace-practice-window";
 
 export type AcrossWorkspaceWindow = PracticesAcrossWorkspaceTiles["window"];
 
@@ -45,13 +47,9 @@ const WINDOW_DEFS: Record<AcrossWorkspaceWindow, WindowDef> = {
 	ALL_TIME: { label: "All time", phrase: "so far" },
 };
 
-export const WINDOW_VALUES = statusValues(WINDOW_DEFS);
-
 export const WINDOW_OPTIONS: readonly FilterOption<AcrossWorkspaceWindow>[] = WINDOW_VALUES.map(
 	(value) => ({ value, label: WINDOW_DEFS[value].label }),
 );
-
-export const DEFAULT_WINDOW: AcrossWorkspaceWindow = "DAYS_30";
 
 export const windowPhrase = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].phrase;
 
@@ -61,11 +59,10 @@ export const windowHeading = (window: AcrossWorkspaceWindow): string => WINDOW_D
 export const OPEN_IN_YOUR_PROFILE = "Open on your Practices page";
 
 /** The page's one visible line under its title; {@link PAGE_INTRO} says the rest behind an (i). */
-export const PAGE_INTRO_SHORT = "Where the developers in this workspace stand. Not a grade.";
+export const PAGE_INTRO_SHORT = "Practice standing across the workspace. These aren’t grades.";
 
 /** The answer the page's (i) leads with; {@link PAGE_INTRO} adds the rest. */
-export const PAGE_INTRO_LEAD =
-	"Where the developers in this workspace stand in each practice group.";
+export const PAGE_INTRO_LEAD = "Practice standing by group across the workspace";
 
 /** Behind the (i) beside {@link PAGE_INTRO_SHORT}, after {@link PAGE_INTRO_LEAD}. */
 export const PAGE_INTRO: readonly InfoLine[] = [
@@ -77,22 +74,21 @@ export const PAGE_INTRO: readonly InfoLine[] = [
 ];
 
 /** The overview failed: the bars and the practice groups' levels have nothing to show. */
-export const GROUPS_LOAD_ERROR = "We could not load the practice groups";
+export const GROUPS_LOAD_ERROR = "Couldn’t load the practice groups";
 
 /** The window's figures failed; the bars, which read no window, stay. */
-export const FIGURES_LOAD_ERROR = "We could not load your figures";
+export const FIGURES_LOAD_ERROR = "Couldn’t load your figures";
 
-/** Digits always: a count of developers sits beside other figures, never in running prose. */
-const developers = (n: number) => count(n, "developer", "developers", true);
+const people = (n: number) => count(n, "person", "people", true);
 
 export const tileCohortText = (tiles: PracticesAcrossWorkspaceTiles) =>
-	`${developers(tiles.peopleWithAStandingInWindow)} with a standing`;
+	`${people(tiles.peopleWithAStandingInWindow)} with a standing`;
 
 export const NO_TYPICAL_RANGE = "No typical range.";
 
 /** The answer the figures' (i) leads with; {@link FIGURES_PLAIN} adds how to read a tile. */
 export const FIGURES_LEAD =
-	"The gray band is the typical range, the middle half of developers, and orange is you.";
+	"The gray band is the typical range, the middle half of other people, and orange is you.";
 
 /** Behind the (i) beside the figures' line, after {@link FIGURES_LEAD}: four short lines at most. */
 export const FIGURES_PLAIN: readonly InfoLine[] = [
@@ -103,7 +99,7 @@ export const FIGURES_PLAIN: readonly InfoLine[] = [
 ];
 
 /**
- * The part of a split for developers with a standing elsewhere on the page but no verdict here. Its
+ * The part of a split for people with a standing elsewhere on the page but no verdict here. Its
  * label is the Practice profile's "No standing yet"; the text alternative keeps the shorter "none
  * yet" inside its list of counts.
  */
@@ -116,7 +112,7 @@ export const NONE_YET_SEGMENT = {
 
 /** The answer the legend's (i) leads with, in the words of `docs/user/practices-across-the-workspace.mdx` § The bars. */
 export function barsLead(scope: StandingScope): string {
-	return `Each bar counts developers by current standing in the ${scope}, each once.`;
+	return `Each bar counts people by current standing in the ${scope}, each once.`;
 }
 
 /** The legend's (i) after {@link barsLead}: each color once, and the You bracket. */
@@ -125,16 +121,16 @@ export const BARS_LINES: readonly InfoLine[] = [
 	{
 		term: "Green:",
 		text: "going well.",
-		second: { term: "Gray:", text: "no standing, not okay." },
+		second: { term: "Gray:", text: "no standing yet." },
 	},
-	{ term: "You:", text: "somewhere in your part." },
+	{ term: "You:", text: "your segment." },
 ];
 
-/** Under the empty track of a split that counts nobody: no developer has a standing yet. */
-export const NOBODY_YET = "No developer has a standing yet";
+/** Under the empty track of a split that counts nobody: no person has a standing yet. */
+export const NOBODY_YET = "Nobody has a standing yet";
 
-/** "24 developers", as the bar prints a split's total. */
-export const splitTotalText = (split: WorkspaceSplit): string => developers(split.people);
+/** "24 people", as the bar prints a split's total. */
+export const splitTotalText = (split: WorkspaceSplit): string => people(split.people);
 
 /**
  * The bar's text alternative: the reference group, every count in the registry's words and the

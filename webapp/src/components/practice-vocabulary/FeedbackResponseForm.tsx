@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 
@@ -59,9 +59,10 @@ export function FeedbackResponseForm({
 		>
 			<Field>
 				<FieldLabel>{label}</FieldLabel>
-				<Input
+				<Textarea
+					rows={2}
 					value={comment}
-					onChange={(event) => setComment(event.target.value.trimStart())}
+					onValueChange={(value) => setComment(value.trimStart())}
 					disabled={locked}
 					maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
 					placeholder={placeholder}

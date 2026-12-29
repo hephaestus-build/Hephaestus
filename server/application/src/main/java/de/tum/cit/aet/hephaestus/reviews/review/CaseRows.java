@@ -59,6 +59,7 @@ class CaseRows {
     private static SavedCaseDTO shown(Capture capture, @Nullable Note note) {
         return new SavedCaseDTO(
                 capture.id(),
+                Long.toString(capture.dependencies().practiceId()),
                 Long.toString(capture.item()),
                 capture.version(),
                 capture.capturedAt(),
@@ -104,6 +105,15 @@ class CaseRows {
     public Optional<Capture> findForTrial(long workspace, long owner, UUID id) {
         owners.ofJob(owner);
         return find(workspace, owner, id);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public List<Capture> findForTrials(long workspace, long owner, List<UUID> ids) {
+        owners.ofJob(owner);
+        return store.findCaptures(workspace, owner, ids).stream()
+                .map(this::readable)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     List<Listed> list(long workspace, long owner, @Nullable TimeUuidCursor cursor, int limit) {

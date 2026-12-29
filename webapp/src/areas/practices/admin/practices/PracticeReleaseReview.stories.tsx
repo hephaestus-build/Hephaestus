@@ -59,7 +59,7 @@ export const RemovesPackage = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Accepting removes the workflow package from this practice"),
+			canvas.getByText("The proposed version removes the workflow package"),
 		).toBeVisible();
 		await expect(canvas.getByText("workflow.ts")).toBeVisible();
 	},

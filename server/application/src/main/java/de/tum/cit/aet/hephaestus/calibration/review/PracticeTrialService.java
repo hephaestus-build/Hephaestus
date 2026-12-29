@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.ComparisonDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.ComparisonMatrixDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.PracticeTestSummaryDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -12,13 +15,17 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialComparisons;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -28,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -40,6 +48,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -63,6 +72,37 @@ public class PracticeTrialService {
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
     private final SavedCases cases;
+    private final ReviewRuntimeQuery runtime;
+
+    @Transactional(readOnly = true)
+    public OffsetPageDTO<PracticeTestSummaryDTO> history(long workspaceId, long practiceId, int page) {
+        if (!practices.practices(workspaceId, Set.of(practiceId)).containsKey(practiceId))
+            throw new EntityNotFoundException("Practice", Long.toString(practiceId));
+        var rows = trials.history(workspaceId, practiceId, PageRequest.of(page, 25));
+        var versionFacts = practices.versions(
+                workspaceId,
+                rows.stream().map(TrialReviews.HistoryEntry::versionId).collect(Collectors.toSet()));
+        var usage = runtime.usageByReview(
+                workspaceId,
+                rows.stream().map(TrialReviews.HistoryEntry::reviewId).collect(Collectors.toSet()));
+        var summaries = rows.stream()
+                .filter(row -> versionFacts.containsKey(row.versionId()))
+                .map(row -> {
+                    var cost = usage.get(row.reviewId());
+                    return new PracticeTestSummaryDTO(
+                            Objects.requireNonNull(versionFacts.get(row.versionId()))
+                                    .number(),
+                            row.status(),
+                            row.createdAt(),
+                            cost == null || cost.costUsd() == null
+                                    ? null
+                                    : cost.costUsd().toPlainString(),
+                            row.canOpenOwnTest() ? row.reviewId() : null);
+                })
+                .toList();
+        return new OffsetPageDTO<>(
+                summaries, rows.getNumber(), rows.getSize(), rows.getTotalElements(), rows.getTotalPages());
+    }
 
     /** Capture the requested work under the same authority as a trial, without running a check. */
     public SavedCaseDTO saveCase(long workspaceId, SaveCaseRequestDTO body) {
@@ -132,6 +172,58 @@ public class PracticeTrialService {
     }
 
     @Transactional(readOnly = true)
+    public ComparisonMatrixDTO matrix(
+            long workspaceId,
+            long accountId,
+            long practiceId,
+            List<UUID> caseRefs,
+            List<Long> versionIds,
+            TrialComparisons.Matrix report) {
+        var versions = practices.versions(workspaceId, Set.copyOf(versionIds));
+        var practice = practices.practices(workspaceId, Set.of(practiceId)).get(practiceId);
+        if (practice == null
+                || versions.size() != versionIds.size()
+                || versions.values().stream().anyMatch(version -> version.practiceId() != practiceId)) {
+            throw new EntityNotFoundException("Practice", Long.toString(practiceId));
+        }
+        var byCase = report.tests().stream().collect(Collectors.groupingBy(TrialComparisons.SavedTest::caseRef));
+        var rows = caseRefs.stream()
+                .map(ref -> {
+                    var tests = byCase.getOrDefault(ref, List.of()).stream()
+                            .map(saved -> {
+                                var review = saved.trial();
+                                var version = versions.get(Objects.requireNonNull(
+                                        saved.assignment().practiceVersionId()));
+                                if (version == null || !ownTrial(review, accountId)) {
+                                    throw new EntityNotFoundException(
+                                            "Trial", review.id().toString());
+                                }
+                                var trial = dto(
+                                        review,
+                                        saved.assignment(),
+                                        version,
+                                        practice,
+                                        saved.itemState(),
+                                        saved.reason());
+                                var usage = report.usage().get(review.id());
+                                return ComparisonDTO.Test.of(
+                                        trial,
+                                        report.models().get(review.id()),
+                                        usage == null || usage.includesUpperBound() ? null : usage.costUsd());
+                            })
+                            .toList();
+                    return new ComparisonMatrixDTO.Row(ref, report.workTitles().get(ref), null, tests);
+                })
+                .toList();
+        return ComparisonMatrixDTO.of(
+                rows, versionIds.stream().map(Object::toString).toList());
+    }
+
+    private static boolean ownTrial(TrialReviews.Trial review, long accountId) {
+        return review.origin() == ReviewOrigin.TRIAL && Objects.equals(review.requestedById(), accountId);
+    }
+
+    @Transactional(readOnly = true)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
         var review = trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
@@ -145,15 +237,31 @@ public class PracticeTrialService {
                 practices.practices(workspaceId, Set.of(version.practiceId())).get(version.practiceId()));
         // Person erasure can remove the membership; the trial then reads as one whose report was cleared.
         var member = trials.items(workspaceId, trialId).stream().findFirst().orElse(null);
+        return dto(
+                review,
+                assignment,
+                version,
+                practice,
+                member == null ? null : member.state(),
+                member == null ? null : member.reason());
+    }
+
+    private TrialDTO dto(
+            TrialReviews.Trial review,
+            TrialReviews.TrialPractice assignment,
+            VersionFacts version,
+            PresentPractice practice,
+            @Nullable ReviewItemState itemState,
+            @Nullable String itemReason) {
         var storedReport = review.report();
         boolean removed = storedReport == null;
-        var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.reason());
+        var reason = ReviewWithholdings.shownToStaff(itemReason);
         var report = removed ? null : json.treeToValue(Objects.requireNonNull(storedReport), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();
         boolean outcomeRemoved =
-                removed && review.status().isTerminal() && (member == null || member.state() == ReviewItemState.TRIED);
+                removed && review.status().isTerminal() && (itemState == null || itemState == ReviewItemState.TRIED);
         return new TrialDTO(
                 review.id(),
                 review.status(),

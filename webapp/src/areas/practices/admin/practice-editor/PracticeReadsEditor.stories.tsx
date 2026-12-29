@@ -99,11 +99,11 @@ export const CompleteStatesItsCost = meta.story({
 		if (!claim) {
 			throw new Error("No source offers a whole capture");
 		}
-		await expect(claim).not.toHaveAccessibleDescription(/withholds the review/u);
+		await expect(claim).not.toHaveAccessibleDescription(/An incomplete capture blocks the review/u);
 
 		await userEvent.click(claim);
 
-		await expect(claim).toHaveAccessibleDescription(/A partial capture then withholds the review/u);
+		await expect(claim).toHaveAccessibleDescription(/An incomplete capture blocks the review/u);
 		await expect(canvas.getByText("· captured whole")).toBeVisible();
 	},
 });

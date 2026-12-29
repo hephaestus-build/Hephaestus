@@ -49,12 +49,12 @@ const meta = preview.meta({
 /** Every state keeps the page's name, which its tab and the Practice setup button also carry. */
 async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
 	const title = canvas.getByRole("heading", { name: "Catalog updates", level: 1 });
-	const back = canvas.getByRole("link", { name: "Back to practice setup" });
+	const back = canvas.getByRole("link", { name: "Back to workspace practices" });
 	await expect(title).toBeVisible();
 	await expect(back.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 		title.getBoundingClientRect().top,
 	);
-	await expect(back).toHaveAttribute("href", "/w/acme/admin/practices");
+	await expect(back).toHaveAttribute("href", "/w/acme/practices?view=workspace");
 }
 
 export const Waiting = meta.story({
@@ -76,7 +76,7 @@ export const Waiting = meta.story({
 });
 
 async function expectLockedUpdate(canvas: StoryContext["canvas"]) {
-	for (const name of ["Accept selected fields", "Decline this update"]) {
+	for (const name of ["Use selected changes", "Decline this update"]) {
 		const button = canvas.getByRole("button", { name });
 		await expect(button).toBeDisabled();
 		await expect(button).not.toHaveAttribute("aria-busy", "true");
@@ -141,7 +141,7 @@ export const LoadFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
 		const alert = within(canvas.getByRole("alert"));
-		await expect(alert.getByText("We could not load catalog updates")).toBeVisible();
+		await expect(alert.getByText("Couldn’t load catalog updates")).toBeVisible();
 		await userEvent.click(alert.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},

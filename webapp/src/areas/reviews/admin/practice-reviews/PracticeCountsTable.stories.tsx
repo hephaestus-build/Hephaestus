@@ -153,7 +153,7 @@ export const Default = meta.story({
 		// A practice that recorded nothing is not a row, and no line under the table counts it.
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 		await expect(
-			canvas.queryByRole("link", { name: "Open Practice setup" }),
+			canvas.queryByRole("link", { name: "Open workspace practices" }),
 		).not.toBeInTheDocument();
 	},
 });

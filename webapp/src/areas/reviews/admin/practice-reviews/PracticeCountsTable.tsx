@@ -1,5 +1,5 @@
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
@@ -66,6 +66,7 @@ export interface PracticeCountsTableProps {
 	 * table keeps them itself when absent.
 	 */
 	filter?: PracticeCountsFilter;
+	practiceLink?: (slug: string) => ReactElement | undefined;
 }
 
 export interface PracticeCountsFilter {
@@ -185,6 +186,7 @@ export function PracticeCountsTable({
 	scope,
 	practices,
 	filter,
+	practiceLink,
 }: PracticeCountsTableProps) {
 	const [ownGroups, setOwnGroups] = useState<string[]>([]);
 	const [ownShowTurnedOff, setOwnShowTurnedOff] = useState(false);
@@ -268,7 +270,13 @@ export function PracticeCountsTable({
 					columns={PRACTICE_COUNT_COLUMNS}
 					rows={shown}
 					rowKey={(counts) => counts.practiceSlug}
-					renderRow={(counts) => <PracticeCountsRow counts={counts} links={links} />}
+					renderRow={(counts) => (
+						<PracticeCountsRow
+							counts={counts}
+							links={links}
+							practiceLink={practiceLink?.(counts.practiceSlug)}
+						/>
+					)}
 					empty={
 						<span className="text-muted-foreground">
 							No practice in this range matches these filters.
@@ -561,13 +569,17 @@ export function rowCounts({
 }
 
 function PracticeCountsRow({
+	practiceLink,
 	counts,
 	links,
 }: {
 	counts: ReviewPracticeCounts;
+	practiceLink?: ReactElement;
 	links?: CountLinks;
 }) {
-	const render = <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />;
+	const render = practiceLink ?? (
+		<DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />
+	);
 	return (
 		<PracticeTableRow
 			className={STACKED_FULL_WIDTH}

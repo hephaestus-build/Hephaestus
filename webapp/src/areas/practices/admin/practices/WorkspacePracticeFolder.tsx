@@ -28,8 +28,8 @@ export function WorkspacePracticeFolder({
 	return (
 		<div className="space-y-2">
 			<p className="text-sm text-muted-foreground">
-				Choose a folder with practice.md and its files, up to 768 KiB in total. We skip .DS_Store,
-				Thumbs.db and desktop.ini.
+				Choose a folder containing practice.md and its files (768 KiB total maximum). Hephaestus
+				skips .DS_Store, Thumbs.db and desktop.ini.
 			</p>
 			<Button
 				type="button"

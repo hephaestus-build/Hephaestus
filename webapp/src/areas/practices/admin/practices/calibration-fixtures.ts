@@ -4,6 +4,7 @@ import type { Comparison, TestPlan, VersionTest } from "./calibration";
 
 export const savedCase: SavedCase = {
 	caseRef: "case-1",
+	practiceId: "219",
 	itemId: "52",
 	itemVersion: "d543a2f",
 	note: "The test instructions should name a browser.",
@@ -16,13 +17,13 @@ export const plan: TestPlan = {
 	saved: savedCase,
 	versions: [
 		{
-			title: "Version 2 · Standard",
+			title: "Version 2 · In use",
 			name: "Describe the test",
 			scope: "Pull request description",
 			model: "Review model",
 		},
 		{
-			title: "Version 3 · Standard",
+			title: "Version 3 · Draft",
 			name: "Describe the test",
 			scope: "Description and comments",
 			model: "Review model",
@@ -33,7 +34,7 @@ export const plan: TestPlan = {
 };
 export function finished(version: number, met: boolean): VersionTest {
 	return {
-		title: `Version ${version} · Standard`,
+		title: `Version ${version} · ${version === 2 ? "In use" : "Draft"}`,
 		name: "Describe the test",
 		state: "finished",
 		reviewId: `review-${version}`,

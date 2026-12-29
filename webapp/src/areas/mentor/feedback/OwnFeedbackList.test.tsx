@@ -51,11 +51,11 @@ describe("OwnFeedbackList", () => {
 		const { feedback, responses } = renderList();
 
 		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
-		const comment = screen.getByRole<HTMLInputElement>("textbox", {
+		const comment = screen.getByRole<HTMLTextAreaElement>("textbox", {
 			name: "Why do you disagree?",
 		});
 		expect(comment.required).toBe(false);
-		fireEvent.change(comment, { target: { value: "   " } });
+		fireEvent.input(comment, { target: { value: "   " } });
 		fireEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
 		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
@@ -68,7 +68,7 @@ describe("OwnFeedbackList", () => {
 		const { feedback, responses } = renderList();
 
 		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
-		fireEvent.change(screen.getByRole("textbox", { name: "Why do you disagree?" }), {
+		fireEvent.input(screen.getByRole("textbox", { name: "Why do you disagree?" }), {
 			target: { value: "  The value is derived, not chosen.  " },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save disagreement" }));

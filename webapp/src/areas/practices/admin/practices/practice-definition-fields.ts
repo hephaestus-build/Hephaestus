@@ -76,7 +76,7 @@ export function appliesWhenLines(
 			...(clause.diffContains ? [`The change contains ${clause.diffContains.join(", ")}`] : []),
 			...(clause.merged === undefined
 				? []
-				: [clause.merged ? "The work has merged" : "The work has not merged"]),
+				: [clause.merged ? "The work has merged" : "The work hasn’t merged"]),
 			...(hasText(clause.hasItems) ? [`Has items in “${sourceLabel(clause.hasItems)}”`] : []),
 		]),
 		`Otherwise: ${appliesWhen.otherwise}`,

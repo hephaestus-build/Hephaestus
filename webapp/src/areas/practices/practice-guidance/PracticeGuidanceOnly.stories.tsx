@@ -48,7 +48,7 @@ export const Loading = meta.story({
 export const NotFound = meta.story({
 	args: { guidance: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/We could not find this practice\./u)).toBeVisible();
+		await expect(canvas.getByText(/Couldn’t find this practice\./u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
 });
@@ -59,7 +59,7 @@ export const LoadFailed = meta.story({
 		guidance: { status: "error", pending: false, error: new Error("Unavailable"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load this practice")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load this practice")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.guidance.status !== "error") {
 			throw new Error("Expected the guidance to have failed.");

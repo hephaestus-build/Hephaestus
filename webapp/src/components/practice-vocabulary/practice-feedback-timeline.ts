@@ -14,7 +14,7 @@ export interface TimelinePiece extends ReviewedWorkOutcome {
 }
 
 /**
- * "2 clean in a row · 1 more resolves it": the card's meter in words that cannot be read as "2 of
+ * "2 met in a row · 1 more resolves it": the card's meter in words that cannot be read as "2 of
  * the last 3", which the group table's pattern label repeats. A full run says only how long it is; an empty one, how long it has to be.
  */
 export function cleanProgress({
@@ -25,13 +25,13 @@ export function cleanProgress({
 	cleanNeeded: number;
 }): string {
 	if (cleanCount >= cleanNeeded) {
-		return `${cleanCount} clean in a row`;
+		return `${cleanCount} met in a row`;
 	}
 	const more = cleanNeeded - cleanCount;
 	const resolves = more === 1 ? "resolves" : "resolve";
 	return cleanCount === 0
-		? `None clean yet · ${more} in a row ${resolves} it`
-		: `${cleanCount} clean in a row · ${more} more ${resolves} it`;
+		? `None met yet · ${more} in a row ${resolves} it`
+		: `${cleanCount} met in a row · ${more} more ${resolves} it`;
 }
 
 const byDate = (a: { date: Date }, b: { date: Date }) => a.date.getTime() - b.date.getTime();

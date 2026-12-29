@@ -66,8 +66,8 @@ export function PracticeReviewSettingsEditor({
 				</p>
 				<p className="text-sm text-muted-foreground">
 					{automated
-						? "Every review first captures the sources it must read. When one cannot be captured, the review is withheld rather than guessed."
-						: "No automated review runs, so this practice reads nothing."}
+						? "Hephaestus collects required sources before each review. If a required source is unavailable, Hephaestus withholds the review."
+						: "This practice doesn’t run automated reviews or read sources."}
 				</p>
 			</div>
 
@@ -109,9 +109,9 @@ export function PracticeReviewSettingsEditor({
 				<p className="flex items-start gap-2 text-sm text-muted-foreground">
 					<InboxIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
 					<span>
-						This practice puts no feedback on the work itself.
+						This practice doesn’t post feedback on the work.
 						{aboutADeveloper &&
-							" The developer it is about sees the result on their Practices page."}
+							" The developer it’s about sees the result on their Practices page."}
 					</span>
 				</p>
 			)}

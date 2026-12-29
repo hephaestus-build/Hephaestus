@@ -303,8 +303,9 @@ public class PracticeVersionService {
                 .getSingleResult();
         Objects.requireNonNull(entityManager)
                 .createNativeQuery("""
-                    INSERT INTO practice(id, workspace_id, slug, kind, group_id, position, current_version_id, state)
-                    VALUES (:id, :workspace, :slug, :kind, :group, :position, :version, :state)
+                    INSERT INTO practice(id, workspace_id, slug, kind, group_id, position, current_version_id, state,
+                                         feedback_mode, sending_decided)
+                    VALUES (:id, :workspace, :slug, :kind, :group, :position, :version, :state, 'OFF', false)
                     """)
                 .setParameter("id", practiceId)
                 .setParameter("workspace", workspace)

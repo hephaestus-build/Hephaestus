@@ -29,7 +29,6 @@ public record PracticeGroupDTO(
 
         int position,
         boolean shownToPeople,
-        FeedbackModeAssignmentDTO feedbackMode,
         CatalogOriginDTO catalogOrigin,
         Instant createdAt,
 

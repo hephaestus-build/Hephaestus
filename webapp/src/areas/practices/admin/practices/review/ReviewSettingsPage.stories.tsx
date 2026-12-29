@@ -61,7 +61,7 @@ const sections = {
 const settingsFailure = (
 	<QueryErrorAlert
 		error={{ status: 503 }}
-		title="We could not load the review settings"
+		title="Couldn’t load the review settings"
 		pending={false}
 		onRetry={fn()}
 	/>
@@ -162,7 +162,7 @@ export const FeedbackModeSettingsLoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the review settings")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the review settings")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
 });
@@ -186,7 +186,7 @@ export const AutomatedReviewLoadFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the review settings")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the review settings")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Keep checking new work" })).toBeVisible();
 	},

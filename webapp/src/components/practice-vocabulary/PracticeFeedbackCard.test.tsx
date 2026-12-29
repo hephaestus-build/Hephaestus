@@ -41,11 +41,7 @@ describe("PracticeFeedbackCard", () => {
 	it("lets a page tool read the answer, and leaves answering to the person", async () => {
 		const { onResolve } = renderCard({ resolution: "NOT_APPLICABLE" });
 
-		const group = await expectOnlyThePersonPresses(
-			"Or mark it yourself",
-			"ADDRESSED",
-			"I fixed this",
-		);
+		const group = await expectOnlyThePersonPresses("Your answer", "ADDRESSED", "I fixed this");
 
 		expect(group.value).toStrictEqual(["NOT_APPLICABLE"]);
 		expect(onResolve).not.toHaveBeenCalled();
@@ -55,12 +51,12 @@ describe("PracticeFeedbackCard", () => {
 		renderCard({ usefulness: "HELPFUL", resolution: "DISAGREE" });
 
 		expect(screen.getAllByRole("button", { pressed: true })).toStrictEqual([
-			screen.getByRole("button", { name: "Helpful" }),
 			screen.getByRole("button", { name: "Disagree" }),
+			screen.getByRole("button", { name: "Helpful" }),
 		]);
 	});
 
-	it("reaches the ratings with one Tab stop and the arrow keys", async () => {
+	it("keeps keyboard navigation for answers separate from ratings", async () => {
 		const user = userEvent.setup();
 		const { onRate, onDisagree } = renderCard();
 		const helpful = screen.getByRole("button", { name: "Helpful" });
@@ -69,7 +65,10 @@ describe("PracticeFeedbackCard", () => {
 		helpful.focus();
 		await user.keyboard("{ArrowRight} ");
 		expect(onRate).toHaveBeenCalledExactlyOnceWith("UNHELPFUL");
-		await user.keyboard("{ArrowRight}{Enter}");
+		await user.keyboard("{ArrowRight}");
+		expect(document.activeElement).toBe(helpful);
+		screen.getByRole("button", { name: "I fixed this" }).focus();
+		await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
 		expect(document.activeElement).toBe(disagree);
 		expect(onDisagree).toHaveBeenCalledOnce();
 		// Disagree opens the note and presses nothing until the reader sends it.
@@ -77,7 +76,7 @@ describe("PracticeFeedbackCard", () => {
 
 		await user.tab({ shift: true });
 		expect(
-			screen.getByRole("group", { name: "Rate this feedback" }).contains(document.activeElement),
+			screen.getByRole("group", { name: "Your answer" }).contains(document.activeElement),
 		).toBe(false);
 	});
 });

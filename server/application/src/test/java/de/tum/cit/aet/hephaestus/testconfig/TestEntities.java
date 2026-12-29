@@ -143,6 +143,7 @@ public final class TestEntities {
     /** Database-generated metadata is supplied explicitly for detached unit-test rows. */
     public static PracticeVersion practiceVersion(long id, int number, JsonNode definition, String digest) {
         var practice = new Practice();
+        practice.setSendingDecided(true);
         practice.setWorkspaceId(1L);
         var version = version(practice, number, definition, null);
         ReflectionTestUtils.setField(version, "id", id);

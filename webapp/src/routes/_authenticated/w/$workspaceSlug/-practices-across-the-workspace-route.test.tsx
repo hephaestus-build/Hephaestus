@@ -50,6 +50,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("MEMBER")),
 		),
+		http.get("*/workspaces/:workspaceSlug/practice-pages", () => HttpResponse.json([])),
 		http.get(OVERVIEW, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(TILES, ({ request }) => {
 			const window = new URL(request.url).searchParams.get("window");
@@ -90,23 +91,23 @@ async function renderPage(path = PAGE) {
 	const { router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: "Practices" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole(
-		"button",
-		{ name: "Open group Packaging work for review" },
+		"link",
+		{ name: "Details for Packaging work for review" },
 		ROUTE_RENDER_WAIT,
 	);
+	await userEvent.click(screen.getByRole("button", { name: "Your figures" }));
 	return router;
 }
 
 describe("Workspace practices", () => {
-	it("draws each group's developers once by standing and marks the reader, from one overview read", async () => {
+	it("draws each group's people once by standing and marks the reader, from one overview read", async () => {
 		await renderPage();
-		const table = within(screen.getByRole("table", { name: "All practice groups" }));
-		table.getByRole("img", {
-			name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
+		screen.getByRole("img", {
+			name: "28 people in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 		});
-		// Parts of one or two developers show as they are.
-		table.getByRole("img", {
-			name: "28 developers in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
+		// Parts of one or two people show as they are.
+		screen.getByRole("img", {
+			name: "28 people in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
 		});
 		expect(overviewReads()).toHaveLength(1);
 		expect(profileReads()).toStrictEqual([]);
@@ -133,7 +134,7 @@ describe("Workspace practices", () => {
 		await waitFor(() => expect(tileWindows()).toStrictEqual(["DAYS_30", "DAYS_90", "DAYS_7"]));
 		expect(overviewReads()).toHaveLength(1);
 		screen.getByRole("img", {
-			name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
+			name: "28 people in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 		});
 	});
 
@@ -146,7 +147,7 @@ describe("Workspace practices", () => {
 	it("opens a group over the page with each practice's split", async () => {
 		const router = await renderPage();
 		await userEvent.click(
-			screen.getByRole("button", { name: "Open group Packaging work for review" }),
+			screen.getByRole("link", { name: "Details for Packaging work for review" }),
 		);
 
 		await waitFor(() => {
@@ -170,7 +171,7 @@ describe("Workspace practices", () => {
 			),
 		);
 		practices.getByRole("img", {
-			name: "28 developers in this workspace: 9 Needs attention, 5 Mixed feedback, 7 Going well, 7 none yet. You are in the Needs attention part.",
+			name: "28 people in this workspace: 9 Needs attention, 5 Mixed feedback, 7 Going well, 7 none yet. You are in the Needs attention part.",
 		});
 		expect(overviewReads()).toHaveLength(1);
 		expect(profileReads()).toStrictEqual([]);
@@ -243,8 +244,10 @@ describe("Workspace practices", () => {
 		const level = within(
 			await screen.findByRole("dialog", { name: "Practice group" }, ROUTE_RENDER_WAIT),
 		);
-		await level.findByText("We could not load the practice groups", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("table", { name: "All practice groups" })).toBeNull();
+		await level.findByText("Couldn’t load the practice groups", undefined, ROUTE_RENDER_WAIT);
+		expect(
+			screen.queryByRole("link", { name: "Details for Packaging work for review" }),
+		).toBeNull();
 		// The address still names the group, so the level stays open over the failure.
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			"practice-group:review-ready-work",
@@ -257,15 +260,14 @@ describe("Workspace practices", () => {
 		);
 		await renderPage();
 		await screen.findByText(FIGURES_LOAD_ERROR, undefined, ROUTE_RENDER_WAIT);
-		screen.getByRole("table", { name: "All practice groups" });
+		screen.getByRole("link", { name: "Details for Packaging work for review" });
 	});
 
 	it("says once that standings rest on earlier reviews, and marks the reader's own", async () => {
 		server.use(http.get(OVERVIEW, () => HttpResponse.json(EARLIER_REVIEWS_WORKSPACE)));
 		await renderPage();
 		screen.getByText(EARLIER_NOTE);
-		const table = within(screen.getByRole("table", { name: "All practice groups" }));
-		table.getByText("Based on earlier reviews, the criteria might have changed");
+		screen.getByText("Based on earlier reviews, the criteria might have changed");
 	});
 
 	it("says nothing about earlier reviews when every counted standing is current", async () => {
@@ -303,8 +305,8 @@ describe("Workspace practices", () => {
 		expect(screen.queryByRole("button", { name: "About the wait" })).toBeNull();
 		counted.resolve();
 		await screen.findByRole(
-			"button",
-			{ name: "Open group Packaging work for review" },
+			"link",
+			{ name: "Details for Packaging work for review" },
 			ROUTE_RENDER_WAIT,
 		);
 	});
@@ -334,7 +336,7 @@ describe("Workspace practices", () => {
 				search: { view: "workspace" },
 			});
 		});
-		screen.getByRole("button", { name: "Open group Packaging work for review" });
+		screen.getByRole("link", { name: "Details for Packaging work for review" });
 		expect(overviewReads()).toHaveLength(1);
 		expect(tileWindows()).toStrictEqual(["DAYS_30"]);
 	});

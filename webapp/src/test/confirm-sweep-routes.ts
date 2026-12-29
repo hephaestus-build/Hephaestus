@@ -214,7 +214,6 @@ export const PRACTICE_REVIEW_ROUTES = {
 		mustReach: [
 			"Workspace feedback mode",
 			"Post on the work for the workspace",
-			"Feedback mode for Code quality",
 			"Feedback mode for Decisions are written down",
 			"Send feedback",
 			// Behind the closed "Automated review" tab.
@@ -228,8 +227,27 @@ export const PRACTICE_REVIEW_ROUTES = {
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
-		heading: "Practice setup",
-		mustReach: ["Show Code quality on Practices pages"],
+		heading: "Practices",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/manage": {
+		url: "/w/acme/practices/manage",
+		heading: "Manage practices",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/results": {
+		url: "/w/acme/practices/results",
+		heading: "Results by practice",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/calibration": {
+		url: "/w/acme/practices/calibration",
+		heading: "Calibration",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/new": {
+		url: "/w/acme/practices/new",
+		heading: "Add practice",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/$practiceId/{-$practiceTab}": {
+		url: "/w/acme/practices/1",
+		heading: "Thin controllers",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
 		url: "/w/acme/admin/practices/releases",

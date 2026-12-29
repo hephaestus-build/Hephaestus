@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -36,6 +38,19 @@ class PracticePageFeedbackControllerIntegrationTest extends AbstractFeedbackInte
                 .isNull();
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), parent.getId()))
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "01", "-1", "abc", "9223372036854775808", "10000000000000000000"})
+    @WithAdminUser
+    void shouldRejectAnInvalidPracticeFilterBeforeReadingThePage(String value) {
+        client.get()
+                .uri(route() + "?practiceId=" + value)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
     }
 
     @Test

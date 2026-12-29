@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.BindPracticeGroupRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingRequestDTO.Change;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeSendingRequestDTO.Settings;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.MovePracticeRequestDTO;
@@ -297,6 +300,103 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
+    void shouldUndoMixedSendingModesAndRefuseAStaleBatch() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("batch-sending", "Batch sending", "batch-sending-org", AccountType.ORG, owner);
+        createGroup(workspace.getWorkspaceSlug(), "course");
+        var group = groups.findByWorkspaceIdAndSlug(workspace.getId(), "course").orElseThrow();
+        var definition = DefinitionTestFixtures.definition();
+        var chosen = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(), "chosen", new ItemKind("scm.pull_request"), definition, group.getId(), 0, null));
+        var undecided = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(), "undecided", new ItemKind("scm.pull_request"), definition, group.getId(), 1, null));
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=false,sending_decided=true WHERE id=?",
+                chosen.getId());
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='OFF',work_copy_enabled=true,sending_decided=false WHERE id=?",
+                undecided.getId());
+        var earlierChosen = new Settings(FeedbackMode.AUTOMATIC, false, true);
+        var earlierUndecided = new Settings(FeedbackMode.OFF, true, false);
+        var requested = new Settings(FeedbackMode.ON_REQUEST, true, true);
+        var first = new Change(chosen.getId().toString(), group.getSlug(), earlierChosen, requested);
+        var second = new Change(undecided.getId().toString(), group.getSlug(), earlierUndecided, requested);
+        var stale = new Change(second.practiceId(), group.getSlug(), requested, requested);
+        var path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback-modes";
+        String settings = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-settings";
+        var tag = Objects.requireNonNull(readPracticePage(settings)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .returnResult()
+                .getResponseHeaders()
+                .getETag());
+        changeSending(path, tag, List.of(first, stale))
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+        changeSending(path, tag, List.of(first, second))
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        var nextTag = Objects.requireNonNull(client.patch()
+                .uri(settings)
+                .header("If-Match", tag)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("defaultFeedbackMode", "AUTOMATIC", "workCopyEnabled", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .returnResult()
+                .getResponseHeaders()
+                .getETag());
+        var undo = List.of(
+                new Change(first.practiceId(), first.groupSlug(), first.next(), first.expected()),
+                new Change(second.practiceId(), second.groupSlug(), second.next(), second.expected()));
+        changeSending(path, tag, undo).expectStatus().isEqualTo(412).expectBody(Void.class);
+        changeSending(path, nextTag, undo).expectStatus().isNoContent().expectBody(Void.class);
+        changeSending(
+                        path,
+                        tag,
+                        List.of(new Change(
+                                second.practiceId(),
+                                second.groupSlug(),
+                                earlierUndecided,
+                                new Settings(null, true, true))))
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+        var restoredChosen = practices
+                .findByIdAndWorkspaceId(chosen.getId(), workspace.getId())
+                .orElseThrow();
+        var restoredUndecided = practices
+                .findByIdAndWorkspaceId(undecided.getId(), workspace.getId())
+                .orElseThrow();
+        assertThat(new Settings(
+                        restoredChosen.getFeedbackMode(),
+                        restoredChosen.isWorkCopyEnabled(),
+                        restoredChosen.isSendingDecided()))
+                .isEqualTo(earlierChosen);
+        assertThat(new Settings(
+                        restoredUndecided.getFeedbackMode(),
+                        restoredUndecided.isWorkCopyEnabled(),
+                        restoredUndecided.isSendingDecided()))
+                .isEqualTo(earlierUndecided);
+    }
+
+    private WebTestClient.ResponseSpec changeSending(String path, String tag, List<Change> changes) {
+        return client.patch()
+                .uri(path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ChangePracticeSendingRequestDTO(tag, changes))
+                .exchange();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldTurnAPracticesWorkCopyOffAndOnAgainAndResetItWithTheOverride() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("wire-copy", "Copies", "wire-copy-org", AccountType.ORG, owner);
@@ -443,6 +543,55 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
         assertThat(state(practice)).isEqualTo("ACTIVE");
         assertThat(state(hidden)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldKeepPracticePagesAndPrivateFilesInsideTheWorkspaceAndRole() {
+        var caller = persistUser("mentor");
+        var workspace =
+                createWorkspace("page-member", "Member", "page-member-org", AccountType.ORG, persistUser("page-owner"));
+        ensureMembership(workspace, caller, Membership.WorkspaceRole.MEMBER);
+        var practice = created(workspace, "visible");
+        var undecided = created(workspace, "undecided");
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = 'AUTOMATIC', sending_decided = true WHERE id = ?",
+                practice.getId());
+        var own = createWorkspace("page-own", "Own", "page-own-org", AccountType.ORG, caller);
+
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-pages";
+        String id = practice.getId().toString();
+        readPracticePage(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0].slug")
+                .isEqualTo("visible");
+        readPracticePage(path + "/" + id)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practice.id")
+                .isEqualTo(id)
+                .jsonPath("$.currentVersion")
+                .doesNotExist();
+        readPracticePage(path + "/" + undecided.getId()).expectStatus().isNotFound();
+        readPracticePage(path + "/9223372036854775808").expectStatus().isBadRequest();
+        readPracticePage(path + "/not-an-id").expectStatus().isBadRequest();
+        for (String endpoint : List.of("/admin", "/" + id + "/admin", "/" + id + "/files")) {
+            readPracticePage(path + endpoint).expectStatus().isForbidden();
+        }
+
+        String ownPath = "/workspaces/" + own.getWorkspaceSlug() + "/practice-pages/" + id;
+        for (String endpoint : List.of("", "/admin", "/files")) {
+            readPracticePage(ownPath + endpoint).expectStatus().isNotFound();
+        }
+    }
+
+    private WebTestClient.ResponseSpec readPracticePage(String path) {
+        return client.get().uri(path).headers(TestAuthUtils.withCurrentUser()).exchange();
     }
 
     @Test

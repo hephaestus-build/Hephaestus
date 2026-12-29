@@ -105,6 +105,43 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountAResultOnceAndKeepTheFullReviewSizeAndLatestAnswerWithItsPractice() {
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        pinAlongside(result, List.of(practice()));
+        var piece = fixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Check the steps.");
+        jdbc.sql("""
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,created_at)
+            VALUES(gen_random_uuid(),:ws,:piece,'DISAGREE',now()-interval '1 second'),
+                  (gen_random_uuid(),:ws,:piece,'NOT_APPLICABLE',now())
+            """)
+                .param("ws", result.getWorkspaceId())
+                .param("piece", piece.getId())
+                .update();
+
+        String path = "$.practices[?(@.practiceId == '" + result.getPracticeId() + "')]";
+        get("/practices/reviews/by-practice?allTime=true")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(path + ".weeks[0].notMet")
+                .isEqualTo(1)
+                .jsonPath(path + ".weeks[0].met")
+                .isEqualTo(0)
+                .jsonPath(path + ".runs[0].practices")
+                .isEqualTo(2)
+                .jsonPath(path + ".runs[0].total")
+                .isEqualTo(1)
+                .jsonPath(path + ".runs[0].costUsd")
+                .doesNotExist()
+                .jsonPath(path + ".answered")
+                .isEqualTo(1)
+                .jsonPath(path + ".disagree")
+                .isEqualTo(0)
+                .jsonPath(path + ".doesNotFit")
+                .isEqualTo(1);
+    }
+
+    @Test
     void shouldReadAPageOfReviewsAndTheirWorksTraceInAFixedNumberOfStatementsWhateverTheirPracticesAndRuns() {
         // The scan scenario's practice also scans files, so the page can hold a scan beside the reviews of the work.
         var scanned = scans.scenario();

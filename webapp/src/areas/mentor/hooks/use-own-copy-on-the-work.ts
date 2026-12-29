@@ -17,13 +17,17 @@ import { problemStatusOf } from "@/lib/problem-detail";
 export function useOwnCopyOnTheWork(
 	workspaceSlug: string,
 	feedbackId: string,
+	practiceId?: string,
 ): CopyOnTheWorkProps["state"] | undefined {
 	const queryClient = useQueryClient();
 	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
 
 	// A closed card says the page read's summary. Read the page again when a card read shows that the
 	// copy has moved on, so the two never disagree.
-	const pageKey = getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }).queryKey;
+	const pageKey = getOwnPracticePageFeedbackOptions({
+		path: { workspaceSlug },
+		query: practiceId === undefined ? undefined : { practiceId },
+	}).queryKey;
 	const reconcilePage = (read: FeedbackCard | undefined) => {
 		const summary = queryClient
 			.getQueryData(pageKey)

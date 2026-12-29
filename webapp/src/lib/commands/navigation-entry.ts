@@ -24,6 +24,8 @@ export interface NavigationEntry {
 	id: PageId;
 	link: LinkOptions;
 	pages: readonly NavigationPage[];
+	/** Retired addresses that redirect within this entry. */
+	aliases?: readonly LinkOptions[];
 }
 
 /** Asks the router whether the current address is the link's, or below it when `fuzzy`. */
@@ -36,9 +38,13 @@ export function currentEntry(
 ): NavigationEntry | undefined {
 	let found: { entry: NavigationEntry; length: number } | undefined;
 	for (const entry of entries) {
-		for (const { link } of entry.pages) {
+		const links = [
+			...entry.pages.map(({ link }) => ({ link, fuzzy: true })),
+			...(entry.aliases ?? []).map((link) => ({ link, fuzzy: false })),
+		];
+		for (const { link, fuzzy } of links) {
 			const length = link.to?.length ?? 0;
-			if (length > (found?.length ?? 0) && matches(link, true)) {
+			if (length > (found?.length ?? 0) && matches(link, fuzzy)) {
 				found = { entry, length };
 			}
 		}

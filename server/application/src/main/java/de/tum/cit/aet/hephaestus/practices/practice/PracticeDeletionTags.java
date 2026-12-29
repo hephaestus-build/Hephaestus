@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
-import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -19,13 +17,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * A practice tag covers the practice and all its versions. A draft tag also covers each trial and its state.
- * A group tag covers the group, its members and the feedback settings they inherit.
+ * A group tag covers the group and its practices.
  */
 @Component
 @RequiredArgsConstructor
 public class PracticeDeletionTags {
     private final PracticeRepository practices;
-    private final WorkspaceReviewDefaultsProvider defaults;
     private final ObjectProvider<PracticeTrials> trials;
 
     Map<Long, String> histories(long workspaceId, Collection<Long> ids, Set<Long> draftIds) {
@@ -79,11 +76,7 @@ public class PracticeDeletionTags {
                 .collect(Collectors.groupingBy(PracticeRepository.Member::groupId));
     }
 
-    String group(
-            PracticeGroup group,
-            @Nullable FeedbackMode mode,
-            boolean workCopy,
-            Map<Long, List<PracticeRepository.Member>> members) {
+    String group(PracticeGroup group, Map<Long, List<PracticeRepository.Member>> members) {
         var digest = new CanonicalDigest()
                 .add("group")
                 .add(group.getId().toString())
@@ -92,26 +85,14 @@ public class PracticeDeletionTags {
                 .addNullable(group.getIcon())
                 .addNullable(group.getColor())
                 .addInt(group.getPosition())
-                .addInt(group.isShownToPeople() ? 1 : 0)
-                .add(String.valueOf(group.getFeedbackMode()))
-                .addInt(group.isWorkCopyEnabled() ? 1 : 0)
-                .add(String.valueOf(mode))
-                .addInt(workCopy ? 1 : 0);
+                .addInt(group.isShownToPeople() ? 1 : 0);
         for (var member : members.getOrDefault(group.getId(), List.of())) {
-            digest.add(Long.toString(member.id()))
-                    .add(String.valueOf(member.mode()))
-                    .addInt(member.workCopy() ? 1 : 0);
+            digest.add(Long.toString(member.id()));
         }
         return digest.hex();
     }
 
     void checkGroup(long workspaceId, PracticeGroup group, @Nullable EntityTagPrecondition expected) {
-        EntityTagPrecondition.requireExact(
-                expected,
-                group(
-                        group,
-                        defaults.rawDefaultFeedbackMode(workspaceId),
-                        defaults.forWorkspace(workspaceId).workCopyEnabled(),
-                        members(workspaceId, List.of(group.getId()))));
+        EntityTagPrecondition.requireExact(expected, group(group, members(workspaceId, List.of(group.getId()))));
     }
 }

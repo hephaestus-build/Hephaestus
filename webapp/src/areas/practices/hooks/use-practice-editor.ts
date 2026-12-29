@@ -45,7 +45,7 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 		scope,
 		onError: (error) => {
 			if (problemStatusOf(error) !== 409) {
-				toast.error("We could not save the practice", { description: problemDetailOf(error) });
+				toast.error("Couldn’t save the practice", { description: problemDetailOf(error) });
 			}
 		},
 	});
@@ -55,7 +55,7 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 		onError: (error) =>
 			problemStatusOf(error) === 409
 				? toast.error("A practice with this identifier already exists in this workspace")
-				: toast.error("We could not create the practice", { description: problemDetailOf(error) }),
+				: toast.error("Couldn’t create the practice", { description: problemDetailOf(error) }),
 	});
 
 	const store = async (practice: Practice) => {

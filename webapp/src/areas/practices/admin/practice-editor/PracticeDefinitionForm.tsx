@@ -87,6 +87,7 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 };
 
 interface PracticeDefinitionFormBaseProps {
+	lockGroup?: boolean;
 	groups: readonly PracticeDefinitionGroupOption[];
 	pending: boolean;
 	disabled?: boolean;
@@ -250,8 +251,8 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 					    this form. Prose still gets a reading width of its own. */}
 						<div className="space-y-10">
 							<p className="max-w-2xl text-sm text-muted-foreground">
-								Define one way of working that someone can observe. Write it so that developers,
-								mentors and automated reviewers read it the same way.
+								Describe one observable practice. Use criteria that developers, mentors and
+								automated reviewers can apply consistently.
 							</p>
 
 							<section className="space-y-4">
@@ -275,28 +276,30 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										error={fieldError(FIELD_IDS.name)}
 									/>
 
-									<Field>
-										<FieldLabel id="practice-group-label">Practice group</FieldLabel>
-										<Select
-											items={groupItems}
-											value={draft.groupSlug}
-											onValueChange={(value) => update({ groupSlug: value ?? undefined })}
-										>
-											<SelectTrigger id="practice-group">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent aria-labelledby="practice-group-label" />
-										</Select>
-										<FieldDescription>
-											Optional. A group collects related practices.
-										</FieldDescription>
-									</Field>
+									{props.lockGroup !== true && (
+										<Field>
+											<FieldLabel id="practice-group-label">Practice group</FieldLabel>
+											<Select
+												items={groupItems}
+												value={draft.groupSlug}
+												onValueChange={(value) => update({ groupSlug: value ?? undefined })}
+											>
+												<SelectTrigger id="practice-group">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent aria-labelledby="practice-group-label" />
+											</Select>
+											<FieldDescription>
+												Optional. A group collects related practices.
+											</FieldDescription>
+										</Field>
+									)}
 
 									{mode === "create" ? (
 										<FieldSet>
 											<FieldLegend variant="label">Reviews</FieldLegend>
 											<FieldDescription>
-												The kind of work cannot change after the practice exists.
+												The kind of work can’t change after the practice exists.
 											</FieldDescription>
 											<RadioGroup
 												value={draft.kind}
@@ -327,9 +330,11 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									) : (
 										<div className="space-y-1 text-sm">
 											<p className="font-medium">Reviews</p>
-											<p>{itemType?.label ?? "A kind of work this instance no longer offers."}</p>
+											<p>
+												{itemType?.label ?? "This instance no longer supports this type of work."}
+											</p>
 											<p className="text-muted-foreground">
-												You cannot change this after the practice exists.
+												You can’t change this after the practice exists.
 											</p>
 										</div>
 									)}
@@ -342,13 +347,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								<div>
 									<h2 className="text-lg font-semibold">Review guidance</h2>
 									<p className="text-sm text-muted-foreground">
-										Explain the practice in plain language before you choose how it is reviewed.
+										Describe the practice before choosing how to review it.
 									</p>
 								</div>
 								<Field invalid={hasText(fieldError(FIELD_IDS.criteria))}>
 									<FieldLabel>What to look for *</FieldLabel>
 									<FieldDescription>
-										Describe what shows this practice and when a reviewer should stay silent. Do not
+										Describe what shows this practice and when a reviewer should stay silent. Don’t
 										ask the reviewer to infer intent or facts outside the selected work. For
 										example: “Look for a description that explains the behavior change and why. Stay
 										silent for automated dependency updates.” Markdown is supported.
@@ -360,7 +365,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										}
 										value={draft.criteria}
 										onChange={(event) => update({ criteria: event.target.value })}
-										placeholder="Describe the standard, what doing it well or poorly looks like, and where it does not apply…"
+										placeholder="Describe the criteria, give good and poor examples, and explain when the practice doesn’t apply."
 										className="min-h-56"
 										required
 										maxLength={50_000}
@@ -428,9 +433,8 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										When this practice is reviewed
 									</h2>
 									<p className="text-sm text-muted-foreground">
-										A practice is reviewed on the events you choose, and only when it applies. If a
-										way of working needs a different judgment at a different event, make it a second
-										practice.
+										Reviews run only for the events you select and when the practice applies. Create
+										a separate practice if another event needs different criteria.
 									</p>
 								</div>
 
@@ -450,7 +454,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								) : (
 									<p className="text-sm text-muted-foreground">
 										This practice reviews a kind of work this instance no longer offers, so its
-										review settings cannot be changed here.
+										review settings can’t be changed here.
 									</p>
 								)}
 
@@ -482,7 +486,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											update({ appliesWhen: { ...draft.appliesWhen, otherwise } })
 										}
 										placeholder="e.g. the change touches no Swift source file"
-										description="Explain to developers and admins why the practice does not apply when no condition matches."
+										description="Explain to developers and admins why the practice doesn’t apply when no condition matches."
 										error={fieldError(FIELD_IDS.otherwise)}
 									/>
 								)}
@@ -523,7 +527,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									<FieldContent>
 										<FieldLabel>Line notes</FieldLabel>
 										<FieldDescription>
-											Show this practice’s feedback beside the lines it is about. Off keeps it in
+											Show feedback next to the relevant lines. Turn this off to keep feedback in
 											the summary.
 										</FieldDescription>
 									</FieldContent>
@@ -749,7 +753,7 @@ function PracticeIdentifierField({
 				)}
 			</div>
 			<FieldDescription>
-				Generated from the name for URLs and integrations. It cannot be changed later.
+				Generated from the name for URLs and integrations. It can’t be changed later.
 			</FieldDescription>
 			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>

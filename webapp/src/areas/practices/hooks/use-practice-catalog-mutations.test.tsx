@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import {
 	deletePracticeGroupMutation,
@@ -9,7 +10,7 @@ import {
 	getPracticeQueryKey,
 	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
+	listAdminPracticePagesQueryKey,
 	movePracticeMutation,
 	previewGroupAdoptionQueryKey,
 	setPracticeStateMutation,
@@ -35,8 +36,14 @@ vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
 });
 
 const WORKSPACE = "acme";
-const queryKey = listPracticesQueryKey({ path: { workspaceSlug: WORKSPACE } });
-const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug: WORKSPACE } });
+const queryKey = listAdminPracticePagesQueryKey({
+	path: { workspaceSlug: WORKSPACE },
+	...inlinePasskey,
+});
+const groupsQueryKey = listPracticeGroupsQueryKey({
+	path: { workspaceSlug: WORKSPACE },
+	...inlinePasskey,
+});
 const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({
 	path: { workspaceSlug: WORKSPACE },
 });
@@ -269,7 +276,7 @@ describe("usePracticeCatalogMutations", () => {
 					"This practice has recorded review history and cannot be deleted. Use Stop instead.",
 			},
 			shown: [
-				"We could not delete the practice",
+				"Couldn’t delete the practice",
 				{
 					description:
 						"This practice has recorded review history and cannot be deleted. Use Stop instead.",
@@ -283,14 +290,14 @@ describe("usePracticeCatalogMutations", () => {
 				detail: "Another request is changing this data. Reload and try again.",
 			},
 			shown: [
-				"We could not delete the practice",
+				"Couldn’t delete the practice",
 				{ description: "Another request is changing this data. Reload and try again." },
 			],
 		},
 		{
 			name: "asks for another try when the delete fails for another reason",
 			refusal: { status: 500, detail: "The server had a problem." },
-			shown: ["We could not delete the practice. Try again."],
+			shown: ["Couldn’t delete the practice. Try again."],
 		},
 	])("$name", async ({ refusal, shown }) => {
 		const error = vi.spyOn(toast, "error").mockReturnValue("toast");
@@ -352,7 +359,7 @@ describe("usePracticeCatalogMutations", () => {
 		{
 			state: "ACTIVE",
 			name: "says why a resume was refused",
-			shown: [["We could not resume the practice", { description: "Reload and try again." }]],
+			shown: [["Couldn’t resume the practice", { description: "Reload and try again." }]],
 		},
 	] as const)("$name", async ({ state, shown }) => {
 		const error = vi.spyOn(toast, "error").mockReturnValue("toast");

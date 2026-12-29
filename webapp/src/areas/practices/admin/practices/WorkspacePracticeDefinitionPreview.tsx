@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type {
 	PracticeDefinition,
 	PracticeDefinitionOptions,
@@ -42,6 +43,7 @@ export interface WorkspacePracticeDefinitionPreviewProps {
 	definition: PracticeDefinition;
 	options: PracticeDefinitionOptions;
 	version?: number;
+	afterIntro?: ReactNode;
 	/** A catalog preview sends null for Standard. Other callers can omit the workflow. */
 	workflowPackage?: WorkflowPackage | null;
 	/**
@@ -70,6 +72,7 @@ export function WorkspacePracticeDefinitionPreview({
 	definition,
 	options,
 	version,
+	afterIntro,
 	workflowPackage,
 	headingLevel,
 }: WorkspacePracticeDefinitionPreviewProps) {
@@ -103,6 +106,7 @@ export function WorkspacePracticeDefinitionPreview({
 				}}
 			/>
 
+			{afterIntro}
 			{guidance.guide !== null && (
 				// One above the guide's own headings, as the outline may not skip a level.
 				<Section size="label" title="Guide" level={headingLevel ?? 3}>
@@ -114,12 +118,12 @@ export function WorkspacePracticeDefinitionPreview({
 
 			{(unofferedEvents.length > 0 || unofferedAbout) && (
 				<Alert variant="warning">
-					<AlertTitle>Hephaestus does not run this practice</AlertTitle>
+					<AlertTitle>Hephaestus doesn’t run this practice</AlertTitle>
 					<AlertDescription>
 						{unofferedEvents.length > 0 &&
-							`It reviews on ${unofferedEvents.map(anyEventLabel).join(", ")}, which this kind of work does not offer. `}
+							`It reviews on ${unofferedEvents.map(anyEventLabel).join(", ")}, which this kind of work doesn’t offer. `}
 						{unofferedAbout &&
-							`It is about the ${aboutLabel(definition.about).toLowerCase()}, a role this kind of work does not have. `}
+							`It’s about the ${aboutLabel(definition.about).toLowerCase()}, a role this kind of work doesn’t have. `}
 						Change its review settings to ones that this kind of work offers.
 					</AlertDescription>
 				</Alert>
@@ -160,7 +164,7 @@ export function WorkspacePracticeDefinitionPreview({
 						{scanSupported || scan !== null || kind === ITEM_KIND.repository ? (
 							<Lines lines={scanLines(scan, kind)} />
 						) : (
-							"Repository reviews do not cover this kind of work"
+							"Repository reviews don’t cover this kind of work"
 						)}
 					</DescriptionListRow>
 					{version !== undefined && (
@@ -171,7 +175,7 @@ export function WorkspacePracticeDefinitionPreview({
 
 			<Accordion aria-label="Practice review details">
 				<AccordionItem value="review-rule">
-					<AccordionTrigger headingLevel={headingLevel}>How it decides</AccordionTrigger>
+					<AccordionTrigger headingLevel={headingLevel}>Review criteria</AccordionTrigger>
 					<AccordionContent>
 						{/* The editor promises "Markdown is supported", and this is the one definition field
 						    that uses it. `max-w-2xl` because the drawer reaches 62rem. */}

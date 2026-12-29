@@ -1141,20 +1141,25 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				} satisfies ReviewFileCoverage),
 			),
 		),
-		http.get(`${list}/:reviewId/steps`, ({ params }) =>
-			answerReview(params.reviewId, (review) =>
+		http.get(`${list}/:reviewId/steps`, ({ params }) => {
+			if (!summariesById.has(String(params.reviewId))) {
+				return;
+			}
+			return answerReview(params.reviewId, (review) =>
 				HttpResponse.json({
 					reviewId: review.id,
 					contentState: review.contentState,
 					steps: [],
 				} satisfies ReviewSteps),
-			),
-		),
+			);
+		}),
 		http.get(`${list}/:reviewId/trace`, ({ params }) =>
 			answerReview(params.reviewId, (review) => HttpResponse.json(reviewTrace(review))),
 		),
 		http.get(`${list}/:reviewId`, ({ params }) =>
-			answerReview(params.reviewId, (review) => HttpResponse.json(reviewDetail(review))),
+			params.reviewId === "by-practice"
+				? undefined
+				: answerReview(params.reviewId, (review) => HttpResponse.json(reviewDetail(review))),
 		),
 	];
 }

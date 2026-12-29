@@ -74,27 +74,27 @@ async function closeTip() {
 
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByText(/21 developers with a standing/u)).toBeVisible();
+		await expect(canvas.getByText(/21 people with a standing/u)).toBeVisible();
 		// A standing is an AI reading of the work, never a grade: the page says so before any count,
 		// and its (i) says why.
-		await expect(canvas.getByText(/Not a grade\.$/u)).toBeVisible();
-		const about = within(await openTip(canvas, "About this page"));
+		await expect(canvas.getByText(/These aren’t grades\.$/u)).toBeVisible();
+		const about = within(await openTip(canvas, "About this comparison"));
 		await expect(about.getByText(/can be wrong/u)).toBeVisible();
 		await closeTip();
-		// The legend's (i) says each developer counts once.
+		// The legend's (i) says each person counts once.
 		const bars = within(await openTip(canvas, "About the bars"));
 		await expect(bars.getByText(/each once\./u)).toBeVisible();
 		await closeTip();
 		const table = groupsTable(canvas);
 		await expect(
 			table.getByRole("img", {
-				name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
+				name: "28 people in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 			}),
 		).toBeVisible();
-		// A part of one or two developers shows as it is.
+		// A part of one or two people shows as it is.
 		await expect(
 			table.getByRole("img", {
-				name: "28 developers in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
+				name: "28 people in this workspace: 2 Needs attention, 1 Mixed feedback, 4 Going well, 21 none yet. You are in the part with no standing yet.",
 			}),
 		).toBeVisible();
 		// Only the tiles read the window: the toggle sits in their section, and the bars name none.
@@ -132,7 +132,7 @@ export const GroupOpen = meta.story({
 	},
 });
 
-/** The reader is the only developer: the bar and the count are theirs, and no tile has a typical range. */
+/** The reader is the only person: the bar and the count are theirs, and no tile has a typical range. */
 export const OneDeveloper = meta.story({
 	args: {
 		state: { status: "ready", overview: ONE_DEVELOPER_WORKSPACE },
@@ -140,9 +140,9 @@ export const OneDeveloper = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			groupsTable(canvas).getByRole("img", { name: /^1 developer in this workspace:/u }),
+			groupsTable(canvas).getByRole("img", { name: /^1 person in this workspace:/u }),
 		).toBeVisible();
-		await expect(canvas.getByText(/1 developer with a standing/u)).toBeVisible();
+		await expect(canvas.getByText(/1 person with a standing/u)).toBeVisible();
 		await expect(canvas.queryByText(/Typical range:/u)).toBeNull();
 	},
 });
@@ -154,7 +154,7 @@ export const ReaderNotCounted = meta.story({
 		const table = groupsTable(canvas);
 		await expect(
 			table.getByRole("img", {
-				name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet.",
+				name: "28 people in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet.",
 			}),
 		).toBeVisible();
 		await expect(table.queryByText("You")).toBeNull();
@@ -194,11 +194,11 @@ export const NobodyYet = meta.story({
 		tiles: { status: "ready", tiles: NOBODY_TILES },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/0 developers with a standing/u)).toBeVisible();
+		await expect(canvas.getByText(/0 people with a standing/u)).toBeVisible();
 		// Every tile, open feedback too: the server sends no range, and the tile does not say why.
 		await expect(canvas.getAllByText(NO_TYPICAL_RANGE)).toHaveLength(4);
 		// Once for the whole table, not once per group.
-		await expect(canvas.getAllByText("No developer has a standing yet.")).toHaveLength(1);
+		await expect(canvas.getAllByText("Nobody has a standing yet.")).toHaveLength(1);
 	},
 });
 
@@ -373,5 +373,15 @@ export const FocusFooter = meta.story({
 		await expect(button).toBeVisible();
 		await userEvent.click(button);
 		await expect(onSwitchToProfile).toHaveBeenCalledOnce();
+	},
+});
+
+export const FiguresInTheList = meta.story({
+	args: { embedded: true },
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/reviewed · .* going well/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Your figures" }));
+		await expect(canvas.getByRole("combobox", { name: "Time range" })).toBeVisible();
 	},
 });

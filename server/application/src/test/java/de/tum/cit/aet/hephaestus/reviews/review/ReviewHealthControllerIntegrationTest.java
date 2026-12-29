@@ -58,10 +58,11 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportFeedbackOffWhenThePracticeItsGroupOrTheWorkspaceTurnsEveryPracticeOff() {
+    void shouldReportFeedbackOffWhenThePracticeOrTheWorkspaceTurnsEveryPracticeOff() {
         var local = data.scenario();
         setRole(local, Membership.WorkspaceRole.ADMIN);
         var practice = practices.findById(local.practice().getId()).orElseThrow();
+        practice.setSendingDecided(true);
         practice.setFeedbackMode(FeedbackMode.OFF);
         practice = practices.saveAndFlush(practice);
         expectFeedbackOff(local, true);
@@ -70,19 +71,10 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         group.setWorkspaceId(local.workspace().getId());
         group.setSlug("health-off");
         group.setName("Health off");
-        group.setFeedbackMode(FeedbackMode.OFF);
-        group = groups.saveAndFlush(group);
+        var savedGroup = groups.saveAndFlush(group);
         practice.setFeedbackMode(null);
-        practice.setGroup(group);
+        practice.setGroup(savedGroup);
         practices.saveAndFlush(practice);
-        expectFeedbackOff(local, true);
-
-        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        group = groups.saveAndFlush(group);
-        expectFeedbackOff(local, false);
-
-        group.setFeedbackMode(null);
-        groups.saveAndFlush(group);
         expectFeedbackOff(local, false);
         PracticeSettingsFixtures.defaultMode(local.workspace().getId(), FeedbackMode.OFF.name());
         expectFeedbackOff(local, true);

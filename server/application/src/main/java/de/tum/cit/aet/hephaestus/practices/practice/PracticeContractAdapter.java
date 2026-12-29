@@ -131,7 +131,11 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
                 practice.getState().name(),
                 practice.getKind().value(),
                 practice.isStopped(),
-                chosen == null ? PracticeFeedbackMode.FOLLOWS_WORKSPACE : PracticeFeedbackMode.valueOf(chosen.name()),
+                !practice.isSendingDecided()
+                        ? PracticeFeedbackMode.NOT_DECIDED
+                        : chosen == null
+                                ? PracticeFeedbackMode.FOLLOWS_WORKSPACE
+                                : PracticeFeedbackMode.valueOf(chosen.name()),
                 practice.getStoppedAt(),
                 facts(practice, current, current.getMeaningKey()));
     }

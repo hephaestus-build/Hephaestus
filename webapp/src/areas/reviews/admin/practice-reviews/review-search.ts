@@ -47,6 +47,7 @@ export const ACTIVE_REVIEW_POLL_MS = 3000;
 
 export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewOverview",
+	"getPracticeActivity",
 	"getReviewTabCounts",
 	"listReviews",
 	"getReview",

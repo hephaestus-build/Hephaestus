@@ -39,8 +39,8 @@ describe("practice feedback mode messages", () => {
 			await result.current.setManyPracticeFeedbackModes(["one", "two", "three"], "OFF");
 		});
 
-		await screen.findByText("We could not change 3 practices. Try again.");
-		expect(screen.queryByText("We could not change the practice")).toBeNull();
+		await screen.findByText("Couldn’t change 3 practices. Try again.");
+		expect(screen.queryByText("Couldn’t change the practice")).toBeNull();
 		expect(
 			within(screen.getByRole("region", { name: "Notifications" })).getAllByRole("listitem"),
 		).toHaveLength(1);
@@ -57,7 +57,7 @@ describe("practice feedback mode messages", () => {
 			});
 		});
 
-		await screen.findByText("We could not change the practice");
+		await screen.findByText("Couldn’t change the practice");
 	});
 
 	it("reports a single change that fails while a bulk change is still running", async () => {
@@ -84,12 +84,12 @@ describe("practice feedback mode messages", () => {
 				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
-		await screen.findByText("We could not change the practice");
+		await screen.findByText("Couldn’t change the practice");
 
 		bulkAnswer.resolve(undefined);
 		await act(async () => {
 			await bulk;
 		});
-		await screen.findByText("We could not change 1 practice. Try again.");
+		await screen.findByText("Couldn’t change 1 practice. Try again.");
 	});
 });

@@ -1,12 +1,12 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { getRouteApi, Link, Navigate, useLocation } from "@tanstack/react-router";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import type { FeedbackTab, PracticeTab } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
+import { OwnFeedbackCopy } from "@/areas/mentor/feedback/OwnFeedbackCopy";
 import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
@@ -15,7 +15,6 @@ import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
 } from "@/areas/mentor/feedback/PracticeProfilePage";
-import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
@@ -99,6 +98,8 @@ import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
+import { useMemberPracticeList } from "./-workspace-practices-reads";
+
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
 /** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
@@ -107,6 +108,9 @@ export function YourPractices() {
 	const { isAdmin } = useWorkspaceAccess();
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
+	const navigate = Route.useNavigate();
+	const href = useLocation({ select: (location) => location.href });
+	const practicePages = useMemberPracticeList(workspaceSlug);
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	const stackControls = useDetailStack({
@@ -234,21 +238,54 @@ export function YourPractices() {
 			levelSearch,
 		);
 	};
-	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
-		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
-	// A card's piece of work opens the observation that recorded it, as a review row's "Open
-	// observation" does. The own result read checks it again when it opens.
-	const openObservation = (practiceSlug: string, work: WorkObservation) =>
-		pushPractice(practiceSlug, {
-			practiceTab: "results",
-			...observationLinkSearch({ id: work.observationId, item: work.ref }),
+	const openPractice = async (
+		practiceSlug: string,
+		practiceTab?: PracticeTab,
+		resultId?: string,
+	) => {
+		const practice = practicePages.data?.find(({ slug }) => slug === practiceSlug);
+		if (practice === undefined) {
+			pushPractice(
+				practiceSlug,
+				practiceTab === undefined ? undefined : { practiceTab, observation: resultId },
+			);
+			return;
+		}
+		const guide = practiceTab === "guide";
+		await navigate({
+			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
+			params: {
+				workspaceSlug,
+				practiceId: practice.id,
+				practiceTab: guide ? undefined : "feedback",
+			},
+			search: {
+				returnTo: href,
+				feedbackView: practiceTab === "results" ? "observations" : "feedback",
+				historyResult: resultId,
+			},
 		});
+	};
+	const openObservation = (practiceSlug: string, work: WorkObservation) => {
+		if (openPracticeSlug === practiceSlug) {
+			setView({
+				practiceTab: "results",
+				observation: work.observationId,
+				observationQuery: undefined,
+				observationWork: undefined,
+				observationOutcome: undefined,
+				observationSince: undefined,
+			});
+			return;
+		}
+		void openPractice(practiceSlug, "results", work.observationId);
+	};
 
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
 	// feedback. The read says so too: any card that is not theirs answers 404. A card draws
 	// this only once the reader opens it, so the page reads no card before that.
 	const renderCopy = (feedbackId: string, copyOnly = false) => (
-		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
+		<OwnFeedbackCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} copyOnly={copyOnly} />
 	);
 
 	const firstRun =
@@ -272,6 +309,24 @@ export function YourPractices() {
 			? reviews.list.reviews.find((entry) => entry.review.id === openReviewId)
 			: undefined;
 
+	const allGroups = (
+		<AllPracticeGroupsTable
+			unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}
+			groups={sortPracticeGroups(groups, groupStandings, search.dir)}
+			standings={groupStandings}
+			practicesByGroup={practicesByGroup}
+			sentences={composed.groupSentences}
+			sort={search.dir}
+			onSortChange={(dir) => setView({ dir })}
+			onOpenGroup={openGroup}
+			openGroupSlug={openLevelId(detailStack, "practice-group")}
+			onOpenPractice={(slug) => {
+				void openPractice(slug);
+			}}
+			state={page}
+			emptyGroups={emptyGroups}
+		/>
+	);
 	const pageProps = {
 		header: (
 			<PracticeProfilePageHeader
@@ -287,13 +342,16 @@ export function YourPractices() {
 			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
 		),
 		groups,
+		practiceGroups: page.status === "ready" ? allGroups : undefined,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
 		removalProps: feedback.removalProps,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
 		onOpenGroup: openGroup,
-		onOpenPractice: openPractice,
+		onOpenPractice: (slug, tab) => {
+			void openPractice(slug, tab);
+		},
 		onOpenObservation: openObservation,
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
@@ -349,22 +407,7 @@ export function YourPractices() {
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
-				allPracticeGroups={
-					<AllPracticeGroupsTable
-						unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}
-						groups={sortPracticeGroups(groups, groupStandings, search.dir)}
-						standings={groupStandings}
-						practicesByGroup={practicesByGroup}
-						sentences={composed.groupSentences}
-						sort={search.dir}
-						onSortChange={(dir) => setView({ dir })}
-						onOpenGroup={openGroup}
-						openGroupSlug={openLevelId(detailStack, "practice-group")}
-						onOpenPractice={(slug) => openPractice(slug)}
-						state={page}
-						emptyGroups={emptyGroups}
-					/>
-				}
+				allPracticeGroups={allGroups}
 				groupLevel={(level) => <PracticeGroupDetailLevel {...level} />}
 				onClose={stackControls.close}
 				groups={groups}
@@ -439,7 +482,9 @@ export function YourPractices() {
 							</InlineLink>
 						)}
 						groupOf={groupOf}
-						onOpenPractice={openPractice}
+						onOpenPractice={(slug) => {
+							void openPractice(slug);
+						}}
 						positionOnWork={openListed?.positionOnWork}
 						totalOnWork={openListed?.totalOnWork}
 						// The observation open over this review, from the address: after a reload the row
@@ -490,27 +535,6 @@ function practiceLevelParts({
 		) : undefined,
 		guidanceOnly: <PracticeGuidanceOnly words={words} guidance={guidance} />,
 	};
-}
-
-/**
- * One open card's copy on the work, which its own read feeds. A card that shows only
- * its copy says nothing of the page keeping its feedback.
- */
-function OwnCopy({
-	workspaceSlug,
-	feedbackId,
-	copyOnly,
-}: {
-	workspaceSlug: string;
-	feedbackId: string;
-	copyOnly: boolean;
-}) {
-	const state = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return state === undefined ? (
-		<NoCopyOnTheWork />
-	) : (
-		<CopyOnTheWork state={state} copyOnly={copyOnly} />
-	);
 }
 
 /**

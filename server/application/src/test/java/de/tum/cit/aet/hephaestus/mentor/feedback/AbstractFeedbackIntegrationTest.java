@@ -255,8 +255,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update(
                     "INSERT INTO"
-                            + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
-                            + " VALUES (?, ?, ?, 'scm.pull_request', ?, 'AUTOMATIC')",
+                            + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode,sending_decided)"
+                            + " VALUES (?, ?, ?, 'scm.pull_request', ?, 'AUTOMATIC', true)",
                     practiceId,
                     workspace.getId(),
                     "test-" + practiceId,

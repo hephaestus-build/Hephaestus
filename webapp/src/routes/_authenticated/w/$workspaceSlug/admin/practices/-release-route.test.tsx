@@ -69,15 +69,11 @@ beforeEach(() => {
 	);
 });
 
-it("names Catalog updates the same from Practice setup, on its page, and on the way back", async () => {
-	renderRouteAt("/w/acme/admin/practices");
-	const open = await screen.findByRole("link", { name: "Catalog updates (1)" }, ROUTE_RENDER_WAIT);
-	expect(open.getAttribute("href")).toBe("/w/acme/admin/practices/releases");
-
-	fireEvent.click(open);
+it("links back from Catalog updates to workspace practices", async () => {
+	renderRouteAt("/w/acme/admin/practices/releases");
 	await screen.findByRole("heading", { name: "Catalog updates", level: 1 }, ROUTE_RENDER_WAIT);
-	const back = screen.getByRole("link", { name: "Back to practice setup" });
-	expect(back.getAttribute("href")).toBe("/w/acme/admin/practices");
+	const back = screen.getByRole("link", { name: "Back to workspace practices" });
+	expect(back.getAttribute("href")).toBe("/w/acme/practices?view=workspace");
 });
 
 it("accepts a workspace update with explicit field choice and the reviewed version", async () => {
@@ -114,20 +110,20 @@ it("accepts a workspace update with explicit field choice and the reviewed versi
 		{ name: "Use a version for Review criteria" },
 		ROUTE_RENDER_WAIT,
 	);
-	screen.getByText("Accepting removes the workflow package from this practice");
+	screen.getByText("The proposed version removes the workflow package");
 	screen.getByText("workflow.ts");
-	expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+	expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 		"disabled",
 		true,
 	);
 	fireEvent.click(within(choices).getByRole("radio", { name: "Proposed" }));
 	await waitFor(() =>
-		expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+		expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 			"disabled",
 			false,
 		),
 	);
-	fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
+	fireEvent.click(screen.getByRole("button", { name: "Use selected changes" }));
 
 	await waitFor(() => expect(receivedTag).toBe('"merged-preview"'));
 	expect(receivedBody).toStrictEqual({
@@ -146,8 +142,8 @@ const decisions = [
 	{
 		decision: "accept",
 		replacement: { practiceSlug: "small-commits" },
-		action: "Accept selected fields",
-		progress: "Accepting selected fields…",
+		action: "Use selected changes",
+		progress: "Saving…",
 		other: "Decline this update",
 		success: "Practice update accepted",
 	},
@@ -156,7 +152,7 @@ const decisions = [
 		replacement: { etag: "newer-offer" },
 		action: "Decline this update",
 		progress: "Declining update…",
-		other: "Accept selected fields",
+		other: "Use selected changes",
 		success: "Practice update declined",
 	},
 ];
@@ -198,7 +194,7 @@ it.each(decisions)(
 		);
 		fireEvent.click(within(choices).getByRole("radio", { name: "Proposed" }));
 		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+			expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 				"disabled",
 				false,
 			),
@@ -288,7 +284,7 @@ it.each(decisions)(
 		);
 		fireEvent.click(within(choices).getByRole("radio", { name: "Proposed" }));
 		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+			expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 				"disabled",
 				false,
 			),
@@ -298,10 +294,10 @@ it.each(decisions)(
 				name: action,
 			}),
 		);
-		await screen.findByText("We could not load catalog updates", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load catalog updates", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText(success);
-		expect(screen.queryByText("We could not accept the update")).toBeNull();
-		expect(screen.queryByText("We could not decline the update")).toBeNull();
+		expect(screen.queryByText("Couldn’t accept the update")).toBeNull();
+		expect(screen.queryByText("Couldn’t decline the update")).toBeNull();
 	},
 );
 
@@ -333,17 +329,17 @@ it("starts with fresh choices when switching between cached workspaces", async (
 	);
 	fireEvent.click(screen.getByRole("radio", { name: "Proposed" }));
 	await waitFor(() =>
-		expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+		expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 			"disabled",
 			false,
 		),
 	);
-	expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+	expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 		"disabled",
 		false,
 	);
 	await change("other");
-	expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+	expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 		"disabled",
 		true,
 	);
@@ -386,7 +382,7 @@ it("declines the original offer and reopens it without changing the practice", a
 	const choices = screen.getByRole("radiogroup", { name: "Use a version for Review criteria" });
 	fireEvent.click(within(choices).getByRole("radio", { name: "Proposed" }));
 	await waitFor(() =>
-		expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+		expect(screen.getByRole("button", { name: "Use selected changes" })).toHaveProperty(
 			"disabled",
 			false,
 		),
@@ -428,7 +424,7 @@ it("requires a reason and explicit confirmation for the selected mix, and keeps 
 	const box = await screen.findByRole("textbox", { name: /Reason for/u });
 	fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
 	fireEvent.change(box, { target: { value: "  No change in meaning.  " } });
-	const accept = screen.getByRole("button", { name: "Accept selected fields" });
+	const accept = screen.getByRole("button", { name: "Use selected changes" });
 	expect(accept).toHaveProperty("disabled", true);
 	fireEvent.click(screen.getByRole("checkbox", { name: "Use this combination without a test" }));
 	fireEvent.click(accept);
@@ -497,7 +493,7 @@ it.each([
 		);
 		fireEvent.click(within(choices).getByRole("radio", { name: "Proposed" }));
 		const retry = await screen.findByRole("button", { name: "Retry" });
-		const accept = screen.getByRole("button", { name: "Accept selected fields" });
+		const accept = screen.getByRole("button", { name: "Use selected changes" });
 		expect(accept).toHaveProperty("disabled", true);
 		fireEvent.click(retry);
 		await waitFor(() => expect(accept).toHaveProperty("disabled", false));

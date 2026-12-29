@@ -38,6 +38,11 @@ export const Optional = meta.story({
 		await userEvent.paste("   The split was the right call.");
 		// Leading blanks never reach the comment.
 		await expect(field).toHaveValue("The split was the right call.");
+		await userEvent.type(field, "{Enter}The test now covers both cases.");
+		await expect(args.onSave).toHaveBeenCalledOnce();
+		await expect(field).toHaveValue(
+			"The split was the right call.\nThe test now covers both cases.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
 		await expect(args.onCancel).toHaveBeenCalledOnce();
 	},
@@ -57,7 +62,7 @@ export const RemoveComment = meta.story({
 	args: {
 		label: "Why do you disagree?",
 		name: "Why you disagree",
-		placeholder: "Note (optional)",
+		placeholder: "Optional note",
 		submitLabel: "Save disagreement",
 		removal: REMOVE_COMMENT_CHOICE,
 	},

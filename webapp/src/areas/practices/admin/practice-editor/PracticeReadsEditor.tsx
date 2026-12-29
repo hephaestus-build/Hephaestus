@@ -162,8 +162,8 @@ export function PracticeReadsEditor({
 				/>
 				<CollapsibleContent className="mt-3 space-y-4">
 					<FieldDescription>
-						Choosing a source does not collect or authorize it. Instance governance and workspace
-						integrations control that separately.
+						Selecting a source doesn’t authorize access or collect data. Instance policies and
+						workspace integrations control access and collection.
 					</FieldDescription>
 					{groupReadSources(readSources).map((group) => (
 						<div key={group.family} className="space-y-1.5">
@@ -306,8 +306,8 @@ function CompleteCapture({
 				<FieldLabel className="text-xs font-normal">Must be captured whole</FieldLabel>
 				<FieldDescription id={descriptionId}>
 					{complete
-						? "A partial capture then withholds the review: an incomplete list cannot tell “it is not there” apart from “we did not fetch it”."
-						: "A partial capture is reviewed too, and Hephaestus says beside the observation what it did not read."}
+						? "An incomplete capture blocks the review. Hephaestus can’t tell whether missing information was absent from the source or lost during capture."
+						: "Hephaestus reviews the available data and lists what it couldn’t read next to the result."}
 				</FieldDescription>
 			</FieldContent>
 		</Field>

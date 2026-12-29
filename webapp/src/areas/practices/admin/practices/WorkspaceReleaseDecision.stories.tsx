@@ -51,7 +51,7 @@ export const Stale = meta.story({
 export const NoTargets = meta.story({
 	args: { decision: withPreview({ status: "ready", proposal: { ...offer, targets: [] } }) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Use selected changes" })).toBeDisabled();
 	},
 });
 export const Mixed = meta.story({
@@ -71,7 +71,10 @@ export const Mixed = meta.story({
 		}),
 	},
 	play: async ({ canvas, userEvent }) => {
-		const accept = canvas.getByRole("button", { name: "Accept selected fields" });
+		await expect(
+			canvas.getByText(/Saving the selected changes replaces your local edits in/u),
+		).toBeVisible();
+		const accept = canvas.getByRole("button", { name: "Use selected changes" });
 		await expect(accept).toBeDisabled();
 		await userEvent.click(canvas.getByRole("radio", { name: "No" }));
 		await userEvent.type(
@@ -92,7 +95,7 @@ export const KeepPackage = meta.story({
 		await expect(canvas.getByText("workflow.ts")).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: /Current/u }));
 		await expect(canvas.queryByText("workflow.ts")).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Use selected changes" })).toBeDisabled();
 	},
 });
 
@@ -111,7 +114,7 @@ export const Blocked = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/cannot check/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Use selected changes" })).toBeDisabled();
 	},
 });
 

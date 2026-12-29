@@ -73,7 +73,7 @@ export const Default = meta.story({
 		// The group's own split beside the title, with the reader marked.
 		await expect(
 			level.getAllByRole("img", {
-				name: "28 developers in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
+				name: "28 people in this workspace: 7 Needs attention, 6 Mixed feedback, 8 Going well, 7 none yet. You are in the Needs attention part.",
 			}),
 		).toHaveLength(1);
 		const table = within(
@@ -84,7 +84,7 @@ export const Default = meta.story({
 		).toHaveLength(5);
 		await expect(
 			table.getByRole("img", {
-				name: "28 developers in this workspace: 9 Needs attention, 5 Mixed feedback, 7 Going well, 7 none yet. You are in the Needs attention part.",
+				name: "28 people in this workspace: 9 Needs attention, 5 Mixed feedback, 7 Going well, 7 none yet. You are in the Needs attention part.",
 			}),
 		).toBeVisible();
 		await userEvent.click(
@@ -118,7 +118,7 @@ export const EarlierReviews = meta.story({
 	},
 });
 
-/** No developer has a standing in any practice yet: the reason shows once, not per row. */
+/** No person has a standing in any practice yet: the reason shows once, not per row. */
 export const NobodyYet = meta.story({
 	args: {
 		state: {
@@ -137,7 +137,7 @@ export const NobodyYet = meta.story({
 	},
 	play: async () => {
 		const level = within(await settledDrawerPanel());
-		await expect(level.getAllByText("No developer has a standing yet.")).toHaveLength(2);
+		await expect(level.getAllByText("Nobody has a standing yet.")).toHaveLength(2);
 	},
 });
 

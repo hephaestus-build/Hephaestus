@@ -3,10 +3,8 @@ import { PencilIcon } from "lucide-react";
 
 import type { ReviewPracticeCounts } from "@/api/types.gen";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
-import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
@@ -23,7 +21,7 @@ import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeResultsSummaryProps {
 	workspaceSlug: string;
-	practiceSlug: string;
+	practiceId: string | undefined;
 	practiceName: string | undefined;
 	rangeLabel: string;
 	counts: PanelState<{ counts?: ReviewPracticeCounts; stale: boolean }>;
@@ -31,7 +29,7 @@ export interface PracticeResultsSummaryProps {
 
 export function PracticeResultsSummary({
 	workspaceSlug,
-	practiceSlug,
+	practiceId,
 	practiceName,
 	rangeLabel,
 	counts: state,
@@ -58,21 +56,23 @@ export function PracticeResultsSummary({
 					{name}
 				</h2>
 				<p className="text-xs text-muted-foreground">{rangeLabel}</p>
-				<p className="text-sm">
-					<InlineLink
-						tone="action"
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices"
-								params={{ workspaceSlug }}
-								search={detailSearch(practiceFormLevel(practiceSlug))}
-							/>
-						}
-					>
-						<PencilIcon aria-hidden className="mr-1 inline size-3.5" />
-						Edit in Practice setup
-					</InlineLink>
-				</p>
+				{practiceId !== undefined && (
+					<p className="text-sm">
+						<InlineLink
+							tone="action"
+							render={
+								<Link
+									to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+									params={{ workspaceSlug, practiceId }}
+									search={{ editGuide: true }}
+								/>
+							}
+						>
+							<PencilIcon aria-hidden className="mr-1 inline size-3.5" />
+							Edit guide and details
+						</InlineLink>
+					</p>
+				)}
 			</div>
 			<Figures state={state} />
 		</section>

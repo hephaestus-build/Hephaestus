@@ -13,7 +13,7 @@ export interface PracticeGuideMarkdownProps {
 	/** The guide: its Markdown and the SVG figures the Markdown shows by name. */
 	guide: PracticeGuide;
 	/** The level of the guide's own headings, one below the label it sits under. */
-	headingLevel?: 4 | 5;
+	headingLevel?: 3 | 4 | 5;
 }
 
 /**

@@ -4,12 +4,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.List;
@@ -25,7 +24,6 @@ class CatalogAdoptionPlanAssembler {
     private final StoredWorkflows workflows;
     private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
-    private final WorkspaceReviewDefaultsProvider workspaceDefaults;
 
     List<CatalogPracticeSummaryDTO> list(WorkspaceContext ctx) {
         return catalog.effectiveCatalog().installablePractices().stream()
@@ -72,11 +70,6 @@ class CatalogAdoptionPlanAssembler {
                         ? catalog.group(groupSlug).effective()
                         : new GroupDefinition(
                                 group.getName(), group.getDescription(), group.getIcon(), group.getColor());
-        // The adopted practice sets no mode. It follows its group, or the workspace.
-        FeedbackMode workspaceMode = workspaceDefaults.rawDefaultFeedbackMode(ctx.id());
-        var inherited = FeedbackModeResolver.resolveGroup(group, workspaceMode);
-        boolean inheritedWorkCopy = FeedbackModeResolver.workCopyOnFollowing(
-                group, workspaceMode, workspaceDefaults.forWorkspace(ctx.id()).workCopyEnabled());
         return CatalogAdoptionPlan.create(
                 slug,
                 offer.effective(),
@@ -86,9 +79,9 @@ class CatalogAdoptionPlanAssembler {
                 groupSlug,
                 definition,
                 group == null ? groups.findMaxPosition(ctx.id()) + 1 : group.getPosition(),
-                inherited.mode(),
-                inherited.source(),
-                inheritedWorkCopy,
+                FeedbackMode.OFF,
+                FeedbackModeSource.PRACTICE,
+                false,
                 offer.etag());
     }
 

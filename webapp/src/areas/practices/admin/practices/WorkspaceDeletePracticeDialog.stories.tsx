@@ -52,7 +52,7 @@ export const Default = meta.story({
 			name: `Delete practice “${secondName}”?`,
 		});
 		await expect(dialog).toHaveAccessibleDescription(
-			"This deletes the practice. You cannot undo this. If it was ever reviewed or tried, Hephaestus refuses. Use Stop instead.",
+			"This permanently deletes the practice. If it’s ever been reviewed or tested, select Stop instead. You can’t delete it.",
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete practice" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(second);

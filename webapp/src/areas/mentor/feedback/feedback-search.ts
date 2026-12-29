@@ -16,6 +16,9 @@ export type PracticeTab = (typeof PRACTICE_TABS)[number];
 
 export const DEFAULT_PRACTICE_TAB: PracticeTab = "feedback";
 
+export const PRACTICE_FEEDBACK_VIEWS = ["history", "feedback", "observations"] as const;
+export type PracticeFeedbackView = (typeof PRACTICE_FEEDBACK_VIEWS)[number];
+
 export const feedbackSearch = {
 	feedback: z.enum(FEEDBACK_TABS).default(DEFAULT_FEEDBACK_TAB).catch(DEFAULT_FEEDBACK_TAB),
 	practiceTab: z.enum(PRACTICE_TABS).default(DEFAULT_PRACTICE_TAB).catch(DEFAULT_PRACTICE_TAB),

@@ -190,7 +190,7 @@ describe("instance catalog routes", () => {
 		const user = userEvent.setup();
 		await user.click(screen.getByRole("button", { name: "Add condition" }));
 		await user.click(screen.getByRole("combobox", { name: "Condition 1" }));
-		await user.click(await screen.findByRole("option", { name: "A source is not empty" }));
+		await user.click(await screen.findByRole("option", { name: "A source isn’t empty" }));
 		await user.click(screen.getByRole("combobox", { name: "Source 1" }));
 		const sourceOptions = await screen.findByRole("listbox", { name: "Source 1" });
 		expect(
@@ -929,9 +929,9 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			choose();
-			expect(screen.queryAllByText("Accepting changes the workflow package")).toHaveLength(
-				warnings,
-			);
+			expect(
+				screen.queryAllByText("The proposed version changes the workflow package"),
+			).toHaveLength(warnings);
 			expect(screen.queryAllByText(/hand-off · names-issue/u)).toHaveLength(warnings);
 			fireEvent.click(within(radioGroup).getByRole("radio", { name: "Proposed" }));
 			fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));

@@ -64,7 +64,7 @@ export const Unreadable = meta.story({
 			throw new Error("Read failed");
 		};
 		await userEvent.upload(canvas.getByLabelText("Practice folder"), file);
-		await expect(await canvas.findByText(/could not read practice.md/u)).toBeVisible();
+		await expect(await canvas.findByText(/Couldn’t read practice.md/u)).toBeVisible();
 	},
 });
 export const BadFolder = meta.story({

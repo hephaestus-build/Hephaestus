@@ -52,7 +52,7 @@ export async function readSvgFile(file: File): Promise<{ svg: string } | { probl
 	try {
 		svg = await file.text();
 	} catch {
-		return { problem: `We could not read “${file.name}”. Choose the file again.` };
+		return { problem: `Couldn’t read “${file.name}”. Choose the file again.` };
 	}
 	return svgProblem(svg) === "not-svg"
 		? { problem: `“${file.name}” is not an SVG file. Choose an SVG file.` }

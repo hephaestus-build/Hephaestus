@@ -37,8 +37,8 @@ export function PracticeGuidanceOnly({ words, guidance }: PracticeGuidanceOnlyPr
 	if (problemStatusOf(guidance.error) === 404) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				We could not find this practice. Check the link, or ask a workspace admin whether this
-				workspace reviews it.
+				Couldn’t find this practice. Check the link, or ask a workspace admin whether this workspace
+				reviews it.
 			</p>
 		);
 	}
@@ -46,7 +46,7 @@ export function PracticeGuidanceOnly({ words, guidance }: PracticeGuidanceOnlyPr
 	return (
 		<QueryErrorAlert
 			error={guidance.error}
-			title="We could not load this practice"
+			title="Couldn’t load this practice"
 			pending={guidance.pending}
 			onRetry={guidance.onRetry}
 		/>

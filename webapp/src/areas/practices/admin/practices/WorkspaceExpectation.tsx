@@ -34,7 +34,7 @@ export function WorkspaceExpectation({
 	const problem = answer.reason.length > 0 ? reasonProblem(answer.reason) : null;
 	return (
 		<>
-			<p>Is the expectation the same? If you are unsure, choose No.</p>
+			<p>Is the expectation the same? If you’re unsure, choose No.</p>
 			<RadioGroup<Expectation>
 				aria-label={`Is the expectation the same for ${name}?`}
 				disabled={disabled}
@@ -51,7 +51,7 @@ export function WorkspaceExpectation({
 			<Field invalid={problem !== null}>
 				<FieldLabel>Reason for {name}</FieldLabel>
 				<FieldDescription>
-					Do not name people, because the workspace keeps this reason even after your account is
+					Don’t name people, because the workspace keeps this reason even after your account is
 					deleted.
 				</FieldDescription>
 				<Textarea

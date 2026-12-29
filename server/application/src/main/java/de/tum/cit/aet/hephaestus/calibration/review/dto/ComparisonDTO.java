@@ -37,7 +37,8 @@ public record ComparisonDTO(
                 case QUEUED -> "queued";
                 case RUNNING -> "running";
                 case COMPLETE -> outcome == null ? "incomplete" : "finished";
-                case PARTIAL, FAILED, CANCELLED -> "incomplete";
+                case FAILED -> "failed";
+                case PARTIAL, CANCELLED -> "incomplete";
             };
             var stop = trial.stopReason();
             if (stop == ReviewStopReason.BUDGET || stop == ReviewStopReason.USAGE_UNVERIFIABLE) state = "budget";

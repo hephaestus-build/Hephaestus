@@ -31,7 +31,7 @@ export const CATALOG_GROUP_ACTION_DEFS: StatusDefs<CatalogGroupAction> = {
 		badgeVariant: "warning",
 		// Blocked for either of two reasons: another practice uses the name, or the copy sits in another
 		// group. The words hold for both.
-		description: "This practice stays as it is.",
+		description: "This practice stays unchanged.",
 	},
 };
 

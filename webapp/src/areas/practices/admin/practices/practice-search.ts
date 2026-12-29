@@ -5,14 +5,6 @@ import {
 } from "@/components/practice-vocabulary/practice-setup-address";
 
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
-import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
-
-export const PRACTICE_SEARCH_PARAMS: ("focus" | "library")[] = ["focus", "library"];
-
-export const practiceSearchSchema = z.object({
-	focus: z.enum(ITEM_KIND_VALUES).optional().catch(undefined),
-	library: z.boolean().optional().catch(undefined),
-});
 
 /**
  * What each level is called: the last crumb of its own path, and its title and the crumb it leaves
@@ -29,6 +21,6 @@ export const PRACTICE_SETUP_LEVEL_LABELS = {
 /** Levels holding a draft, so their close must reach the URL before anything animates out. */
 export const GUARDED_LEVEL_KINDS = ["practice-edit", "practice-new"] as const;
 
-export const practiceSetupSearchSchema = practiceSearchSchema.extend(
-	detailStackSchema(PRACTICE_SETUP_LEVEL_KINDS).shape,
-);
+export const practiceSetupSearchSchema = detailStackSchema(PRACTICE_SETUP_LEVEL_KINDS).extend({
+	write: z.boolean().optional().catch(undefined),
+});

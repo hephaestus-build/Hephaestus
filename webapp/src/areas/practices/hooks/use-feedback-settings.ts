@@ -38,7 +38,7 @@ export function useFeedbackSettingsMutation(workspaceSlug: string) {
 				});
 				return;
 			}
-			toast.error("We could not update the settings for sending feedback", {
+			toast.error("Couldn’t update the settings for sending feedback", {
 				description: problemDetailOf(error),
 			});
 		},

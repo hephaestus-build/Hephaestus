@@ -34,7 +34,7 @@ const CONDITIONS = {
 		description: "One phrase per line. Any phrase can match.",
 	},
 	HAS_ITEMS: {
-		label: "A source is not empty",
+		label: "A source isn’t empty",
 		values: "Source",
 		description: "Choose the source to check.",
 	},
@@ -110,7 +110,7 @@ export function PracticeAppliesWhenEditor({
 			<FieldLegend variant="label">Applies when</FieldLegend>
 			<FieldDescription id={`${id}-description`}>
 				{value.clauses.length === 0
-					? "Reviews can start for all work of this kind. Add a condition to limit which work applies."
+					? "Reviews can start for any work of this type. Add a condition to narrow the scope."
 					: "A review can start when any condition holds."}
 			</FieldDescription>
 			{value.clauses.map((clause, index) => {

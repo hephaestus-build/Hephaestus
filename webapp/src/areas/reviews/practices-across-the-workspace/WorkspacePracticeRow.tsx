@@ -1,27 +1,32 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { WorkspaceSplit } from "@/api/types.gen";
+import type { Standing, WorkspaceSplit } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
-import { rendersContent } from "@/lib/react-node";
+import { TableRow, TableCell, TableHead } from "@/components/ui/table";
+import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
+import { PracticeResultCells, type PracticeResults } from "./PracticeResultCells";
+
 import { hasText } from "@/lib/text";
 
+import { splitTotalText } from "./across-workspace-copy";
 import { WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
 interface WorkspacePracticeRowProps {
+	sending?: ReactNode;
+	version?: ReactNode;
+	outcomes?: PracticeResults;
+	showResults?: boolean;
 	name: string;
+	kind?: string;
 	/** A link whose visible text is the practice name. */
 	link: ReactNode;
 	description?: string | null;
+	metadata?: ReactNode;
+	yourStanding?: Standing;
+	/** Standing across the workspace. */
 	split?: WorkspaceSplit;
+
 	state?: ReactNode;
 	actions?: ReactNode;
 	selection?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -30,41 +35,79 @@ interface WorkspacePracticeRowProps {
 /** A practice in its workspace group, with optional management controls. */
 export function WorkspacePracticeRow({
 	name,
+	sending,
+	version,
+	outcomes,
+	showResults: resultsColumn,
+	kind,
 	link,
 	description,
+	metadata,
+	yourStanding,
 	split,
+
 	state,
 	actions,
 	selection,
 }: WorkspacePracticeRowProps) {
+	const showResults = resultsColumn ?? outcomes !== undefined;
+	const Icon = kind === undefined ? ClipboardCheckIcon : itemKindIcon(kind);
 	return (
-		<Item variant="row" role="listitem">
-			<ItemMedia variant="icon">
-				{selection ? (
-					<Checkbox
-						aria-label={`Choose ${name}`}
-						checked={selection.checked}
-						onCheckedChange={(checked) => selection.onChange(checked)}
-					/>
-				) : (
-					<ClipboardCheckIcon aria-hidden />
-				)}
-			</ItemMedia>
-			<ItemContent>
-				<ItemTitle>{link}</ItemTitle>
-				{hasText(description) && <ItemDescription>{description}</ItemDescription>}
-			</ItemContent>
-			{!selection && split && (
-				<div className="order-last min-w-0 basis-full sm:order-none sm:basis-1/4">
-					<WorkspaceSplitBar split={split} />
+		<TableRow>
+			<TableHead
+				scope="row"
+				className="sticky left-0 z-1 min-w-36 bg-card py-2 whitespace-normal max-sm:max-w-36 sm:min-w-56"
+			>
+				<div className="flex items-start gap-2">
+					{selection ? (
+						<Checkbox
+							aria-label={`Choose ${name}`}
+							checked={selection.checked}
+							onCheckedChange={(checked) => selection.onChange(checked)}
+						/>
+					) : (
+						<Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+					)}
+					<div className="min-w-0 space-y-0.5">
+						{link}
+						{kind !== undefined && (
+							<div className="text-xs font-normal text-muted-foreground">{itemKindLabel(kind)}</div>
+						)}
+						{!selection &&
+							!showResults &&
+							hasText(description) &&
+							description.trim() !== name.trim() && (
+								<p className="font-normal text-muted-foreground">{description}</p>
+							)}
+						{metadata}
+					</div>
 				</div>
+			</TableHead>
+			{selection ? (
+				<>
+					<TableCell className="text-xs text-muted-foreground">{sending}</TableCell>
+					<TableCell className="text-xs text-muted-foreground">{version}</TableCell>
+				</>
+			) : (
+				<>
+					<TableCell className="text-xs text-muted-foreground">
+						{split &&
+							(split.people === 0 ? (
+								splitTotalText(split)
+							) : (
+								<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
+							))}
+					</TableCell>
+					{showResults &&
+						(outcomes ? <PracticeResultCells {...outcomes} /> : <TableCell colSpan={6} />)}
+				</>
 			)}
-			{(rendersContent(state) || rendersContent(actions)) && (
-				<ItemActions>
+			<TableCell>
+				<div className="flex flex-wrap items-center justify-end gap-2">
 					{state}
 					{actions}
-				</ItemActions>
-			)}
-		</Item>
+				</div>
+			</TableCell>
+		</TableRow>
 	);
 }

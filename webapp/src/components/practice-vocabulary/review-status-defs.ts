@@ -192,7 +192,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	PERSON_ATTRIBUTION_UNKNOWN:
 		"Hephaestus could not confirm whose data this work holds, so it did not review it.",
 	WORKFLOW_FAILED:
-		"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
+		"The workflow used to check this practice has a fault. It did not start, stopped on an error or gave no result.",
 	EVIDENCE_NOT_READ: "The review did not read a source that this practice needs.",
 	LINKED_WORK_NOT_ACCESSIBLE:
 		"It needs an issue in another repository that Hephaestus did not read.",
