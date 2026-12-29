@@ -86,8 +86,7 @@ class ScmItemRecordTest extends BaseUnitTest {
             mock(ScmWorkCapture.class),
             mock(ScmRetainedOccasionEvidence.class),
             new ScmItemTransactions(),
-            Clock.systemUTC(),
-            ScmLabelFixtures.labels());
+            Clock.systemUTC());
 
     @Test
     void shouldStageTheScanRecordAndPinnedTextWithoutInventoryOrGitMetadata() throws Exception {

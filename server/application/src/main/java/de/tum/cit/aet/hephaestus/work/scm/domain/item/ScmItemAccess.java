@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -15,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,7 +32,8 @@ public class ScmItemAccess {
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());
     private final ScmItemQueryRepository queries;
-    private final ScmLabels names;
+    private final IntegrationManifestRegistry manifests;
+    private final ItemDescriptorRegistry descriptors;
 
     public void requireAll(long workspaceId, Collection<ItemRef> refs) {
         if (refs.isEmpty()) return;
@@ -114,13 +119,16 @@ public class ScmItemAccess {
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
-        var providers = names.providers();
+        var providers = manifests.registeredKinds().stream()
+                .filter(kind -> ScmManifest.find(manifests, kind).isPresent())
+                .map(IntegrationKind::name)
+                .toList();
         if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
         for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
             labels.put(
                     row.getId(),
-                    names.label(
+                    label(
                             row.getId(),
                             IntegrationKind.valueOf(row.getProviderType()),
                             new ItemKind(row.getKind()),
@@ -130,6 +138,32 @@ public class ScmItemAccess {
                             row.getUrl()));
         }
         return Map.copyOf(labels);
+    }
+
+    ItemLabel label(
+            ItemRef item,
+            WorkspaceConnectionRef integration,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        if (item.workspaceId() != integration.workspaceId()) throw invisible();
+        return label(item.itemId(), integration.kind(), item.kind(), number, title, container, url);
+    }
+
+    private ItemLabel label(
+            long id,
+            IntegrationKind provider,
+            ItemKind kind,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        var manifest = ScmManifest.find(manifests, provider).orElseThrow(ScmItemAccess::invisible);
+        String noun = manifest.nameFor(descriptors.require(kind)).one();
+        String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
+        String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
+        return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
     }
 
     static ItemCaptureException invisible() {

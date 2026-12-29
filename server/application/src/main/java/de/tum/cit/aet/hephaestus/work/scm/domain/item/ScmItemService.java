@@ -94,7 +94,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
     private final Clock clock;
-    private final ScmLabels names;
 
     @Override
     public boolean supports(ItemRef item) {
@@ -262,10 +261,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 }
             } else version = issueVersions.of(ScmEventPayload.IssueData.from(work));
         }
-        ItemLabel label = names.label(
-                item.itemId(),
-                integration.kind(),
-                item.kind(),
+        ItemLabel label = items.label(
+                item,
+                integration,
                 work.getNumber(),
                 work.getTitle(),
                 repository.getNameWithOwner(),
@@ -417,14 +415,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                         ? Map.of()
                         : Map.of("defaultBranch", repository.getDefaultBranch()),
                 List.of(),
-                names.label(
-                        item.itemId(),
-                        integration.kind(),
-                        item.kind(),
-                        null,
-                        repository.getNameWithOwner(),
-                        null,
-                        repository.getHtmlUrl()));
+                items.label(item, integration, null, repository.getNameWithOwner(), null, repository.getHtmlUrl()));
     }
 
     private ItemSnapshot file(ItemRef item, @Nullable ItemVersion requested) {
@@ -466,14 +457,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 integration,
                 Map.of("mode", file.mode()),
                 List.of(),
-                names.label(
-                        item.itemId(),
-                        integration.kind(),
-                        item.kind(),
-                        null,
-                        file.path(),
-                        repository.getNameWithOwner(),
-                        null));
+                items.label(item, integration, null, file.path(), repository.getNameWithOwner(), null));
     }
 
     /**
