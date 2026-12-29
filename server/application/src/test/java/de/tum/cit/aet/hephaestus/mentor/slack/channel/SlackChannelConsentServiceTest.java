@@ -133,7 +133,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     private static final SlackChannelConsentService.SlackChannelActivatedEvent ACTIVATION_KICK =
-            new SlackChannelConsentService.SlackChannelActivatedEvent(WS, CHANNEL, 1L);
+            new SlackChannelConsentService.SlackChannelActivatedEvent(WS, CHANNEL, 1L, true);
 
     /** A TransactionTemplate over a no-op manager: callbacks run inline so unit tests need no real tx. */
     private static TransactionTemplate inlineTransactionTemplate() {
@@ -194,7 +194,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(c.getConsentAnnouncedAt()).isNull();
         assertThat(c.getConsentAnnouncementId()).isNotNull();
         verifyNoInteractions(slackMessageService);
-        verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
+        verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
         ArgumentCaptor<SlackChannelConsentEvent> audit = ArgumentCaptor.captor();
         verify(consentEventRepository).save(audit.capture());
         assertThat(audit.getValue().getFromState()).isEqualTo(ConsentState.PENDING);
@@ -214,7 +214,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
         service().transition(WS, CHANNEL, ConsentState.ACTIVE, null);
 
-        verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
+        verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
     }
 
     /** Every edge into ACTIVE kicks, including a resume — the sync is idempotent and watermark-paced. */
@@ -236,7 +236,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
         service().transition(WS, CHANNEL, ConsentState.PAUSED, null);
 
-        verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
+        verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
         // Running Hephaestus turns drop the channel's threads from their context folders.
         verify(eventPublisher).publishEvent(new AgentContextChangedEvent(WS));
     }
@@ -543,7 +543,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed", EventSteps.untracked());
         assertThat(c.getConsentState()).isEqualTo(ConsentState.FAILED);
         verify(announcements).cancel(WS, CHANNEL);
-        verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
+        verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
     }
 
     @Test

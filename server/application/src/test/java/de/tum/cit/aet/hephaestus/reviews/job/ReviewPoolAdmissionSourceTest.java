@@ -97,6 +97,18 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDispatchANewCompositionWhileTheProviderIsSuspended() {
+        refused.setAdmissionAttempt(refused.getAttempt());
+        refused.setAdmissionDigest("a".repeat(64));
+        when(starts.sourceWait(refused.getWorkspaceId(), refused.getInput().itemId()))
+                .thenReturn(SourceWait.PAUSED);
+
+        assertThat(sourceHold.hold(run)).isFalse();
+
+        verify(runs, never()).hold(any(), any(), any());
+    }
+
+    @Test
     void shouldWaitToComposeWhileTheChannelIsPaused() {
         refused.setAdmissionAttempt(0);
         refused.setAdmissionDigest("a".repeat(64));

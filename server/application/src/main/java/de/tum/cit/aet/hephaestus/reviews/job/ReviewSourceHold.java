@@ -80,7 +80,8 @@ class ReviewSourceHold {
         if (wait == null || assignments.savedTrial(job)) return null;
         boolean paused = wait == SourceWait.PAUSED;
         if (paused) {
-            if (ResultAdmissionService.isContinuation(job)
+            // Before the next claim the job can still have the attempt number that admitted its results.
+            if (ResultAdmissionService.isAdmitted(job)
                     && assignments.caseState(job.getWorkspaceId(), job.getReviewId())
                             != SavedTrialInputs.State.LIVE_PAUSED) return null;
         } else if (job.getSubmittedAt() != null
