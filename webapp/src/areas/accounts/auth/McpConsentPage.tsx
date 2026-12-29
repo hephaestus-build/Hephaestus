@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { MCP_READ_DESCRIPTION } from "@/lib/mcp-permissions";
 
 /** What the consent page knows about the client's request, as the server answers it. */
 export interface McpConsentRequestView {
@@ -76,8 +77,7 @@ export interface McpConsentPageProps {
 const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 	"practices:read": {
 		label: "Read practices",
-		description:
-			"See this workspace’s practices, review settings and members, with their names and provider logins. Read its reviews: the work, who asked for each one, the cost, the observations and the output of the steps, which can quote code. Read the feedback shared with people, and the answers that workspace admins can read.",
+		description: MCP_READ_DESCRIPTION,
 	},
 	"practices:write": {
 		label: "Change practices",

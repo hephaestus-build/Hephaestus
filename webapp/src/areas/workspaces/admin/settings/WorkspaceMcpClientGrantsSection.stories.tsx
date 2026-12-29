@@ -29,7 +29,14 @@ const meta = preview.meta({
 
 export const Connected = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByText("Reads the practice configuration")).toBeVisible();
+		const permission = canvas.getByRole("button", {
+			name: "Can read practices, members, reviews and feedback",
+		});
+		await userEvent.click(permission);
+		await expect(canvas.getByText(/the output of the steps, which can quote code/u)).toBeVisible();
+		await expect(canvas.getByText(/the answers that workspace admins can read/u)).toBeVisible();
+		await userEvent.click(permission);
+		await expect(permission).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.getByText(/Last used .*Access expires on .* if unused/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect claude.ai" }));
 		await expect(args.onRevoke).toHaveBeenCalledWith(grant.id);
@@ -40,7 +47,9 @@ export const Connected = meta.story({
 export const MayChange = meta.story({
 	args: { grants: [{ ...grant, scopes: ["practices:read", "practices:write"] }] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Reads and changes the practice configuration")).toBeVisible();
+		await expect(
+			canvas.getByText("Can read practices, members, reviews and feedback. Can change practices"),
+		).toBeVisible();
 	},
 });
 
@@ -49,7 +58,7 @@ export const MayPublish = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Reads and changes the practice configuration. Publishes and uses practice versions",
+				"Can read practices, members, reviews and feedback. Can change practices. Can publish and use practice versions",
 			),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Disconnect/u })).toBeEnabled();

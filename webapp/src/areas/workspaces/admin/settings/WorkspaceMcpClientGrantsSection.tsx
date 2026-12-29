@@ -7,8 +7,10 @@ import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { MCP_READ_DESCRIPTION } from "@/lib/mcp-permissions";
 
 /** One connected MCP client, as the workspace's admins see it. */
 export interface McpClientGrantView {
@@ -38,18 +40,26 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	onRevoke: (grantId: string) => void;
 }
 
-/** What the scopes let a client do. Changing practices includes reading them; drafting plans does not. */
-function allowedWords(scopes: string[]) {
-	const words = [];
-	if (scopes.includes("practices:write")) {
-		words.push("Reads and changes the practice configuration");
-	} else if (scopes.includes("practices:read")) {
-		words.push("Reads the practice configuration");
+function ClientPermissions({ scopes }: { scopes: string[] }) {
+	const canChange = scopes.includes("practices:write");
+	const canPublish = scopes.includes("practices:publish");
+	const publish = "Can publish and use practice versions";
+	if (!canChange && !scopes.includes("practices:read")) {
+		return <p>{canPublish ? publish : scopes.join(", ")}</p>;
 	}
-	if (scopes.includes("practices:publish")) {
-		words.push("Publishes and uses practice versions");
-	}
-	return words.join(". ");
+
+	return (
+		<Collapsible>
+			<CollapsibleSummary>
+				Can read practices, members, reviews and feedback
+				{canChange && ". Can change practices"}
+				{canPublish && `. ${publish}`}
+			</CollapsibleSummary>
+			<CollapsibleContent>
+				<p className="pb-2">{MCP_READ_DESCRIPTION}</p>
+			</CollapsibleContent>
+		</Collapsible>
+	);
 }
 
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
@@ -101,7 +111,7 @@ export function WorkspaceMcpClientGrantsSection({
 							label={grant.clientHost}
 							description={
 								<>
-									<p>{allowedWords(grant.scopes)}</p>
+									<ClientPermissions scopes={grant.scopes} />
 									<p>
 										Name supplied by the client {grant.clientName}. Allowed by {grant.approvedBy}
 										{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
