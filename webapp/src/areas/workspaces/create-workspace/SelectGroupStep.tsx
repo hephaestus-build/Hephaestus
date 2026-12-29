@@ -8,6 +8,8 @@ import { hasText } from "@/lib/text";
 import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";
 import { useWizard } from "./wizard-context";
 
+export const GROUP_LOAD_ERROR = "Couldn’t load your groups";
+
 /**
  * The step's message when the token reads no groups, in place of the list. The wizard shows it in a
  * live region that is mounted before the step, so it is announced after the step's heading.
@@ -35,7 +37,7 @@ export function SelectGroupStep(props: SelectGroupStepProps) {
 		<PagedChoiceList
 			noun="group"
 			selection={chosen === null ? "Choose a group." : `Selected: ${chosen.fullPath}`}
-			errorTitle="Couldn’t load your groups"
+			errorTitle={GROUP_LOAD_ERROR}
 			{...props}
 		>
 			{(groups) => {
