@@ -34,6 +34,7 @@ export interface ConfigAuditPanelProps {
 	read: string;
 	/** The instance-wide list names the workspace of each change. */
 	showWorkspace?: boolean;
+	recent?: boolean;
 }
 
 export function ConfigAuditPanel({
@@ -43,6 +44,7 @@ export function ConfigAuditPanel({
 	total: count,
 	read,
 	showWorkspace = false,
+	recent = false,
 	shareAddress,
 	resolveWorkspaceName,
 }: ConfigAuditPanelProps) {
@@ -53,6 +55,15 @@ export function ConfigAuditPanel({
 	const query = configAuditFilters(search);
 	const hasAppliedFilter = Object.values(query).some((value) => value !== undefined);
 
+	if (recent && !hasAppliedFilter) {
+		return (
+			<ConfigAuditTable
+				state={
+					list.status === "ready" ? { ...list, rows: list.rows.slice(0, 3), hasMore: false } : list
+				}
+			/>
+		);
+	}
 	const reset = () =>
 		onSearchChange({
 			entityType: undefined,

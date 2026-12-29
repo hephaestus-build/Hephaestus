@@ -38,7 +38,7 @@ export interface AdminProductFeedbackNeedsActionListProps {
 const ROUTE_WORDS: Record<ProductFeedbackNeedsAction["route"], string> = {
 	PUBLIC: "Public issue",
 	PRIVATE: "Private issue",
-	ADMINS: "Instance admins in Reports",
+	ADMINS: "Instance admins in Product feedback",
 };
 
 const SKELETON_ROWS = 2;
@@ -58,7 +58,7 @@ export function AdminProductFeedbackNeedsActionList({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the reports that need action"
+				title="Couldn’t load the reports that need action"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -77,24 +77,24 @@ export function AdminProductFeedbackNeedsActionList({
 		);
 	}
 	if (state.items.length === 0 && state.cleanups.length === 0) {
-		return <EmptyState icon={<CircleCheck />} title="Nothing needs action" />;
+		return <EmptyState icon={<CircleCheck />} title="No action needed" />;
 	}
 	return (
 		<ul className="flex flex-col divide-y rounded-lg border">
-			{state.items.map((item) => (
-				<NeedsActionRow
-					key={item.id}
-					item={item}
-					pending={pendingIds.has(item.id)}
-					onRetryFiling={onRetryFiling}
-				/>
-			))}
 			{state.cleanups.map((cleanup) => (
 				<CleanupRow
 					key={cleanup.id}
 					cleanup={cleanup}
 					pending={pendingIds.has(cleanup.id)}
 					onConfirm={onConfirmCleanup}
+				/>
+			))}
+			{state.items.map((item) => (
+				<NeedsActionRow
+					key={item.id}
+					item={item}
+					pending={pendingIds.has(item.id)}
+					onRetryFiling={onRetryFiling}
 				/>
 			))}
 		</ul>
@@ -177,8 +177,8 @@ function CleanupRow({
 	} else {
 		task = (
 			<>
-				Hephaestus could not finish removing {issue} within 30 days. Transfer it to a private
-				repository, remove its text and edit history, and close it, or delete the issue.
+				Couldn’t finish removing {issue} within 30 days. Transfer it to a private repository, remove
+				its text and edit history, and close it, or delete the issue.
 			</>
 		);
 	}
@@ -210,7 +210,7 @@ function CleanupRow({
 				/>
 				<ConfirmDialogContent
 					title="Is the erased text gone from GitHub?"
-					description="Hephaestus will forget the issue’s location and can no longer show you the link."
+					description="Hephaestus will delete the saved issue location. You’ll lose the link."
 					confirmVariant="default"
 					confirmLabel="Confirm done"
 					onConfirm={() => onConfirm(cleanup)}

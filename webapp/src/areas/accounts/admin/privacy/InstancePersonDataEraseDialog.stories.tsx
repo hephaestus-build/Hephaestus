@@ -47,7 +47,7 @@ export const EnterToConfirm = meta.story({
 		await waitFor(async () =>
 			expect(dialog.getByText(/the data of this person in every store/u)).toBeVisible(),
 		);
-		await expect(dialog.getByText(/other people also lose the answers/iu)).toBeVisible();
+		await expect(dialog.getByText(/other people also lose answers/iu)).toBeVisible();
 		const phrase = dialog.getByLabelText("Enter ERASE to confirm");
 		const submit = dialog.getByRole("button", { name: "Erase data" });
 
@@ -72,14 +72,14 @@ export const ListedCopiesNeedAChoice = meta.story({
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const choice = dialog.getByRole("radiogroup", { name: "What happened to the listed copies?" });
 		await expect(choice).toHaveAccessibleDescription(
-			"Erasure does not remove copies outside Hephaestus. Remove each one first.",
+			"Erasure doesn’t remove copies outside Hephaestus. Remove each one first.",
 		);
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await waitFor(async () =>
 			expect(choice).toHaveAccessibleDescription(
-				"Erasure does not remove copies outside Hephaestus. Remove each one first. Choose what happened to the listed copies.",
+				"Erasure doesn’t remove copies outside Hephaestus. Remove each one first. Choose what happened to the listed copies.",
 			),
 		);
 		await expect(
@@ -107,7 +107,7 @@ export const ACopyNotConfirmedGone = meta.story({
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("radio", { name: "I removed the listed copy" })).toBeVisible();
 		const unconfirmed = dialog.getByRole("radio", {
-			name: "I could not confirm that every copy is gone",
+			name: "I couldn’t confirm that every copy is gone",
 		});
 		await expect(unconfirmed).toHaveAccessibleDescription(/records that a copy may still exist/u);
 		await userEvent.click(unconfirmed);
@@ -134,7 +134,7 @@ export const ResumeWithListedCopies = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(
-			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+			dialog.getByRole("radio", { name: "I couldn’t confirm that every copy is gone" }),
 		);
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Resume erasure" }));

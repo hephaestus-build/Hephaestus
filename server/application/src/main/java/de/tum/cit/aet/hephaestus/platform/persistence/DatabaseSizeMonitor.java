@@ -76,6 +76,10 @@ public class DatabaseSizeMonitor {
         }
     }
 
+    public @Nullable Long sizeBytes() {
+        return size.get();
+    }
+
     private static double bytes(AtomicReference<@Nullable Long> latest) {
         Long value = latest.get();
         return value == null ? Double.NaN : value;

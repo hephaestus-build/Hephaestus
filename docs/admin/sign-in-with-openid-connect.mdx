@@ -42,7 +42,7 @@ Ask the provider's administrator for a client with these values:
 
 ## Add the login provider
 
-1. Open **Instance administration → Sign-in providers**, and select **Add provider**.
+1. Open **Instance administration → Settings → Sign-in**, and select **Add provider**.
 2. Set **Provider type** to **OpenID Connect (single sign-on)**.
 3. Enter the **Registration ID**, such as `tum`, and the **Display name**, such as `TUM Login`.
 4. Enter the **Issuer URL**.
@@ -67,7 +67,7 @@ You cannot change the issuer of a saved provider. Each person's account is keyed
 
 ### Add it from the Helm chart instead
 
-On Kubernetes, the server can add the provider at its first start, with no admin sign-in. The chart cannot set **Identifier claim**: set it in **Instance administration → Sign-in providers** after the first start. The registration ID is the key under `config.auth.oidcProviders`. It starts with a lowercase letter and has 2 to 31 lowercase letters and digits, with no hyphen, because it becomes part of an environment variable name.
+On Kubernetes, the server can add the provider at its first start, with no admin sign-in. The chart cannot set **Identifier claim**: set it in **Instance administration → Settings → Sign-in** after the first start. The registration ID is the key under `config.auth.oidcProviders`. It starts with a lowercase letter and has 2 to 31 lowercase letters and digits, with no hyphen, because it becomes part of an environment variable name.
 
 ```yaml
 config:
@@ -84,7 +84,7 @@ config:
 
 The server adds the provider only when no provider with that registration ID exists. After it adds the provider, a change of these values has no effect.
 
-- Edit the display name, the client ID or the client secret in **Instance administration → Sign-in providers**.
+- Edit the display name, the client ID or the client secret in **Instance administration → Settings → Sign-in**.
 - You cannot change the issuer. If the issuer is wrong, add an entry with a new registration ID and the correct issuer, and register its redirect URI at the provider.
 - To remove a provider, remove its entry from your values before you delete it. Otherwise the next start adds it again.
 - Before you disable or delete a provider, check [how many accounts sign in only with it](./instance-admin#sign-in-providers).

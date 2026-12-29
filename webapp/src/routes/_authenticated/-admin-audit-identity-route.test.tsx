@@ -12,7 +12,7 @@ import { apiPathOf } from "@/test/api-path";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/audit", "/w/acme/admin/audit"),
+	async () => loadRouteCode("/admin/settings/audit", "/w/acme/admin/audit"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -135,17 +135,20 @@ describe("audit detail follows the read it was opened from", () => {
 	it("closes an Access detail when another loaded filter returns, and keeps it through a failed refresh", async () => {
 		const user = userEvent.setup();
 		const { served, failUnfiltered } = serveAccessByAccount();
-		const { router, queryClient } = renderRouteAtWithRouter("/admin/audit");
+		const { router, queryClient } = renderRouteAtWithRouter("/admin/settings/audit");
 		await screen.findByText("Identity Ada", undefined, ROUTE_RENDER_WAIT);
 		await act(async () => {
-			await router.navigate({ to: "/admin/audit", search: { tab: "signins", accountId: 8 } });
+			await router.navigate({
+				to: "/admin/settings/audit",
+				search: { tab: "signins", accountId: 8 },
+			});
 		});
 		await screen.findByText("Account: Identity Grace");
 		await user.click(screen.getByRole("button", { name: /^View details for/u }));
 		within(await screen.findByRole("dialog")).getByText("192.0.2.18");
 
 		await act(async () => {
-			await router.navigate({ to: "/admin/audit", search: { tab: "signins" } });
+			await router.navigate({ to: "/admin/settings/audit", search: { tab: "signins" } });
 		});
 		// The unfiltered log answers from its cache; Grace's detail belongs to the other filter.
 		await screen.findByText("Identity Ada");

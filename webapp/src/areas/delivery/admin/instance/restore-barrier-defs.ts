@@ -15,16 +15,16 @@ import { definitionFor, type StatusDefs } from "@/components/patterns/status/sta
 /** What the check after a restore found for one held send. */
 export const RESTORE_OUTCOME_DEFS = {
 	PENDING: {
-		label: "Waiting for its check",
+		label: "Check pending",
 		icon: HourglassIcon,
 		badgeVariant: "secondary",
-		description: "Hephaestus does not yet know whether it took effect.",
+		description: "The outcome hasn’t been confirmed yet.",
 	},
 	FOUND: {
 		label: "Already done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "It took effect, so Hephaestus will not do it again.",
+		description: "It took effect, so Hephaestus won’t do it again.",
 	},
 	LOCATED: {
 		label: "Finishes after the hold",
@@ -38,7 +38,7 @@ export const RESTORE_OUTCOME_DEFS = {
 		icon: SendIcon,
 		badgeVariant: "outline",
 		description:
-			"The check did not find that it took effect. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
+			"The check didn’t find that it took effect. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
 	},
 	REPEATS: {
 		label: "Safe to repeat",
@@ -48,23 +48,23 @@ export const RESTORE_OUTCOME_DEFS = {
 			"Doing it twice does no harm. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
 	},
 	SUPPRESSED: {
-		label: "Will not be sent",
+		label: "Won’t be sent",
 		icon: BanIcon,
 		badgeVariant: "warning",
-		description: "No check can tell whether it went out, so Hephaestus will not send it.",
+		description: "No check can tell whether it went out, so Hephaestus won’t send it.",
 	},
 	UNPROVEN: {
 		label: "Not proven",
 		icon: ShieldQuestionIcon,
 		badgeVariant: "warning",
-		description: "No check proved whether it took effect, so Hephaestus will not do it.",
+		description: "No check proved whether it took effect, so Hephaestus won’t do it.",
 	},
 	NOT_DECODED: {
 		label: "Unreadable",
 		icon: FileQuestionIcon,
 		badgeVariant: "outline",
 		description:
-			"The version of Hephaestus that held it could not read it. It waits for one that can.",
+			"The installed version couldn’t read this record when delivery was paused. A compatible version is required to process it.",
 	},
 } satisfies StatusDefs<string>;
 

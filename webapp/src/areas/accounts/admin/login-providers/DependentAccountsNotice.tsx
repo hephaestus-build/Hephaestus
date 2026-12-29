@@ -10,8 +10,8 @@ export type ProviderRemoval = "disable" | "delete";
 
 const CONSEQUENCE: Record<ProviderRemoval, { one: string; many: string }> = {
 	disable: {
-		one: "This account cannot sign in until you enable the provider again.",
-		many: "Those accounts cannot sign in until you enable the provider again.",
+		one: "This account can’t sign in until you enable the provider again.",
+		many: "Those accounts can’t sign in until you enable the provider again.",
 	},
 	delete: {
 		one: "This account loses its only way to sign in.",
@@ -46,7 +46,7 @@ export function DependentAccountsNotice({
 				{accounts.status === "error" && (
 					<QueryErrorAlert
 						error={accounts.error}
-						title="We could not count the accounts that sign in only with this provider"
+						title="Couldn’t count the accounts that sign in only with this provider"
 						pending={accounts.pending}
 						onRetry={accounts.onRetry}
 						retryRef={keepFocusHere}

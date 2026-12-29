@@ -54,32 +54,29 @@ export function catalogEntryCopy(
 		case "UPDATE_WAITING": {
 			if (kind === "group") {
 				return {
-					label: "Hephaestus update available",
+					label: "Group update",
 					tone: "info",
 					detail:
-						"Applying this update would change the group’s name, description, icon, or color. Your saved version stays in place until you decide.",
+						"This update changes the group’s name, description, icon or color. Your saved version stays in use until you accept the update.",
 				};
 			}
 			return {
 				// The label, not just the tone, has to say which kind of update this is: colour alone
 				// cannot carry the distinction (WCAG 2.2 SC 1.4.1).
-				label:
-					status.changeKind === "WORDING"
-						? "Hephaestus update available: wording"
-						: "Hephaestus update available: review rules",
+				label: status.changeKind === "WORDING" ? "Update: wording" : "Update: review rules",
 				tone: status.changeKind === "WORDING" ? "info" : "attention",
 				detail:
 					status.changeKind === "WORDING"
 						? "Applying this update would change wording or developer guidance only. Review rules would stay the same."
-						: "Applying this update would change review rules. Your saved version stays in place until you decide.",
+						: "This update changes review rules. Your saved version stays in use until you accept the update.",
 			};
 		}
 		case "NO_LONGER_SHIPPED": {
 			return {
-				label: "Removed from Hephaestus defaults",
+				label: "Removed by Hephaestus",
 				tone: "attention",
 				detail: status.excluded
-					? `This ${kind} is no longer a Hephaestus default and is excluded from new workspaces. Existing workspaces do not change.`
+					? `This ${kind} is no longer a Hephaestus default and is excluded from new workspaces. Existing workspaces don’t change.`
 					: `This ${kind} is no longer a Hephaestus default. Keep it as a custom ${kind}, or exclude it from new workspaces.`,
 			};
 		}

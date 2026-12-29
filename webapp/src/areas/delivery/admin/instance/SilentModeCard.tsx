@@ -2,7 +2,9 @@ import { Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
 import type { SilentMode } from "@/api/types.gen";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -41,6 +43,8 @@ import { hasText } from "@/lib/text";
 import { silentModeActor } from "./silent-mode-actor";
 
 const RELEASE_CONFIRM_WORD = "turn off";
+const SILENT_MODE_EFFECT =
+	"Silent mode pauses comments, Slack replies, email, and automatic GitLab token rotation and revocation. Reviews, sync and feedback in Hephaestus continue. Model charges still apply.";
 
 export interface SilentModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
@@ -69,6 +73,7 @@ export function SilentModeCard({
 }: SilentModeCardProps) {
 	const engaged = silentMode?.engaged ?? false;
 	const actor = silentMode && silentModeActor(silentMode, readerId);
+	const changedAt = silentMode?.changedAt;
 	const [engageOpen, setEngageOpen] = useState(false);
 	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
 	const [releasing, setReleasing] = useState<string>();
@@ -98,78 +103,110 @@ export function SilentModeCard({
 		onRelease(() => setReleasing(undefined));
 	};
 
+	const engage = (
+		<Button
+			size={engaged ? "default" : "sm"}
+			pending={pending}
+			variant="destructive-outline"
+			onClick={openEngage}
+		>
+			<VolumeX aria-hidden />
+			Turn on silent mode…
+		</Button>
+	);
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle
-					className="flex items-center gap-2"
-					render={
-						<h2>
-							{engaged ? (
-								<VolumeX className="size-4 text-destructive" aria-hidden />
-							) : (
-								<Volume2 className="size-4 text-muted-foreground" aria-hidden />
-							)}
-							Silent mode
-						</h2>
-					}
-				/>
-				<CardDescription>
-					Silent mode stops posts to GitHub, GitLab, and Slack and blocks email across all
-					workspaces. Reviews continue and still count toward AI budgets.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-2">
-				<div className="flex flex-wrap items-center gap-2">
-					<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
-					{silentMode && (actor !== undefined || silentMode.changedAt) ? (
-						<span className="text-sm text-muted-foreground">
-							{engaged ? "turned on" : "last changed"}
-							{actor === undefined ? "" : ` by ${actor}`}
-							{silentMode.changedAt ? (
-								<>
-									{" "}
-									<RelativeTime value={silentMode.changedAt} />
-								</>
+		<Card flush={!engaged}>
+			{engaged ? (
+				<>
+					<CardHeader>
+						<CardTitle
+							className="flex items-center gap-2"
+							render={
+								<h2>
+									<VolumeX className="size-4 text-destructive" aria-hidden />
+									Silent mode
+								</h2>
+							}
+						/>
+						<CardDescription>{SILENT_MODE_EFFECT}</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
+							<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+							{silentMode && (actor !== undefined || silentMode.changedAt) ? (
+								<span className="text-sm text-muted-foreground">
+									turned on
+									{actor === undefined ? "" : ` by ${actor}`}
+									{silentMode.changedAt ? (
+										<>
+											{" "}
+											<RelativeTime value={silentMode.changedAt} />
+										</>
+									) : null}
+								</span>
 							) : null}
-						</span>
-					) : null}
+						</div>
+						{hasText(silentMode?.reason) ? (
+							<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
+						) : null}
+					</CardContent>
+					<CardFooter className="flex-wrap gap-2">
+						<Button
+							pending={pending}
+							variant="outline"
+							onClick={openRelease}
+							disabled={pending || releaseDisabled}
+						>
+							<Volume2 aria-hidden />
+							Turn off silent mode…
+						</Button>
+						{releaseDisabled && engage}
+						<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
+					</CardFooter>
+				</>
+			) : (
+				<div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+					<div className="flex items-center gap-2">
+						<CardTitle
+							className="flex items-center gap-2"
+							render={
+								<h2>
+									<Volume2 className="size-4 text-muted-foreground" aria-hidden />
+									Silent mode
+								</h2>
+							}
+						/>
+						<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+						{(actor !== undefined || changedAt !== undefined) && (
+							<InfoTip
+								label={`Silent mode last changed${actor === undefined ? "" : ` by ${actor}`}`}
+							>
+								<p>
+									Last changed{actor === undefined ? "" : ` by ${actor}`}
+									{changedAt && (
+										<>
+											{" "}
+											<RelativeTime value={changedAt} />
+										</>
+									)}
+									.
+								</p>
+							</InfoTip>
+						)}
+					</div>
+					{engage}
 				</div>
-				{engaged && hasText(silentMode?.reason) ? (
-					<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
-				) : null}
-			</CardContent>
-			<CardFooter className="flex-wrap gap-2">
-				{engaged && (
-					<Button
-						pending={pending}
-						variant="outline"
-						onClick={openRelease}
-						disabled={pending || releaseDisabled}
-					>
-						<Volume2 aria-hidden />
-						Turn off silent mode…
-					</Button>
-				)}
-				{(!engaged || releaseDisabled) && (
-					<Button pending={pending} variant="destructive-outline" onClick={openEngage}>
-						<VolumeX aria-hidden />
-						Turn on silent mode…
-					</Button>
-				)}
-			</CardFooter>
+			)}
 
 			<Dialog open={engageOpen} onOpenChange={setEngageOpen}>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Turn on silent mode</DialogTitle>
 						<DialogDescription>
-							Hephaestus will stop sending feedback, replies, reactions, and messages to GitHub,
-							GitLab, and Slack across all workspaces. It will also stop sending email. Reviews will
-							still use AI budgets and save observations. Hephaestus will never post feedback
-							withheld during silent mode.
+							{SILENT_MODE_EFFECT} Hephaestus will never post feedback withheld during silent mode.
 						</DialogDescription>
 					</DialogHeader>
+					<DocLink doc="verifySilentMode">How to verify silent mode</DocLink>
 					<Field>
 						<FieldLabel>Why are you silencing the instance?</FieldLabel>
 						<Textarea
@@ -215,16 +252,16 @@ export function SilentModeCard({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Turn off silent mode?</AlertDialogTitle>
 						<AlertDialogDescription>
-							All workspace delivery settings take effect immediately. The next review can post
-							feedback, and Slack messages and email can go out again. Hephaestus will not send
-							anything it withheld. Check that you fixed the original problem before you continue.
+							Workspace delivery settings take effect immediately. Reviews can post feedback, and
+							Slack replies and email can resume. Withheld messages won’t be sent. Resolve the
+							original problem before continuing.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{releaseDisabled ? (
 						<Alert variant="destructive">
 							<AlertDescription>
-								We could not verify the current settings. Keep silent mode on, reload the page, and
-								try again.
+								Couldn’t verify the current settings. Keep silent mode on, reload the page, and try
+								again.
 							</AlertDescription>
 						</Alert>
 					) : null}
@@ -247,7 +284,7 @@ export function SilentModeCard({
 							/>
 							{mismatch && (
 								<FieldError match>
-									That does not match. Enter “{RELEASE_CONFIRM_WORD}” exactly.
+									That doesn’t match. Enter “{RELEASE_CONFIRM_WORD}” exactly.
 								</FieldError>
 							)}
 						</Field>

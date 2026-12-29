@@ -34,8 +34,8 @@ export const ProviderChoice = meta.story({
 	render: () => <ProviderChoiceSkeleton />,
 	play: async ({ canvas }) => {
 		// A read that answers within a second shows no stand-in at all.
-		await expect(canvas.queryByText("Loading the providers…")).toBeNull();
-		await expect(await canvas.findByText("Loading the providers…", undefined, SHOWN)).toBeVisible();
+		await expect(canvas.queryByText("Loading providers…")).toBeNull();
+		await expect(await canvas.findByText("Loading providers…", undefined, SHOWN)).toBeVisible();
 	},
 });
 

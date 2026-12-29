@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -15,14 +15,11 @@ import { toast } from "@/lib/toast";
 import {
 	adminCompleteLlmModelPriceMutation,
 	adminCreateLlmConnectionMutation,
-	adminClearNewWorkspaceLlmBudgetMutation,
 	adminCreateLlmModelMutation,
 	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
-	adminGetNewWorkspaceLlmBudgetOptions,
-	adminGetNewWorkspaceLlmBudgetQueryKey,
 	adminGetPersonalAiSettingsOptions,
 	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
@@ -40,14 +37,12 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
-	adminUpdateNewWorkspaceLlmBudgetMutation,
 	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
-	NewWorkspaceBudget,
 	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
@@ -59,15 +54,7 @@ import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-
 import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
-import {
-	InstanceNewWorkspaceBudgetCard,
-	type NewWorkspaceBudgetState,
-} from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
-import {
-	PersonalAiSettingsCard,
-	type PersonalAiSettingsState,
-} from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
+import { PersonalAiSettingsCard } from "@/areas/ai-models/admin/instance-llm/PersonalAiSettingsCard";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -87,8 +74,10 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export const Route = createFileRoute("/_authenticated/admin/models")({
+export const Route = createFileRoute("/_authenticated/admin/settings/models")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
 	component: AdminLlmPage,
 });
@@ -147,6 +136,16 @@ interface ModelSave {
 const creatingOnConnection = (variables: unknown) =>
 	pathNumber(variables, "id") === undefined ? pathNumber(variables, "connectionId") : undefined;
 
+function providerForSelection(
+	connections: LlmConnection[],
+	models: LlmModel[],
+	selected: number | null,
+	hash: string,
+) {
+	const target = selected ?? models.find((model) => hash === `model-${model.id}`)?.connectionId;
+	return connections.find((connection) => connection.id === target) ?? connections[0];
+}
+
 function AdminLlmPage() {
 	const queryClient = useQueryClient();
 
@@ -168,12 +167,9 @@ function AdminLlmPage() {
 
 	const connectionsQuery = useQuery(adminListLlmConnectionsOptions());
 	const connections = connectionsQuery.data ?? [];
-	const selectedConnection =
-		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
 	const invalidateModels = async () =>
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
@@ -187,6 +183,13 @@ function AdminLlmPage() {
 	});
 	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	const allModels = modelsQuery.data ?? [];
+	const hash = useLocation({ select: (location) => location.hash });
+	const selectedConnection = providerForSelection(
+		connections,
+		allModels,
+		selectedConnectionId,
+		hash,
+	);
 	const modelCounts: Record<number, number> = {};
 	for (const model of allModels) {
 		modelCounts[model.connectionId] = (modelCounts[model.connectionId] ?? 0) + 1;
@@ -227,7 +230,7 @@ function AdminLlmPage() {
 			);
 			toast.success("Provider added");
 		},
-		onError: (error) => reportConnectionError(error, "We could not add the provider"),
+		onError: (error) => reportConnectionError(error, "Couldn’t add the provider"),
 	});
 
 	const connectionUpdate = {
@@ -238,7 +241,7 @@ function AdminLlmPage() {
 			void invalidateModels();
 			toast.success("Provider updated");
 		},
-		onError: (error: unknown) => reportConnectionError(error, "We could not update the provider"),
+		onError: (error: unknown) => reportConnectionError(error, "Couldn’t update the provider"),
 	};
 	const updateConnection = useMutation(filedUnder(CONNECTION_WRITE_MUTATION_KEY, connectionUpdate));
 	const toggleConnection = useMutation(
@@ -276,7 +279,7 @@ function AdminLlmPage() {
 			}
 			toast.success("Provider deleted");
 		},
-		onError: (error) => reportConnectionError(error, "We could not delete the provider"),
+		onError: (error) => reportConnectionError(error, "Couldn’t delete the provider"),
 	});
 
 	const togglingIds = usePendingMutationIds(CONNECTION_TOGGLE_MUTATION_KEY, (variables) =>
@@ -321,7 +324,7 @@ function AdminLlmPage() {
 			toast.success("Model deleted");
 		},
 		onError: (error) =>
-			toast.error("We could not delete the model", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t delete the model", { description: problemDetailOf(error) }),
 	});
 
 	const mutatingModelIds = usePendingMutationIds(MODEL_WRITE_MUTATION_KEY, (variables) =>
@@ -339,7 +342,7 @@ function AdminLlmPage() {
 			toast.success("Settings saved");
 		},
 		onError: (error) =>
-			toast.error("We could not save settings", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save settings", { description: problemDetailOf(error) }),
 	});
 
 	// A form is busy only while its own subject saves: another row's write is not its business.
@@ -360,7 +363,7 @@ function AdminLlmPage() {
 			setDialog(closedIf(origin));
 			toast.success("Workspace access updated");
 		} catch (error) {
-			toast.error("We could not update workspace access", { description: problemDetailOf(error) });
+			toast.error("Couldn’t update workspace access", { description: problemDetailOf(error) });
 		}
 	};
 
@@ -388,7 +391,7 @@ function AdminLlmPage() {
 					description: "Review the model and save again before activating it.",
 				});
 			} else {
-				toast.error("We could not save the model", { description: problemDetailOf(error) });
+				toast.error("Couldn’t save the model", { description: problemDetailOf(error) });
 			}
 		}
 	};
@@ -399,7 +402,7 @@ function AdminLlmPage() {
 			modelsSection = (
 				<QueryErrorAlert
 					error={modelsQuery.error}
-					title="We could not load models"
+					title="Couldn’t load models"
 					{...readRetry(modelsQuery)}
 				/>
 			);
@@ -484,7 +487,7 @@ function AdminLlmPage() {
 			{settingsQuery.isError ? (
 				<QueryErrorAlert
 					error={settingsQuery.error}
-					title="We could not load AI settings"
+					title="Couldn’t load AI settings"
 					{...readRetry(settingsQuery)}
 				/>
 			) : (
@@ -495,8 +498,6 @@ function AdminLlmPage() {
 					onSave={(body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body })}
 				/>
 			)}
-
-			<NewWorkspaceBudgetSection />
 
 			<PersonalAiSettingsSection />
 
@@ -522,7 +523,7 @@ function AdminLlmPage() {
 						{
 							onSuccess: callbacks.onSuccess,
 							onError: (error) =>
-								callbacks.onError(problemDetailOf(error, "The provider did not answer.")),
+								callbacks.onError(problemDetailOf(error, "The provider didn’t answer.")),
 						},
 					);
 				}}
@@ -532,7 +533,7 @@ function AdminLlmPage() {
 						{
 							onSuccess: callbacks.onSuccess,
 							onError: (error) =>
-								callbacks.onError(problemDetailOf(error, "The provider did not answer.")),
+								callbacks.onError(problemDetailOf(error, "The provider didn’t answer.")),
 						},
 					);
 				}}
@@ -650,7 +651,7 @@ function CacheRatesDialog({
 			toast.success("Cache rates saved");
 		},
 		onError: (error) =>
-			toast.error("We could not save the cache rates", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save the cache rates", { description: problemDetailOf(error) }),
 		// After a refusal too: another admin can have filled the rate meanwhile.
 		onSettled: async (_data, _error, { path }) =>
 			queryClient.invalidateQueries({
@@ -690,109 +691,42 @@ function CacheRatesDialog({
 
 function PersonalAiSettingsSection() {
 	const queryClient = useQueryClient();
-	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
-	const updatePersonal = useMutation({
+	const options = adminGetPersonalAiSettingsOptions();
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const { data, state } = retainedRead(query);
+	const update = useMutation({
 		...adminUpdatePersonalAiSettingsMutation(),
 		onSuccess: async (saved) => {
-			// A read that started before the save ended can hold the old settings: it must not land after these.
-			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
+			// An earlier read can still have the settings from before the save.
+			await queryClient.cancelQueries({ queryKey: options.queryKey });
+			queryClient.setQueryData(options.queryKey, saved);
 			toast.success("Settings saved");
 		},
 		onError: (error) => {
-			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
-			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			toast.error("We could not save settings", {
+			void queryClient.invalidateQueries({ queryKey: options.queryKey });
+			toast.error("Couldn’t save settings", {
 				description:
 					problemStatusOf(error) === 412
-						? "They changed since you opened them. Your changes are still in the form."
+						? "The saved settings changed while you were editing. Your edits are still in the form."
 						: problemDetailOf(error),
 			});
 		},
 	});
-
-	let personalState: PersonalAiSettingsState = { status: "loading" };
-	if (personalQuery.data) {
-		personalState = {
-			status: "ready",
-			settings: personalQuery.data,
-			pending: updatePersonal.isPending,
-			refreshFailure: personalQuery.isError
-				? { error: personalQuery.error, ...readRetry(personalQuery) }
-				: undefined,
-			onSave: (body, etag) => updatePersonal.mutate({ headers: { "If-Match": etag }, body }),
-		};
-	} else if (personalQuery.isError) {
-		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
+	if (data === undefined) {
+		return (
+			<PersonalAiSettingsCard state={state.status === "error" ? state : { status: "loading" }} />
+		);
 	}
-
-	return <PersonalAiSettingsCard state={personalState} />;
-}
-
-function NewWorkspaceBudgetSection() {
-	const queryClient = useQueryClient();
-	const budgetQuery = useQuery(adminGetNewWorkspaceLlmBudgetOptions());
-	const [editing, setEditing] = useState<NewWorkspaceBudget | null>(null);
-	const show = async (saved: NewWorkspaceBudget) => {
-		// A read that started before the write ended can hold the old default: it must not land after it.
-		await queryClient.cancelQueries({ queryKey: adminGetNewWorkspaceLlmBudgetQueryKey() });
-		queryClient.setQueryData(adminGetNewWorkspaceLlmBudgetQueryKey(), saved);
-	};
-	const choose = useMutation({
-		...adminUpdateNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			setEditing(null);
-			toast.success("Default saved. It applies to workspaces created from now on.");
-		},
-	});
-	const clear = useMutation({
-		...adminClearNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			toast.success("Default cleared. New workspaces start without a budget.");
-		},
-		onError: (error) =>
-			toast.error("We could not clear the default", { description: problemDetailOf(error) }),
-	});
-
-	let state: NewWorkspaceBudgetState = { status: "loading" };
-	const budget = budgetQuery.data;
-	if (budget) {
-		state = {
-			status: "ready",
-			budget,
-			clearing: clear.isPending,
-			onChoose: () => setEditing(budget),
-			onClear: () => clear.mutate({}),
-		};
-	} else if (budgetQuery.isError) {
-		state = { status: "error", error: budgetQuery.error, ...readRetry(budgetQuery) };
-	}
-
 	return (
-		<>
-			<InstanceNewWorkspaceBudgetCard state={state} />
-			<InstanceNewWorkspaceBudgetDialog
-				budget={editing}
-				pending={choose.isPending}
-				serverError={
-					choose.error == null
-						? null
-						: problemDetailOf(choose.error, "We could not save the default")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						setEditing(null);
-						choose.reset();
-					}
-				}}
-				onSubmit={(monthlyBudgetUsd) =>
-					choose.mutate({
-						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-					})
-				}
-			/>
-		</>
+		<PersonalAiSettingsCard
+			state={{
+				status: "ready",
+				settings: data,
+				pending: update.isPending,
+				refreshFailure: retainedReadFailure(state),
+				onSave: (body, etag) => update.mutate({ headers: { "If-Match": etag }, body }),
+			}}
+		/>
 	);
 }

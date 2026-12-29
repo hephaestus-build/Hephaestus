@@ -129,6 +129,27 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldShowTheOperatorARecordedConnectionRecovery() {
+        persistUser("admin");
+        report(slack, CREDENTIAL_REFUSED, false);
+        updates.refresh(workspace.getId());
+        report(slack, CREDENTIAL_REFUSED, true);
+        updates.refresh(workspace.getId());
+
+        http.get()
+                .uri("/admin/overview/activity")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].cause".formatted(workspace.getId()))
+                .isEqualTo(List.of("CREDENTIAL_REFUSED"))
+                .jsonPath("$.connectionFaults[?(@.workspaceId == %d)].closedAt".formatted(workspace.getId()))
+                .isNotEmpty();
+    }
+
+    @Test
     void shouldShowOnlyTheProblemOfThisWorkspaceWhenManyPrivateMessagesWait() {
         var admin = persistUser("notice-admin");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);

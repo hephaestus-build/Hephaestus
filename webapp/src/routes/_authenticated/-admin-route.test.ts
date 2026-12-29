@@ -19,6 +19,7 @@ beforeAll(
 			"/",
 			"/admin",
 			"/admin/users",
+			"/admin/people",
 			"/admin/usage",
 			"/w/hephaestus/admin/usage",
 			"/w/hephaestus/admin/practices",
@@ -79,9 +80,9 @@ describe("instance-admin route gate", () => {
 		await expect(land(url)).resolves.toBe("/");
 	});
 
-	it("admits an APP_ADMIN", async () => {
+	it("admits an APP_ADMIN and forwards the old people address", async () => {
 		mockAppRole("APP_ADMIN");
-		await expect(land("/admin/users")).resolves.toBe("/admin/users");
+		await expect(land("/admin/users")).resolves.toBe("/admin/people");
 	});
 });
 
@@ -122,7 +123,7 @@ async function titleOf(url: string, ...handlers: HttpHandler[]) {
 /** Both consoles reuse page names, so the title is all that separates two open admin tabs. */
 describe("admin tab titles", () => {
 	it.each([
-		["/admin/usage", "AI models: Usage and budget · Instance administration · Hephaestus"],
+		["/admin/usage", "Settings: Usage and budget · Instance administration · Hephaestus"],
 		["/w/hephaestus/admin/usage", "AI models: Usage and budget · Admin · Hephaestus"],
 	])("distinguishes %s in the tab title", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);

@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 export type GitHubInstallationSetupState =
-	/** Signed in, with GitHub's code: Continue asks Hephaestus to confirm the installation with GitHub. */
+	/** Signed in, with GitHub's code: The installer asks Hephaestus to confirm the installation with GitHub. */
 	| { status: "confirm"; onConfirm: () => void }
 	/** The check runs; nothing more can be sent until it answers. */
 	| { status: "pending" }
@@ -43,51 +43,50 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "error": {
 			return {
-				title: "We could not confirm the installation",
-				description: "To try again, install the app again from GitHub.",
+				title: "Couldn’t confirm the installation",
+				description: "Install the app again from GitHub.",
 			};
 		}
 		case "awaiting-approval": {
 			return {
-				title: "Waiting for approval",
-				description:
-					"An instance administrator must approve this installation before Hephaestus can use it.",
+				title: "Pending instance admin approval",
+				description: "Hephaestus can use this installation once an instance admin approves it.",
 			};
 		}
 		case "declined": {
 			return {
 				title: "Installation declined",
 				description:
-					"An instance administrator declined this installation, so Hephaestus does not use it. Ask an instance administrator if you need it.",
+					"An instance admin declined this installation. Hephaestus isn’t using it. Contact an instance admin if you need access.",
 			};
 		}
 		case "ready-elsewhere": {
 			return {
 				title: "This installation already has a workspace",
 				description:
-					"To join it, ask the person who installed the app on GitHub, or an instance administrator.",
+					"To join, ask the person who installed the app on GitHub or an instance admin.",
 			};
 		}
 		case "setting-up": {
 			return {
 				title: "Setting up your workspace",
 				description:
-					"Hephaestus sets up the workspace for this installation. You do not need to do anything. It usually appears in your sidebar shortly. While someone connects GitHub to a workspace, it can take about 20 minutes.",
+					"Your workspace will appear in the sidebar. If a GitHub connection is in progress, setup can take about 20 minutes.",
 			};
 		}
 		case "waiting-for-deletion": {
 			return {
-				title: "Waiting for a deletion",
+				title: "Workspace deletion in progress",
 				description:
-					"The workspace of this organization is being deleted. After that, Hephaestus sets up a new workspace, or asks an instance administrator to approve it first. You do not need to do anything.",
+					"Once this organization’s workspace is deleted, Hephaestus will create a new one or request instance admin approval first. No action is needed.",
 			};
 		}
 		case "signed-out": {
 			// Which of the two applies to this installation is known only after the sign-in.
 			return {
-				title: "Sign in to see your workspace",
+				title: "Sign in to check the installation",
 				description: state.requiresApproval
-					? "An instance administrator must approve a new installation before Hephaestus can use it. If the GitHub account already has a workspace, this is usually not necessary."
+					? "New installations require instance admin approval unless the GitHub account already has a workspace, in which case approval usually isn’t needed."
 					: "Hephaestus sets up the workspace for this installation.",
 			};
 		}
@@ -95,7 +94,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			return {
 				title: "This link is incomplete",
 				description:
-					"GitHub did not send the confirmation that Hephaestus needs. Install the app again from GitHub.",
+					"GitHub didn’t send the required confirmation. Install the app again from GitHub.",
 			};
 		}
 	}
@@ -125,7 +124,9 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 					</CardContent>
 				)}
 				<CardFooter className="gap-2">
-					{state.status === "confirm" && <Button onClick={state.onConfirm}>Continue</Button>}
+					{state.status === "confirm" && (
+						<Button onClick={state.onConfirm}>Confirm installation</Button>
+					)}
 					{state.status === "pending" && (
 						// A status, not an action: nothing to press while the check runs.
 						<p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -135,7 +136,7 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 					)}
 					{(state.status === "awaiting-approval" || state.status === "declined") &&
 						state.canApprove && (
-							<Link to="/admin/github-installations" className={buttonVariants()}>
+							<Link to="/admin/workspaces/access" className={buttonVariants()}>
 								Review installations
 							</Link>
 						)}

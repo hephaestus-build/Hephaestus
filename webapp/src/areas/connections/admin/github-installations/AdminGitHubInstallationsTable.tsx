@@ -38,9 +38,9 @@ const STATUS_LABELS: Record<InstallationStatus, string> = {
 };
 
 const WAITING_LABELS: Record<NonNullable<GitHubInstallation["waitsFor"]>, string> = {
-	APPROVAL: "Waiting for approval",
-	CONNECTION: "Waiting for a connection",
-	DELETION: "Waiting for a deletion",
+	APPROVAL: "Pending instance admin approval",
+	CONNECTION: "Connection pending",
+	DELETION: "Workspace deletion in progress",
 };
 
 function statusLabel({ status, waitsFor }: GitHubInstallation): string {
@@ -163,7 +163,7 @@ export function AdminGitHubInstallationsTable({
 	onDecline,
 }: AdminGitHubInstallationsTableProps) {
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load GitHub installations" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load GitHub installations" {...state} />;
 	}
 	if (state.status === "loading") {
 		return (

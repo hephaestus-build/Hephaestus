@@ -2,9 +2,13 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
+import {
+	addMonths,
+	currentMonthUtc,
+	formatMonthLabel,
+} from "@/areas/ai-models/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {
@@ -15,7 +19,7 @@ import {
 } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
-beforeAll(async () => loadRouteCode("/admin/usage"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/admin/settings/usage"), ROUTE_RENDER_WAIT.timeout);
 
 /** The real current month: the editor and the cap state are withdrawn on a closed one. */
 const MONTH = currentMonthUtc();
@@ -43,32 +47,12 @@ function row(budgetUsd: number | undefined): AdminWorkspaceLlmUsage {
 	};
 }
 
-function detail(budgetUsd: number | undefined): WorkspaceLlmUsageReport {
-	return {
-		month: MONTH,
-		instanceTotalCostUsd: SPENT_USD,
-		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
-		ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
-		instanceMonthlyBudgetUsd: budgetUsd,
-		instanceBudgetChoice: budgetUsd === undefined ? "NO_LIMIT" : "LIMIT",
-		ownProviderBudgetChoice: "NO_LIMIT",
-		instanceBudgetVerdict: "WITHIN",
-		instancePaused: false,
-		ownProviderTotalCostUsd: 0,
-		ownProviderBudgetVerdict: "WITHIN",
-		ownProviderPaused: false,
-		ownProviderInUse: false,
-		unpricedEventCount: 0,
-		byJobType: [],
-		byDay: [],
-	};
-}
-
 const requestedMonths: string[] = [];
 
 function mockUsageRoutes(options: {
 	budgetUsd?: number;
 	onPutBudget?: (budgetUsd: number | undefined) => Promise<Response> | Response;
+	previousMonth?: { month: string; pending: Promise<void> };
 }) {
 	let budget = options.budgetUsd;
 	requestedMonths.length = 0;
@@ -79,11 +63,17 @@ function mockUsageRoutes(options: {
 			return HttpResponse.json({ monthlyBudgetUsd: next ?? null });
 		});
 	server.use(
-		http.get("*/admin/llm/usage", ({ request }) => {
-			requestedMonths.push(new URL(request.url).searchParams.get("month") ?? "");
+		http.get("*/admin/llm/usage", async ({ request }) => {
+			const month = new URL(request.url).searchParams.get("month") ?? "";
+			requestedMonths.push(month);
+			if (month === options.previousMonth?.month) {
+				await options.previousMonth.pending;
+				return HttpResponse.json(
+					adminUsageReport(month, [{ ...row(budget), instanceTotalCostUsd: 12 }]),
+				);
+			}
 			return HttpResponse.json(adminUsageReport(MONTH, [row(budget)]));
 		}),
-		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(detail(budget))),
 		http.put<PathParams, { monthlyBudgetUsd?: number }>(
 			"*/admin/workspaces/:workspaceSlug/llm/budget",
 			async ({ request }) => {
@@ -94,9 +84,9 @@ function mockUsageRoutes(options: {
 	);
 }
 
-async function renderUsageRoute(url = "/admin/usage") {
+async function renderUsageRoute(url = "/admin/settings/usage") {
 	renderRouteAt(url);
-	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Settings" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole(
 		"button",
 		{ name: "Change budget for Acme (shared models)" },
@@ -116,27 +106,49 @@ describe("instance AI usage route", () => {
 	// `?month=` is route state, so only a mounted router exercises `usageSearchSchema`'s clamp.
 	it("clamps a future ?month= back to this month", async () => {
 		mockUsageRoutes({ budgetUsd: 50 });
-		await renderUsageRoute("/admin/usage?month=2999-01");
+		await renderUsageRoute("/admin/settings/usage?month=2999-01");
 
 		screen.getByText(formatMonthLabel(MONTH));
 		expect(requestedMonths).toStrictEqual([MONTH]);
 	});
 
-	// The row and the panel are fed by two endpoints, and the panel stays mounted across the write.
-	it("refreshes the expanded panel's budget, not just the row's", async () => {
+	it("links the usage row to the workspace detail for the selected month", async () => {
 		mockUsageRoutes({ budgetUsd: 50 });
-		await renderUsageRoute();
-
-		fireEvent.click(screen.getByRole("button", { name: /^Details for Acme/u }));
-		await screen.findByText("Acme has used 86% of its shared-model budget");
-
-		fireEvent.click(screen.getByRole("button", { name: "Change budget for Acme (shared models)" }));
-		await saveBudget("200");
-
-		await screen.findByText("Budget saved. New calls resume within a minute.");
-		await waitFor(() =>
-			expect(screen.queryByText(/Acme has used \d+% of its shared-model budget/u)).toBeNull(),
+		server.use(
+			http.get("*/admin/workspaces", () => HttpResponse.json([{ id: 1, workspaceSlug: "acme" }])),
 		);
+		await renderUsageRoute();
+		await screen.findByRole("progressbar", { name: "Installation budget used" });
+		const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Acme" });
+		expect(link.getAttribute("href")).toMatch(/^\/admin\/workspaces\/1\?.*#usage-details$/u);
+		expect(new URL(link.href).searchParams.get("month")).toBe(MONTH);
+	});
+
+	it("keeps the search and workspace link on the selected month without showing the previous bill", async () => {
+		const previous = addMonths(MONTH, -1);
+		const pending = deferred();
+		mockUsageRoutes({
+			budgetUsd: 50,
+			previousMonth: { month: previous, pending: pending.promise },
+		});
+		server.use(
+			http.get("*/admin/workspaces", () => HttpResponse.json([{ id: 1, workspaceSlug: "acme" }])),
+		);
+		await renderUsageRoute("/admin/settings/usage?q=Acme");
+		fireEvent.click(screen.getByRole("link", { name: "Previous month" }));
+		try {
+			await screen.findByText(formatMonthLabel(previous));
+			expect(screen.queryByText("$43.00")).toBeNull();
+			expect(screen.queryByText("Next shared-model budget at risk")).toBeNull();
+		} finally {
+			pending.resolve();
+		}
+		await screen.findByText("$12.00");
+		const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Acme" });
+		const destination = new URL(link.href);
+		expect(destination.searchParams.get("month")).toBe(previous);
+		expect(destination.searchParams.get("returnTo")).toContain("q=Acme");
+		expect(screen.queryByRole("button", { name: /Change budget for Acme/u })).toBeNull();
 	});
 
 	// A null amount alone no longer means no limit: the server refuses it with 422.
@@ -181,7 +193,7 @@ describe("instance AI usage route", () => {
 
 		slowPut.resolve();
 
-		await screen.findByText("We could not save the budget");
+		await screen.findByText("Couldn’t save the budget");
 		screen.getByText("The budget service is down.");
 		expect(
 			screen
@@ -206,7 +218,7 @@ describe("instance AI usage route", () => {
 
 		const dialog = await screen.findByRole("dialog");
 		await within(dialog).findByText("A budget above $1,000,000 is refused.");
-		expect(screen.queryByText("We could not save the budget")).toBeNull();
+		expect(screen.queryByText("Couldn’t save the budget")).toBeNull();
 	});
 });
 
@@ -247,7 +259,7 @@ async function workspaceRows() {
 describe("instance AI usage route, the workspaces table", () => {
 	it("opens on the most shared-model spend, 25 to a page", async () => {
 		mockManyWorkspaces();
-		renderRouteAt("/admin/usage");
+		renderRouteAt("/admin/settings/usage");
 
 		await screen.findByRole("button", { name: "Go to page 2" }, ROUTE_RENDER_WAIT);
 		const names = await workspaceRows();
@@ -257,7 +269,7 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("reads the filter and the sort from the address", async () => {
 		mockManyWorkspaces();
-		renderRouteAt("/admin/usage?q=Team%201&sort=workspace&desc=false");
+		renderRouteAt("/admin/settings/usage?q=Team%201&sort=workspace&desc=false");
 
 		await screen.findByText("Team 19", undefined, ROUTE_RENDER_WAIT);
 		await expect(workspaceRows()).resolves.toStrictEqual([
@@ -277,7 +289,7 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("writes the reader's choices to the address, leaving out the defaults", async () => {
 		mockManyWorkspaces();
-		const { router } = renderRouteAtWithRouter("/admin/usage");
+		const { router } = renderRouteAtWithRouter("/admin/settings/usage");
 
 		await screen.findByRole("button", { name: "Go to page 2" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(goToPageTwo());
@@ -305,7 +317,9 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("reads values it cannot use as the defaults, and a page past the end as the last page", async () => {
 		mockManyWorkspaces();
-		const { router } = renderRouteAtWithRouter("/admin/usage?page=99&sort=bogus&desc=maybe");
+		const { router } = renderRouteAtWithRouter(
+			"/admin/settings/usage?page=99&sort=bogus&desc=maybe",
+		);
 
 		await screen.findByText("Team 05", undefined, ROUTE_RENDER_WAIT);
 		const rows = await workspaceRows();

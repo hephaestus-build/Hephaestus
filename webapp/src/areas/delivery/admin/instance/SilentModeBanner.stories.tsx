@@ -26,7 +26,10 @@ export const Engaged = meta.story({
 		canvas.getByText(/silent mode is on/iu, { exact: false });
 		canvas.getByText(/incident #42/iu, { exact: false });
 		canvas.getByText(/turned on by another instance admin/iu, { exact: false });
-		canvas.getByRole("link", { name: /manage/iu });
+		await expect(canvas.getByRole("link", { name: /manage/iu })).toHaveAttribute(
+			"href",
+			"/admin/settings#silent-mode",
+		);
 	},
 });
 

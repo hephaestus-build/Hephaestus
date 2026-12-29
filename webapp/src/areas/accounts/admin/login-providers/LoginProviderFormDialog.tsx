@@ -24,16 +24,20 @@ import {
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE" | "FIGMA";
 
 const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
-	{ value: "GITHUB", label: "GitHub" },
-	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
-	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
-	{ value: "SLACK", label: "Slack (connect only)" },
-	{ value: "FIGMA", label: "Figma" },
-	{ value: "OUTLINE", label: "Outline (connect only)" },
+	{ value: "GITHUB", label: getProviderLabel("GITHUB") },
+	{
+		value: "GITLAB",
+		label: `${getProviderLabel("GITLAB")} / self-hosted ${getProviderLabel("GITLAB")}`,
+	},
+	{ value: "OIDC", label: `OpenID Connect (${getProviderLabel("OIDC").toLowerCase()})` },
+	{ value: "SLACK", label: `${getProviderLabel("SLACK")} (connect only)` },
+	{ value: "FIGMA", label: getProviderLabel("FIGMA") },
+	{ value: "OUTLINE", label: `${getProviderLabel("OUTLINE")} (connect only)` },
 ];
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
@@ -167,7 +171,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit sign-in provider" : "Add sign-in provider"}</DialogTitle>
 				<DialogDescription>
-					People can connect accounts in Your settings. Slack and Outline cannot sign people in.
+					People can connect accounts in Your settings. Slack and Outline can’t sign people in.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -184,7 +188,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						autoComplete="off"
 					/>
 					<FieldDescription>
-						The registration ID forms part of the redirect URI. You cannot change it later.
+						The registration ID forms part of the redirect URI. You can’t change it later.
 					</FieldDescription>
 					<FieldError match="patternMismatch">
 						Enter 2 to 63 lowercase letters, digits, or hyphens. Start with a letter.
@@ -255,8 +259,8 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						/>
 						<FieldDescription>
 							{isOidc
-								? "Use the HTTPS issuer URL in the provider’s discovery document. You cannot change it later."
-								: "Enter the instance’s HTTPS address. You cannot change it later."}
+								? "Use the HTTPS issuer URL in the provider’s discovery document. You can’t change it later."
+								: "Enter the instance’s HTTPS address. You can’t change it later."}
 						</FieldDescription>
 						<FieldError match="patternMismatch">Enter an HTTPS URL.</FieldError>
 					</Field>
@@ -287,7 +291,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						<PasswordInputToggle aria-label="Show client secret" />
 					</PasswordInput>
 					<FieldDescription>
-						Hephaestus encrypts the secret. You cannot view it again after saving.
+						Hephaestus encrypts the secret. You can’t view it again after saving.
 					</FieldDescription>
 				</Field>
 

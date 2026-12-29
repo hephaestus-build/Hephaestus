@@ -108,6 +108,32 @@ function redirectOnlyRoute(
 		: undefined;
 }
 
+/** Admin addresses already used in bookmarks, operator guides, and emails. */
+const publishedAdminRoutes: Readonly<Record<string, string>> = {
+	"admin.audit.tsx": "/admin/settings/audit",
+	"admin.failed-events.tsx": "/admin/workspaces/access",
+	"admin.github-installations.tsx": "/admin/workspaces/access",
+	"admin.login-providers.tsx": "/admin/settings/sign-in",
+	"admin.person-data.tsx": "/admin/people/requests",
+	"admin.provider-resource-cleanup.tsx": "/admin/workspaces/access",
+	"admin.models.index.tsx": "/admin/settings/models",
+	"admin.models.usage.tsx": "/admin/settings/usage",
+	"admin.usage.tsx": "/admin/settings/usage",
+	"admin.users.tsx": "/admin/people",
+};
+
+function isPublishedAdminRedirect(file: string, call: string): boolean {
+	const root = "webapp/src/routes/_authenticated/";
+	if (!file.startsWith(root)) {
+		return false;
+	}
+	const target = publishedAdminRoutes[file.slice(root.length)];
+	return (
+		target !== undefined &&
+		/^\w+\s*\(\s*\{\s*to:\s*"(?<destination>[^"]+)"/u.exec(call)?.groups?.destination === target
+	);
+}
+
 /**
  * A renamed workspace's old slug answers 308 with its current address for members. It is a current flow, not an old
  * path: the slug history keeps the old slug from every other workspace while the redirect exists.
@@ -204,7 +230,11 @@ export function findings(file: string, source: string, files: readonly string[] 
 		}
 		const routeRedirect = redirectOnlyRoute(file, source, files);
 		if (routeRedirect !== undefined) {
-			matches("route-alias", new RegExp(`\\b${routeRedirect}\\s*\\(`, "gu"));
+			for (const match of source.matchAll(new RegExp(`\\b${routeRedirect}\\s*\\(`, "gu"))) {
+				if (!isPublishedAdminRedirect(file, source.slice(match.index))) {
+					add("route-alias", match.index);
+				}
+			}
 		}
 	}
 	if (/\.(?:ya?ml|properties|env|sh|tpl|conf)$/u.test(file) || file.endsWith(".env.example")) {

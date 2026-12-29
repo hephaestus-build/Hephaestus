@@ -1,8 +1,16 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { orbitDetails, pilotWorkspaces, serverHealth } from "@/stories/server-fixtures";
+import {
+	pilotBudgets,
+	busyBudgets,
+	busyOperations,
+	busyWorkspaces,
+	pilotOperations,
+} from "@/stories/server-operations";
 
 import { AdminWorkspacesTable } from "./AdminWorkspacesTable";
 
@@ -62,7 +70,6 @@ const meta = preview.meta({
 		workspaces,
 		state: { status: "ready" },
 		hasSearch: false,
-		onAppointOwner: fn(),
 	},
 });
 
@@ -83,26 +90,98 @@ export const Default = meta.story({
 		await expect(within(suspended).queryByRole("button")).toBeNull();
 		// A workspace being deleted says why it offers no action, instead of showing dead buttons.
 		const deleted = canvas.getByRole("row", { name: /Old Course/u });
-		await expect(within(deleted).queryByRole("link")).toBeNull();
+		await expect(within(deleted).getByRole("link", { name: "Old Course" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/3",
+		);
 		await expect(within(deleted).queryByRole("button")).toBeNull();
 		await expect(within(deleted).getByText("Available when active")).toBeVisible();
 		// Statuses and providers in words, never the constants the wire carries.
-		await expect(canvas.getByText("Active")).toBeVisible();
+		await expect(canvas.queryByText("Active")).toBeNull();
 		await expect(canvas.getByText("Suspended")).toBeVisible();
 		await expect(canvas.getByText("Being deleted")).toBeVisible();
-		await expect(canvas.getAllByText("GitHub")).toHaveLength(2);
-		canvas.getByText("GitLab");
+		await expect(canvas.queryByText("GitLab")).toBeNull();
 		await expect(
 			canvas.queryByText(/^(?:ACTIVE|SUSPENDED|PURGED|GITHUB|GITLAB)$/u),
 		).not.toBeInTheDocument();
 	},
 });
 
-/** A small suspended workspace shows its count as every other workspace does. */
-export const FewMembers = meta.story({
+export const SmallMembership = meta.story({
 	play: async ({ canvas }) => {
 		const suspended = canvas.getByRole("row", { name: /Intro Course/u });
-		await expect(within(suspended).getByText("3")).toBeVisible();
+		await expect(within(suspended).getByRole("cell", { name: "3" })).toBeVisible();
+	},
+});
+
+const pilot = {
+	workspaces: pilotWorkspaces,
+	operations: pilotOperations,
+	operationalStatus: serverHealth.workspaces,
+	sharedBudgets: pilotBudgets,
+};
+export const Pilot = meta.story({
+	args: pilot,
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", {
+			name: /review requests in 30 days for Orbit Labs/u,
+		});
+		await userEvent.click(trigger);
+		const dialog = await screen.findByRole("dialog", { name: "Reviews in Orbit Labs" });
+		const table = within(dialog).getByRole("table", { name: "Daily reviews" });
+		await expect(within(table).getAllByRole("rowheader")).toHaveLength(30);
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+	},
+});
+
+export const Busy = meta.story({
+	args: {
+		...pilot,
+		workspaces: busyWorkspaces,
+		operations: busyOperations,
+		sharedBudgets: busyBudgets,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No review model assigned")).toBeVisible();
+		await expect(canvas.getByText("Budget used up")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Software Lab 40" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/40",
+		);
+	},
+});
+
+export const ActivityUnavailable = meta.story({
+	args: { ...pilot, operations: null },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Couldn’t check")).toHaveLength(pilotWorkspaces.length);
+		await expect(canvas.queryByRole("button", { name: /review requests/u })).toBeNull();
+	},
+});
+
+export const OperationalStatus = meta.story({
+	args: {
+		workspaces: [orbitDetails.workspace],
+		operationalStatus: serverHealth.workspaces,
+		sharedBudgets: [
+			{
+				workspaceSlug: orbitDetails.workspace.workspaceSlug,
+				spendUsd: orbitDetails.usage.instanceTotalCostUsd,
+				capUsd: orbitDetails.usage.instanceMonthlyBudgetUsd,
+				unchosen: false,
+				verdict: orbitDetails.usage.instanceBudgetVerdict,
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const row = canvas.getByRole("row", { name: /Orbit Labs/u });
+		await expect(within(row).getByText("Slack refused")).toBeVisible();
+		await expect(within(row).getByText("of $100")).toBeVisible();
+		await expect(within(row).getByRole("link", { name: "Orbit Labs" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/1",
+		);
 	},
 });
 
@@ -112,43 +191,12 @@ export const FewMembers = meta.story({
  * marked but offers no appointment, since it resumes first.
  */
 export const WithoutOwner = meta.story({
-	args: {
-		workspaces: [
-			activeWorkspace,
-			{
-				...activeWorkspace,
-				id: 4,
-				workspaceSlug: "lab",
-				displayName: "Lab",
-				ownerLogin: undefined,
-				hasOwner: false,
-			},
-			{ ...suspendedWorkspace, hasOwner: false },
-			{ ...closedWorkspace, hasOwner: false },
-			deletedWorkspace,
-		],
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("2 workspaces have no active owner")).toBeVisible();
-		await expect(canvas.getByText(/Nobody can delete them or change who owns them/u)).toBeVisible();
-		await expect(canvas.getAllByText("No active owner")).toHaveLength(3);
-		await expect(
-			canvas.queryByRole("button", { name: "Appoint owner of Intro Course" }),
-		).not.toBeInTheDocument();
-		await expect(
-			canvas.queryByRole("button", { name: "Appoint owner of AET" }),
-		).not.toBeInTheDocument();
-		await expect(
-			canvas.getByRole("button", { name: "Appoint owner of Spring School" }),
-		).toBeEnabled();
-		await userEvent.click(canvas.getByRole("button", { name: "Appoint owner of Lab" }));
-		await expect(args.onAppointOwner).toHaveBeenCalledWith(
-			expect.objectContaining({ workspaceSlug: "lab" }),
-		);
+	args: { workspaces: [{ ...activeWorkspace, hasOwner: false, ownerLogin: undefined }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No owner")).toBeVisible();
 	},
 });
 
-/** Someone uninstalled the GitHub App, so the workspace says that it is closed and not only suspended. */
 export const Closed = meta.story({
 	args: { workspaces: [closedWorkspace] },
 	play: async ({ canvas }) => {
@@ -188,7 +236,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load workspaces");
+		canvas.getByText("Couldn’t load workspaces");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
@@ -239,7 +287,29 @@ export const RefreshRetrying = meta.story({
 });
 
 export const Reflow = meta.story({
+	args: pilot,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const LimitReached = meta.story({
+	args: {
+		workspaces: [activeWorkspace],
+		sharedBudgets: [
+			{
+				workspaceSlug: activeWorkspace.workspaceSlug,
+				spendUsd: 50,
+				capUsd: 50,
+				unchosen: false,
+				verdict: "EXHAUSTED",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Budget used up" })).toHaveAttribute(
+			"href",
+			"/admin/workspaces/1#budget",
+		);
+	},
 });

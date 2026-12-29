@@ -54,7 +54,7 @@ export function InstanceResearchReserveDaysDialog({
 /** Why the server would refuse these days, or nothing while they are complete and allowed or still being typed. */
 function daysError(days: TypedResearchDays, tomorrow: string): string | undefined {
 	if (isReversed(days)) {
-		return "The last day cannot come before the first day.";
+		return "The last day can’t come before the first day.";
 	}
 	if (days.lastDay > tomorrow || startsBefore1970(days)) {
 		return "Choose days from 1970 through tomorrow (UTC).";
@@ -93,8 +93,8 @@ function ReserveForm({
 				<DialogHeader>
 					<DialogTitle>Reserve days</DialogTitle>
 					<DialogDescription>
-						Use this when an export has no record here, for example after a restore. No new export
-						of the workspace can include these days. You can change them later.
+						Reserve dates for an export missing from this list, for example after a restore. Future
+						workspace exports exclude those dates. You can change them later.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="py-1">

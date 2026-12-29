@@ -55,7 +55,7 @@ export function CreateWorkspacePage({ state }: CreateWorkspacePageProps) {
 			{state.status === "loading" && <ProviderChoiceSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the provider options"
+					title="Couldn’t load the provider options"
 					{...state}
 					retryRef={retryRef}
 				/>
@@ -63,7 +63,7 @@ export function CreateWorkspacePage({ state }: CreateWorkspacePageProps) {
 			{state.status === "ready" && "adminOnly" in state && (
 				<Alert>
 					<InfoIcon aria-hidden />
-					<AlertTitle>Workspace creation is admin-only</AlertTitle>
+					<AlertTitle>Only instance admins can create workspaces</AlertTitle>
 					<AlertDescription>Ask an instance admin to create a workspace for you.</AlertDescription>
 				</Alert>
 			)}

@@ -14,7 +14,7 @@ import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/audit", "/w/acme/admin/audit"),
+	async () => loadRouteCode("/admin/settings/audit", "/w/acme/admin/audit"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -90,6 +90,50 @@ beforeEach(() => {
 });
 
 describe("audit read lifecycle", () => {
+	it("scopes both the audit entries and count to the linked workspace and clears the filter", async () => {
+		const records: (string | null)[] = [];
+		const counts: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/config-audit", ({ request }) => {
+				records.push(new URL(request.url).searchParams.get("workspaceId"));
+				return HttpResponse.json(auditPage([configEntry]));
+			}),
+			http.get("*/admin/config-audit/count", ({ request }) => {
+				counts.push(new URL(request.url).searchParams.get("workspaceId"));
+				return HttpResponse.json({ total: 1 });
+			}),
+		);
+		renderRouteAtWithRouter("/admin/settings/audit?tab=settings&workspaceId=1");
+		await waitFor(
+			() => expect([records.at(-1), counts.at(-1)]).toStrictEqual(["1", "1"]),
+			ROUTE_RENDER_WAIT,
+		);
+		await userEvent.setup().click(screen.getByRole("button", { name: "All workspaces" }));
+		await waitFor(() => expect([records.at(-1), counts.at(-1)]).toStrictEqual([null, null]));
+	});
+
+	it("keeps the actor and dates when switching logs and clears the Access account filter", async () => {
+		const user = userEvent.setup();
+		serveAuthEvents([[authEvent]]);
+		server.use(
+			http.get("*/admin/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
+			http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 1 })),
+		);
+		const { router } = renderRouteAtWithRouter(
+			"/admin/settings/audit?accountId=7&actorId=7&from=2026-10-01&to=2026-10-02",
+		);
+		await screen.findByText("Audit-only Ada", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("radio", { name: "Settings" }));
+		await screen.findByText("Acme audit operator");
+		expect(router.state.location.search).toStrictEqual({
+			tab: "settings",
+			actorId: 7,
+			from: "2026-10-01",
+			to: "2026-10-02",
+		});
+		expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
+	});
+
 	it("resumes a start-only date filter from its URL and restores it after Escape", async () => {
 		const user = userEvent.setup();
 		server.use(
@@ -234,7 +278,7 @@ describe("audit read lifecycle", () => {
 	it("keeps authorized Access rows during a failed refresh and recovers through Retry", async () => {
 		const user = userEvent.setup();
 		const served = serveAuthEvents([[authEvent], { status: 503 }, [recoveredEvent]]);
-		const { queryClient } = renderRouteAtWithRouter("/admin/audit");
+		const { queryClient } = renderRouteAtWithRouter("/admin/settings/audit");
 		await screen.findByText("Audit-only Ada", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("table")).not.toBeNull();
 		await act(async () => {
@@ -269,7 +313,7 @@ describe("audit read lifecycle", () => {
 			{ status: 503 },
 			[recoveredEvent],
 		]);
-		const { queryClient } = renderRouteAtWithRouter("/admin/audit?accountId=7");
+		const { queryClient } = renderRouteAtWithRouter("/admin/settings/audit?accountId=7");
 		await user.click(
 			await screen.findByRole("button", { name: /^View details for/u }, ROUTE_RENDER_WAIT),
 		);
@@ -317,9 +361,9 @@ describe("audit read lifecycle", () => {
 	});
 });
 
-/** The Access tab filtered to one account, once its events have loaded and the export can start. */
+/** The Access log filtered to one account, once its events have loaded and the export can start. */
 async function exportButtonForAccount7() {
-	const { queryClient } = renderRouteAtWithRouter("/admin/audit?accountId=7");
+	const { queryClient } = renderRouteAtWithRouter("/admin/settings/audit?accountId=7");
 	const button = await screen.findByRole<HTMLButtonElement>(
 		"button",
 		{ name: "Export CSV" },

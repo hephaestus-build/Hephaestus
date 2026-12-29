@@ -116,7 +116,7 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldNameTheInstanceAdminWhenNobodyChoseTheSharedModelBudget() {
         assertThat(new LlmBudgetNotChosenException(UsageFundingSource.INSTANCE))
                 .hasMessage("Nobody has chosen a monthly budget for this workspace's shared AI models. "
-                        + "An instance admin chooses an amount or No limit under AI models → Usage and budget.");
+                        + "An instance admin chooses an amount or No limit under Settings → Usage and budget.");
     }
 
     /**

@@ -129,7 +129,7 @@ export const ServerError = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not complete the request");
+		await expect(alert).toHaveTextContent("Couldn’t complete the request");
 		await expect(alert.closest('[role="status"]')).toBeNull();
 	},
 });
@@ -172,7 +172,7 @@ export const UnknownPerson = meta.story({
 		await expect(
 			canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u),
 		).toHaveTextContent("user 314, login not known");
-		await expect(canvas.getByText(/compare those IDs with the ones in the request/u)).toBeVisible();
+		await expect(canvas.getByText(/Match these IDs to the request/u)).toBeVisible();
 	},
 });
 
@@ -217,7 +217,7 @@ export const ProviderCopies = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Feedback is still posted on providers")).toBeVisible();
+		await expect(canvas.getByText("Feedback is still visible on external services")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /merge_requests\/12/u })).toHaveAttribute(
 			"href",
 			"https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
@@ -290,7 +290,7 @@ export const UncheckedCopies = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText(/A comment from it may still be there\./u)).toHaveLength(2);
+		await expect(canvas.getAllByText(/A comment may still be visible\./u)).toHaveLength(2);
 		await expect(
 			canvas.getByRole("link", { name: /^https:\/\/github\.com\/acme\/api\/pull\/12/u }),
 		).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
@@ -298,7 +298,7 @@ export const UncheckedCopies = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(
-			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+			dialog.getByRole("radio", { name: "I couldn’t confirm that every copy is gone" }),
 		).toBeVisible();
 	},
 });
@@ -326,7 +326,7 @@ export const HephaestusDeletesReplies = meta.story({
 	play: async ({ canvas }) => {
 		const ours = canvas.getByRole("region", { name: "Slack replies that Hephaestus deletes" });
 		await expect(within(ours).getByText(reply)).toBeVisible();
-		await expect(canvas.getByText("Feedback is still posted on providers")).toBeVisible();
+		await expect(canvas.getByText("Feedback is still visible on external services")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("radio", { name: "I removed the listed copy" })).toBeVisible();
@@ -418,11 +418,11 @@ export const ReplyNotDeleted = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Hephaestus could not delete this reply/u)).toBeVisible();
+		await expect(canvas.getByText(/Couldn’t delete this reply/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(
-			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+			dialog.getByRole("radio", { name: "I couldn’t confirm that every copy is gone" }),
 		).toBeVisible();
 	},
 });
@@ -464,7 +464,7 @@ export const UnconfirmedAnswers = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(
-			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+			dialog.getByRole("radio", { name: "I couldn’t confirm that every copy is gone" }),
 		).toBeVisible();
 	},
 });
@@ -515,7 +515,7 @@ export const Running = meta.story({
 		await expect(canvas.getByText(/Done in 2 of 7 stores\./u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
 		await expect(canvas.getByRole("row", { name: "feedback 700 Done" })).toBeVisible();
-		await expect(canvas.getByRole("row", { name: "user 3,500 Not done yet" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user 3,500 Incomplete" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},

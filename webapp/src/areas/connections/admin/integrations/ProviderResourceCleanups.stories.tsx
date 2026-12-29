@@ -32,13 +32,13 @@ const cleanup = {
 
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing waits for cleanup.")).toBeVisible();
+		await expect(canvas.getByText("No resources pending cleanup")).toBeVisible();
 	},
 });
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByLabelText("Loading provider resource cleanup")).toBeVisible();
+		await expect(canvas.getByLabelText("Loading cleanup status…")).toBeVisible();
 	},
 });
 export const Error = meta.story({
@@ -51,12 +51,13 @@ export const Error = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load provider resource cleanup")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load provider resource cleanup")).toBeVisible();
 	},
 });
 export const WorkspaceAdministrator = meta.story({
 	args: { state: { status: "ready", cleanups: [{ ...cleanup, release: "INSTANCE_ADMIN_ONLY" }] } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline", { exact: true })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Confirm removal" })).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(
@@ -131,7 +132,7 @@ export const GitLabTokenRefused = meta.story({
 		await expect(canvas.getByText("Access token")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				/^Hephaestus could not revoke this token.*First check that no workspace uses this token\..*Settings → Access tokens/u,
+				/^Couldn’t revoke this token.*First check that no workspace uses this token\..*Settings → Access tokens/u,
 			),
 		).toBeVisible();
 	},
@@ -145,7 +146,7 @@ export const GitLabTokenUnconfirmed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/^GitLab has not confirmed.*First check that no workspace uses this token\..*Settings → Access tokens/u,
+				/^GitLab hasn’t confirmed.*First check that no workspace uses this token\..*Settings → Access tokens/u,
 			),
 		).toBeVisible();
 	},
@@ -194,7 +195,7 @@ export const FreshReplacement = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("A connection is using a different resource while this removal stays open."),
+			canvas.getByText("A connection is using a different resource while removal is pending."),
 		).toBeVisible();
 	},
 });

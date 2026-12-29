@@ -154,7 +154,7 @@ export function CatalogTree({
 				if (total > 0) {
 					return "No matching practices";
 				}
-				return groupSlug === null ? "Nothing unassigned" : "No practices here";
+				return groupSlug === null ? "No unassigned practices" : "No practices here";
 			}}
 		/>
 	);

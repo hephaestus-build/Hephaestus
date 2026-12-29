@@ -95,7 +95,7 @@ export function AdminLlmConnectionsTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the AI providers"
+				title="Couldn’t load the AI providers"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -232,7 +232,7 @@ export function AdminLlmConnectionsTable({
 				subject={deleting}
 				onClose={() => setDeleting(null)}
 				title={(connection) => `Delete “${connection.displayName}”?`}
-				description="Hephaestus will delete the saved credential. You cannot undo this."
+				description="Hephaestus will delete the saved credential. You can’t undo this."
 				confirmLabel="Delete provider"
 				onConfirm={onDelete}
 			/>

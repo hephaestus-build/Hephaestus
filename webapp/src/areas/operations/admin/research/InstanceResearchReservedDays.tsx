@@ -93,9 +93,8 @@ export function InstanceResearchReservedDays({
 					</h2>
 				</CardTitle>
 				<CardDescription>
-					No new export can include these days. The days of a recorded export stay reserved, also
-					after you close its dataset. A restore can reserve more days than the missing export
-					covers. You can change those.
+					Future exports exclude these dates. Recorded export dates stay reserved after dataset
+					closure. If a restore reserved extra days, you can adjust them.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -118,8 +117,8 @@ export function InstanceResearchReservedDays({
 							error={actionError}
 							title={
 								isRefusal(actionError)
-									? "Your change was not saved"
-									: "We could not confirm whether the days changed"
+									? "Your change wasn’t saved"
+									: "Couldn’t confirm whether the days changed"
 							}
 						/>
 						<p className="text-sm text-muted-foreground">
@@ -141,7 +140,7 @@ export function InstanceResearchReservedDays({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not check the reserved days"
+						title="Couldn’t check the reserved days"
 						pending={checking}
 						onRetry={onCheck}
 					/>

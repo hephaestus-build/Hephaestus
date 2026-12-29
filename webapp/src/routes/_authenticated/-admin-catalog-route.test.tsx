@@ -30,7 +30,10 @@ import {
 	renderRouteAtWithRouter,
 } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/catalog", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/catalog", "/admin/catalog/manage", "/admin/people"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const PRACTICE_PATH = "*/admin/practice-catalog/practices/:slug";
 
@@ -87,16 +90,20 @@ describe("instance catalog routes", () => {
 		mockCatalog();
 		const { router } = renderRouteAtWithRouter("/admin/catalog?q=absent");
 
-		await screen.findByText("1 Hephaestus change needs review", undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("1 update would change review rules");
-		fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+		const review = await screen.findByRole(
+			"button",
+			{ name: "1 update from Hephaestus" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(review.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(review);
 		await screen.findByRole("button", { name: "Show all entries" });
 		expect(router.state.location.search.q).toBeUndefined();
 	});
 
 	it("opens the practice editor from the catalog", async () => {
 		mockCatalog();
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole("link", { name: "Create practice" }, ROUTE_RENDER_WAIT),
@@ -160,7 +167,7 @@ describe("instance catalog routes", () => {
 
 	it("opens the group editor from the catalog", async () => {
 		mockCatalog();
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(await screen.findByRole("link", { name: "Create group" }, ROUTE_RENDER_WAIT));
 
@@ -297,7 +304,7 @@ describe("instance catalog routes", () => {
 				});
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		const handle = await screen.findByRole(
 			"button",
@@ -331,7 +338,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json(catalog);
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		const handle = await screen.findByRole(
 			"button",
@@ -371,7 +378,7 @@ describe("instance catalog routes", () => {
 				});
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		const handleName = { name: `Reorder ${definition.name}` };
 		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
@@ -408,7 +415,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json(catalog);
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		const actions = await screen.findByRole(
 			"button",
@@ -435,7 +442,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json(catalog);
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Use Hephaestus order" }, ROUTE_RENDER_WAIT),
@@ -454,7 +461,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json({ status: 409, title: "Stale" }, { status: 409 });
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		const packagingHeading = await screen.findByText(
 			"Packaging work",
@@ -474,7 +481,7 @@ describe("instance catalog routes", () => {
 		);
 
 		await screen.findByText(
-			"The catalog order changed before this move was saved. We reloaded the latest order.",
+			"The catalog order changed before your move was saved. The latest order is shown.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -497,7 +504,7 @@ describe("instance catalog routes", () => {
 				});
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -525,7 +532,7 @@ describe("instance catalog routes", () => {
 				});
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -552,7 +559,7 @@ describe("instance catalog routes", () => {
 		},
 		{
 			accepted: false,
-			notice: "We could not update the group",
+			notice: "Couldn’t update the group",
 			reply: () => HttpResponse.json({ status: 500 }, { status: 500 }),
 		},
 	])(
@@ -569,7 +576,7 @@ describe("instance catalog routes", () => {
 					return reply(catalog);
 				}),
 			);
-			renderRouteAt("/admin/catalog");
+			renderRouteAt("/admin/catalog/manage");
 
 			const toggle = await screen.findByRole(
 				"switch",
@@ -596,7 +603,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json(catalog);
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -636,7 +643,7 @@ describe("instance catalog routes", () => {
 				return HttpResponse.json({ ...savedPractice, excluded: true, offered: false });
 			}),
 		);
-		renderRouteAt("/admin/catalog");
+		renderRouteAt("/admin/catalog/manage");
 
 		fireEvent.click(
 			await screen.findByRole(
@@ -674,7 +681,7 @@ describe("instance catalog routes", () => {
 				}),
 			);
 			const user = userEvent.setup();
-			renderRouteAt("/admin/catalog");
+			renderRouteAt("/admin/catalog/manage");
 
 			await user.click(
 				await screen.findByRole(
@@ -704,7 +711,7 @@ describe("instance catalog routes", () => {
 		];
 		server.use(http.patch(`${PRACTICE_PATH}/status`, () => responses.shift()));
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/admin/catalog");
+		const { router } = renderRouteAtWithRouter("/admin/catalog/manage");
 
 		await user.click(
 			await screen.findByRole(
@@ -714,7 +721,7 @@ describe("instance catalog routes", () => {
 			),
 		);
 		await screen.findByText("Practice excluded from workspaces");
-		await router.navigate({ to: "/admin/users" });
+		await router.navigate({ to: "/admin/people" });
 		await waitFor(() =>
 			expect(
 				screen.queryByRole("switch", { name: `Include ${definition.name} for workspaces` }),
@@ -723,7 +730,7 @@ describe("instance catalog routes", () => {
 		await user.click(screen.getByRole("button", { name: "Undo" }));
 
 		await screen.findByText(
-			"The catalog changed before this action was saved. We reloaded the practice.",
+			"The catalog changed before your update was saved. The latest practice is shown.",
 		);
 	});
 
@@ -1083,7 +1090,11 @@ it("clears every catalog filter and restores the practice", async () => {
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Clear search and filters" }, ROUTE_RENDER_WAIT),
 	);
-	await screen.findByText(definition.name, {}, ROUTE_RENDER_WAIT);
+	await within(screen.getByRole("region", { name: "Practices by group" })).findByRole(
+		"button",
+		{ name: definition.name },
+		ROUTE_RENDER_WAIT,
+	);
 	expect(router.state.location.searchStr).toBe("");
 });
 
@@ -1207,4 +1218,55 @@ it("reloads the fields when retrying a failed clean refresh", async () => {
 	);
 	fireEvent.click(await screen.findByRole("button", { name: "Continue with your draft" }));
 	await screen.findByDisplayValue("Latest catalog name");
+});
+
+it("opens the catalog for reading and keeps the filters through Manage", async () => {
+	mockCatalog({ practices: [savedPractice] });
+	const { router } = renderRouteAtWithRouter(
+		"/admin/catalog?q=Packaging&status=OFFERED&kind=scm.pull_request",
+	);
+	const manage = await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("button", { name: definition.name });
+	expect(screen.queryByRole("switch")).toBeNull();
+	const filters = router.state.location.search;
+	fireEvent.click(manage);
+	const back = await screen.findByRole(
+		"link",
+		{ name: "Back to Practice catalog" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(router.state.location.pathname).toBe("/admin/catalog/manage");
+	expect(router.state.location.search).toStrictEqual(filters);
+	fireEvent.click(back);
+	await screen.findByRole("button", { name: definition.name }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/admin/catalog");
+	expect(router.state.location.search).toStrictEqual(filters);
+});
+
+it("keeps the compared version with the catalog entry tag", async () => {
+	const catalog = mockCatalog({
+		practices: [
+			{ ...savedPractice, shipped: release.offered, state: "UPDATE_WAITING", changeKind: "REVIEW" },
+		],
+	});
+	let ifMatch: string | null = null;
+	server.use(
+		http.put(`${PRACTICE_PATH}/override/acknowledgement`, ({ request }) => {
+			ifMatch = request.headers.get("if-match");
+			catalog.practices = [{ ...savedPractice, state: "EDITED_HERE", etag: "tag-2" }];
+			return HttpResponse.json(catalog.practices[0]);
+		}),
+	);
+	renderRouteAt("/admin/catalog");
+	fireEvent.click(
+		await screen.findByRole("button", { name: "1 update from Hephaestus" }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByText(release.offered.criteria, {}, ROUTE_RENDER_WAIT);
+	screen.getByText(savedPractice.definition.criteria);
+	fireEvent.click(screen.getByRole("button", { name: "Keep saved version" }));
+	await screen.findByText("Saved version kept");
+	expect(ifMatch).toBe('"tag-1"');
+	await waitFor(() =>
+		expect(screen.queryByRole("button", { name: "1 update from Hephaestus" })).toBeNull(),
+	);
 });

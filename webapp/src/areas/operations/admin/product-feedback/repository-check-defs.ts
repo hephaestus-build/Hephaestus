@@ -22,33 +22,33 @@ export const REPOSITORY_CHECK_DEFS: StatusDefs<ProductFeedbackDestinations["publ
 		icon: CircleX,
 		badgeVariant: "destructive",
 		description:
-			"The GitHub App cannot reach the repository. It is not installed or suspended, or the repository is gone.",
+			"The GitHub App can’t reach the repository. It’s not installed or suspended, or the repository is gone.",
 	},
 	ANOTHER_REPOSITORY: {
 		label: "Different repository",
 		icon: CircleX,
 		badgeVariant: "destructive",
 		description:
-			"The name now leads to a different repository than the one you saved. Hephaestus files nothing there. Enter the new name of your repository, or accept this one.",
+			"This name now points to a different repository. Filing is paused. Enter the original repository’s new name or accept the replacement.",
 	},
 	NOT_PRIVATE: {
 		label: "Not private",
 		icon: Eye,
 		badgeVariant: "destructive",
-		description: "The private repository is public. Hephaestus files nothing there.",
+		description: "The repository for private reports is public. Filing is paused.",
 	},
 	NOT_PUBLIC: {
 		label: "Not public",
 		icon: EyeOff,
 		badgeVariant: "warning",
 		description:
-			"The public repository is private, so its issues are not public. This is fine for a test instance.",
+			"The public repository is private, so its issues aren’t public. This is fine for a test instance.",
 	},
 	DIFFERENT_OWNER: {
 		label: "Different owners",
 		icon: Split,
 		badgeVariant: "warning",
 		description:
-			"The two repositories have different owners, so an issue cannot move from one to the other.",
+			"The two repositories have different owners, so an issue can’t move from one to the other.",
 	},
 };

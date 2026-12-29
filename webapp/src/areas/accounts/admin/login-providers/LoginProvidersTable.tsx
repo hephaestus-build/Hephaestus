@@ -101,7 +101,7 @@ export function LoginProvidersTable({
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load sign-in providers"
+				title="Couldn’t load sign-in providers"
 				{...state}
 				retryRef={keepFocusOnPage}
 			/>
@@ -243,8 +243,8 @@ export function LoginProvidersTable({
 				title={(provider) => `Disable provider “${provider.displayName}”?`}
 				description={(provider) =>
 					connectsOnly(provider)
-						? "People cannot connect new accounts until you enable this provider again. Existing accounts stay connected."
-						: "People cannot sign in or connect accounts with this provider until you enable it again. Existing accounts stay connected."
+						? "People can’t connect new accounts until you enable this provider again. Existing accounts stay connected."
+						: "People can’t sign in or connect accounts with this provider until you enable it again. Existing accounts stay connected."
 				}
 				details={
 					showAccounts

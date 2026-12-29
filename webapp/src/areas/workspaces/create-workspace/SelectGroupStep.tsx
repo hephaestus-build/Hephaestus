@@ -8,6 +8,8 @@ import { hasText } from "@/lib/text";
 import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";
 import { useWizard } from "./wizard-context";
 
+export const GROUP_LOAD_ERROR = "Couldn’t load your groups";
+
 /**
  * The step's message when the token reads no groups, in place of the list. The wizard shows it in a
  * live region that is mounted before the step, so it is announced after the step's heading.
@@ -15,7 +17,7 @@ import { useWizard } from "./wizard-context";
 export function NoGroupsFound() {
 	return (
 		<p className="py-4 text-center text-sm text-muted-foreground">
-			No groups found. The token may be missing a required scope, or you are not a member of any
+			No groups found. The token may be missing a required scope, or you’re not a member of any
 			group.
 		</p>
 	);
@@ -35,7 +37,7 @@ export function SelectGroupStep(props: SelectGroupStepProps) {
 		<PagedChoiceList
 			noun="group"
 			selection={chosen === null ? "Choose a group." : `Selected: ${chosen.fullPath}`}
-			errorTitle="We could not load your groups"
+			errorTitle={GROUP_LOAD_ERROR}
 			{...props}
 		>
 			{(groups) => {

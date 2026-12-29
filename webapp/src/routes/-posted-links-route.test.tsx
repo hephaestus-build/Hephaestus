@@ -12,6 +12,8 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 
 interface PostedLink {
 	url: string;
+	pathname?: string;
+	hash?: string;
 	/** The heading of the page that the link opens. */
 	heading: string;
 	/** What the page keeps of the link's parameters. */
@@ -43,8 +45,27 @@ const POSTED_LINKS: readonly PostedLink[] = [
 		heading: "Reviews",
 		search: { itemId: "101", detail: "item:101" },
 	},
+	{
+		url: "/admin/models#model-12",
+		pathname: "/admin/settings/models",
+		hash: "model-12",
+		heading: "Settings",
+		search: {},
+	},
+	{
+		url: "/admin#silent-mode",
+		pathname: "/admin/settings",
+		hash: "silent-mode",
+		heading: "Settings",
+		search: {},
+	},
 	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
-	{ url: "/admin/audit", heading: "Settings", search: {} },
+	{
+		url: "/admin/audit?tab=settings",
+		pathname: "/admin/settings/audit",
+		heading: "Settings",
+		search: { tab: "settings" },
+	},
 	{ url: "/product-feedback", heading: "Product feedback you sent", search: {} },
 	{ url: "/settings", heading: "Your settings", search: {} },
 	{
@@ -59,21 +80,24 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
-	server.use(
-		// The drawer over the reviews opens before its data, which the fixtures do not hold.
-		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
-			HttpResponse.json({ status: 404 }, { status: 404 }),
-		),
-		...accountHandlers,
-		...instanceHandlers,
-		...workspaceHandlers(),
-	);
-	const { router } = renderRouteAtWithRouter(url);
-	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
-	expect(router.state.location.search).toMatchObject(search);
-});
+it.each(POSTED_LINKS)(
+	"$url still opens its page",
+	async ({ url, heading, search, ...destination }) => {
+		server.use(
+			// The drawer over the reviews opens before its data, which the fixtures do not hold.
+			http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
+				HttpResponse.json({ status: 404 }, { status: 404 }),
+			),
+			...accountHandlers,
+			...instanceHandlers,
+			...workspaceHandlers(),
+		);
+		const { router } = renderRouteAtWithRouter(url);
+		await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
+		expect(router.state.location).toMatchObject({ ...destination, search });
+	},
+);
 
 it("opens the setting that the footer of a comment names", async () => {
 	server.use(...accountHandlers, ...workspaceHandlers());

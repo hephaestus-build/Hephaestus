@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -43,7 +44,7 @@ public class WorkspaceAdminService {
         var teams = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
         var listings = provider.findAll(teams.stream().map(Workspace::getId).toList());
         var owners = actingOwners();
-        var members = membershipRepository.countViewableMembersOfTeamWorkspaces().stream()
+        var members = membershipRepository.countViewableMembersOfTeamWorkspaces(null).stream()
                 .collect(Collectors.toMap(MemberCount::workspaceId, MemberCount::members));
         return teams.stream()
                 .map(ws -> toView(
@@ -52,6 +53,27 @@ public class WorkspaceAdminService {
                         owners.get(ws.getId()),
                         Math.toIntExact(members.getOrDefault(ws.getId(), 0L))))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("Instance administration reads metadata for a team workspace by id")
+    public Optional<AdminWorkspaceViewDTO> find(long id) {
+        return workspaceRepository
+                .findById(id)
+                .filter(workspace -> workspace.getKind() == WorkspaceKind.TEAM)
+                .map(workspace -> {
+                    var providerKind = provider.find(id)
+                            .map(ConnectedProvider.Provider::kind)
+                            .orElse(null);
+                    var owner = membershipRepository.findOwnerAccountIds(id).stream()
+                            .findFirst()
+                            .flatMap(accounts::find)
+                            .orElse(null);
+                    long members = membershipRepository.countViewableMembersOfTeamWorkspaces(id).stream()
+                            .mapToLong(MemberCount::members)
+                            .sum();
+                    return toView(workspace, providerKind, owner, Math.toIntExact(members));
+                });
     }
 
     /** By workspace ID, the longest-standing owner whose account is active, so who can act as an owner. */

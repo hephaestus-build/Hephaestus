@@ -47,17 +47,17 @@ function AdminLayout() {
 		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
-	// The settings page owns this query's error; a second alert here would just stack on it.
-	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
+	const onSettings = useMatchRoute()({ to: "/admin/settings", fuzzy: false }) !== false;
 	let topStrip: ReactNode = null;
 	if (silentMode?.engaged === true) {
 		topStrip = <SilentModeBanner silentMode={silentMode} readerId={getUserId()} />;
-	} else if (silentModeQuery.isError && !onSettingsPage) {
+	} else if (silentModeQuery.isError && !onSettings) {
 		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
 		topStrip = (
 			<QueryErrorAlert
 				error={silentModeQuery.error}
-				title="We could not load the instance delivery state"
+				title="Couldn’t load the instance delivery state"
+				retrySubject="silent mode"
 				{...readRetry(silentModeQuery)}
 			/>
 		);

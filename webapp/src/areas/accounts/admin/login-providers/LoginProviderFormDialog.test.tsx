@@ -258,7 +258,7 @@ describe("LoginProviderFormDialog", () => {
 			/>,
 		);
 
-		screen.getByText(/Slack and Outline cannot sign people in/u);
+		screen.getByText(/Slack and Outline can’t sign people in/u);
 		screen.getByText(/Settings → Applications/u);
 		screen.getByText(outlineProvider.redirectUri);
 	});

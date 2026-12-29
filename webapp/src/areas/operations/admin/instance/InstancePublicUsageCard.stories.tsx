@@ -50,7 +50,9 @@ export const Off = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("The page hides all figures within 5 minutes.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
-		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("keep a copy");
+		await expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+			"won’t remove existing copies",
+		);
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Publish figures" }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(true);

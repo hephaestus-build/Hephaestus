@@ -47,7 +47,7 @@ export function AccountStatusDialog({
 					<AlertDialogDescription>
 						{blocked
 							? "They can sign in again. Hephaestus sends a notice to their verified email address, if they have one."
-							: "This signs them out everywhere. They cannot sign in until an instance admin unblocks the account. Their workspaces and data stay intact."}
+							: "This signs them out everywhere. They can’t sign in until an instance admin unblocks the account. Their workspaces and data stay intact."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

@@ -99,8 +99,8 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 3. Select all repositories, or only the repositories to monitor.
 4. Confirm the installation.
    GitHub returns you to Hephaestus.
-5. Select **Continue**.
-6. Open **Instance administration → GitHub installations**.
+5. Select **Confirm installation**.
+6. Open **Instance administration → Workspaces → Access to services**.
 7. Select **Adopt** for the installation.
    Hephaestus creates the workspace with you as its owner, and starts the first sync.
 
@@ -145,7 +145,7 @@ Under `ADMIN_ONLY`, **GitHub installations** lists each new installation:
 Under `SELF_SERVICE`, a new installation also waits while someone connects a workspace to GitHub.
 GitHub does not say whether the installation is theirs.
 This applies to the whole instance.
-During the wait, **GitHub installations** lists the installation as **Waiting for a connection**.
+During the wait, **GitHub installations** lists the installation as **Connection pending**.
 
 If the person finishes, their workspace gets the installation, and Hephaestus creates no second workspace.
 If the person stops, the wait ends without an action, about 17 minutes after they started.
@@ -155,7 +155,7 @@ Each person who starts to connect in the meantime makes the wait longer.
 A new installation on a personal account that [reopens a closed workspace](#undo) waits in the same way, under both values.
 If the person connects the account to another workspace, that workspace gets the installation, and the closed one stays closed.
 If not, the closed workspace reopens after the wait, without an approval.
-During the wait, **GitHub installations** lists it as **Waiting for a connection**, with **Already has a workspace**. **Adopt** reopens the workspace at once.
+During the wait, **GitHub installations** lists it as **Connection pending**, with **Already has a workspace**. **Adopt** reopens the workspace at once.
 
 Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
 An admin of that workspace can connect GitHub again there, but [only to its own GitHub account](/user/integrations#disconnect-an-integration).
@@ -166,7 +166,7 @@ Under `SELF_SERVICE`, a new installation of that account can then create its own
 
 A new installation on an organization never joins a workspace that is being deleted, and the deletion does not uninstall it.
 Until the deletion has removed the link to the organization, the installation waits, and Hephaestus refuses its adoption.
-During the wait, **GitHub installations** lists it as **Waiting for a deletion**, without **Adopt**.
+During the wait, **GitHub installations** lists it as **Workspace deletion in progress**, without **Adopt**.
 Then the installation gets a new workspace under `SELF_SERVICE`, or waits for approval under `ADMIN_ONLY`.
 
 Adopt and decline need a recent sign-in.

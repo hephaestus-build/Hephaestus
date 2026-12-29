@@ -52,7 +52,9 @@ const meta = preview.meta({
 /** Owed removals name the key and the reason; an ended use period asks for closure. */
 export const OwedRemovalsAndEndedUse = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByText(/Remove the participant’s data from every copy/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Remove the affected participant’s data from every copy/u),
+		).toBeVisible();
 		await expect(canvas.getByText("Withdrew consent")).toBeVisible();
 		await expect(canvas.getByText("Account erased")).toBeVisible();
 		await expect(canvas.getByText("The use period ended")).toBeVisible();
@@ -100,7 +102,7 @@ export const CheckRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not check the open datasets")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t check the open datasets")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Close dataset…" })).toBeNull();
 	},
 });
@@ -109,8 +111,8 @@ export const CheckRefused = meta.story({
 export const AttestationUnconfirmed = meta.story({
 	args: { actionError: { status: 502, title: "Bad gateway" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not confirm whether this was recorded")).toBeVisible();
-		await expect(canvas.getByText(/Record it again only if it is still owed there/u)).toBeVisible();
+		await expect(canvas.getByText("Couldn’t confirm whether this was recorded")).toBeVisible();
+		await expect(canvas.getByText(/retry only if removal is still required/u)).toBeVisible();
 	},
 });
 

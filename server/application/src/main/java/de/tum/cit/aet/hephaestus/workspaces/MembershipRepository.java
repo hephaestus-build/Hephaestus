@@ -297,7 +297,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      * The members that the member list of each team workspace shows: present, with an account it lists. A workspace
      * without one has no row.
      */
-    @WorkspaceAgnostic("An instance admin sees how many members each workspace has, but no count of one to four")
+    @WorkspaceAgnostic("An instance admin sees the member count of each team workspace")
     @QueryHints({
         @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "membership"),
         @QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "account"),
@@ -309,9 +309,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         JOIN account_view a ON a.account_id = m.account_id
         JOIN workspace w ON w.id = m.workspace_id
         WHERE m.left_at IS NULL AND a.status IN ('ACTIVE', 'UNCLAIMED', 'BLOCKED') AND w.kind = 'TEAM'
+          AND m.workspace_id = coalesce(:teamId, m.workspace_id)
         GROUP BY m.workspace_id
         """, nativeQuery = true)
-    List<MemberCount> countViewableMembersOfTeamWorkspaces();
+    List<MemberCount> countViewableMembersOfTeamWorkspaces(@Param("teamId") @Nullable Long teamId);
 
     /** What {@link MembershipRequest} reads of a row that this transaction changes with SQL, as committed now. */
     record PlaceFacts(

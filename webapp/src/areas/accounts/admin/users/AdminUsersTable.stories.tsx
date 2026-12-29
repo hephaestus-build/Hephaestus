@@ -45,13 +45,19 @@ const meta = preview.meta({
 		hasSearch: false,
 		totalLoaded: 4,
 		currentUserId: 1,
-		onChangeRole: fn(),
-		onForceSignOut: fn(),
-		onChangeStatus: fn(),
+		actions: { onChangeRole: fn(), onForceSignOut: fn(), onChangeStatus: fn() },
 	},
 });
 
 export const Default = meta.story({
+	args: { actions: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /^Actions for/u })).not.toBeInTheDocument();
+		await expect(canvas.getAllByRole("columnheader")).toHaveLength(5);
+		await expect(canvas.getByText("You")).toBeVisible();
+	},
+});
+export const Manage = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("Ada Admin");
 		// Roles and statuses in words, never the constants the wire carries.
@@ -65,7 +71,7 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Ada Admin" }));
 		// `DropdownMenuItem` styles a disabled item with pointer-events:none, so the guard is asserted rather than clicked.
 		const revokeSelf = await screen.findByRole("menuitem", {
-			name: /cannot revoke your own instance admin role/iu,
+			name: /can’t revoke your own instance admin role/iu,
 		});
 		await expect(revokeSelf).toHaveAttribute("data-disabled");
 		// An admin never blocks themselves.
@@ -80,7 +86,7 @@ export const BlockAnActiveAccount = meta.story({
 			screen.queryByRole("menuitem", { name: "Unblock account" }),
 		).not.toBeInTheDocument();
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Block account" }));
-		await expect(args.onChangeStatus).toHaveBeenCalledWith(user);
+		await expect(args.actions.onChangeStatus).toHaveBeenCalledWith(user);
 	},
 });
 
@@ -89,7 +95,7 @@ export const UnblockABlockedAccount = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Carol Blocked" }));
 		await expect(screen.queryByRole("menuitem", { name: "Block account" })).not.toBeInTheDocument();
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Unblock account" }));
-		await expect(args.onChangeStatus).toHaveBeenCalledWith(blocked);
+		await expect(args.actions.onChangeStatus).toHaveBeenCalledWith(blocked);
 	},
 });
 
@@ -107,7 +113,7 @@ export const ChangeAnotherUsersRole = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Grant instance admin" }));
-		await expect(args.onChangeRole).toHaveBeenCalledWith(user);
+		await expect(args.actions.onChangeRole).toHaveBeenCalledWith(user);
 	},
 });
 
@@ -128,7 +134,7 @@ export const Loading = meta.story({
 		for (const row of bodyRows) {
 			await expect(row.querySelectorAll("td")).toHaveLength(headers.length);
 		}
-		await expect(canvas.queryByText("No users yet")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No accounts yet")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
 	},
 });
@@ -136,7 +142,7 @@ export const Loading = meta.story({
 export const Empty = meta.story({
 	args: { users: [], totalLoaded: 0 },
 	play: async ({ canvas }) => {
-		canvas.getByText("No users yet");
+		canvas.getByText("No accounts yet");
 	},
 });
 
@@ -155,7 +161,7 @@ export const ErrorState = meta.story({
 		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load users");
+		canvas.getByText("Couldn’t load users");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
@@ -253,7 +259,7 @@ export const SearchIncompleteEmpty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("No matches among the loaded users");
-		canvas.getByText(/search did not include them/iu);
+		canvas.getByText(/search didn’t include them/iu);
 		await expect(canvas.queryByText("No users found")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Searching all users…")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/try a different search/iu)).not.toBeInTheDocument();

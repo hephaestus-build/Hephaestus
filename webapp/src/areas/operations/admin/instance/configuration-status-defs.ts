@@ -30,7 +30,7 @@ export const CONFIGURATION_STATUS_DEFS = {
 		label: "Not configured",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "Optional settings you have not set. Nothing is broken.",
+		description: "These settings are optional.",
 	},
 	SATISFIED: {
 		label: "Passed",
@@ -42,7 +42,7 @@ export const CONFIGURATION_STATUS_DEFS = {
 		label: "Not applicable",
 		icon: CircleMinusIcon,
 		badgeVariant: "secondary",
-		description: "The check does not apply to the runtime roles of this server.",
+		description: "The check doesn’t apply to the runtime roles of this server.",
 	},
 } satisfies StatusDefs<string>;
 
@@ -52,7 +52,7 @@ export const CONFIGURATION_REQUIREMENT_DEFS = {
 		label: "Required",
 		icon: AsteriskIcon,
 		badgeVariant: "secondary",
-		description: "The instance does not work without it.",
+		description: "The instance doesn’t work without it.",
 	},
 	RECOMMENDED: {
 		label: "Recommended",

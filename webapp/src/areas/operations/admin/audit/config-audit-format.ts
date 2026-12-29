@@ -1,6 +1,8 @@
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { refLabel } from "@/areas/operations/admin/audit/ref-label";
+import { humanizeToken } from "@/lib/humanize";
 import { isRecord } from "@/lib/is-record";
+import { formatCapUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
 
 type EntityType = NonNullable<ConfigAuditEntryView["entityType"]>;
@@ -122,6 +124,40 @@ export interface FieldChange {
 	after: string | null;
 }
 
+// Shared models and a workspace's own provider use different keys for a monthly limit.
+const MONTHLY_LIMITS = new Set(["monthlyLlmBudgetUsd", "monthlyBudgetUsd"]);
+const FIELD_LABELS = new Map([
+	["choice", "Limit choice"],
+	["cooldownMinutes", "Cooldown (minutes)"],
+	["timeoutSeconds", "Timeout (seconds)"],
+	["llmApiKeySet", "API key"],
+	["tokenSet", "Access token"],
+	["baseUrl", "Base URL"],
+	["apiProtocol", "API protocol"],
+	["modelName", "Model"],
+	["instanceModelId", "Shared model ID"],
+	["workspaceModelId", "Workspace model ID"],
+	["upstreamModelId", "Provider model ID"],
+	["gitlabProjectId", "GitLab project ID"],
+	["budgetUsd", "Budget (USD)"],
+	["estimatedCostUsd", "Estimated cost (USD)"],
+	["per1mInputUsd", "Input (USD per million tokens)"],
+	["per1mOutputUsd", "Output (USD per million tokens)"],
+	["per1mCacheReadUsd", "Cache read (USD per million tokens)"],
+	["per1mCacheWriteUsd", "Cache write (USD per million tokens)"],
+	["perPersonResultsForAdmins", "Names in admin practice results"],
+]);
+
+export function fieldLabel(path: string): string {
+	if (MONTHLY_LIMITS.has(path)) {
+		return "Monthly limit";
+	}
+	return path
+		.split(".")
+		.map((key) => FIELD_LABELS.get(key) ?? humanizeToken(key))
+		.join(" / ");
+}
+
 /**
  * A leaf value as display text. The server redacts credentials to a `…Set` boolean, which renders
  * masked so the boolean is never read as the secret; the suffix anchor keeps `publicKey` out of it.
@@ -151,9 +187,34 @@ export function fieldChanges(entry: ConfigAuditEntryView): FieldChange[] {
 	const after = parseSnapshot(entry.newValue);
 	return (entry.changedKeys ?? []).map((path) => ({
 		path,
-		before: before ? formatLeaf(leafAt(before, path), path) : null,
-		after: after ? formatLeaf(leafAt(after, path), path) : null,
+		before: before ? fieldValue(before, path) : null,
+		after: after ? fieldValue(after, path) : null,
 	}));
+}
+
+function fieldValue(snapshot: Record<string, unknown>, path: string): string {
+	const value = leafAt(snapshot, path);
+	if (MONTHLY_LIMITS.has(path)) {
+		if (typeof value === "number") {
+			return formatCapUsd(value);
+		}
+		if (
+			value === null &&
+			(snapshot.choice === "NO_LIMIT" || snapshot.choice === "NO_LIMIT_NOT_CHOSEN_BY_PERSON")
+		) {
+			return limitChoiceLabel(snapshot.choice);
+		}
+	}
+	if (path === "choice" && typeof value === "string") {
+		return limitChoiceLabel(value);
+	}
+	return formatLeaf(value, path);
+}
+
+function limitChoiceLabel(choice: string): string {
+	return choice === "NO_LIMIT_NOT_CHOSEN_BY_PERSON"
+		? "No limit (not chosen by a person)"
+		: humanizeToken(choice);
 }
 
 export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint?: string } {
@@ -195,7 +256,9 @@ export function changeSummary(entry: ConfigAuditEntryView): string {
 		return "";
 	}
 	if (changes.length <= 2) {
-		return changes.map((c) => `${c.path}: ${c.before ?? "—"} → ${c.after ?? "—"}`).join(" · ");
+		return changes
+			.map((c) => `${fieldLabel(c.path)}: ${c.before ?? "—"} → ${c.after ?? "—"}`)
+			.join(" · ");
 	}
 	return `${changes.length} fields changed`;
 }

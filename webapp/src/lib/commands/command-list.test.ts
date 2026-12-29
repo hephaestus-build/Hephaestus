@@ -113,29 +113,32 @@ describe("commandList", () => {
 	});
 
 	it("adds the instance administration for an instance admin, keeping the workspace in view", () => {
-		const commands = commandList({ ...member, isAppAdmin: true });
+		const commands = commandList({ ...member, isAppAdmin: true, showResearch: false });
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
 			"instance-workspaces",
-			"github-installations",
-			"instance-failed-events",
+			"workspace-service-access",
 			"users",
 			"person-data",
 			"practice-catalog",
-			"instance-ai-models",
-			"instance-ai-usage",
 			"reports",
+			"feedback-destinations",
 			"instance-settings",
 			"login-providers",
+			"instance-ai-models",
+			"instance-ai-usage",
 			"instance-audit-log",
-			"provider-resource-cleanup",
-			"research-datasets",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({
-			to: "/admin/users",
+			to: "/admin/people",
 			search: { chromeWorkspace: "acme" },
 		});
+	});
+
+	it("shows Research only when the server has research available", () => {
+		const commands = commandList({ ...member, isAppAdmin: true, showResearch: true });
+		expect(linkOf(commands, "research-datasets")).toMatchObject({ to: "/admin/research" });
 	});
 
 	it("offers account pages and actions without a workspace", () => {
@@ -192,13 +195,19 @@ describe("commandList", () => {
 		["person-data", "Person data"],
 		["research-datasets", "Research datasets"],
 		["login-providers", "Sign-in providers"],
-		["provider-resource-cleanup", "Provider resource cleanup"],
+		["workspace-service-access", "Provider resource cleanup"],
 		["instance-settings", "Instance settings"],
 		["instance-ai-usage", "AI usage"],
 	];
 
 	it.each(EARLIER_NAMES)("finds %s by its earlier name %s", (id, name) => {
-		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
+		const commands = commandList({
+			...member,
+			isAdmin: true,
+			isOwner: true,
+			isAppAdmin: true,
+			showResearch: true,
+		});
 		const found = commands
 			.filter(({ label, keywords }) =>
 				[label, ...keywords].some((word) => word.toLowerCase() === name.toLowerCase()),

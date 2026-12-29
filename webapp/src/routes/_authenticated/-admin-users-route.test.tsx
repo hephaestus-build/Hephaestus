@@ -18,7 +18,10 @@ import {
 } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
-beforeAll(async () => loadRouteCode("/admin/users"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/people", "/admin/people/manage"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const accountPage = (content: unknown[], page = 0, totalPages = 1) => ({
 	content,
@@ -85,6 +88,58 @@ function serveRoleChanges(earlierAccounts: AdminAccountView[] = [], failFirstCha
 }
 
 describe("instance users route", () => {
+	it("reads every page for an exact account filter and carries it through Manage and back", async () => {
+		const reads: number[] = [];
+		const accounts = [
+			{
+				id: 101,
+				displayName: "Blocked label",
+				primaryEmail: "first@example.org",
+				appRole: "USER",
+				status: "ACTIVE",
+			},
+			{
+				id: 102,
+				displayName: "Lou Gray",
+				primaryEmail: "second@example.org",
+				appRole: "USER",
+				status: "BLOCKED",
+			},
+		] satisfies AdminAccountView[];
+		server.use(
+			http.get("*/admin/users", ({ request }) => {
+				const page = Number(new URL(request.url).searchParams.get("page"));
+				reads.push(page);
+				return HttpResponse.json({ ...accountPage([accounts[page]], page, 2), totalElements: 2 });
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/admin/people");
+		const user = userEvent.setup();
+		await screen.findByText("first@example.org", {}, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Accounts" });
+		screen.getByRole("link", { name: "Data requests" });
+		expect(screen.queryByRole("button", { name: /^Actions for/u })).toBeNull();
+		await user.click(screen.getByRole("radio", { name: "Blocked" }));
+		await screen.findByText("second@example.org");
+		expect(screen.queryByText("first@example.org")).toBeNull();
+		expect(reads).toStrictEqual([0, 1]);
+		screen.getByRole("radio", { name: "Blocked 1", checked: true });
+		const search = screen.getByRole("searchbox", { name: "Search users" });
+		await user.click(search);
+		await user.paste("Lou");
+		await waitFor(() => expect(router.state.location.search.q).toBe("Lou"));
+		await user.click(screen.getByRole("link", { name: "Manage" }));
+		await screen.findByRole("button", { name: "Actions for Lou Gray" });
+		expect(router.state.location.pathname).toBe("/admin/people/manage");
+		expect(router.state.location.search).toMatchObject({ q: "Lou", group: "blocked" });
+		await user.click(screen.getByRole("link", { name: "Back to People" }));
+		const manage = await screen.findByRole("link", { name: "Manage" });
+		expect(router.state.location.pathname).toBe("/admin/people");
+		expect(router.state.location.search).toMatchObject({ q: "Lou", group: "blocked" });
+		expect(screen.queryByRole("button", { name: /^Actions for/u })).toBeNull();
+		await waitFor(() => expect(document.activeElement).toBe(manage));
+	});
+
 	it("keeps the same Retry focused while the next page loads again", async () => {
 		const held = deferred<Response>();
 		const ada = { id: 7, displayName: "Ada Lovelace", appRole: "USER", status: "ACTIVE" };
@@ -103,7 +158,7 @@ describe("instance users route", () => {
 				return response;
 			}),
 		);
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people");
 		const user = userEvent.setup();
 		try {
 			await user.click(
@@ -126,7 +181,7 @@ describe("instance users route", () => {
 
 	it("shows the saved role and its inverse action after a successful role change", async () => {
 		const { reads, changes } = serveRoleChanges();
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const table = await screen.findByRole(
 			"table",
 			{ name: "Application users" },
@@ -173,7 +228,7 @@ describe("instance users route", () => {
 			}),
 		);
 		try {
-			renderRouteAt("/admin/users");
+			renderRouteAt("/admin/people/manage");
 			const user = await chooseRowAction("Actions for Ada Lovelace", "Grant instance admin");
 			const dialog = await screen.findByRole("alertdialog", { name: "Grant instance admin?" });
 			await user.click(within(dialog).getByRole("button", { name: "Grant instance admin" }));
@@ -200,7 +255,7 @@ describe("instance users route", () => {
 				}) satisfies AdminAccountView,
 		);
 		const { reads, pages, changes } = serveRoleChanges(earlierAccounts, true);
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = userEvent.setup();
 		await user.click(
 			await screen.findByRole("button", { name: "Show more users" }, ROUTE_RENDER_WAIT),
@@ -247,7 +302,7 @@ describe("instance users route", () => {
 			),
 		);
 
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Grant instance admin");
 		await user.click(await screen.findByRole("button", { name: "Grant instance admin" }));
 
@@ -273,12 +328,12 @@ describe("instance users route", () => {
 	it("asks for a fresh sign-in instead of reporting a force sign-out failure", async () => {
 		server.use(http.delete("*/admin/users/:id/sessions", () => stepUpRefusal()));
 
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Force sign out");
 		await user.click(await screen.findByRole("button", { name: "Force sign out" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/could not sign the user out/u)).toBeNull();
+		expect(screen.queryByText(/Couldn’t sign the user out/u)).toBeNull();
 	});
 
 	it("blocks an account after confirmation and then offers to unblock it", async () => {
@@ -299,7 +354,7 @@ describe("instance users route", () => {
 			}),
 		);
 
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Block account");
 		const dialog = await screen.findByRole("alertdialog", { name: "Block Ada Lovelace?" });
 		await user.click(within(dialog).getByRole("button", { name: "Block account" }));
@@ -316,12 +371,12 @@ describe("instance users route", () => {
 	it("asks for a fresh sign-in instead of reporting a block failure", async () => {
 		server.use(http.patch("*/admin/users/:id/status", () => stepUpRefusal()));
 
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Block account");
 		await user.click(await screen.findByRole("button", { name: "Block account" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/could not change the account/u)).toBeNull();
+		expect(screen.queryByText(/Couldn’t change the account/u)).toBeNull();
 	});
 
 	it("says nothing about a recent sign-in when the refusal is an ordinary one", async () => {
@@ -337,7 +392,7 @@ describe("instance users route", () => {
 			),
 		);
 
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people/manage");
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Grant instance admin");
 		await user.click(await screen.findByRole("button", { name: "Grant instance admin" }));
 
@@ -348,32 +403,6 @@ describe("instance users route", () => {
 		expect(screen.queryByRole("dialog", { name: "Confirm access" })).toBeNull();
 	});
 });
-
-/**
- * Edits the search, then waits for the router to resolve the address with `q` and for React to commit
- * everything that follows from it. The list filters a deferred copy of the term, so its rows and count
- * render a low-priority pass later; `act` flushes that pass before it returns.
- */
-async function searched(
-	router: ReturnType<typeof renderRouteAtWithRouter>["router"],
-	edit: () => Promise<void>,
-	q: string | undefined,
-) {
-	const resolved = deferred<undefined>();
-	const unsubscribe = router.subscribe("onResolved", () => {
-		if (router.state.location.search.q === q) {
-			resolved.resolve(undefined);
-		}
-	});
-	try {
-		await act(async () => {
-			await edit();
-			await resolved.promise;
-		});
-	} finally {
-		unsubscribe();
-	}
-}
 
 function serveSearchContinuation(
 	accounts: AdminAccountView[],
@@ -456,7 +485,7 @@ describe("instance users list lifecycle", () => {
 			unexpectedContinuation.resolve(HttpResponse.json(accountPage([])));
 		});
 
-		const { router } = renderRouteAtWithRouter("/admin/users");
+		const { router } = renderRouteAtWithRouter("/admin/people");
 		await screen.findByText("lifecycle-0@example.com", {}, ROUTE_RENDER_WAIT);
 		const user = userEvent.setup();
 		const search = screen.getByRole("searchbox", { name: "Search users" });
@@ -481,7 +510,7 @@ describe("instance users list lifecycle", () => {
 			expect(
 				[
 					reads.length > 2,
-					screen.queryByText("We could not load users") !== null,
+					screen.queryByText("Couldn’t load users") !== null,
 					screen.queryByRole("button", { name: /retry/iu }) !== null,
 				].some(Boolean),
 			).toBe(true),
@@ -500,15 +529,13 @@ describe("instance users list lifecycle", () => {
 		screen.getByText("Showing 2 of 26 loaded users");
 		expect(router.state.location.search.q).toBe("match");
 		expect(screen.queryByRole("button", { name: "Show more users" })).toBeNull();
-		await searched(
-			router,
-			async () => user.click(screen.getByRole("button", { name: "Clear search" })),
-			undefined,
-		);
+		await user.click(screen.getByRole("button", { name: "Clear search" }));
+		await screen.findByText("Showing 26 users");
 		expect(document.activeElement).toBe(search);
-		screen.getByText("Showing 26 users");
-		await searched(router, async () => user.paste("no-such-account"), "no-such-account");
-		screen.getByText("No users found");
+		expect(router.state.location.search.q).toBeUndefined();
+		await user.paste("no-such-account");
+		await screen.findByText("No users found");
+		expect(router.state.location.search.q).toBe("no-such-account");
 		expect(reads).toStrictEqual([0, 1, 1]);
 	});
 
@@ -543,7 +570,7 @@ describe("instance users list lifecycle", () => {
 				return HttpResponse.json(oldAccount);
 			}),
 		);
-		const queryClient = renderRouteAt("/admin/users");
+		const queryClient = renderRouteAt("/admin/people/manage");
 		await screen.findByText("lifecycle-ada@example.com", {}, ROUTE_RENDER_WAIT);
 		await chooseRowAction("Actions for Lifecycle Ada", "Grant instance admin");
 		await screen.findByRole("alertdialog", { name: "Grant instance admin?" });
@@ -578,7 +605,7 @@ describe("instance users list lifecycle", () => {
 			{ status: 503 },
 		);
 		await refresh();
-		await screen.findByText("We could not load users");
+		await screen.findByText("Couldn’t load users");
 		expect.soft(screen.queryByText("Showing 1 user"), "No stale loaded count after 503").toBeNull();
 		expect
 			.soft(screen.queryByText("lifecycle-ada@example.com"), "No refused email after 503")
@@ -641,7 +668,7 @@ const coldAccount = {
 describe("instance users first read", () => {
 	it("explains a refused first read without offering a retry or a table", async () => {
 		const reads = serveFirstReads([403], coldAccount);
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people");
 
 		await screen.findByText("You do not have access to users", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -653,9 +680,9 @@ describe("instance users first read", () => {
 
 	it("offers Retry after an outage on the first read and lists the users it then reads", async () => {
 		const reads = serveFirstReads([503], coldAccount);
-		renderRouteAt("/admin/users");
+		renderRouteAt("/admin/people");
 
-		await screen.findByText("We could not load users", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load users", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(/reload the page/iu)).toBeNull();
 		expect(screen.queryByText(/^Showing /u)).toBeNull();
 		expect(reads).toStrictEqual([503]);
@@ -664,7 +691,7 @@ describe("instance users first read", () => {
 		const table = await screen.findByRole("table", { name: "Application users" });
 		await within(table).findByText("cold-grace@example.com");
 		screen.getByText("Showing 1 user");
-		expect(screen.queryByText("We could not load users")).toBeNull();
+		expect(screen.queryByText("Couldn’t load users")).toBeNull();
 		expect(reads).toStrictEqual([503, 200]);
 	});
 });

@@ -195,7 +195,7 @@ function AdminLlmConnectionFormDialogContent({
 	const probeResult = probe.status === "success" ? probe.result : null;
 	let failure = probe.status === "error" ? probe.message : null;
 	if (probeResult !== null && !probeResult.reachable) {
-		failure = probeResult.message ?? "The provider did not answer.";
+		failure = probeResult.message ?? "The provider didn’t answer.";
 	}
 
 	let testLabel = "Test and fetch models";
@@ -248,7 +248,7 @@ function AdminLlmConnectionFormDialogContent({
 							{hasText(failure) && (
 								<Alert variant="warning">
 									<AlertDescription>
-										We could not fetch the model list. {failure} You can still save the provider and
+										Couldn’t fetch the model list. {failure} You can still save the provider and
 										enter a model ID.
 									</AlertDescription>
 								</Alert>

@@ -12,8 +12,17 @@ Use **Back to app** to return to the app.
 
 ## Overview
 
-The overview shows silent mode, configuration readiness, release information, workspace counts,
-and recent authentication activity.
+Use **Now** to compare requests, completed reviews, and open reviews for the last six hours.
+Compare the longest time in each stage with the time that nine out of ten successful first attempts took in the last 30 days.
+The comparison needs at least ten samples.
+In **Unusual runs**, select a title to open a review that your workspace queue shows.
+Open **Workspaces** to find workspaces with reviews on hold or no requests in the last 30 UTC days, including today.
+
+If several workspaces wait, check **Shared services** for available review sandboxes, model calls, and pending events.
+**Activity** shows the last seven complete UTC days or the seven days before them.
+Compare the times of recorded version changes with failed reviews, wait times, and confirmed costs.
+
+The overview also shows configuration readiness, release information, workspace counts, and recent authentication activity.
 
 1. Before members sign in or you enable feedback, check readiness.
 2. Use the [instance checks of First steps](./first-steps#5-check-the-instance) to resolve missing configuration.
@@ -76,8 +85,9 @@ If you do not set it, the instance reports `local`.
 You cannot demote yourself or remove the last instance admin.
 Sensitive access changes require a recent sign-in.
 
-1. Find the account.
-2. Change its instance role or force sign-out of its sessions.
+1. Open **People** and find the account.
+2. Select **Manage**.
+3. Change the instance role or end the sessions of the account.
 
 A connected provider account identifies a person. An instance role does not create workspace membership.
 
@@ -96,7 +106,7 @@ The person can sign in again through their provider at once.
 
 Block an account to stop a person from using the instance, for example after a security incident or when they leave.
 
-1. In the row of the account, open the actions and select **Block account**.
+1. In **People → Manage**, open the actions of the account and select **Block account**.
 2. Confirm.
 
 Blocking ends every session of the account at once, including browser extension sessions.
@@ -155,8 +165,17 @@ To keep a provider off, disable it.
 
 ## Workspaces
 
-1. Inspect workspace metadata and status.
-2. In the row of the workspace you need, select **Open administration**.
+The table puts workspaces that need attention first. Within each group, the most recent activity comes first.
+Use **Needs attention** to find a refused connection, a missing owner, or a budget problem.
+Use **Reviews** to find reviews on hold, missing review models, recent failures, or workspaces with no requests in 30 days.
+
+The table shows a failure count if at least three reviews failed in six hours and the failure rate reached 20%.
+The rate counts only successful and failed reviews.
+Select **Failed in the last 6 hours** to include smaller counts.
+Select a review count to see the daily requests and outcomes.
+
+1. Select the workspace name to check integrations, budget, ownership, or recent changes.
+2. To open the settings from the table, select **Open administration** in the workspace row.
    The workspace administration opens on its settings.
    For a suspended workspace, the settings offer only **Resume workspace** and deletion, as [Resume a suspended workspace](/user/workspace#resume-a-suspended-workspace) describes.
 
@@ -180,10 +199,9 @@ If every signed-in user can [create workspaces](./github-integration#who-creates
 An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
-The **Workspaces** page shows **No active owner** in the row of such a workspace.
-A notice above the table counts the workspaces for which you can appoint an owner.
+On **Workspaces**, select **Needs attention → No owner** to list these workspaces.
 
-1. In the row of the workspace, select **Appoint owner**.
+1. Open the workspace from **Workspaces**. Select **Appoint owner**.
 2. Find the member. Only a current member whose account is active is listed.
    If you are a member of the workspace, you can choose yourself.
 3. Select the member, then select **Make *name* the owner**.
@@ -196,7 +214,12 @@ If you unblock the account of an earlier owner later, that person is an owner ag
 You can appoint an owner in an active workspace and in a closed one.
 A closed workspace stays closed. Its new owner can have it erased. [A closed workspace](../user/workspace#a-closed-workspace) says when a new installation of the app reopens it.
 
-In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
+To appoint an owner of a suspended workspace, open it from **Workspaces** and select **Open workspace**.
+Then select **Resume workspace**.
+
+If you adopt an installation that creates a workspace, you become its first owner.
+On the workspace page, select **Make someone else the owner** to open its member list.
+Give another member the owner role. You can then give up your own owner role.
 
 ### Workspace names
 
@@ -257,16 +280,20 @@ The instance admin sets or clears a workspace's cap on shared-model spend. A wor
 A cap blocks new spend. It is not a refund or a guarantee that the provider's bill is correct.
 [AI providers](./ai-providers) owns model setup, prices, model access, and assignments.
 
-1. Inspect monthly AI usage by workspace.
+Open **Settings → Usage and budget** and select a month.
+**Installation budget** shows the spend for model tests and product feedback drafts separately from workspace spend.
 
 The table of workspaces has one row for each workspace:
 
 | Column                                   | What it shows                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Workspace**                            | The workspace's name and its short name.                                                                                                                                                                                                                                                                                       |
-| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. **Budget** shows the shared-model budget and the share of it that the month used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A budget without an amount shows **No limit**, **No limit (not chosen by a person)**, or **Not chosen**. **No price set** still shows when it applies. |
+| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. For the current month, **Budget** shows the limit and the share used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A budget without an amount shows **No limit**, **No limit (not chosen by a person)**, or **Not chosen**. **No price set** still shows when it applies. |
 | **Own provider**: **Spend**, **Cap**     | The same figures for the workspace's own provider, against its provider cap. Its near state is **Near the cap**. Only the workspace's admins set this cap. These columns appear when at least one workspace uses its own provider in the month.                                                                                |
 | **Uses**                                 | The month's review attempts and conversation answers.                                                                                                                                                                                                                                                                          |
+
+For a past month, the table shows spend for that month and the current limits.
+It does not compare the two.
 
 The table shows the highest shared-model spend first.
 Select **Workspace**, a **Spend** heading, or **Uses** to sort by that column.
@@ -276,7 +303,13 @@ The address keeps the filter, the sort, and the page, so you can share the view.
 In the current month, **Choose budget** or **Change budget** on a row sets the workspace's shared-model budget.
 A row offers **Choose budget** while no person has chosen its budget.
 To give each new workspace a starting budget, see [Workspace budgets and alerting](./ai-providers#workspace-budgets-and-alerting).
-**Details** shows the usage of one workspace below the table, under its name and **Usage details**.
+
+Select the name of a workspace to open **Budget and spend** for the selected month.
+Under **By day**, switch from **Daily** to **Month to date** to see how spend increased.
+For a workspace with a limit, the estimate uses the daily average of the confirmed spend in the current UTC month.
+An estimate does not change the budget or stop calls.
+
+Open **By use** or **Daily spend table** for the figures.
 In those tables, **No price set** counts the uses that have usage without a price.
 [Read AI usage](/user/ai-models#read-ai-usage) describes those tables.
 
@@ -306,7 +339,7 @@ A stale settings view cannot turn off a newer silent mode setting.
 If you turn silent mode off, Hephaestus does not replay feedback withheld while it was on.
 After a deployment with silent mode on, follow [Prove silence, then turn off silent mode](./silent-deployment).
 
-1. Open **Instance administration → Instance settings** to inspect or change silent mode.
+1. Open **Instance administration → Settings → General** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
    To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
    If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
@@ -329,7 +362,7 @@ Reads and feedback continue.
 Every signed-in person reads who runs the server under **User settings → Who runs this server**.
 They can read it before they join a workspace.
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Who runs this server**, fill in the fields:
    - **Name**: the organization or person who runs the server.
    - **Statement address**: an `http` or `https` page that explains how you run it.
@@ -375,7 +408,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 
 1. Check at the provider that the old resource is gone and its removal is complete.
    A timeout, a `202` answer, or a missing resource alone does not prove it. GitHub answers `202` when it accepts an uninstall.
-2. Open **Instance administration → Provider resource cleanup**, or the integration page of the workspace.
+2. Open **Instance administration → Workspaces → Access to services**, or the integration page of the workspace.
 3. Select **Confirm removal** for the exact resource.
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
@@ -383,7 +416,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
-A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
+A block stays under **Instance administration → Workspaces → Access to services** after its connection or workspace is deleted.
 
 ## Call the API
 
@@ -489,7 +522,7 @@ The check cannot find a provider account that is older than the stored identity,
 
 1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
    Do not use the old host name again.
-2. Open **Instance administration → Sign-in providers**.
+2. Open **Instance administration → Settings → Sign-in**.
 3. Add a sign-in provider with the new address and a new registration ID.
 4. Disable the old sign-in provider.
 5. Tell people that their first sign-in at the rebuilt provider creates a new account.

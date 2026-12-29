@@ -100,7 +100,7 @@ export function PersonalAiSettingsCard({ state }: PersonalAiSettingsCardProps) {
 				<CardContent>
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the settings for questions outside a workspace"
+						title="Couldn’t load the settings for questions outside a workspace"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -500,5 +500,5 @@ function savedOutcome(saved: PersonalAiSettings): string {
 	const reach = inHouse
 		? "Setup is complete."
 		: "Only people who allow cloud models have a working model. The in-house model is missing or unavailable.";
-	return `${reach} Questions outside a workspace are not available yet. Each person must also allow AI for these questions in Your settings.`;
+	return `${reach} Questions outside a workspace aren’t available yet. Each person must also allow AI for these questions in Settings.`;
 }

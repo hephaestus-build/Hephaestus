@@ -1,31 +1,53 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
+	adminGetServerOperationsQueryKey,
 	adminListWorkspacesQueryKey,
+	getReviewQueueQueryKey,
 	listMembershipsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	AdminWorkspaceHealth,
 	AdminWorkspaceView,
 	AppointOwnerRequest,
+	ServerOperations,
+	ServerWorkspaceFlow,
 	SilentMode,
 	OffsetPageDtoWorkspaceMembership,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
+import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import { busyReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { Wire } from "@/lib/dates";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { orbitDetails } from "@/stories/server-fixtures";
 import { deferred } from "@/test/async";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/workspaces"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3", "/admin/workspaces/access"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
-	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([])),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
+		),
+	);
 });
 
 const aet: Wire<AdminWorkspaceView> = {
@@ -66,6 +88,33 @@ const designLab: Wire<AdminWorkspaceView> = {
 	createdAt: "2026-05-01T00:00:00Z",
 };
 
+const operations: Wire<ServerOperations> = {
+	asOf: "2026-11-30T12:00:00Z",
+	workspaces: [],
+	days: [],
+	stages: [],
+	models: [],
+	pools: [],
+	inboxes: [],
+};
+
+function workspaceFlow(
+	workspace: Wire<AdminWorkspaceView>,
+	changes: Partial<Wire<ServerWorkspaceFlow>>,
+): Wire<ServerWorkspaceFlow> {
+	return {
+		workspaceId: workspace.id,
+		reviewModelAssigned: true,
+		name: workspace.displayName,
+		hours: [],
+		days: [],
+		stages: [],
+		holds: [],
+		longest: [],
+		...changes,
+	};
+}
+
 const LIST_FAILURE = {
 	403: "Only instance administrators can list workspaces.",
 	503: "The workspace directory is temporarily unavailable.",
@@ -78,15 +127,33 @@ const LIST_FAILURE = {
 function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 	const served = {
 		rows,
+		operations,
 		status: 200 as 200 | 403 | 503,
 		hold: undefined as Promise<void> | undefined,
 		answered: 0,
 	};
 	server.use(
-		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
+		http.get("*/admin/overview/operations", () => HttpResponse.json(served.operations)),
+		http.get("*/admin/workspaces/health", () =>
+			HttpResponse.json({
+				refusedWorkspaceIds: [],
+				unchosenBudgetWorkspaceIds: [],
+				workspaces: [],
+			}),
 		),
+		http.get("*/admin/llm/usage", () => HttpResponse.json(adminUsageReport("2026-11", []))),
+		http.get("*/admin/workspaces/:id", ({ params }) => {
+			const workspace = served.rows.find((row) => row.id === Number(params.id));
+			return workspace === undefined
+				? HttpResponse.json({ status: 404 }, { status: 404 })
+				: HttpResponse.json({ ...orbitDetails, workspace });
+		}),
+		http.get("*/admin/workspaces/:id/usage", ({ request }) =>
+			HttpResponse.json(usageReport(new URL(request.url).searchParams.get("month") ?? undefined)),
+		),
+		http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
+		http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
+
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;
 			served.answered += 1;
@@ -143,10 +210,6 @@ function member(
 	};
 }
 
-/**
- * Serves Design Lab's member list as the server does: sorted by name, narrowed to current members
- * with an active account when the request asks for them, and paged. Records each `active` value.
- */
 function serveMembers(members: Wire<WorkspaceMembership>[]) {
 	const read = { active: [] as (string | null)[] };
 	server.use(
@@ -175,6 +238,35 @@ function serveMembers(members: Wire<WorkspaceMembership>[]) {
 }
 
 describe("instance workspaces route", () => {
+	it("shows provider cleanup without GitHub sections when the App is unavailable", async () => {
+		let githubCalls = 0;
+		server.use(
+			http.get("*/workspaces/providers", () =>
+				HttpResponse.json({
+					creationPolicy: "ADMIN_ONLY",
+					available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example" }],
+				}),
+			),
+			http.get("*/admin/provider-resource-cleanup", () =>
+				HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
+			),
+			http.get("*/admin/github-installations", () => {
+				githubCalls += 1;
+				return HttpResponse.json([]);
+			}),
+			http.get("*/admin/failed-events", () => {
+				githubCalls += 1;
+				return HttpResponse.json({ content: [] });
+			}),
+		);
+		renderRouteAt("/admin/workspaces/access");
+		await screen.findByText("No resources pending cleanup", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("GitHub installations")).toBeNull();
+		expect(screen.queryByText("Failed events")).toBeNull();
+		expect(githubCalls).toBe(0);
+		cleanup();
+	});
+
 	it("keeps the listed workspaces and their actions through a failed refresh, then retries", async () => {
 		const served = serveWorkspaces([aet, fixtureWorkshop]);
 		const queryClient = renderRouteAt("/admin/workspaces");
@@ -185,7 +277,7 @@ describe("instance workspaces route", () => {
 		await rereadWorkspaces(queryClient);
 		expect(served.answered).toBe(answeredBefore + 1);
 		await screen.findByText("These workspaces may be out of date");
-		expect(screen.queryByText(/^We could not load workspaces/u)).toBeNull();
+		expect(screen.queryByText(/^Couldn’t load workspaces/u)).toBeNull();
 		screen.getByRole("link", administration("AET"));
 		screen.getByRole("link", administration("Fixture Workshop"));
 
@@ -237,7 +329,7 @@ describe("instance workspaces route", () => {
 
 		served.status = 503;
 		await rereadWorkspaces(queryClient);
-		await screen.findByText("We could not load workspaces");
+		await screen.findByText("Couldn’t load workspaces");
 		expect(screen.queryByText("AET")).toBeNull();
 		expect(screen.queryByText("These workspaces may be out of date")).toBeNull();
 
@@ -247,7 +339,7 @@ describe("instance workspaces route", () => {
 		await screen.findByRole("link", administration("Design Lab"));
 		expect(served.answered).toBe(answeredBefore + 3);
 		expect(screen.queryByText("AET")).toBeNull();
-		expect(screen.queryByText("We could not load workspaces")).toBeNull();
+		expect(screen.queryByText("Couldn’t load workspaces")).toBeNull();
 
 		// A first read that is refused says so, and lists nothing to retry or reach.
 		cleanup();
@@ -257,6 +349,326 @@ describe("instance workspaces route", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByText("No workspaces yet")).toBeNull();
 		expect(screen.queryByRole("link", administration("Design Lab"))).toBeNull();
+	});
+
+	it("shows exactly the workspaces with a refused connection", async () => {
+		serveWorkspaces([aet, fixtureWorkshop, designLab]);
+		server.use(
+			http.get("*/admin/workspaces/health", () =>
+				HttpResponse.json({
+					refusedWorkspaceIds: [1, 3],
+					unchosenBudgetWorkspaceIds: [],
+					workspaces: [
+						{ workspaceId: 1, integrations: [] },
+						{ workspaceId: 2, integrations: [] },
+						{ workspaceId: 3, integrations: [] },
+					],
+				} satisfies AdminWorkspaceHealth),
+			),
+		);
+		renderRouteAt("/admin/workspaces?health=refused");
+		await screen.findByRole("link", { name: "AET" });
+		expect(screen.getByRole("link", { name: "Design Lab" }).getAttribute("href")).toBe(
+			"/admin/workspaces/3",
+		);
+		expect(screen.queryByRole("link", { name: "Fixture Workshop" })).toBeNull();
+	});
+
+	it("compares the last 30 UTC days and measures failures among outcomes, independently of requests", async () => {
+		const served = serveWorkspaces([{ ...aet, memberCount: 2 }]);
+		const first = {
+			start: "2026-11-01T00:00:00Z",
+			requested: 2,
+			completed: 1,
+			failed: 1,
+			confirmedUsd: 0,
+			calls: 0,
+			unmeasured: 0,
+		};
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {
+					lastRequestAt: "2026-11-30T11:00:00Z",
+					days: [
+						{ ...first, start: "2026-10-31T00:00:00Z" },
+						first,
+						{ ...first, start: "2026-11-30T00:00:00Z", requested: 5, completed: 2, failed: 0 },
+					],
+				}),
+			],
+		};
+		renderRouteAt("/admin/workspaces");
+		const daily = await screen.findByRole(
+			"button",
+			{ name: /7 review requests in 30 days for AET/u },
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("cell", { name: "2" });
+
+		const user = userEvent.setup();
+		await user.click(daily);
+		await screen.findByText("25%");
+		screen.getByText("1 of 4");
+		const table = await screen.findByRole("table", { name: "Daily reviews" });
+		expect(within(table).getAllByRole("rowheader")).toHaveLength(30);
+		within(table).getByRole("row", { name: "29 Nov 0 0 0" });
+		within(table).getByRole("row", { name: "1 Nov 2 1 1" });
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(document.activeElement).toBe(daily));
+	});
+
+	it("shows only workspaces with failures in the six hours of the server overview", async () => {
+		const served = serveWorkspaces([aet, designLab]);
+		const day = {
+			start: "2026-11-30T00:00:00Z",
+			requested: 0,
+			completed: 0,
+			failed: 2,
+			confirmedUsd: 0,
+			calls: 0,
+			unmeasured: 0,
+		};
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {
+					days: [day],
+					hours: [
+						{
+							start: "2026-11-30T11:00:00Z",
+							arrived: 0,
+							finished: 0,
+							failed: 1,
+							open: 0,
+							other: 0,
+						},
+					],
+				}),
+				workspaceFlow(designLab, { days: [day] }),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=failed");
+		await screen.findByRole("link", { name: "AET" }, ROUTE_RENDER_WAIT);
+		screen.getByText("1 failed in 6 hours");
+		expect(screen.queryByRole("link", { name: "Design Lab" })).toBeNull();
+	});
+
+	it("finds old and absent requests and ignores workspaces missing from the activity read", async () => {
+		const served = serveWorkspaces([
+			aet,
+			fixtureWorkshop,
+			designLab,
+			{ ...aet, id: 4, displayName: "New workspace" },
+		]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, { lastRequestAt: "2026-11-01T00:00:00Z" }),
+				workspaceFlow(fixtureWorkshop, { lastRequestAt: "2026-10-31T23:59:59Z" }),
+				workspaceFlow(designLab, {}),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=silent");
+		await screen.findByRole("link", { name: "Fixture Workshop" }, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Design Lab" });
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "New workspace" })).toBeNull();
+	});
+
+	it.each([
+		["model", ["AET", "Fixture Workshop"]],
+		["budget", ["Design Lab"]],
+		["stuck", ["AET", "Fixture Workshop", "Design Lab"]],
+		["stuck&health=no-owner", ["Design Lab"]],
+	] as const)("filters on recorded holds with reviews=%s", async (query, expected) => {
+		const served = serveWorkspaces([aet, fixtureWorkshop, ownerlessDesignLab]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, { holds: [{ cause: "REVIEW_MODEL_UNBOUND", amount: 1 }] }),
+				workspaceFlow(fixtureWorkshop, { holds: [{ cause: "MODEL_UNAVAILABLE", amount: 2 }] }),
+				workspaceFlow(ownerlessDesignLab, { holds: [{ cause: "BUDGET_EXHAUSTED", amount: 4 }] }),
+			],
+		};
+		renderRouteAt(`/admin/workspaces?reviews=${query}`);
+		const table = await screen.findByRole(
+			"table",
+			{ name: "Workspaces", busy: false },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(
+			within(table)
+				.getAllByRole("rowheader")
+				.map((cell) => within(cell).getByRole("link").textContent),
+		).toStrictEqual(expected);
+	});
+
+	it("reports an unavailable activity filter and allows a retry instead of showing an empty list", async () => {
+		const served = serveWorkspaces([aet]);
+		served.operations = { ...operations, workspaces: [workspaceFlow(aet, {})] };
+		server.use(
+			http.get(
+				"*/admin/overview/operations",
+				() => HttpResponse.json({ status: 503 }, { status: 503 }),
+				{ once: true },
+			),
+		);
+		const queryClient = renderRouteAt("/admin/workspaces?reviews=silent");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No workspaces match your search")).toBeNull();
+		await userEvent.setup().click(retry);
+		await screen.findByRole("link", { name: "AET" });
+
+		async function failRefresh(status: number) {
+			server.use(
+				http.get("*/admin/overview/operations", () => HttpResponse.json({ status }, { status })),
+			);
+			await act(async () => {
+				await queryClient.invalidateQueries({ queryKey: adminGetServerOperationsQueryKey() });
+			});
+		}
+		await failRefresh(503);
+		await screen.findByText("These workspaces may be out of date");
+		screen.getByRole("link", { name: "AET" });
+
+		await failRefresh(403);
+		await waitFor(() => expect(screen.queryByRole("link", { name: "AET" })).toBeNull());
+		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+	});
+
+	it("offers to hand over the workspace only to its own sole owner", async () => {
+		serveWorkspaces([aet, designLab]);
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem(aet.workspaceSlug, { id: aet.id, onlyOwner: true })]),
+			),
+			http.get("*/workspaces/aet/members/me", () =>
+				HttpResponse.json(member("21", "Workspace owner", { role: "OWNER" })),
+			),
+		);
+		renderRouteAt("/admin/workspaces/1");
+		const handOver = await screen.findByRole(
+			"link",
+			{ name: "Make someone else the owner" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(handOver.getAttribute("href")).toBe("/w/aet/admin/members");
+	});
+
+	it("keeps handover out of the instance view when the operator is not its owner", async () => {
+		serveWorkspaces([designLab]);
+		renderRouteAt("/admin/workspaces/3");
+		await screen.findByRole("heading", { name: "Design Lab" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: "Make someone else the owner" })).toBeNull();
+	});
+
+	it("finds a missing review assignment before the first request", async () => {
+		const served = serveWorkspaces([aet, designLab]);
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(aet, {}),
+				workspaceFlow(designLab, { reviewModelAssigned: false }),
+			],
+		};
+		renderRouteAt("/admin/workspaces?reviews=unassigned");
+		await screen.findByRole("link", { name: "Design Lab" }, ROUTE_RENDER_WAIT);
+		screen.getByText("No review model assigned");
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+	});
+
+	it("finds exhausted shared budgets even when no review is waiting", async () => {
+		serveWorkspaces([aet, designLab]);
+		server.use(
+			http.get("*/admin/llm/usage", () =>
+				HttpResponse.json(
+					adminUsageReport("2026-11", [
+						{
+							...usageReport(),
+							displayName: designLab.displayName,
+							events: 0,
+							instanceTotalCostUsd: 0,
+							workspaceSlug: designLab.workspaceSlug,
+							instanceMonthlyBudgetUsd: 0,
+							instanceBudgetChoice: "LIMIT",
+							instanceBudgetVerdict: "EXHAUSTED",
+							instancePaused: true,
+						},
+					]),
+				),
+			),
+		);
+		renderRouteAt("/admin/workspaces?health=limit");
+		const link = await screen.findByRole("link", { name: "Budget used up" }, ROUTE_RENDER_WAIT);
+		expect(link.getAttribute("href")).toBe("/admin/workspaces/3#budget");
+		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
+	});
+
+	it("names an unusual run only while its workspace queue returns the same job", async () => {
+		const served = serveWorkspaces([designLab]);
+		const job = reviewQueueHead.runningLong;
+		served.operations = {
+			...operations,
+			workspaces: [
+				workspaceFlow(designLab, {
+					stages: [
+						{ stage: "REVIEW", active: 1, slow: 300, delayed: true, since: "2026-11-30T11:40:00Z" },
+					],
+					longest: [
+						{
+							delayed: true,
+							kind: "ITEM",
+							stage: "REVIEW",
+							attempt: 3,
+							since: "2026-11-30T11:40:00Z",
+							requestedAt: "2026-11-30T11:38:00Z",
+							queueEntry: { workspaceSlug: "design-lab", jobId: job.jobId },
+						},
+					],
+				}),
+			],
+		};
+		const queue: typeof busyReviewQueue = {
+			...busyReviewQueue,
+			head: [
+				{
+					...job,
+					item: { ...job.item, title: "Repair the test runner", container: "studio/tools" },
+				},
+			],
+		};
+		server.use(
+			http.get("*/workspaces/design-lab/practices/reviews/queue", () => HttpResponse.json(queue)),
+		);
+		const client = renderRouteAt("/admin/workspaces/3");
+		const link = await screen.findByRole(
+			"link",
+			{ name: /studio\/tools.*Repair the test runner/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(link.getAttribute("href")).toContain("/w/design-lab/admin/practices/reviews");
+		expect(link.getAttribute("href")).toContain(job.reviewId);
+		queue.head = [reviewQueueHead.runningShort];
+		await act(async () => {
+			await client.invalidateQueries({
+				queryKey: getReviewQueueQueryKey({ path: { workspaceSlug: "design-lab" } }),
+			});
+		});
+		await waitFor(() => expect(screen.queryByText(/Repair the test runner/u)).toBeNull());
+		const unusual = within(screen.getByRole("table", { name: "Longest unusual runs" }));
+		expect(unusual.queryByRole("columnheader", { name: "Workspace" })).toBeNull();
+		expect(unusual.queryByRole("columnheader", { name: "Confirmed cost" })).toBeNull();
+		unusual.getByRole("columnheader", { name: "Usually under" });
+	});
+
+	it("changes the usage month from the workspace detail", async () => {
+		serveWorkspaces([designLab]);
+		const { router } = renderRouteAtWithRouter("/admin/workspaces/3?month=2026-10#usage-details");
+		const previous = await screen.findByRole("link", { name: "Previous month" }, ROUTE_RENDER_WAIT);
+		await userEvent.setup().click(previous);
+		await waitFor(() => expect(router.state.location.search).toMatchObject({ month: "2026-09" }));
+		expect(router.state.location.hash).toBe("usage-details");
 	});
 
 	it("appoints a current member with an active account as the owner, then reads the list again", async () => {
@@ -274,10 +686,10 @@ describe("instance workspaces route", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		expect(screen.queryByRole("button", { name: "Appoint owner of AET" })).toBeNull();
 
@@ -289,19 +701,17 @@ describe("instance workspaces route", () => {
 		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
 
 		await waitFor(() => expect(appointed).toStrictEqual([{ accountId: "21" }]));
-		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
-		);
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Appoint owner" })).toBeNull());
 		screen.getByText("grace");
 	});
 
 	it("withdraws a selected owner when the member list can no longer be verified", async () => {
 		serveWorkspaces([ownerlessDesignLab]);
 		serveMembers([member("21", "Grace Hopper")]);
-		const queryClient = renderRouteAt("/admin/workspaces");
+		const queryClient = renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		screen.getByRole("button", { name: "Make Grace Hopper the owner" });
@@ -316,11 +726,12 @@ describe("instance workspaces route", () => {
 				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
 			});
 		});
-		await screen.findByText("We could not load the members");
+		await screen.findByText("Couldn’t load the members");
 		expect(screen.queryByText(/Grace Hopper/u)).toBeNull();
-		expect(screen.getByRole("button", { name: "Appoint owner" }).hasAttribute("disabled")).toBe(
-			true,
-		);
+		const confirm = within(screen.getByRole("dialog")).getByRole("button", {
+			name: "Appoint owner",
+		});
+		expect(confirm).toHaveProperty("disabled", true);
 	});
 
 	it("offers the appointment in a closed workspace, not in one that an admin suspended", async () => {
@@ -328,15 +739,14 @@ describe("instance workspaces route", () => {
 			{ ...ownerlessDesignLab, status: "SUSPENDED", closingAt: "2026-06-01T09:00:00Z" },
 			{ ...aet, status: "SUSPENDED", ownerLogin: undefined, hasOwner: false },
 		]);
-		const read = serveMembers([member("21", "Grace Hopper")]);
-		renderRouteAt("/admin/workspaces");
+		serveMembers([member("21", "Grace Hopper")]);
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Grace Hopper/u });
-		expect(read.active).toContain("true");
 		expect(screen.queryByRole("button", { name: "Appoint owner of AET", hidden: true })).toBeNull();
 	});
 
@@ -355,14 +765,14 @@ describe("instance workspaces route", () => {
 			),
 			member("21", "Zoe Candidate"),
 		]);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Zoe Candidate/u });
-		expect(screen.getAllByRole("radio")).toHaveLength(1);
+		expect(within(screen.getByRole("dialog")).getAllByRole("radio")).toHaveLength(1);
 		expect(screen.queryByText("No member can become the owner")).toBeNull();
 		expect(screen.queryByText(/not listed/u)).toBeNull();
 	});
@@ -374,14 +784,14 @@ describe("instance workspaces route", () => {
 				member(String(100 + index), `Member ${String(index).padStart(2, "0")}`),
 			),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 
 		await screen.findByRole("radio", { name: /Member 00/u });
-		expect(screen.getAllByRole("radio")).toHaveLength(20);
+		expect(within(screen.getByRole("dialog")).getAllByRole("radio")).toHaveLength(20);
 		screen.getByText(/3 more members are not listed/u);
 	});
 
@@ -401,17 +811,15 @@ describe("instance workspaces route", () => {
 				);
 			}),
 		);
-		renderRouteAt("/admin/workspaces");
+		renderRouteAt("/admin/workspaces/3");
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Appoint owner" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
 		await user.click(screen.getByRole("button", { name: "Make Grace Hopper the owner" }));
 
-		await screen.findByText(/Design Lab has an owner/u);
-		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
-		);
+		await screen.findByText("grace");
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Appoint owner" })).toBeNull());
 	});
 });

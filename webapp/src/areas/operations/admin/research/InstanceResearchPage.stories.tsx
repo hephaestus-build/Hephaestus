@@ -124,7 +124,7 @@ export const Released = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Dataset exported" })).toBeVisible();
-		await expect(canvas.getByText(/you cannot download it again/u)).toBeVisible();
+		await expect(canvas.getByText(/you can’t download it again/u)).toBeVisible();
 		await expect(canvas.getByText("50 or more")).toBeVisible();
 	},
 });
@@ -189,7 +189,7 @@ export const ReleaseRefusedTooFewParticipants = meta.story({
 			error: {
 				type: problemType("research-too-few-participants"),
 				status: 422,
-				title: "We could not export the dataset",
+				title: "Couldn’t export the dataset",
 				detail:
 					"After every filter, it has 14 of 20 participants that a research dataset needs, so nothing was exported.",
 				people: 14,
@@ -198,7 +198,7 @@ export const ReleaseRefusedTooFewParticipants = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not export the dataset")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t export the dataset")).toBeVisible();
 		await expect(canvas.getByText(/14 of 20 participants/u)).toBeVisible();
 		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
 	},
@@ -213,7 +213,7 @@ export const NoUsablePasskey = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 		await expect(
-			canvas.getByText(/you cannot export, check or update datasets here/u),
+			canvas.getByText(/you can’t export, check or update datasets here/u),
 		).toBeVisible();
 	},
 });
@@ -226,7 +226,7 @@ export const ConfirmationNotRequired = meta.story({
 			canvas.getByText(/Extra authentication checks are disabled on this instance/u),
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
-		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		await expect(canvas.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Export and download" })).toBeEnabled();
 	},
 });
@@ -237,7 +237,7 @@ export const LoadingPasskeyStatus = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/may ask for a recent passkey confirmation/u)).toBeVisible();
 		await expect(canvas.queryByText(/checks are disabled/u)).toBeNull();
-		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		await expect(canvas.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 	},
 });
@@ -253,10 +253,10 @@ export const PasskeyStatusFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load your passkey status")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load your passkey status")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText(/checks are disabled/u)).toBeNull();
-		await expect(canvas.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		await expect(canvas.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Export and download" })).toBeEnabled();
 	},
 });

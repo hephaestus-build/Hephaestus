@@ -356,7 +356,7 @@ describe("accounts that depend on a provider for sign-in", () => {
 
 		answer.resolve(HttpResponse.json({ status: 400 }, { status: 400 }));
 		await within(confirm).findByText(
-			"We could not count the accounts that sign in only with this provider",
+			"Couldn’t count the accounts that sign in only with this provider",
 		);
 		expect(within(confirm).queryByText(NO_ACCOUNT)).toBeNull();
 		expect(action.getAttribute("aria-disabled")).not.toBe("true");
@@ -637,7 +637,7 @@ describe("instance sign-in provider dialogs", () => {
 
 		answer = () => refusal(503);
 		await rereadProviders(queryClient);
-		await screen.findByText("We could not load sign-in providers");
+		await screen.findByText("Couldn’t load sign-in providers");
 		expect(screen.queryByText("ACME GitLab")).toBeNull();
 		expect(screen.queryByRole("dialog")).toBeNull();
 
@@ -688,7 +688,7 @@ describe("instance sign-in provider dialogs", () => {
 
 		answer = () => refusal(503);
 		await rereadProviders(queryClient);
-		await screen.findByText("We could not load sign-in providers");
+		await screen.findByText("Couldn’t load sign-in providers");
 		expect(screen.queryByText("ACME GitLab")).toBeNull();
 
 		const renamed = { ...acmeGitLab, displayName: "ACME GitLab EU" };

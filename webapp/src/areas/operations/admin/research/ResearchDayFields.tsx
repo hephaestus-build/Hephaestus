@@ -87,7 +87,7 @@ export function ResearchDayFields({
 						onCheckedChange={(firstDayUnknown) => onChange({ ...value, firstDayUnknown })}
 					/>
 					<FieldContent>
-						<FieldLabel>I do not know the first day</FieldLabel>
+						<FieldLabel>I don’t know the first day</FieldLabel>
 						<FieldDescription>{unknownFirstDayMeans}</FieldDescription>
 					</FieldContent>
 				</Field>

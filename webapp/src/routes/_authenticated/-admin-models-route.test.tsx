@@ -15,7 +15,10 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/models"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(
+	async () => loadRouteCode("/admin/settings/models", "/admin/settings/usage"),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 const PERSONAL: PersonalAiSettings = {
 	cloudModelId: 7,
@@ -29,12 +32,12 @@ function mockPage(connections: LlmConnection[] = [], models: LlmModel[] = []) {
 	server.use(
 		http.get("*/admin/llm/connections", () => HttpResponse.json(connections)),
 		http.get("*/admin/llm/models", () => HttpResponse.json(models)),
+		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
 		http.get("*/admin/workspaces", () => HttpResponse.json([])),
 		// Unmocked, the policy card's switch flips from controlled to uncontrolled mid-test.
 		http.get("*/admin/llm/settings", () =>
 			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 		),
-		http.get("*/admin/llm/personal", () => HttpResponse.json(PERSONAL)),
 		http.get("*/admin/llm/new-workspace-budget", () =>
 			HttpResponse.json({ choice: "NOT_CHOSEN" } satisfies NewWorkspaceBudget),
 		),
@@ -54,11 +57,10 @@ afterEach(async () => {
 });
 
 async function renderModelsRoute() {
-	queryClient = renderRouteAt("/admin/models");
-	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	queryClient = renderRouteAt("/admin/settings/models");
+	return screen.findByRole("heading", { name: "Settings" }, ROUTE_RENDER_WAIT);
 }
 
-/** The card of the instance's other model settings has a button of the same name. */
 function saveButton() {
 	const form = screen.getByRole("form", { name: "Questions outside a workspace" });
 	return within(form).getByRole("button", { name: "Save settings" });
@@ -132,9 +134,18 @@ async function openDialog(action: string) {
 }
 
 describe("instance AI models route", () => {
+	it("opens the provider of a linked model", async () => {
+		mockPage(
+			[connection(1, "First"), connection(2, "Second")],
+			[model(18, 1, "First model"), model(25, 2, "Model to repair")],
+		);
+		queryClient = renderRouteAt("/admin/settings/models#model-25");
+		await screen.findByText("Model to repair", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("First model")).toBeNull();
+	});
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
-		renderRouteAt("/admin/models");
+		renderRouteAt("/admin/settings/models");
 
 		const guide = await screen.findByRole(
 			"link",
@@ -851,7 +862,7 @@ describe("instance AI models route", () => {
 				{ choice: "LIMIT", monthlyBudgetUsd: 40 },
 				{ choice: "NO_LIMIT" },
 			]);
-			await renderModelsRoute();
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			const dialog = await openDialog("Set default");
 			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
@@ -874,7 +885,7 @@ describe("instance AI models route", () => {
 				),
 			);
 			const writes = recordWrites();
-			await renderModelsRoute();
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			fireEvent.click(
 				await screen.findByRole("button", { name: "Clear default" }, ROUTE_RENDER_WAIT),
@@ -895,7 +906,7 @@ describe("instance AI models route", () => {
 					),
 				),
 			);
-			await renderModelsRoute();
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			const dialog = await openDialog("Set default");
 			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
@@ -905,7 +916,6 @@ describe("instance AI models route", () => {
 			screen.getByText("Not set");
 		});
 	});
-
 	describe("questions outside a workspace", () => {
 		const PERSON_BUDGET = "Monthly budget for each person (USD)";
 
@@ -985,7 +995,7 @@ describe("instance AI models route", () => {
 			);
 			server.use(
 				http.get("*/admin/llm/personal", () =>
-					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+					HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
 				),
 			);
 
@@ -1025,7 +1035,9 @@ describe("instance AI models route", () => {
 			await clearPersonBudgetAndSave(user);
 
 			await screen.findByText("These settings changed elsewhere");
-			screen.getByText("They changed since you opened them. Your changes are still in the form.");
+			screen.getByText(
+				"The saved settings changed while you were editing. Your edits are still in the form.",
+			);
 			screen.getByText("Questions are paused because a budget is $0.");
 			expect(personBudget().value).toBe("");
 			await user.click(saveButton());

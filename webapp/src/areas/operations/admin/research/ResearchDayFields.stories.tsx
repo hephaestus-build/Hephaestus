@@ -25,7 +25,7 @@ export const Default = meta.story();
 export const Refused = meta.story({
 	args: {
 		value: { firstDay: "2026-06-07", lastDay: "2026-06-01", firstDayUnknown: false },
-		error: "The last day cannot come before the first day.",
+		error: "The last day can’t come before the first day.",
 	},
 });
 

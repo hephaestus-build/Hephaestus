@@ -99,6 +99,40 @@ public class AuthAuditController {
             @Nullable String userAgent,
             @Nullable String details) {}
 
+    public record AuthActivityDTO(
+            @NonNull Long id,
+            @NonNull Instant occurredAt,
+            @NonNull String eventType,
+            @NonNull String result,
+            @Nullable Long accountId,
+            @Nullable Long actingAccountId,
+            @Nullable AuthAuditAccountDTO account,
+            @Nullable AuthAuditAccountDTO actor) {}
+
+    /** The overview needs the action, its time, and the names that appear on the audit page. */
+    public List<AuthActivityDTO> recentActivity() {
+        var read = authAuditService.list(new AuthAuditService.Filter(null, null, null, null, null, null), null, 8);
+        return read.events().stream()
+                .map(event -> new AuthActivityDTO(
+                        event.getId().getId(),
+                        event.getId().getOccurredAt(),
+                        event.getEventType().name(),
+                        event.getResult().name(),
+                        event.getAccountId(),
+                        event.getActingAccountId(),
+                        nameOf(event.getAccountId(), read.identities()),
+                        nameOf(event.getActingAccountId(), read.identities())))
+                .toList();
+    }
+
+    private static @Nullable AuthAuditAccountDTO nameOf(
+            @Nullable Long id, Map<Long, ConfigAuditActorRefDTO> identities) {
+        var account = AuthAuditService.refOf(id, identities);
+        if (account == null) return null;
+        var name = account.displayName();
+        return new AuthAuditAccountDTO(account.id(), name, name == null || name.isBlank() ? account.email() : null);
+    }
+
     @GetMapping
     @Operation(summary = "List auth audit events (newest first)", operationId = "adminListAuthEvents")
     public ResponseEntity<CursorPageDTO<AuthEventViewDTO>> list(

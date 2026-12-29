@@ -16,8 +16,8 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText, formatTime } from "@/lib/dates";
 import { formatNumber, formatOptionalNumber } from "@/lib/numbers";
+import { elapsedTime, stageTime } from "@/lib/review-flow";
 
-import { elapsedTime, stageTime } from "./review-flow";
 import { reviewStatus, traffic } from "./ReviewFlow";
 import { isRunning, WorkspaceNowDetails, type WorkspaceNowProps } from "./WorkspaceNow";
 

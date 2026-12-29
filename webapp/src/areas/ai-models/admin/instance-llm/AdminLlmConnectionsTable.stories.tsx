@@ -147,7 +147,7 @@ export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete On-prem GPU (vLLM)" }));
 		const dialog = await screen.findByRole("alertdialog");
-		await expect(dialog).toHaveTextContent("You cannot undo this.");
+		await expect(dialog).toHaveTextContent("You can’t undo this.");
 		await expect(dialog).not.toHaveTextContent(/models/u);
 	},
 });

@@ -119,7 +119,7 @@ export const CreateOutline = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: /Outline/iu }));
 
 		screen.getByLabelText("Instance base URL");
-		screen.getByText(/Slack and Outline cannot sign people in/iu);
+		screen.getByText(/Slack and Outline can’t sign people in/iu);
 		screen.getByText(/Settings → Applications/u);
 	},
 });

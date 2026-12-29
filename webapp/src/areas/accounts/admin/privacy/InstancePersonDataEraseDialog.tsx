@@ -92,9 +92,9 @@ export function InstancePersonDataEraseDialog({
 		},
 		{
 			value: "unconfirmed",
-			title: "I could not confirm that every copy is gone",
+			title: "I couldn’t confirm that every copy is gone",
 			description:
-				"For example, you did not find a Slack reply, or you cannot open the work that Hephaestus could not check. The erasure finishes, and Hephaestus records that a copy may still exist. Keep what you found for each copy in your incident record.",
+				"For example, you didn’t find a Slack reply, or you can’t open the work that Hephaestus couldn’t check. The erasure finishes, and Hephaestus records that a copy may still exist. Keep what you found for each copy in your incident record.",
 		},
 	] as const;
 
@@ -107,8 +107,8 @@ export function InstancePersonDataEraseDialog({
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						{resume
-							? "Stores that were already erased stay erased. The job continues with the remaining stores. Other people also lose the answers from Hephaestus that could have used this data. With the default retention, those go back up to 400 days."
-							: "This erases or anonymizes the data of this person in every store and blocks further processing of these identities. Other people also lose the answers from Hephaestus that could have used this data. With the default retention, those go back up to 400 days. You cannot undo this."}
+							? "The job resumes with the remaining stores. Erased data stays erased. Other people also lose answers that could have used this data. Default retention covers up to 400 days of answers."
+							: "This erases or anonymizes the data of this person in every store and blocks further processing of these identities. Other people also lose the answers from Hephaestus that could have used this data. With the default retention, those go back up to 400 days. You can’t undo this."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{names.length > 0 ? (
@@ -137,7 +137,7 @@ export function InstancePersonDataEraseDialog({
 								What happened to the listed copies?
 							</FieldLegend>
 							<FieldDescription id={`${id}-resolution-detail`}>
-								Erasure does not remove copies outside Hephaestus. Remove each one first.
+								Erasure doesn’t remove copies outside Hephaestus. Remove each one first.
 							</FieldDescription>
 							<RadioGroup
 								value={choice ?? null}

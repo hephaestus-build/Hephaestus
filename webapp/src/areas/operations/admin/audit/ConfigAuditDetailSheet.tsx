@@ -36,6 +36,7 @@ import {
 	entityTypeLabel,
 	type FieldChange,
 	fieldChanges,
+	fieldLabel,
 	subjectLabel,
 } from "./config-audit-format";
 
@@ -152,11 +153,8 @@ export function ConfigAuditDetailSheet({
 												key={change.path}
 												className="grid gap-2 p-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]"
 											>
-												<dt
-													className="truncate font-mono text-xs text-muted-foreground"
-													title={change.path}
-												>
-													{change.path}
+												<dt className="wrap-anywhere text-muted-foreground">
+													{fieldLabel(change.path)}
 												</dt>
 												<dd className="min-w-0 break-words">
 													<ChangeValue action={entry.action} change={change} />
@@ -167,12 +165,22 @@ export function ConfigAuditDetailSheet({
 								)}
 							</div>
 
-							{(hasText(oldRaw) || hasText(newRaw)) && (
+							{(changes.length > 0 || hasText(oldRaw) || hasText(newRaw)) && (
 								<Collapsible key={entry.id}>
 									<CollapsibleTrigger render={<Button type="button" variant="quiet" size="sm" />}>
-										Show raw snapshots
+										{hasText(oldRaw) || hasText(newRaw) ? "Show raw snapshots" : "Show field paths"}
 									</CollapsibleTrigger>
 									<CollapsibleContent className="mt-2 space-y-2">
+										{changes.length > 0 && (
+											<div>
+												<h3 className="text-sm font-medium">Field paths</h3>
+												<ul className="font-mono text-xs wrap-anywhere">
+													{changes.map(({ path }) => (
+														<li key={path}>{path}</li>
+													))}
+												</ul>
+											</div>
+										)}
 										{hasText(oldRaw) && <RawSnapshot title="Before" raw={oldRaw} />}
 										{hasText(newRaw) && <RawSnapshot title="After" raw={newRaw} />}
 									</CollapsibleContent>

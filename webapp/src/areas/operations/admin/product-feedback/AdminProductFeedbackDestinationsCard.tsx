@@ -96,7 +96,7 @@ export function AdminProductFeedbackDestinationsCard({
 				<CardContent>
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the product feedback destinations"
+						title="Couldn’t load the product feedback destinations"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -210,7 +210,7 @@ function DestinationsForm({
 								onCheckedChange={setAcceptAnother}
 							/>
 							<FieldContent>
-								<FieldLabel>Use this different repository</FieldLabel>
+								<FieldLabel>Use new repository</FieldLabel>
 								<FieldDescription>
 									Private reports will go to the repository that now uses this name. Workspaces can
 									monitor the previous repository again, including its reports.
@@ -369,10 +369,10 @@ function DestinationsHealth({ saved }: { saved: ProductFeedbackDestinations }) {
 				<DescriptionListRow label="Last filing">
 					<RelativeTime value={saved.lastFiledAt} fallback="None yet" />
 				</DescriptionListRow>
-				<DescriptionListRow label="Oldest waiting">
-					<RelativeTime value={saved.oldestWaitingSince} fallback="Nothing waits" />
+				<DescriptionListRow label="Oldest pending report">
+					<RelativeTime value={saved.oldestWaitingSince} fallback="No pending reports" />
 				</DescriptionListRow>
-				<DescriptionListRow label="Figures from">
+				<DescriptionListRow label="Last updated">
 					<RelativeTime value={saved.snapshotAt} fallback="Not counted yet" />
 				</DescriptionListRow>
 			</DescriptionList>

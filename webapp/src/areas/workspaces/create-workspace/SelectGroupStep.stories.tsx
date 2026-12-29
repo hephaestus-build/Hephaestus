@@ -190,7 +190,7 @@ export const GitLabLimitsRequests = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/We could not load your groups.*Try again in 2 minutes/u,
+			/Couldn’t load your groups.*Try again in 2 minutes/u,
 		);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

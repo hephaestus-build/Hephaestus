@@ -136,7 +136,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 			<AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
 				<ConfirmDialogContent
 					title={`${resetLabel}?`}
-					description="This replaces the customization and discards unsaved changes. It does not change whether workspace admins can add the group. Existing workspace copies remain unchanged. Future updates apply automatically until the group is customized again."
+					description="This replaces the customization and discards unsaved changes. It doesn’t change whether workspace admins can add the group. Existing workspace copies remain unchanged. Future updates apply automatically until the group is customized again."
 					confirmVariant="default"
 					confirmLabel={pending === "restore" ? resetPendingLabel : resetLabel}
 					pending={pending === "restore"}
@@ -246,7 +246,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 											)}
 										</div>
 										<FieldDescription>
-											Used in URLs and integrations. It cannot be changed later.
+											Used in URLs and integrations. It can’t be changed later.
 										</FieldDescription>
 										<FieldError>{slugError}</FieldError>
 									</Field>
@@ -263,7 +263,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 											maxLength={500}
 										/>
 										<FieldDescription>
-											What this group develops, in the words a developer would use.
+											Describe the skills this group helps developers practice.
 										</FieldDescription>
 									</Field>
 								</FieldGroup>

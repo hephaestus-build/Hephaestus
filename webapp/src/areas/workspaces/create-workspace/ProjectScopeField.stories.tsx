@@ -51,7 +51,9 @@ export const AllProjects = meta.story({
 		await expect(canvas.getByRole("radio", { name: /^All projects/u })).toBeChecked();
 		await expect(canvas.queryByRole("searchbox", { name: "Search projects" })).toBeNull();
 		await expect(
-			canvas.getByText(/Workspace members and teams still come from the whole group/u),
+			canvas.getByText(
+				/With selected projects, members need access granted by a selected project or an intervening subgroup.*Teams still sync from the whole group/u,
+			),
 		).toBeVisible();
 	},
 });
@@ -71,7 +73,9 @@ export const Selected = meta.story({
 export const EarlierChoiceNotListed = meta.story({
 	args: { unlistedCount: 2 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("2 projects you chose before are not selected")).toBeVisible();
+		await expect(
+			canvas.getByText("2 previously selected projects aren’t selected now"),
+		).toBeVisible();
 		await expect(canvas.getByText("1 project selected")).toBeVisible();
 	},
 });
@@ -115,7 +119,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the group’s projects")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the group’s projects")).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: /^Selected projects/u })).toBeChecked();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

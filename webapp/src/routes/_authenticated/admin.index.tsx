@@ -1,143 +1,78 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-
-import { panelState, readRetry } from "@/lib/panel-state";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import {
-	adminGetConfigurationReadinessOptions,
-	adminCheckReleaseMutation,
-	adminGetReleaseOptions,
-	adminGetReleaseQueryKey,
-	adminGetSilentModeOptions,
-	adminListAuthEventsOptions,
-	adminListWorkspacesOptions,
+	adminGetInstanceOverviewOptions,
+	adminGetServerActivityOptions,
+	getProvidersOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/delivery/admin/instance/SilentModeStatusCard";
-import {
-	InstanceConfigurationReadinessCard,
-	type InstanceConfigurationReadinessCardState,
-} from "@/areas/operations/admin/instance/InstanceConfigurationReadinessCard";
-import {
-	InstanceReleaseCard,
-	type InstanceReleaseCardState,
-} from "@/areas/operations/admin/instance/InstanceReleaseCard";
-import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
-import { WorkspaceTotals } from "@/areas/operations/admin/instance/WorkspaceTotals";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { InstanceOverviewPage } from "@/areas/operations/admin/instance/InstanceOverviewPage";
+import { ServerActivityPanel } from "@/areas/operations/admin/instance/ServerActivityPanel";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemIsRetryable } from "@/lib/problem-detail";
-import { useAuth } from "@/runtime/auth/AuthContext";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { panelState } from "@/lib/panel-state";
+import { offersAppInstallations } from "@/lib/provider/app-installations";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useServerReadiness } from "./-ServerReadiness";
+import { useServerOperations } from "./-use-server-operations";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-overview"]),
-	component: AdminOverviewPage,
+	beforeLoad: ({ location, search }) => {
+		if (["silent-mode", "held-sends"].includes(location.hash)) {
+			throw redirect({ to: "/admin/settings", search, hash: location.hash, replace: true });
+		}
+	},
+	component: AdminOverviewRoute,
 });
 
-/**
- * What a card may show from a read. A retryable failed refresh keeps the last answer with the
- * failure beside it. A refusal, or any read that never succeeded, shows nothing.
- */
-function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
-	data: TData | undefined;
-	refreshFailure?: RefreshFailure;
-} {
-	if (query.isRefetchError && problemIsRetryable(query.error)) {
-		return {
-			data: query.data,
-			refreshFailure: {
-				error: query.error,
+function AdminOverviewRoute() {
+	const options = adminGetInstanceOverviewOptions();
+	const query = useQuery(options);
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const { data, state } = retainedRead(query);
+	const readiness = useServerReadiness();
+	const operations = useServerOperations();
+	const activityOptions = adminGetServerActivityOptions();
+	const activity = useQuery(activityOptions);
+	useQueryReadRefusal(activityOptions.queryKey, activity.isError, activity.error);
+	const providersOptions = getProvidersOptions();
+	const providers = useQuery(providersOptions);
+	useQueryReadRefusal(providersOptions.queryKey, providers.isError, providers.error);
+	const providerData = retainedRead(providers).data;
 
-				...readRetry(query),
-			},
-		};
-	}
-	return { data: query.isError ? undefined : query.data };
-}
-
-function AdminOverviewPage() {
-	const { getUserId } = useAuth();
-	const queryClient = useQueryClient();
-	const releaseOptions = adminGetReleaseOptions();
-	const releaseQuery = useQuery(releaseOptions);
-	useQueryReadRefusal(releaseOptions.queryKey, releaseQuery.isError, releaseQuery.error);
-	// A check's answer reaches the card only through a fresh read, so a read that is refused by
-	// the time the check returns stays refused.
-	const releaseCheck = useMutation({
-		...adminCheckReleaseMutation(),
-		onSuccess: async () => queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() }),
-	});
-	const readinessOptions = adminGetConfigurationReadinessOptions();
-	const readinessQuery = useQuery(readinessOptions);
-	useQueryReadRefusal(readinessOptions.queryKey, readinessQuery.isError, readinessQuery.error);
-	const silentModeQuery = useQuery(adminGetSilentModeOptions());
-	const workspacesQuery = useQuery(adminListWorkspacesOptions());
-	const eventsQuery = useQuery(adminListAuthEventsOptions({ query: { size: 8 } }));
-
-	const retryRelease = readRetry(releaseQuery);
-	const release = lastRead(releaseQuery);
-	let releaseState: InstanceReleaseCardState;
-	if (release.data !== undefined) {
-		releaseState = {
-			status: "ready",
-			release: release.data,
-			refreshFailure: release.refreshFailure,
-			check: releaseCheck.isError
-				? { status: "error", error: releaseCheck.error }
-				: { status: releaseCheck.status },
-			onCheck: () => releaseCheck.mutate({}),
-		};
-	} else if (releaseQuery.isPending) {
-		releaseState = { status: "loading" };
-	} else {
-		releaseState = { status: "error", error: releaseQuery.error, ...retryRelease };
-	}
-
-	const retryReadiness = readRetry(readinessQuery);
-	const readiness = lastRead(readinessQuery);
-	let readinessState: InstanceConfigurationReadinessCardState;
-	if (readiness.data !== undefined) {
-		readinessState =
-			readiness.data.length > 0
-				? { status: "ready", facts: readiness.data, refreshFailure: readiness.refreshFailure }
-				: { status: "empty", refreshFailure: readiness.refreshFailure };
-	} else if (readinessQuery.isPending) {
-		readinessState = { status: "loading" };
-	} else {
-		readinessState = { status: "error", error: readinessQuery.error, ...retryReadiness };
-	}
-
+	const page =
+		data === undefined
+			? undefined
+			: {
+					status: "ready" as const,
+					overview: {
+						...data,
+						installationsAwaitingApproval:
+							providerData === undefined || offersAppInstallations(providerData)
+								? data.installationsAwaitingApproval
+								: 0,
+					},
+					refreshFailed: query.isError,
+					pending: query.isFetching,
+					onRetry: () => {
+						void query.refetch({ cancelRefetch: false });
+					},
+				};
 	return (
-		<PageLayout>
-			<PageHeader title={PAGE_LABELS["instance-overview"]} />
-
-			<SilentModeStatusCard
-				readerId={getUserId()}
-				state={panelState(silentModeQuery, (silentMode) => ({
-					status: "ready" as const,
-					silentMode,
-				}))}
-			/>
-
-			<InstanceConfigurationReadinessCard state={readinessState} />
-
-			<InstanceReleaseCard state={releaseState} />
-
-			<WorkspaceTotals
-				state={panelState(workspacesQuery, (workspaces) => ({
-					status: "ready" as const,
-					workspaces,
-				}))}
-			/>
-			<RecentAuthActivityCard
-				state={panelState(eventsQuery, (page) => ({
-					status: "ready" as const,
-					events: page.content,
-				}))}
-			/>
-		</PageLayout>
+		<InstanceOverviewPage
+			readiness={readiness}
+			operations={operations}
+			activity={
+				<ServerActivityPanel
+					state={panelState(activity, (record) => ({ status: "ready" as const, activity: record }))}
+					days={operations.status === "ready" ? operations.operations.days : undefined}
+					releases={data?.release?.history}
+				/>
+			}
+			state={page ?? (state.status === "ready" ? { status: "loading" } : state)}
+		/>
 	);
 }

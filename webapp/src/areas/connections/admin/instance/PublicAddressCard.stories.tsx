@@ -48,7 +48,7 @@ export const Failed = meta.story({
 		state: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the public address")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the public address")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry (public address)" })).toBeVisible();
 	},
 });
@@ -200,7 +200,7 @@ export const HeldAgain = meta.story({
 	args: { state: ready(HELD), outcome: { status: "held" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("New hold started")).toBeVisible();
-		await expect(canvas.getByText("What was already sent is not undone.")).toBeVisible();
+		await expect(canvas.getByText("This won’t undo previous deliveries.")).toBeVisible();
 	},
 });
 

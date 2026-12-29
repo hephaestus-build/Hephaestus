@@ -112,7 +112,7 @@ describe("instance overview release card", () => {
 		await screen.findByText(/GitHub rate-limited the request/u, {}, ROUTE_RENDER_WAIT);
 		expect(checks).toBe(1);
 		expect(screen.queryByText("Up to date")).toBeNull();
-		expect(within(screen.getByRole("main")).getByRole("status").textContent).toBe("Check failed");
+		within(screen.getByRole("main")).getByText("Check failed", { selector: '[role="status"]' });
 		expect(screen.getByRole("button", { name: "Check now" }).hasAttribute("disabled")).toBe(true);
 	});
 
@@ -120,7 +120,7 @@ describe("instance overview release card", () => {
 		server.use(http.get("*/admin/release", () => HttpResponse.json({}, { status: 503 })));
 		renderRouteAt("/admin");
 		await screen.findByText("Release information is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Overview" })).not.toBeNull();
 	});
 
 	it("keeps the last release with a notice when a refresh fails, then reads it again", async () => {

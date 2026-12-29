@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -7,7 +7,6 @@ import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	adminListLlmModelsOptions,
 	adminListProductFeedbackOptions,
 	adminListProductFeedbackQueryKey,
 	adminTriageProductFeedbackMutation,
@@ -20,17 +19,12 @@ import {
 	fileAllSavedProductFeedbackMutation,
 	fileSavedProductFeedbackMutation,
 	getEmailStatusOptions,
-	updateProductFeedbackDestinationsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
-	type FeedbackStatusFilter,
+	FeedbackReports,
 } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
-import {
-	AdminProductFeedbackDestinationsCard,
-	type AdminProductFeedbackDestinationsState,
-} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackDestinationsCard";
 import { AdminProductFeedbackMoveReports } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackMoveReports";
 import {
 	AdminProductFeedbackNeedsActionList,
@@ -41,8 +35,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
-import { FilterToggle } from "@/components/patterns/results/FilterToggle";
-import { ResultCount } from "@/components/patterns/results/ResultCount";
+
 import { useClampedPage } from "@/hooks/use-clamped-page";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -57,15 +50,7 @@ const RETRY_KEY = ["retryProductFeedbackFiling"];
 const FILE_KEY = ["fileSavedProductFeedback"];
 const CONFIRM_KEY = ["confirmProductFeedbackCleanup"];
 
-const STATUS_OPTIONS: { value: FeedbackStatusFilter; label: string }[] = [
-	{ value: "OPEN", label: "Needs you" },
-	{ value: "IN_FLIGHT", label: "On its way" },
-	{ value: "ON_GITHUB", label: "On GitHub" },
-	{ value: "RESOLVED", label: "Closed" },
-	{ value: "ALL", label: "All" },
-];
-
-export const Route = createFileRoute("/_authenticated/admin/feedback")({
+export const Route = createFileRoute("/_authenticated/admin/feedback/")({
 	head: instanceAdminHead(PAGE_LABELS.reports),
 	validateSearch: z.object({
 		status: z
@@ -86,28 +71,27 @@ function AdminProductFeedbackPage() {
 	});
 	const feedbackQuery = useQuery({
 		...feedbackOptions,
-		placeholderData: keepPreviousData,
 		refetchInterval: (query) =>
 			query.state.data?.content.some((report) => isSettling(report.state)) === true
 				? SETTLING_REFRESH_MS
 				: false,
 	});
+	// Filing and triage both change the list and the batch eligible to move.
+	const refreshReports = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
+		]);
 	const triage = useMutation({
 		...filedUnder(TRIAGE_KEY, adminTriageProductFeedbackMutation()),
-		// Every status, not just the one showing: an item resolved here leaves "Open" and joins "Resolved".
-		onSuccess: () => {
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+		onSuccess: refreshReports,
 		onError: (error) =>
-			toast.error("We could not update the feedback", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t update the feedback", { description: problemDetailOf(error) }),
 	});
 	const fileAll = useMutation({
 		...fileAllSavedProductFeedbackMutation(),
 		onSuccess: async ({ moved }) => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
-				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
-			]);
+			await refreshReports();
 			toast.success(
 				moved === 1 ? "1 report queued for GitHub" : `${moved} reports queued for GitHub`,
 			);
@@ -118,7 +102,7 @@ function AdminProductFeedbackPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not move the reports", { description: problemDetailOf(error) });
+			toast.error("Couldn’t move the reports", { description: problemDetailOf(error) });
 		},
 	});
 	const pendingIds = usePendingMutationIds(TRIAGE_KEY, (variables) =>
@@ -130,7 +114,6 @@ function AdminProductFeedbackPage() {
 	const emailStatus = useQuery(getEmailStatusOptions());
 
 	const destinationsQuery = useQuery(getProductFeedbackDestinationsOptions());
-	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	// Changing a destination asks for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
@@ -138,10 +121,7 @@ function AdminProductFeedbackPage() {
 		...filedUnder(FILE_KEY, fileSavedProductFeedbackMutation()),
 		// Awaited, so the button stays busy until the row is gone and a second click cannot follow.
 		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
-				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
-			]);
+			await refreshReports();
 			toast.success("Report queued for GitHub");
 		},
 		onError: (error) => {
@@ -150,58 +130,24 @@ function AdminProductFeedbackPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not file this report", { description: problemDetailOf(error) });
+			toast.error("Couldn’t file this report", { description: problemDetailOf(error) });
 		},
 	});
-	const saveDestinations = useMutation({
-		...updateProductFeedbackDestinationsMutation(),
-		onSuccess: (saved) => {
-			queryClient.setQueryData(getProductFeedbackDestinationsQueryKey(), saved);
-			toast.success("Destinations saved");
-		},
-		onError: (error) => {
-			const stepUp = stepUpChallengeOf(error);
-			if (stepUp) {
-				setChallenge(stepUp);
-				return;
-			}
-			toast.error("We could not save the destinations", { description: problemDetailOf(error) });
-		},
-	});
-	let destinationsState: AdminProductFeedbackDestinationsState;
-	if (destinationsQuery.isPending) {
-		destinationsState = { status: "loading" };
-	} else if (destinationsQuery.isError) {
-		destinationsState = {
-			status: "error",
-			error: destinationsQuery.error,
-			...readRetry(destinationsQuery),
-		};
-	} else {
-		const savedModel = destinationsQuery.data.llmModelId;
-		destinationsState = {
-			status: "ready",
-			destinations: destinationsQuery.data,
-			// The saved model stays selectable after it was turned off, so a save does not drop it silently.
-			models: (modelsQuery.data ?? []).filter((model) => model.enabled || model.id === savedModel),
-			pending: saveDestinations.isPending,
-			onSave: (body) => saveDestinations.mutate({ body }),
-		};
-	}
 
 	const needsActionQuery = useQuery(listProductFeedbackNeedsActionOptions());
+	const refreshActions = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() }),
+			refreshReports(),
+		]);
 	const retryFiling = useMutation({
 		...filedUnder(RETRY_KEY, retryProductFeedbackFilingMutation()),
 		onSuccess: () => {
 			toast.success("Retry queued");
 		},
 		onError: (error) =>
-			toast.error("We could not retry the report", { description: problemDetailOf(error) }),
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+			toast.error("Couldn’t retry the report", { description: problemDetailOf(error) }),
+		onSettled: refreshActions,
 	});
 	const confirmCleanup = useMutation({
 		...filedUnder(CONFIRM_KEY, confirmProductFeedbackCleanupMutation()),
@@ -209,12 +155,8 @@ function AdminProductFeedbackPage() {
 			toast.success("Step confirmed");
 		},
 		onError: (error) =>
-			toast.error("We could not confirm the step", { description: problemDetailOf(error) }),
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+			toast.error("Couldn’t confirm the step", { description: problemDetailOf(error) }),
+		onSettled: refreshActions,
 	});
 	const retryingIds = usePendingMutationIds(RETRY_KEY, (variables) =>
 		pathString(variables, "feedbackId"),
@@ -268,55 +210,44 @@ function AdminProductFeedbackPage() {
 		};
 	}
 
+	const showActions =
+		needsActionState.status !== "ready" ||
+		needsActionState.items.length > 0 ||
+		needsActionState.cleanups.length > 0;
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS.reports}
-				description="Review reports from users and choose where Hephaestus sends them."
-			/>
+			<PageHeader title={PAGE_LABELS.reports} />
 
-			<AdminProductFeedbackDestinationsCard state={destinationsState} />
-
-			<Section
-				title="Needs action"
-				description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
-			>
-				<AdminProductFeedbackNeedsActionList
-					state={needsActionState}
-					pendingIds={new Set([...retryingIds, ...confirmingIds])}
-					onRetryFiling={(item) => retryFiling.mutate({ path: { feedbackId: item.id } })}
-					onConfirmCleanup={(cleanup) => confirmCleanup.mutate({ path: { cleanupId: cleanup.id } })}
-				/>
-			</Section>
-
-			<Section
-				title="Reports"
-				description={
-					emailStatus.data?.configured === false
-						? "Email is unavailable. Check the sidebar for new reports. Resolving a report does not notify the sender."
-						: "Resolving a report does not notify the sender."
-				}
-			>
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<FilterToggle
-						label="Show"
-						options={STATUS_OPTIONS}
-						value={status}
-						onChange={(next) => {
-							void setSearch((previous) => ({
-								...previous,
-								status: next === "OPEN" ? undefined : next,
-								page: undefined,
-							}));
-						}}
+			{showActions && (
+				<Section
+					id="feedback-needs-action"
+					title="Needs action"
+					description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
+				>
+					<AdminProductFeedbackNeedsActionList
+						state={needsActionState}
+						pendingIds={new Set([...retryingIds, ...confirmingIds])}
+						onRetryFiling={(item) => retryFiling.mutate({ path: { feedbackId: item.id } })}
+						onConfirmCleanup={(cleanup) =>
+							confirmCleanup.mutate({ path: { cleanupId: cleanup.id } })
+						}
 					/>
-					<ResultCount
-						total={feedbackQuery.data?.totalElements}
-						noun={["piece of feedback", "pieces of feedback"]}
-						hasFilter={status !== "ALL"}
-					/>
-				</div>
+				</Section>
+			)}
 
+			<FeedbackReports
+				showActions={showActions}
+				emailUnavailable={emailStatus.data?.configured === false}
+				status={status}
+				total={state.status === "ready" ? feedbackQuery.data?.totalElements : undefined}
+				onChange={(next) => {
+					void setSearch((previous) => ({
+						...previous,
+						status: next === "OPEN" ? undefined : next,
+						page: undefined,
+					}));
+				}}
+			>
 				<AdminProductFeedbackMoveReports
 					count={destinationsQuery.data?.reportsToMove ?? 0}
 					reportIds={destinationsQuery.data?.reportIdsToMove ?? []}
@@ -333,7 +264,7 @@ function AdminProductFeedbackPage() {
 					}
 					onFile={(item) => fileSaved.mutate({ path: { feedbackId: item.id } })}
 				/>
-			</Section>
+			</FeedbackReports>
 
 			<ConfirmAccessDialog
 				open={challenge !== undefined}

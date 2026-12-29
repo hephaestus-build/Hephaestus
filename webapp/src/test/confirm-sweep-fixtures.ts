@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { pilotOperations } from "@/stories/server-operations";
 
 import type {
 	AccountAiChoice,
@@ -106,6 +107,7 @@ import {
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { orbitDetails, openServer, serverActivity } from "@/stories/server-fixtures";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
@@ -220,6 +222,29 @@ const installation = {
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
+	http.get("*/admin/overview", () => HttpResponse.json(openServer)),
+	http.get("*/admin/overview/operations", () => HttpResponse.json(pilotOperations)),
+	http.get("*/admin/overview/activity", () => HttpResponse.json(serverActivity)),
+	http.get("*/admin/restore-barrier", () =>
+		HttpResponse.json({
+			state: "NONE",
+			sends: { content: [] },
+			counts: [],
+			someNotListed: false,
+		}),
+	),
+	http.get("*/admin/research-disclosures/availability", () => HttpResponse.json(false)),
+	http.get("*/admin/workspaces/health", () =>
+		HttpResponse.json({ workspaces: [], refusedWorkspaceIds: [], unchosenBudgetWorkspaceIds: [] }),
+	),
+	http.get("*/admin/workspaces/1", () =>
+		HttpResponse.json({
+			...orbitDetails,
+			workspace: { ...orbitDetails.workspace, workspaceSlug: "acme", displayName: "Acme" },
+		}),
+	),
+	http.get("*/admin/workspaces/1/usage", () => HttpResponse.json(usageReport())),
+
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
@@ -235,6 +260,9 @@ export const instanceHandlers = [
 	http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 	http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/practice-catalog/definition-options", () =>
+		HttpResponse.json(mockDefinitionOptions),
+	),
 	http.get("*/admin/practice-catalog", () =>
 		HttpResponse.json({
 			groups: [
@@ -683,6 +711,7 @@ export function workspaceHandlers() {
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
 		...conversations.flatMap((conversation) => conversation.handlers()),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
 		),

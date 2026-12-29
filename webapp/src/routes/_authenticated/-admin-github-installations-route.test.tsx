@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+	AdminWorkspaceView,
 	GitHubInstallation,
 	SilentMode,
 	WorkspacePropertiesCreationPolicy,
@@ -11,10 +12,17 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/admin/github-installations"), ROUTE_RENDER_WAIT.timeout);
+const ACCESS_PAGE = "/admin/workspaces/access";
+const OLD_INSTALLATIONS_PAGE = "/admin/github-installations";
+
+beforeAll(
+	async () => loadRouteCode(ACCESS_PAGE, OLD_INSTALLATIONS_PAGE),
+	ROUTE_RENDER_WAIT.timeout,
+);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -67,7 +75,19 @@ function serveInstallations(
 			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
 		http.get("*/workspaces/providers", () =>
-			HttpResponse.json({ available: [], creationPolicy } satisfies WorkspaceProviders),
+			HttpResponse.json({
+				available: [{ kind: "GITHUB", setupUrl: "https://github.example/setup" }],
+				creationPolicy,
+			} satisfies WorkspaceProviders),
+		),
+		http.get("*/admin/workspaces", () =>
+			HttpResponse.json([
+				{
+					...workspaceListItem("octo-org", { displayName: "Octo Org" }),
+					hasOwner: true,
+					memberCount: 1,
+				} satisfies AdminWorkspaceView,
+			]),
 		),
 		http.get("*/admin/github-installations", () => HttpResponse.json(served.rows)),
 		http.post("*/admin/github-installations/:id/:decision", ({ params }) => {
@@ -110,7 +130,7 @@ function serveInstallations(
 describe("instance GitHub installations route", () => {
 	it("adopts a waiting installation and lists it with its workspace", async () => {
 		const served = serveInstallations([pending, declined]);
-		renderRouteAt("/admin/github-installations");
+		renderRouteAt(OLD_INSTALLATIONS_PAGE);
 		const adopt = await screen.findByRole(
 			"button",
 			{ name: "Adopt the installation on octo-org" },
@@ -119,14 +139,15 @@ describe("instance GitHub installations route", () => {
 
 		await userEvent.setup().click(adopt);
 
-		await screen.findByRole("link", { name: "Open workspace for octo-org" });
+		const workspace = await screen.findByRole("link", { name: "Open Octo Org" }, ROUTE_RENDER_WAIT);
+		expect(workspace.getAttribute("href")).toBe("/admin/workspaces/1");
 		expect(served.decisions).toStrictEqual(["adopt 101"]);
 		expect(toast.success).toHaveBeenCalledWith("Adopted the installation on octo-org");
 	});
 
 	it("declines a waiting installation and keeps it adoptable", async () => {
 		const served = serveInstallations([pending]);
-		renderRouteAt("/admin/github-installations");
+		renderRouteAt(ACCESS_PAGE);
 		const decline = await screen.findByRole(
 			"button",
 			{ name: "Decline the installation on octo-org" },
@@ -149,7 +170,7 @@ describe("instance GitHub installations route", () => {
 	it("says why an adoption was refused and keeps the installation waiting", async () => {
 		const served = serveInstallations([pending]);
 		served.refuse = 409;
-		renderRouteAt("/admin/github-installations");
+		renderRouteAt(ACCESS_PAGE);
 		const adopt = await screen.findByRole(
 			"button",
 			{ name: "Adopt the installation on octo-org" },
@@ -164,16 +185,16 @@ describe("instance GitHub installations route", () => {
 			),
 		);
 		expect(served.decisions).toStrictEqual(["adopt 101"]);
-		screen.getByText("Waiting for approval");
+		screen.getByText("Pending instance admin approval");
 	});
 
 	it("does not ask for an approval when everyone may create workspaces", async () => {
 		serveInstallations([{ ...pending, waitsFor: "CONNECTION" }], "SELF_SERVICE");
-		renderRouteAt("/admin/github-installations");
+		renderRouteAt(ACCESS_PAGE);
 
-		await screen.findByText("Waiting for a connection", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Connection pending", undefined, ROUTE_RENDER_WAIT);
 
-		expect(screen.queryByText("Waiting for approval")).toBeNull();
+		expect(screen.queryByText("Pending instance admin approval")).toBeNull();
 		screen.getByText(/can appear here for about 20 minutes/u);
 	});
 
@@ -188,15 +209,15 @@ describe("instance GitHub installations route", () => {
 				joinsWorkspace: true,
 			},
 		]);
-		renderRouteAt("/admin/github-installations");
+		renderRouteAt(ACCESS_PAGE);
 
 		const reopening = await screen.findByRole("row", { name: /hubot/u }, ROUTE_RENDER_WAIT);
-		within(reopening).getByText("Waiting for a connection");
+		within(reopening).getByText("Connection pending");
 		within(reopening).getByText("Already has a workspace");
 		const asking = screen.getByRole("row", { name: /octo-org/u });
-		within(asking).getByText("Waiting for approval");
+		within(asking).getByText("Pending instance admin approval");
 		expect(within(asking).queryByText("Already has a workspace")).toBeNull();
 		// True for both: only an adoption that creates a workspace makes the admin its owner.
-		await screen.findByText(/the workspace and its owners stay the same/u);
+		await screen.findByText(/its owners won’t change/u);
 	});
 });

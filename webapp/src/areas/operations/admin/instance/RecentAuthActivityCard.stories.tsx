@@ -58,7 +58,7 @@ export const Default = meta.story({
 		canvas.getByText("Failed sign-in");
 		await expect(canvas.getByRole("link", { name: "View audit log" })).toHaveAttribute(
 			"href",
-			"/admin/audit?tab=signins",
+			"/admin/settings/audit?tab=signins",
 		);
 	},
 });
@@ -67,6 +67,14 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", events: [] } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no activity yet/iu);
+	},
+});
+
+export const Unavailable = meta.story({
+	args: { state: { status: "ready", events: [] }, unavailable: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Couldn’t check recent account activity")).toBeVisible();
+		await expect(canvas.queryByText("No activity yet")).toBeNull();
 	},
 });
 

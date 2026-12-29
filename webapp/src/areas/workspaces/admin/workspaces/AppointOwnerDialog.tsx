@@ -104,7 +104,7 @@ function AppointOwnerForm({
 				<DialogTitle>Appoint an owner of {workspace.displayName}</DialogTitle>
 				<DialogDescription>
 					This workspace has no active owner. Choose a current member. The owner can delete the
-					workspace and, while it is active, change the role of anyone in it.
+					workspace and, while it’s active, change the role of anyone in it.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -164,7 +164,7 @@ function CandidateList({
 }) {
 	const idPrefix = useId();
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load the members" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load the members" {...state} />;
 	}
 	if (state.status === "loading") {
 		return (

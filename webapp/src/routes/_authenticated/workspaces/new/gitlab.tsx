@@ -24,6 +24,7 @@ import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/Create
 import { ProjectScopeField } from "@/areas/workspaces/create-workspace/ProjectScopeField";
 import { workspaceDetailsSchema } from "@/areas/workspaces/create-workspace/schemas";
 import {
+	GROUP_LOAD_ERROR,
 	NoGroupsFound,
 	SelectGroupStep,
 } from "@/areas/workspaces/create-workspace/SelectGroupStep";
@@ -157,7 +158,7 @@ function GitLabWizardPage() {
 					}
 				/>
 				{isAppAdmin && (
-					<Button className="self-start" render={<Link to="/admin/login-providers" />}>
+					<Button className="self-start" render={<Link to="/admin/settings/sign-in" />}>
 						Manage sign-in providers
 					</Button>
 				)}
@@ -429,7 +430,7 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 			{state.step === 1 && groups.choices.status === "error" && (
 				<Alert variant="destructive">
 					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>We could not load your groups</AlertTitle>
+					<AlertTitle>{GROUP_LOAD_ERROR}</AlertTitle>
 					<AlertDescription>
 						{problemDetailOf(
 							groups.choices.error,

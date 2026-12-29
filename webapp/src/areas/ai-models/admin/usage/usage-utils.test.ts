@@ -142,9 +142,8 @@ describe("projectBudget", () => {
 		expect(projection?.reachedOn).toBeNull();
 	});
 
-	it("never projects a day already past", () => {
-		const projection = projectBudget(30, 10, july, new Date("2026-07-20T12:00:00.000Z"));
-		expect(projection?.reachedOn?.toISOString().slice(0, 10)).toBe("2026-07-20");
+	it.each([10, 30])("does not forecast a limit that spend of %i already reached", (spend) => {
+		expect(projectBudget(spend, 10, july, new Date("2026-07-20T12:00:00.000Z"))).toBeNull();
 	});
 
 	it("projects the last day when the pace only just reaches the cap", () => {

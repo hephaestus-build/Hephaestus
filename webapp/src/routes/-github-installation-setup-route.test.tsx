@@ -10,8 +10,7 @@ import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-h
 
 beforeAll(async () => loadRouteCode("/github/installations/4242/setup"), ROUTE_RENDER_WAIT.timeout);
 
-const APPROVAL_NOTICE =
-	"An instance administrator must approve this installation before Hephaestus can use it.";
+const APPROVAL_NOTICE = "Hephaestus can use this installation once an instance admin approves it.";
 
 /** Serves the claim with the outcome the test chose and records each body that the page sends. */
 function serveClaim(answer: GitHubInstallationClaim) {
@@ -30,7 +29,11 @@ describe("GitHub App setup page", () => {
 		const bodies = serveClaim({ outcome: "AWAITING_APPROVAL" });
 		renderRouteAt("/github/installations/4242/setup?code=one-time");
 
-		const proceed = await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT);
+		const proceed = await screen.findByRole(
+			"button",
+			{ name: "Confirm installation" },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(bodies).toHaveLength(0);
 		await userEvent.setup().click(proceed);
 
@@ -44,7 +47,9 @@ describe("GitHub App setup page", () => {
 
 		await userEvent
 			.setup()
-			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+			.click(
+				await screen.findByRole("button", { name: "Confirm installation" }, ROUTE_RENDER_WAIT),
+			);
 
 		await screen.findByText("Installation declined");
 		expect(screen.queryByText(APPROVAL_NOTICE)).toBeNull();
@@ -56,7 +61,9 @@ describe("GitHub App setup page", () => {
 
 		await userEvent
 			.setup()
-			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+			.click(
+				await screen.findByRole("button", { name: "Confirm installation" }, ROUTE_RENDER_WAIT),
+			);
 
 		await screen.findByText("This installation already has a workspace");
 	});
@@ -67,7 +74,9 @@ describe("GitHub App setup page", () => {
 
 		await userEvent
 			.setup()
-			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+			.click(
+				await screen.findByRole("button", { name: "Confirm installation" }, ROUTE_RENDER_WAIT),
+			);
 
 		await screen.findByText("Setting up your workspace");
 		expect(screen.queryByText(APPROVAL_NOTICE)).toBeNull();
@@ -79,9 +88,11 @@ describe("GitHub App setup page", () => {
 
 		await userEvent
 			.setup()
-			.click(await screen.findByRole("button", { name: "Continue" }, ROUTE_RENDER_WAIT));
+			.click(
+				await screen.findByRole("button", { name: "Confirm installation" }, ROUTE_RENDER_WAIT),
+			);
 
-		await screen.findByText("Waiting for a deletion");
+		await screen.findByText("Workspace deletion in progress");
 		expect(screen.queryByText("Setting up your workspace")).toBeNull();
 	});
 
@@ -96,12 +107,12 @@ describe("GitHub App setup page", () => {
 		renderRouteAt("/github/installations/4242/setup?code=one-time");
 
 		await screen.findByText(
-			/must approve a new installation.*usually not necessary/u,
+			/New installations require instance admin approval.*usually isn’t needed/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByText(APPROVAL_NOTICE)).toBeNull();
-		expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Confirm installation" })).toBeNull();
 		expect(bodies).toHaveLength(0);
 	});
 });

@@ -53,9 +53,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Ready")).toHaveLength(2);
 		await expect(canvas.getByText("12 of 50")).toBeVisible();
-		await expect(
-			canvas.queryByRole("checkbox", { name: "Use this different repository" }),
-		).toBeNull();
+		await expect(canvas.queryByRole("checkbox", { name: "Use new repository" })).toBeNull();
 		await userEvent.click(canvas.getByRole("switch", { name: "Pause" }));
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Ask everyone to choose again" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
@@ -126,16 +124,14 @@ export const PrivateRepositoryNameTaken = meta.story({
 		await expect(onSave).toHaveBeenLastCalledWith(
 			expect.objectContaining({ paused: true, acceptAnotherRepository: false }),
 		);
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Use this different repository" }));
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Use new repository" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
 		await expect(onSave).toHaveBeenLastCalledWith(
 			expect.objectContaining({ acceptAnotherRepository: true }),
 		);
 		const field = canvas.getByRole("textbox", { name: "Private repository" });
 		await userEvent.type(field, "-renamed");
-		await expect(
-			canvas.queryByRole("checkbox", { name: "Use this different repository" }),
-		).toBeNull();
+		await expect(canvas.queryByRole("checkbox", { name: "Use new repository" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Save destinations" }));
 		await expect(onSave).toHaveBeenLastCalledWith(
 			expect.objectContaining({ acceptAnotherRepository: false }),
@@ -182,8 +178,6 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("We could not load the product feedback destinations"),
-		).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the product feedback destinations")).toBeVisible();
 	},
 });

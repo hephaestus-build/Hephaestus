@@ -256,7 +256,7 @@ export function projectBudget(
 	month: string,
 	now: Date,
 ): BudgetProjection | null {
-	if (capUsd == null || capUsd <= 0 || spendUsd <= 0) {
+	if (capUsd == null || capUsd <= 0 || spendUsd <= 0 || spendUsd >= capUsd) {
 		return null;
 	}
 	if (now.toISOString().slice(0, 7) !== month) {
@@ -295,3 +295,31 @@ export const UNPRICED_RUNS = {
 };
 
 export const WIDE_ONLY = "hidden lg:table-cell";
+
+export function dailySpendMatchesTotal(report: WorkspaceLlmUsageReport, purse: Purse) {
+	return (
+		report.byDay.length > 0 &&
+		Math.round(spendOf(report, purse) * 1_000_000) ===
+			Math.round(breakdownSpend(report.byDay, purse) * 1_000_000)
+	);
+}
+
+export function workspaceBudgetProjection(
+	report: WorkspaceLlmUsageReport,
+	purse: Purse,
+	now: Date,
+): BudgetProjection | null {
+	const { spendUsd, capUsd, paused, verdict } = purseCap(report, purse);
+	if (
+		paused ||
+		verdict !== "WITHIN" ||
+		(capUsd ?? 0) <= spendUsd ||
+		report.unpricedEventCount !== 0 ||
+		unmeasuredOf(report, purse).calls !== 0 ||
+		!dailySpendMatchesTotal(report, purse) ||
+		report.byDay.filter((row) => spendOf(row, purse) > 0).length < 2
+	) {
+		return null;
+	}
+	return projectBudget(spendUsd, capUsd, report.month, now);
+}

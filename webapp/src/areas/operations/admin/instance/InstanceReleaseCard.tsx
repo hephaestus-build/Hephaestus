@@ -101,7 +101,7 @@ function ReleaseHistory({ release }: { release: ReleaseStatus }) {
 					Kubernetes revision. A restart adds nothing, and a rollback adds an entry. A gap in the
 					revisions is a rollout that no server read.
 					{release.history.some((entry) => entry.revision === undefined) &&
-						" An entry without a revision is a server start that could not read its rollout. Each such start adds an entry."}
+						" An entry without a revision is a server start that couldn’t read its rollout. Each such start adds an entry."}
 				</p>
 			</CollapsibleContent>
 		</Collapsible>
@@ -193,7 +193,7 @@ function migrationNote(schemaMigrations: boolean | undefined): string {
 		return "Includes schema migrations: back up before upgrading and read the migration guide.";
 	}
 	if (schemaMigrations === false) {
-		return "No schema migrations in this release. Releases in between may still carry some.";
+		return "This release has no schema migrations. Intermediate releases may include migrations.";
 	}
 	return "Read the release notes for migrations and operator actions before upgrading.";
 }
@@ -225,9 +225,7 @@ export function InstanceReleaseCard({ state }: InstanceReleaseCardProps) {
 					<PackageIcon className="size-4 text-muted-foreground" aria-hidden />
 					Release
 				</CardTitle>
-				<CardDescription>
-					What this server runs, and whether a newer release is published.
-				</CardDescription>
+				<CardDescription>Installed version and latest release</CardDescription>
 				{canCheck && state.status === "ready" && (
 					<CardAction>
 						<Button
@@ -319,7 +317,7 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 			)}
 
 			{state.check.status === "error" && (
-				<QueryErrorAlert title="We could not check for updates" error={state.check.error} />
+				<QueryErrorAlert title="Couldn’t check for updates" error={state.check.error} />
 			)}
 
 			<Collapsible>

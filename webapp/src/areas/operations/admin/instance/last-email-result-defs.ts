@@ -15,13 +15,13 @@ export const LAST_EMAIL_RESULT_DEFS: StatusDefs<LastEmailResult> = {
 		icon: MailQuestionIcon,
 		badgeVariant: "warning",
 		description:
-			"The mail server may have accepted the email but did not confirm it. Hephaestus does not send it again.",
+			"The mail server may have accepted the email but didn’t confirm it. Hephaestus doesn’t send it again.",
 	},
 	NOT_SENT: {
 		label: "Not sent",
 		icon: MailXIcon,
 		badgeVariant: "destructive",
 		description:
-			"The email did not leave this instance, or the mail server refused it. Send a test email to see the cause.",
+			"The email didn’t leave this instance, or the mail server refused it. Send a test email to see the cause.",
 	},
 };

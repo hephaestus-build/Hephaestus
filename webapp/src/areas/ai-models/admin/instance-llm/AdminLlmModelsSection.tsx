@@ -132,14 +132,14 @@ export function AdminLlmModelsSection({
 									colSpan={COLUMNS}
 									className="h-16 whitespace-normal text-muted-foreground"
 								>
-									No models yet. Add a model so workspaces can pick it.
+									No models yet. Add a model for workspaces to use.
 								</TableCell>
 							</TableRow>
 						)}
 						{models.map((model) => {
 							const busy = mutatingIds.has(model.id);
 							return (
-								<TableRow key={model.id}>
+								<TableRow key={model.id} id={`model-${model.id}`}>
 									<TableHead
 										scope="row"
 										variant="body"
@@ -213,7 +213,7 @@ export function AdminLlmModelsSection({
 				subject={deleting}
 				onClose={() => setDeleting(null)}
 				title={(model) => `Delete “${model.displayName}”?`}
-				description="You cannot delete a model while a workspace uses it or while it is selected for “Questions outside a workspace”. Deletion is permanent."
+				description="You can’t delete a model while a workspace uses it or while it’s selected for “Questions outside a workspace”. Deletion is permanent."
 				confirmLabel="Delete model"
 				onConfirm={onDelete}
 			/>

@@ -91,7 +91,7 @@ function daysError(
 	last: string,
 ): string | undefined {
 	if (isReversed(keep)) {
-		return "The last day cannot come before the first day.";
+		return "The last day can’t come before the first day.";
 	}
 	const keptFirst = keep.firstDayUnknown ? undefined : keep.firstDay;
 	if ((first !== undefined && hasText(keptFirst) && keptFirst < first) || keep.lastDay > last) {

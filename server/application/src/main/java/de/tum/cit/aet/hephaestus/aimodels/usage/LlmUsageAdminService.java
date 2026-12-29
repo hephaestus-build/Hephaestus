@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +79,15 @@ public class LlmUsageAdminService {
                 history == null ? budget.unknown() : history.getUnknown(),
                 isCurrentMonth ? window.to() : null);
         return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
+    }
+
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("An instance admin reads spend for one team workspace by id")
+    public Optional<AdminWorkspaceLlmUsageDTO> getWorkspaceUsage(long workspaceId, YearMonth month) {
+        var window = LlmBudgetService.MonthWindow.of(month);
+        return usageRepository.aggregateByWorkspace(window.from(), window.to(), workspaceId).stream()
+                .findFirst()
+                .map(row -> toRollup(row, month, LlmUsageService.isCurrentMonth(month)));
     }
 
     /**

@@ -62,7 +62,7 @@ export const ClosureCoversOwedRemovals = meta.story({
 		await waitFor(async () =>
 			expect(dialog.getByText(/records your statement, not a check/u)).toBeVisible(),
 		);
-		await expect(dialog.getByText(/2 removals are still owed/u)).toBeVisible();
+		await expect(dialog.getByText(/2 removals required/u)).toBeVisible();
 		await userEvent.click(dialog.getByRole("checkbox", { name: /The research team confirmed/u }));
 		await userEvent.click(dialog.getByRole("button", { name: "Close dataset" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();

@@ -56,7 +56,7 @@ export const NoFirstDay = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(dialog.getByText(/Intro Course: Every day through 7 June 2026/u));
 		await userEvent.click(dialog.getByRole("radio", { name: "Only the days of missing exports" }));
-		const unknown = dialog.getByRole("checkbox", { name: "I do not know the first day" });
+		const unknown = dialog.getByRole("checkbox", { name: "I don’t know the first day" });
 		await expect(unknown).toBeChecked();
 		await userEvent.click(
 			dialog.getByRole("checkbox", { name: /No missing export of this workspace/u }),

@@ -13,14 +13,14 @@ const meta = preview.meta({
 /** Nothing reaches the server until the person continues. */
 export const Confirm = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Continue" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Confirm installation" }));
 		if (args.state.status === "confirm") {
 			await expect(args.state.onConfirm).toHaveBeenCalledOnce();
 		}
 	},
 });
 
-/** The loading state: the check runs, and Continue waits for it. */
+/** The check runs. The installer cannot start a second check. */
 export const Pending = meta.story({
 	args: { state: { status: "pending" } },
 	play: async ({ canvas }) => {
@@ -30,7 +30,7 @@ export const Pending = meta.story({
 	},
 });
 
-/** The error state: the server's reason. GitHub's code works once, so there is no Continue to repeat it. */
+/** GitHub's code works once. Show the reason for the error without offering a second check. */
 export const Failed = meta.story({
 	args: {
 		state: {
@@ -39,10 +39,13 @@ export const Failed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Couldn’t confirm the installation" }),
+		).toBeVisible();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"Sign in to Hephaestus with the GitHub account that installed the app.",
 		);
-		await expect(canvas.queryByRole("button", { name: "Continue" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Confirm installation" })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Go to Hephaestus" })).toHaveAttribute(
 			"href",
 			"/",
@@ -54,9 +57,8 @@ export const Failed = meta.story({
 export const AwaitingApproval = meta.story({
 	args: { state: { status: "awaiting-approval", canApprove: false } },
 	play: async ({ canvas }) => {
-		canvas.getByText(
-			"An instance administrator must approve this installation before Hephaestus can use it.",
-		);
+		canvas.getByRole("heading", { name: "Pending instance admin approval" });
+		canvas.getByText("Hephaestus can use this installation once an instance admin approves it.");
 		await expect(canvas.queryByRole("link", { name: "Review installations" })).toBeNull();
 	},
 });
@@ -67,7 +69,7 @@ export const AwaitingApprovalForAnAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Review installations" })).toHaveAttribute(
 			"href",
-			"/admin/github-installations",
+			"/admin/workspaces/access",
 		);
 	},
 });
@@ -77,7 +79,7 @@ export const Declined = meta.story({
 	args: { state: { status: "declined", canApprove: false } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Installation declined");
-		await expect(canvas.queryByText(/must approve this installation/u)).toBeNull();
+		await expect(canvas.queryByText(/once an instance admin approves it/u)).toBeNull();
 	},
 });
 
@@ -102,7 +104,7 @@ export const SettingUp = meta.story({
 	args: { state: { status: "setting-up" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Setting up your workspace");
-		canvas.getByText(/You do not need to do anything\..*about 20 minutes/u);
+		canvas.getByText(/Your workspace will appear in the sidebar.*about 20 minutes/u);
 	},
 });
 
@@ -110,7 +112,7 @@ export const SettingUp = meta.story({
 export const WaitingForDeletion = meta.story({
 	args: { state: { status: "waiting-for-deletion" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Waiting for a deletion");
+		canvas.getByText("Workspace deletion in progress");
 		await expect(canvas.queryByRole("link", { name: "Review installations" })).toBeNull();
 	},
 });
@@ -119,8 +121,9 @@ export const WaitingForDeletion = meta.story({
 export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", requiresApproval: true, onSignIn: fn() } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/must approve a new installation.*usually not necessary/u);
-		await expect(canvas.queryByRole("button", { name: "Continue" })).toBeNull();
+		canvas.getByRole("heading", { name: "Sign in to check the installation" });
+		canvas.getByText(/New installations require instance admin approval.*usually isn’t needed/u);
+		await expect(canvas.queryByRole("button", { name: "Confirm installation" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Sign in" })).toBeEnabled();
 	},
 });
@@ -130,7 +133,7 @@ export const SignedOutSelfService = meta.story({
 	args: { state: { status: "signed-out", requiresApproval: false, onSignIn: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Hephaestus sets up the workspace for this installation.");
-		await expect(canvas.queryByText(/must approve/u)).toBeNull();
+		await expect(canvas.queryByText(/instance admin approval/u)).toBeNull();
 	},
 });
 

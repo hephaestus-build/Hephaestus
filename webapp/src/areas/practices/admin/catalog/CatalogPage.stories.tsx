@@ -170,7 +170,7 @@ export const RestoringTheHephaestusOrder = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Use Hephaestus order" }));
 		const dialog = await screen.findByRole("alertdialog");
-		await expect(dialog).toHaveAccessibleDescription(/Definitions and inclusion will not change/u);
+		await expect(dialog).toHaveAccessibleDescription(/Definitions and inclusion won’t change/u);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Use Hephaestus order" }));
 		await expect(args.onResetOrder).toHaveBeenCalledOnce();
 	},

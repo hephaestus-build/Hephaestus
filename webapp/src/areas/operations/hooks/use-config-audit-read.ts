@@ -22,9 +22,12 @@ const PAGE_SIZE = 50;
 type ConfigAuditRead = Pick<ConfigAuditPanelProps, "list" | "total" | "read">;
 
 /** Settings changes across the instance under the filters of `search`. */
-export function useAdminConfigAuditRead(search: ConfigAuditSearch): ConfigAuditRead {
+export function useAdminConfigAuditRead(
+	search: ConfigAuditSearch,
+	workspaceId?: number,
+): ConfigAuditRead {
 	const listOptions = adminListConfigAuditEventsInfiniteOptions({
-		query: configAuditQuery(search, PAGE_SIZE),
+		query: { ...configAuditQuery(search, PAGE_SIZE), workspaceId },
 	});
 	const listQuery = useInfiniteQuery({
 		...listOptions,
@@ -32,7 +35,9 @@ export function useAdminConfigAuditRead(search: ConfigAuditSearch): ConfigAuditR
 		getNextPageParam: nextCursorOf,
 	});
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
-	const countOptions = adminCountConfigAuditEventsOptions({ query: configAuditFilters(search) });
+	const countOptions = adminCountConfigAuditEventsOptions({
+		query: { ...configAuditFilters(search), workspaceId },
+	});
 	const countQuery = useQuery(countOptions);
 	useQueryReadRefusal(countOptions.queryKey, countQuery.isError, countQuery.error);
 	return {

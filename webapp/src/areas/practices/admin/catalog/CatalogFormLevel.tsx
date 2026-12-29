@@ -7,10 +7,9 @@ import { CATALOG_LEVEL_LABELS, type CatalogLevelKind } from "./catalog-search";
 
 const DESCRIPTIONS: Record<CatalogLevelKind, string> = {
 	"practice-new": "Define a practice for the instance catalog.",
-	"practice-edit":
-		"Saving updates the instance catalog. Existing workspace copies will not change.",
+	"practice-edit": "Saving updates the instance catalog. Existing workspace copies won’t change.",
 	"group-new": "Groups keep related practices together in the instance catalog.",
-	"group-edit": "Saving updates the instance catalog. Existing workspace copies will not change.",
+	"group-edit": "Saving updates the instance catalog. Existing workspace copies won’t change.",
 };
 
 export interface CatalogFormLevelProps {

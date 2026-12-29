@@ -54,8 +54,10 @@ export function ProjectScopeField({
 		<FieldSet>
 			<FieldLegend variant="label">Projects to monitor</FieldLegend>
 			<FieldDescription>
-				This choice covers project content, such as merge requests and issues. Workspace members and
-				teams still come from the whole group.
+				Your selection determines which projects supply merge requests and issues. With all
+				projects, members come from the whole group. With selected projects, members need access
+				granted by a selected project or an intervening subgroup. Teams still sync from the whole
+				group.
 			</FieldDescription>
 			<RadioGroup
 				value={scope}
@@ -76,7 +78,7 @@ export function ProjectScopeField({
 					<FieldContent>
 						<FieldLabel htmlFor={`${id}-selected`}>Selected projects</FieldLabel>
 						<FieldDescription>
-							Only the projects you choose. Projects added to the group later are not monitored.
+							Only the projects you choose. Projects added to the group later aren’t monitored.
 						</FieldDescription>
 					</FieldContent>
 				</Field>
@@ -87,12 +89,12 @@ export function ProjectScopeField({
 						<TriangleAlertIcon aria-hidden="true" />
 						<AlertTitle>
 							{unlistedCount === 1
-								? "1 project you chose before is not selected"
-								: `${unlistedCount} projects you chose before are not selected`}
+								? "1 previously selected project isn’t selected now"
+								: `${unlistedCount} previously selected projects aren’t selected now`}
 						</AlertTitle>
 						<AlertDescription>
-							Open the other pages or search to find what is missing. A project you chose before is
-							selected again when it appears. A project that this token cannot read does not appear.
+							Search or browse other pages. Previously selected projects are selected again when
+							they appear. Projects this token can’t read won’t appear.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -126,7 +128,7 @@ function ProjectChoiceList({
 					? "Choose at least one project, or monitor all projects."
 					: `${count} ${count === 1 ? "project" : "projects"} selected`
 			}
-			errorTitle="We could not load the group’s projects"
+			errorTitle="Couldn’t load the group’s projects"
 			{...list}
 		>
 			{(projects) => (

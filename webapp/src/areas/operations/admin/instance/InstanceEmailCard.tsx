@@ -49,7 +49,7 @@ function LastEmailStatus({ configured, lastEmail, waitingForRetry }: EmailStatus
 		<div className="flex flex-col gap-1 text-sm">
 			{!configured && (
 				<p>
-					This instance does not send email. The mail server host or the sender address is not set.
+					This instance doesn’t send email. The mail server host or the sender address isn’t set.
 				</p>
 			)}
 			<div className="flex flex-wrap items-center gap-2">
@@ -69,8 +69,8 @@ function LastEmailStatus({ configured, lastEmail, waitingForRetry }: EmailStatus
 			{waitingForRetry > 0 && (
 				<p className="text-muted-foreground">
 					{waitingForRetry === 1
-						? "1 email waits for another try."
-						: `${waitingForRetry} emails wait for another try.`}
+						? "1 email queued for retry"
+						: `${waitingForRetry} emails queued for retry`}
 				</p>
 			)}
 		</div>
@@ -116,7 +116,7 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 					{state.status === "error" && (
 						<QueryErrorAlert
 							error={state.error}
-							title="We could not load the last email"
+							title="Couldn’t load the last email"
 							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
@@ -126,9 +126,7 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 						<Field orientation="responsive">
 							<FieldContent>
 								<FieldLabel>Recipient</FieldLabel>
-								<FieldDescription>
-									Leave empty to send to the verified address on your own account.
-								</FieldDescription>
+								<FieldDescription>Leave blank to use your verified email address.</FieldDescription>
 							</FieldContent>
 							<Input
 								className="w-full @md/field-group:w-56"

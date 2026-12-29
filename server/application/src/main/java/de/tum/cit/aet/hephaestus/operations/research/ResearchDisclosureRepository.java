@@ -34,6 +34,10 @@ public interface ResearchDisclosureRepository extends JpaRepository<ResearchDisc
     @Query("SELECT d FROM ResearchDisclosure d WHERE d.closedAt IS NULL ORDER BY d.createdAt, d.id")
     List<ResearchDisclosure> findOpen();
 
+    @WorkspaceAgnostic("An instance admin can see whether a research dataset still needs closure")
+    @Query("SELECT count(d) > 0 FROM ResearchDisclosure d WHERE d.closedAt IS NULL")
+    boolean hasOpen();
+
     record ExportedDays(UUID datasetId, long workspaceId, Instant windowFrom, Instant windowTo) {}
 
     @WorkspaceAgnostic("The instance admin sees the days that every workspace's exports use up")

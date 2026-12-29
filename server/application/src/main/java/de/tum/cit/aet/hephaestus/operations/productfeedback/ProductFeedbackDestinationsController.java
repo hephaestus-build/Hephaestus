@@ -67,6 +67,13 @@ public class ProductFeedbackDestinationsController {
         return new ProductFeedbackNeedsActionListDTO(filing.needsAction(), cleanups.needsAction());
     }
 
+    public AttentionCounts attentionCounts() {
+        return new AttentionCounts(
+                filing.needsAction().size(), cleanups.needsAction().size());
+    }
+
+    public record AttentionCounts(long toRetry, long toCleanUp) {}
+
     @RateLimited(RateLimit.START_WORK)
     @PostMapping("/{feedbackId}/retry")
     @RecentSignInExempt(reason = "files a stopped report again; changes no destination and grants no access")

@@ -16,7 +16,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { durationText } from "@/lib/dates";
 import { formatNumber, formatOptionalNumber } from "@/lib/numbers";
-import { elapsedTime, labels, oldestWaiting, stageTime } from "./review-flow";
+import { elapsedTime, labels, stageTime } from "@/lib/review-flow";
+import { oldestWaiting } from "./review-flow";
 import { delayLabel } from "./WorkspaceRunRow";
 
 const headlines = {

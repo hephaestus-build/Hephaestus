@@ -122,7 +122,7 @@ describe("instance overview configuration readiness", () => {
 		);
 		await queryClient.invalidateQueries({ queryKey: adminGetConfigurationReadinessQueryKey() });
 		await screen.findByText(
-			"We could not refresh the results. You’re seeing the last successful check.",
+			"Couldn’t refresh the results. You’re seeing the last successful check.",
 			{},
 			ROUTE_RENDER_WAIT,
 		);
@@ -132,13 +132,13 @@ describe("instance overview configuration readiness", () => {
 		// Other overview cards have no API here and show alerts of their own; pick this card's.
 		const alert = screen
 			.getAllByRole("alert")
-			.find((candidate) => candidate.textContent.includes("We could not refresh"));
+			.find((candidate) => candidate.textContent.includes("Couldn’t refresh the results"));
 		assert(alert);
 		await user.click(within(alert).getByRole("button", { name: "Retry" }));
 		await waitFor(() => {
 			expect(
 				screen.queryByText(
-					"We could not refresh the results. You’re seeing the last successful check.",
+					"Couldn’t refresh the results. You’re seeing the last successful check.",
 				),
 			).toBeNull();
 		});
@@ -169,9 +169,7 @@ describe("instance overview configuration readiness", () => {
 		await within(outage).findByText(/Try again in a moment\./u);
 		expect(screen.queryByText("login-provider capability")).toBeNull();
 		expect(
-			screen.queryByText(
-				"We could not refresh the results. You’re seeing the last successful check.",
-			),
+			screen.queryByText("Couldn’t refresh the results. You’re seeing the last successful check."),
 		).toBeNull();
 
 		reads.answer = { status: 200, body: facts.slice(0, 1) };
@@ -187,6 +185,6 @@ describe("instance overview configuration readiness", () => {
 		);
 		renderRouteAt("/admin");
 		await screen.findByText("Configuration readiness is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Overview" })).not.toBeNull();
 	});
 });

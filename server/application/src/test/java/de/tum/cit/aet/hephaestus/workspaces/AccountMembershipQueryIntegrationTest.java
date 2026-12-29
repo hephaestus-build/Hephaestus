@@ -411,7 +411,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean countsMembersOf(long workspaceId) {
-        return memberships.countViewableMembersOfTeamWorkspaces().stream()
+        return memberships.countViewableMembersOfTeamWorkspaces(null).stream()
                 .anyMatch(count -> count.workspaceId() == workspaceId && count.members() == 1);
     }
 

@@ -47,3 +47,13 @@ export interface AdminInstanceUsageView {
 }
 
 export const INSTANCE_USAGE_SEARCH_MAX_LENGTH = 200;
+
+export const instanceUsageSearchSchema = usageSearchSchema.extend({
+	q: z.string().max(INSTANCE_USAGE_SEARCH_MAX_LENGTH).optional().catch(undefined),
+	sort: z.enum(INSTANCE_USAGE_SORTS).optional().catch(undefined),
+	desc: z
+		.union([z.boolean(), z.enum(["true", "false"]).transform((value) => value === "true")])
+		.optional()
+		.catch(undefined),
+	page: z.coerce.number().int().min(0).optional().catch(undefined),
+});

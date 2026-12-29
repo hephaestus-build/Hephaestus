@@ -4,7 +4,8 @@ import type { ReviewQueue, ReviewQueueItem, ReviewFlowStage } from "@/api/types.
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { InlineLink } from "@/components/ui/inline-link";
 import { itemName } from "@/lib/item-kinds";
-import { elapsedTime, labels, longerThanUsual, nextReview, stageTime } from "./review-flow";
+import { elapsedTime, labels, stageTime } from "@/lib/review-flow";
+import { longerThanUsual, nextReview } from "./review-flow";
 
 export function delayLabel(hold?: string | null) {
 	switch (hold ?? "") {

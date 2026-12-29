@@ -33,7 +33,7 @@ function WhileLoading({ label, children }: { label: string; children: ReactNode 
  */
 export function ProviderChoiceSkeleton() {
 	return (
-		<WhileLoading label="Loading the providers…">
+		<WhileLoading label="Loading providers…">
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				{[0, 1].map((index) => (
 					<Card key={index} className="h-full">
