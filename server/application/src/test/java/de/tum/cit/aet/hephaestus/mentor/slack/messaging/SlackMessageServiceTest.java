@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackToke
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ChannelAccess;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
@@ -493,31 +494,37 @@ class SlackMessageServiceTest extends BaseUnitTest {
             """;
     private static final String CHANNEL = """
             {"ok":true,"channel":{"id":"C1","context_team_id":"T1","is_member":true,"is_archived":false,
-            "is_channel":true,"is_im":false,"is_mpim":false,"is_private":false}}
+            "is_channel":true,"is_group":false,"is_im":false,"is_mpim":false,"is_private":false}}
             """;
 
-    @Test
-    void shouldCheckTheConnectedTeamsChannelFlagsBeforeShowingMessages() throws Exception {
+    private static Stream<Arguments> channelFlags() {
+        var privateChannel = CHANNEL.replace("is_private\":false", "is_private\":true");
+        var group = privateChannel
+                .replace("is_channel\":true", "is_channel\":false")
+                .replace("is_group\":false", "is_group\":true");
+        return Stream.of(
+                Arguments.of(CHANNEL, ChannelAccess.PUBLIC),
+                Arguments.of(privateChannel, ChannelAccess.PRIVATE),
+                Arguments.of(group, ChannelAccess.PRIVATE),
+                Arguments.of(group.replace("is_private\":true", "is_private\":false"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("context_team_id", "missing"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("is_private", "missing"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("T1", "T2"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("C1", "C2"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("is_archived", "unknown"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("is_member", "unknown"), ChannelAccess.UNAVAILABLE));
+    }
+
+    @ParameterizedTest
+    @MethodSource("channelFlags")
+    void shouldCheckTheConnectedTeamsChannelFlagsBeforeShowingMessages(String channel, ChannelAccess expected)
+            throws Exception {
         try (MockWebServer api = new MockWebServer()) {
             api.start();
+            api.enqueue(json(FULL_MEMBER));
+            api.enqueue(json(channel));
             try (var local = localService(api)) {
-                for (String channel : List.of(
-                        CHANNEL,
-                        CHANNEL.replace("is_private", "missing"),
-                        CHANNEL.replace("T1", "T2"),
-                        CHANNEL.replace("C1", "C2"),
-                        CHANNEL.replace("is_archived", "unknown"),
-                        CHANNEL.replace("is_member", "unknown"),
-                        CHANNEL.replace("is_private\":false", "is_private\":true"))) {
-                    api.enqueue(json(FULL_MEMBER));
-                    api.enqueue(json(channel));
-                    var expected = channel.equals(CHANNEL)
-                            ? SlackMessageService.ChannelAccess.PUBLIC
-                            : channel.contains("is_private\":true")
-                                    ? SlackMessageService.ChannelAccess.PRIVATE
-                                    : SlackMessageService.ChannelAccess.UNAVAILABLE;
-                    assertThat(local.channelAccess(GRANT, "C1", "U1")).isEqualTo(expected);
-                }
+                assertThat(local.channelAccess(GRANT, "C1", "U1")).isEqualTo(expected);
             }
         }
     }
@@ -535,10 +542,29 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         "{}",
                         "{invalid")) {
                     api.enqueue(json(member));
-                    assertThat(local.channelAccess(GRANT, "C1", "U1"))
-                            .isEqualTo(SlackMessageService.ChannelAccess.UNAVAILABLE);
+                    assertThat(local.channelAccess(GRANT, "C1", "U1")).isEqualTo(ChannelAccess.UNAVAILABLE);
                 }
                 assertThat(api.getRequestCount()).isEqualTo(6);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"ok\":\"true\",\"members\":[\"U1\"]}",
+                "{\"ok\":true,\"members\":[\"U1\",123]}",
+                "{\"ok\":false,\"ok\":true,\"members\":[\"U1\"]}",
+                "{\"ok\":true,\"members\":[\"U1\"]}{}",
+                "{invalid"
+            })
+    void shouldRejectMalformedPrivateChannelMembership(String payload) throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json(payload));
+            try (var local = localService(api)) {
+                assertThatThrownBy(() -> local.memberPageOnce(GRANT, "C1", null, 200))
+                        .isInstanceOf(SlackSendException.class);
             }
         }
     }

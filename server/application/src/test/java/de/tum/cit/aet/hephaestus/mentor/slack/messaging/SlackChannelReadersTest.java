@@ -102,26 +102,26 @@ class SlackChannelReadersTest extends BaseUnitTest {
     @Test
     void shouldCheckAgainAfterAPrivateChannelDepartureAndRememberOnlyRefusals() {
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
-        when(slack.memberPage(GRANT, "C1", null, 200, null))
+        when(slack.memberPageOnce(GRANT, "C1", null, 200))
                 .thenReturn(new MemberPage(List.of("U2"), "next"))
                 .thenReturn(new MemberPage(List.of("U2"), null));
-        when(slack.memberPage(GRANT, "C1", "next", 200, null)).thenReturn(new MemberPage(List.of("U1"), null));
+        when(slack.memberPageOnce(GRANT, "C1", "next", 200)).thenReturn(new MemberPage(List.of("U1"), null));
         assertThat(readers.check(7, 9, 8)).isPresent();
         assertThat(readers.check(7, 9, 8)).isEmpty();
         assertThat(readers.check(7, 9, 8)).isEmpty();
-        verify(slack, times(2)).memberPage(GRANT, "C1", null, 200, null);
+        verify(slack, times(2)).memberPageOnce(GRANT, "C1", null, 200);
     }
 
     @Test
     void shouldWithholdTextWhenTheReaderCheckFailsOrTheCursorRepeats() {
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.UNAVAILABLE, ChannelAccess.PRIVATE);
-        when(slack.memberPage(GRANT, "C1", null, 200, null))
+        when(slack.memberPageOnce(GRANT, "C1", null, 200))
                 .thenThrow(new SlackSendException(7, "C1", "ratelimited"))
                 .thenReturn(new MemberPage(List.of("U2"), "next"));
-        when(slack.memberPage(GRANT, "C1", "next", 200, null)).thenReturn(new MemberPage(List.of("U2"), "next"));
+        when(slack.memberPageOnce(GRANT, "C1", "next", 200)).thenReturn(new MemberPage(List.of("U2"), "next"));
         assertThat(readers.check(7, 9, 8)).isEmpty();
         assertThat(readers.check(7, 9, 8)).isEmpty();
         assertThat(readers.check(7, 9, 8)).isEmpty();
-        verify(slack).memberPage(GRANT, "C1", "next", 200, null);
+        verify(slack).memberPageOnce(GRANT, "C1", "next", 200);
     }
 }

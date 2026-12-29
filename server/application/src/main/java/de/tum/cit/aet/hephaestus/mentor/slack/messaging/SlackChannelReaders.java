@@ -116,7 +116,7 @@ class SlackChannelReaders implements ChannelReaders {
         String cursor = null;
         try {
             for (int page = 0; page < MAX_PAGES; page++) {
-                var response = slack.memberPage(grant, candidate.channel(), cursor, PAGE_SIZE, null);
+                var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
                 if (response.members().contains(candidate.identity().providerUserKey())) return true;
                 cursor = response.nextCursor();
                 if (cursor == null) {
