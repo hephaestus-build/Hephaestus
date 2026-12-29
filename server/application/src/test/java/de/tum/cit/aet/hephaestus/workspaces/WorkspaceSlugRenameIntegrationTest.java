@@ -78,7 +78,6 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         var history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
         history.setOldSlug("legacy--name");
-        history.setNewSlug(workspace.getWorkspaceSlug());
         history.setChangedAt(Instant.now().minus(365, ChronoUnit.DAYS));
         workspaceSlugHistoryRepository.save(history);
         webTestClient
@@ -111,7 +110,6 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(persisted);
         assertThat(history).hasSize(1);
         assertThat(history.getFirst().getOldSlug()).isEqualTo("old-slug");
-        assertThat(history.getFirst().getNewSlug()).isEqualTo("new-slug");
     }
 
     @Test
@@ -130,7 +128,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(persisted);
 
         assertThat(history).hasSize(6);
-        assertThat(history.getFirst().getNewSlug()).isEqualTo("slug-6");
+        assertThat(history.getFirst().getOldSlug()).isEqualTo("slug-5");
         assertThat(history.getLast().getOldSlug()).isEqualTo("slug-0");
     }
 
