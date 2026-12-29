@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -397,7 +397,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces$Undecided(
             w.id, w.closingAt)
         FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED

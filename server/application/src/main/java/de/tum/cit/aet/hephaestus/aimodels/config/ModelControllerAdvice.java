@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminController;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageController;
 import de.tum.cit.aet.hephaestus.aimodels.usage.WorkspaceLlmBudgetController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;

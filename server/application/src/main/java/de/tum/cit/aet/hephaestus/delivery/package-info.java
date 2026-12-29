@@ -36,7 +36,6 @@
             "workspaces::context",
             "workspaces::contract",
             "workspaces::events",
-            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.delivery;

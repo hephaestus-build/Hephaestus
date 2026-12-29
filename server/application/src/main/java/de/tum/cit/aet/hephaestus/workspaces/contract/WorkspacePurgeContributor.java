@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /**
  * SPI for modules that need to clean up data when a workspace is purged.

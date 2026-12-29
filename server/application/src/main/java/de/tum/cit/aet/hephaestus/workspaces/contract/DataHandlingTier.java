@@ -1,11 +1,11 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.workspaces.contract;
 
 /**
  * Where a model's work goes, derived from the one fact an admin declares: systems the organisation
  * runs itself, or a provider under terms the organisation accepted. Strictest first; {@code rank}
- * is the ordering a developer's {@link AiChoice} ceiling is compared against, declared so
- * reordering the constants cannot widen a ceiling. {@code UNDECLARED} sits outside every ceiling,
- * so it serves nobody's own scope: only the work of a team workspace.
+ * is the ordering a developer's {@link de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice} ceiling is compared
+ * against, declared so reordering the constants cannot widen a ceiling. {@code UNDECLARED} sits outside every
+ * ceiling, so it serves nobody's own scope: only the work of a team workspace.
  */
 public enum DataHandlingTier {
     IN_HOUSE(0),

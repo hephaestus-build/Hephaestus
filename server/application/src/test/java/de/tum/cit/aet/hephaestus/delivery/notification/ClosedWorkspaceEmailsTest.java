@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepare
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces.Undecided;
+import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces.Undecided;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
