@@ -13,4 +13,7 @@ public interface RepositorySources {
 
     /** REQUEST also requires an active workspace and access that the provider has not suspended. */
     Optional<Source> source(long workspaceId, Use use);
+
+    /** Only a newer credential of the same active connection and lifecycle. */
+    Optional<Connection.Grant> renewed(Connection.Grant start);
 }

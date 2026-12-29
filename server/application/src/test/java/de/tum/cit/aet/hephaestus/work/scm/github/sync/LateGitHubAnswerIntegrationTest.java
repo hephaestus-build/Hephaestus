@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -252,6 +254,36 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(labels.findAllByRepository_Id(repositoryId()))
                 .extracting(Label::getName)
                 .containsExactly("late");
+    }
+
+    @Test
+    void shouldRemoveAStaleLabelOnlyOnTheNextPassWithOneCredential() {
+        var existing = new GitHubContent.Data("""
+                {"repository":{"databaseId":%d,"labels":{"nodes":[{"id":"LA_old","name":"old","color":"ededed"}],
+                "totalCount":1,"pageInfo":{"hasNextPage":false}}}}
+                """.formatted(repository.getNativeId()), List.of());
+        var empty = new GitHubContent.Data("""
+                {"repository":{"databaseId":%d,"labels":{"nodes":[],"totalCount":0,"pageInfo":{"hasNextPage":false}}}}
+                """.formatted(repository.getNativeId()), List.of());
+        when(content.read(any(), eq("GetRepositoryLabels"), any(), any()))
+                .thenReturn(existing)
+                .thenAnswer(call -> {
+                    replaceToken();
+                    return empty;
+                })
+                .thenReturn(empty);
+        var syncLabels = labelSync();
+        assertThat(syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
+                .isOne();
+        assertThatThrownBy(() -> syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(labels.findAllByRepository_Id(repositoryId()))
+                .extracting(Label::getName)
+                .containsExactly("old");
+        assertThat(syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
+                .isZero();
+        assertThat(labels.findAllByRepository_Id(repositoryId())).isEmpty();
+        verify(content, times(3)).read(any(), eq("GetRepositoryLabels"), any(), any());
     }
 
     @Test
@@ -506,14 +538,13 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void answerLabelsAfter(Runnable event) {
-        when(content.read(any(), eq(GitHubContent.DocumentName.GetRepositoryLabels), any(), any()))
-                .thenAnswer(call -> {
-                    event.run();
-                    return new GitHubContent.Data("""
+        when(content.read(any(), eq("GetRepositoryLabels"), any(), any())).thenAnswer(call -> {
+            event.run();
+            return new GitHubContent.Data("""
                             {"repository":{"databaseId":%d,"labels":{"totalCount":1,"pageInfo":{"hasNextPage":false},
                             "nodes":[{"id":"LA_late","name":"late","color":"ededed"}]}}}
                             """.formatted(repository.getNativeId()), List.of());
-                });
+        });
     }
 
     private void assertNothingStored() {

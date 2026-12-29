@@ -95,6 +95,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,9 +218,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                     requests.add(new Request(
                             Thread.currentThread().getName(),
                             TransactionSynchronizationManager.isActualTransactionActive()));
-                    return Mono.just(ClientResponse.create(HttpStatus.OK, codecsOfGitHub)
+                    String body = Objects.requireNonNull(answers.poll(), "GitHub was asked more than the test answers");
+                    if ("timeout".equals(body)) return Mono.error(new java.util.concurrent.TimeoutException());
+                    var status = switch (body) {
+                        case "403" -> HttpStatus.FORBIDDEN;
+                        case "503" -> HttpStatus.SERVICE_UNAVAILABLE;
+                        default -> HttpStatus.OK;
+                    };
+                    return Mono.just(ClientResponse.create(status, codecsOfGitHub)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(Objects.requireNonNull(answers.poll(), "GitHub was asked more than the test answers"))
+                            .body(body)
                             .build());
                 })
                 .build();
@@ -1896,18 +1904,58 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships(organizationId)).hasSize(2);
     }
 
-    @Test
-    void shouldRemoveTheMilestonesAndLabelsThatACompleteEmptyListOmits() {
+    @ParameterizedTest
+    @CsvSource({
+        "true,403",
+        "true,503",
+        "true,timeout",
+        "true,graphql",
+        "true,decode",
+        "false,403",
+        "false,503",
+        "false,timeout",
+        "false,graphql",
+        "false,decode"
+    })
+    void shouldDiscardTheFirstPageOnAFailedSecondRequest(boolean label, String failure) {
+        String first = label ? labelPage() : milestonePage();
+        serve(first.replace("\"hasNextPage\":false,\"endCursor\":null", "\"hasNextPage\":true,\"endCursor\":\"next\""));
+        serve(
+                switch (failure) {
+                    case "graphql" -> "{\"errors\":[{\"message\":\"denied\",\"type\":\"FORBIDDEN\"}],\"data\":null}";
+                    case "decode" ->
+                        emptyPage("complete", "repository", repositoryNativeId, label ? "labels" : "milestones")
+                                .replace("\"nodes\":[]", "\"nodes\":[null]");
+                    default -> failure;
+                });
+        int stored = label
+                ? labels().syncLabelsForRepository(workspaceId, repositoryId)
+                : milestones().syncMilestonesForRepository(workspaceId, repositoryId);
+        assertThat(stored).isZero();
+        assertThat(requests).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM label WHERE repository_id = ?", Long.class, repositoryId))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM milestone WHERE repository_id = ?", Long.class, repositoryId))
+                .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 3})
+    void shouldRemoveTheMilestonesAndLabelsThatACompleteEmptyListOmits(int reported) {
         serve(milestonePage());
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
         serve(labelPage());
         labels().syncLabelsForRepository(workspaceId, repositoryId);
-        serve(emptyPage("complete", "repository", repositoryNativeId, "milestones"));
-        serve(emptyPage("complete", "repository", repositoryNativeId, "labels"));
+        serve(emptyPage("complete", "repository", repositoryNativeId, "milestones")
+                .replace("\"totalCount\":0", "\"totalCount\":" + reported));
+        serve(emptyPage("complete", "repository", repositoryNativeId, "labels")
+                .replace("\"totalCount\":0", "\"totalCount\":" + reported));
 
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
         labels().syncLabelsForRepository(workspaceId, repositoryId);
 
+        assertThat(requests).hasSize(4);
         assertThat(jdbc.queryForObject(
                         "SELECT (SELECT count(*) FROM milestone WHERE repository_id = ?)"
                                 + " + (SELECT count(*) FROM label WHERE repository_id = ?)",

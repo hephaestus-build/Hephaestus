@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.Install
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources.Use;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -112,6 +113,20 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(repositories.source(42L, Use.REQUEST)).isEmpty();
         assertThat(repositories.source(42L, Use.ACTIVE)).isPresent();
         assertThat(sources.providerSuspended(42L)).isTrue();
+    }
+
+    @Test
+    void shouldRenewOnlyAnOlderCredentialOfThisConnectionAndLifecycle() {
+        active(row(IntegrationKind.GITHUB, PAT, null));
+        var current = repositories.source(42L, Use.REQUEST).orElseThrow().grant();
+        var identity = current.connection();
+        assertThat(repositories.renewed(new Grant(identity, 2L, 2L))).contains(current);
+        assertThat(repositories.renewed(current)).isEmpty();
+        assertThat(repositories.renewed(new Grant(identity, 2L, 4L))).isEmpty();
+        assertThat(repositories.renewed(new Grant(identity, 1L, 2L))).isEmpty();
+        var other = new de.tum.cit.aet.hephaestus.connections.contract.Connection(42L, 8L, identity.tool(), "instance");
+        assertThat(repositories.renewed(new Grant(other, 2L, 2L))).isEmpty();
+        verifyNoInteractions(credentials);
     }
 
     @Test

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
-import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.DocumentName;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failure;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
@@ -22,15 +22,16 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.core.JacksonException;
 
 /** Only a complete list from the same repository and grant can establish absence. */
@@ -43,10 +44,10 @@ public class GitHubRepositoryPages {
     private final GitHubGraphQlConfig model;
     private final GitHubGraphQlSyncCoordinator coordinator;
 
-    public record Listing<T>(SourceGrant grant, List<T> nodes, boolean complete) {}
+    public record Listing<T>(SourceGrant grant, List<T> nodes, boolean complete, Instant observedAt) {}
 
     public <T> Optional<Listing<T>> list(
-            long workspaceId, Repository repository, DocumentName document, String field, Class<T> type) {
+            long workspaceId, Repository repository, String document, String field, Page size, Class<T> type) {
         var path =
                 GitHubRepositoryNameParser.parse(repository.getNameWithOwner()).orElse(null);
         if (path == null || repository.getNativeId() == null) return Optional.empty();
@@ -61,55 +62,68 @@ public class GitHubRepositoryPages {
         boolean complete = false;
         String cursor = null;
         int retry = 0;
-        int maximum = document == DocumentName.GetRepositoryLabels ? MAX_PAGINATION_PAGES : MAX_PAGINATION_PAGES - 1;
-        for (int page = 0; page < maximum; page++) {
-            var args = new Arguments(path.owner(), path.name(), cursor);
+        var variables = new HashMap<>(Map.of("owner", path.owner(), "name", path.name()));
+        Instant observedAt = Instant.now();
+        for (int page = 1; page < MAX_PAGINATION_PAGES; page++) {
+            if (Thread.currentThread().isInterrupted()) break;
+            if (cursor != null) variables.put("after", cursor);
+            var args = new Arguments(Map.copyOf(variables), Map.of(), size);
             var answer = content.read(grant, document, args, GitHubContent.Waiter.SYNC);
             if (answer instanceof GitHubContent.Failed failed) {
-                var reason = classify(workspaceId, document, failed.reason());
-                // The client has used the one inline replay allowed after a throttle.
-                if (reason.category() == Category.RATE_LIMITED) break;
-                if (coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                var reason = classify(workspaceId, failed.reason());
+                if (reason.category() == Category.RATE_LIMITED) {
+                    coordinator.handleFinalGraphQlFailure(reason, field, "repositoryId", repository.getId(), log);
+                } else if (coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         reason, retry++, 3, field, "repositoryId", repository.getId(), log))) continue;
-                break;
+                return Optional.empty();
             }
             var data = (GitHubContent.Data) answer;
             if (!data.unanswered().isEmpty()) break;
-            var owner = model.mapper().readTree(data.text()).path("repository");
-            var id = owner.path("databaseId");
-            if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() != repository.getNativeId()) break;
-            var list = owner.path(field);
-            if (!list.path("nodes").isArray()) break;
-            if (total < 0) total = list.path("totalCount").asInt(-1);
-            for (var node : list.path("nodes")) {
-                if (!node.isObject()) return Optional.empty();
-                try {
+            try {
+                var owner = model.mapper().readTree(data.text()).path("repository");
+                var id = owner.path("databaseId");
+                if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() != repository.getNativeId())
+                    break;
+                var list = owner.path(field);
+                if (!list.path("nodes").isArray()) break;
+                if (total < 0) total = list.path("totalCount").asInt(-1);
+                for (var node : list.path("nodes")) {
+                    if (!node.isObject()) return invalid(field, repository);
                     nodes.add(model.mapper().treeToValue(node, type));
-                } catch (JacksonException invalid) {
-                    log.warn("Invalid GitHub item: field={}, repositoryId={}", field, repository.getId());
-                    return Optional.empty();
                 }
+                // The generated page type treats an absent hasNextPage as false.
+                var info = list.path("pageInfo");
+                if (!info.path("hasNextPage").isBoolean()) break;
+                if (!info.path("hasNextPage").booleanValue()) {
+                    complete = true;
+                    break;
+                }
+                if (!info.path("endCursor").isString()) break;
+                cursor = info.path("endCursor").stringValue();
+                if (cursor.isBlank() || !cursors.add(cursor)) break;
+                retry = 0;
+            } catch (JacksonException invalid) {
+                return invalid(field, repository);
             }
-            // The generated page type treats an absent hasNextPage as false.
-            var info = list.path("pageInfo");
-            if (!info.path("hasNextPage").isBoolean()) break;
-            if (!info.path("hasNextPage").booleanValue()) {
-                complete = total < 0 || nodes.size() == total;
-                break;
-            }
-            if (!info.path("endCursor").isString()) break;
-            cursor = info.path("endCursor").stringValue();
-            if (cursor.isBlank() || !cursors.add(cursor)) break;
-            retry = 0;
         }
-        if (total >= 0 && field.equals("milestones"))
+        if (total >= 0)
             GraphQlConnectionOverflowDetector.checkPaginated(field, nodes.size(), total, !complete, path.name());
         if (!complete) log.warn("Incomplete GitHub list: field={}, repositoryId={}", field, repository.getId());
-        return Optional.of(new Listing<>(write, nodes, complete));
+        return Optional.of(new Listing<>(write, nodes, complete, observedAt));
+    }
+
+    private <T> Optional<Listing<T>> invalid(String field, Repository repository) {
+        coordinator.handleFinalGraphQlFailure(
+                ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item"),
+                field,
+                "repositoryId",
+                repository.getId(),
+                log);
+        return Optional.empty();
     }
 
     /** The existing sync loop still takes exceptions for a stop and classifications for a failed page. */
-    private static ClassificationResult classify(long workspaceId, DocumentName document, Reason reason) {
+    public static ClassificationResult classify(long workspaceId, Reason reason) {
         return switch (reason) {
             case GitHubContent.Missing missing -> throw new InstallationNotFoundException(missing.installationId());
             case GitHubContent.Refused refused ->
@@ -117,9 +131,6 @@ public class GitHubRepositoryPages {
             case GitHubContent.Wait wait -> ClassificationResult.rateLimited(wait.until(), "GitHub limit");
             case GitHubContent.Denied denied -> {
                 var category = denied.credential() ? Category.AUTH_ERROR : Category.FORBIDDEN;
-                if (document == DocumentName.GetRepositoryLabels)
-                    throw WebClientResponseException.create(
-                            denied.credential() ? 401 : 403, category.name(), HttpHeaders.EMPTY, new byte[0], null);
                 yield ClassificationResult.of(category, category.name());
             }
             case Failure.ENDED -> throw new ConnectionEndedException(workspaceId);

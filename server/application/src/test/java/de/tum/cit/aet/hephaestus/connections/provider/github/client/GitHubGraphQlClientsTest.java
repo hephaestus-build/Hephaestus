@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
-import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.DocumentName;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
@@ -27,7 +30,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mockwebserver3.MockResponse;
@@ -76,16 +81,89 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         when(documents.documents()).thenReturn(source);
         var clients = mock(GitHubGraphQlClients.class);
         var keys = mock(GitHubCredentials.class);
-        var content = new GrantedGitHubContent(documents, clients, keys, mock(GitHubLimits.class), LONGEST);
+        var content = new GrantedGitHubContent(documents, clients, keys, mock(GitHubLimits.class), LONGEST, LONGEST);
         var grant = new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
 
         assertThat(content.read(
                         grant,
-                        DocumentName.GetRepositoryLabels,
-                        new GitHubContent.Arguments("org", "repo", null),
+                        "GetRepositoryLabels",
+                        new GitHubContent.Arguments(Map.of(), Map.of(), null),
                         GitHubContent.Waiter.SYNC))
                 .isInstanceOf(GitHubContent.Failed.class);
         verifyNoInteractions(keys, clients);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"../Read", "/Read", "nested/Read", "Read.graphql", "file:Read", "", "Read%2fother"})
+    void shouldRejectPathsBeforeResolvingAFile(String name) {
+        var model = mock(GitHubGraphQlModel.class);
+        var client = mock(HttpGraphQlClient.class);
+        var result = GitHubCallsFixture.content(model, client)
+                .read(grant(), name, new GitHubContent.Arguments(Map.of(), Map.of(), null), GitHubContent.Waiter.SYNC);
+        assertThat(result).isEqualTo(new GitHubContent.Failed(GitHubContent.Failure.INVALID));
+        verifyNoInteractions(model, client);
+    }
+
+    private static Connection.Grant grant() {
+        return new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "missing", "zero", "large", "override"})
+    void shouldCheckNamesRequiredVariablesAndPageBoundsBeforeTheCredential(String problem) {
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.documents())
+                .thenReturn(name ->
+                        Mono.just("query Read($name:String!, $first:Int!, $after:String) { viewer { login } }"));
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        var content = new GrantedGitHubContent(model, clients, keys, mock(GitHubLimits.class), LONGEST, LONGEST);
+        Map<String, String> names = switch (problem) {
+            case "unknown" -> Map.of("name", "repo", "other", "ignored");
+            case "missing" -> Map.of();
+            case "override" -> Map.of("name", "repo", "first", "200");
+            default -> Map.of("name", "repo");
+        };
+        var first = new GitHubContent.Page(problem.equals("zero") ? 0 : problem.equals("large") ? 101 : 100, true);
+        assertThat(content.read(
+                        grant(),
+                        "Read",
+                        new GitHubContent.Arguments(names, Map.of(), first),
+                        GitHubContent.Waiter.SYNC))
+                .isEqualTo(new GitHubContent.Failed(GitHubContent.Failure.INVALID));
+        verifyNoInteractions(keys, clients);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false,100,10,100",
+        "true,100,500,100",
+        "true,100,100,50",
+        "true,100,99,25",
+        "true,25,100,12",
+        "true,25,20,6"
+    })
+    void shouldSendOnePageOfTheRequestedSize(boolean adaptive, int start, int left, int expected) {
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.documents()).thenReturn(name -> Mono.just("query Read($first:Int!) { viewer { login } }"));
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        var limits = mock(GitHubLimits.class);
+        var client = mock(HttpGraphQlClient.class);
+        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var bound = new GitHubGraphQlClients.Bound(client, "quota");
+        when(clients.bound(eq(LONGEST), any(), isNull(), isNull())).thenReturn(bound);
+        if (adaptive)
+            when(limits.latest("quota", GitHubLimits.Count.GRAPHQL))
+                    .thenReturn(Optional.of(new RateLimitSnapshot(5000, left, null, Instant.now(), null)));
+        when(client.document(anyString())).thenReturn(page);
+        when(page.variables(Map.of("first", expected))).thenReturn(page);
+        when(page.execute()).thenReturn(Mono.error(new TimeoutException()));
+        var content = new GrantedGitHubContent(model, clients, keys, limits, LONGEST, LONGEST.multipliedBy(2));
+        var args = new GitHubContent.Arguments(Map.of(), Map.of(), new GitHubContent.Page(start, adaptive));
+        assertThat(content.read(grant(), "Read", args, GitHubContent.Waiter.SYNC))
+                .isEqualTo(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
+        verify(page).execute();
     }
 
     @ParameterizedTest
@@ -99,7 +177,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
                 row.fence().credentialGeneration());
         var model = mock(GitHubGraphQlModel.class);
         when(model.mapper()).thenReturn(GitHubCallsFixture.NO_MODEL.mapper());
-        when(model.documents()).thenReturn(name -> Mono.just("query " + name + " { repository { databaseId } }"));
+        when(model.documents())
+                .thenReturn(name -> Mono.just("query " + name + "($after: String) { repository { databaseId } }"));
         var keys = new GitHubCredentials(connections, mock(InstallationTokens.class), problems);
         var limits = GitHubCallsFixture.limits(clock);
         var clients = new GitHubGraphQlClients(
@@ -112,11 +191,11 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
                     addresses.add(request.url().toString());
                     return Mono.just(answer(HttpStatus.OK, READ).build());
                 }));
-        var content = new GrantedGitHubContent(model, clients, keys, limits, LONGEST);
+        var content = new GrantedGitHubContent(model, clients, keys, limits, LONGEST, LONGEST);
         assertThat(content.read(
                         grant,
-                        DocumentName.GetRepositoryLabels,
-                        new GitHubContent.Arguments("org", "repo", null),
+                        "GetRepositoryLabels",
+                        new GitHubContent.Arguments(Map.of(), Map.of(), null),
                         GitHubContent.Waiter.SYNC))
                 .isInstanceOf(GitHubContent.Data.class);
 
@@ -124,8 +203,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
         assertThat(content.read(
                         grant,
-                        DocumentName.GetRepositoryLabels,
-                        new GitHubContent.Arguments("org", "repo", "next"),
+                        "GetRepositoryLabels",
+                        new GitHubContent.Arguments(Map.of("after", "next"), Map.of(), null),
                         GitHubContent.Waiter.SYNC))
                 .isEqualTo(new GitHubContent.Failed(GitHubContent.Failure.ENDED));
         assertThat(addresses).hasSize(1);
@@ -133,15 +212,18 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPreserveTheLimitAndAnInterruptedWait(boolean interrupt) {
+    void shouldStopBeforeAnInterruptedRequestOrAfterALongThrottle(boolean interrupt) {
         var model = mock(GitHubGraphQlModel.class);
-        when(model.documents()).thenReturn(name -> Mono.just("query " + name + " { repository { databaseId } }"));
+        when(model.documents())
+                .thenReturn(name -> Mono.just("query " + name + "($after: String) { repository { databaseId } }"));
         var client = mock(HttpGraphQlClient.class);
         var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
-        when(client.document(anyString())).thenReturn(page);
-        when(page.variable(anyString(), any())).thenReturn(page);
+        if (!interrupt) {
+            when(client.document(anyString())).thenReturn(page);
+            when(page.variables(any())).thenReturn(page);
+        }
         var until = Instant.now().plusSeconds(interrupt ? 60 : 300);
-        when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
+        if (!interrupt) when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
         var content = GitHubCallsFixture.content(model, client);
         var grant = new Connection.Grant(new Connection(1L, 10L, IntegrationKind.GITHUB.path(), null), 1L, 1L);
 
@@ -149,8 +231,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
             if (interrupt) Thread.currentThread().interrupt();
             var answer = content.read(
                     grant,
-                    DocumentName.GetRepositoryLabels,
-                    new GitHubContent.Arguments("org", "repo", null),
+                    "GetRepositoryLabels",
+                    new GitHubContent.Arguments(Map.of(), Map.of(), null),
                     GitHubContent.Waiter.SYNC);
             assertThat(Thread.currentThread().isInterrupted()).isEqualTo(interrupt);
             assertThat(answer)
@@ -159,6 +241,65 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         } finally {
             Thread.interrupted();
         }
+        verify(page, times(interrupt ? 0 : 1)).execute();
+    }
+
+    @ParameterizedTest
+    @EnumSource(GitHubContent.Waiter.class)
+    void shouldReplayAShortThrottleOnlyOnceWithTheExtendedDeadline(GitHubContent.Waiter waiter) {
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.documents()).thenReturn(name -> Mono.just("query Read { viewer { login } }"));
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        var client = mock(HttpGraphQlClient.class);
+        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var extended = LONGEST.multipliedBy(2);
+        when(clients.bound(eq(extended), any(), isNull(), isNull()))
+                .thenReturn(new GitHubGraphQlClients.Bound(client, "quota"));
+        when(client.document(anyString())).thenReturn(page);
+        when(page.variables(any())).thenReturn(page);
+        var until = Instant.now();
+        when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
+        var content = new GrantedGitHubContent(model, clients, keys, mock(GitHubLimits.class), LONGEST, extended);
+        var args = new GitHubContent.Arguments(Map.of(), Map.of(), null, GitHubContent.Timeout.EXTENDED);
+        assertThat(content.read(grant(), "Read", args, waiter))
+                .isEqualTo(new GitHubContent.Failed(new GitHubContent.Wait(until)));
+        verify(page, times(2)).execute();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReturnTheInboxAnswerOrDeadlineWithoutSleeping(boolean throttle) {
+        var model = mock(GitHubGraphQlModel.class);
+        when(model.documents()).thenReturn(name -> Mono.just("query Read { viewer { login } }"));
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        var client = mock(HttpGraphQlClient.class);
+        var limits = mock(GitHubLimits.class);
+        var page = mock(org.springframework.graphql.client.GraphQlClient.RequestSpec.class);
+        var extended = LONGEST.multipliedBy(2);
+        when(clients.bound(eq(extended), any(), isNull(), isNull()))
+                .thenReturn(new GitHubGraphQlClients.Bound(client, "quota"));
+        when(client.document(anyString())).thenReturn(page);
+        when(page.variables(any())).thenReturn(page);
+        var until = Instant.now().plusSeconds(300);
+        if (throttle) {
+            when(page.execute()).thenReturn(Mono.error(new ThrottleException(until)));
+        } else {
+            var response = mock(ClientGraphQlResponse.class);
+            when(response.isValid()).thenReturn(true);
+            when(response.getData()).thenReturn(Map.of("value", 1));
+            when(page.execute()).thenReturn(Mono.just(response));
+            when(model.mapper()).thenReturn(GitHubCallsFixture.NO_MODEL.mapper());
+            when(limits.latest("quota", GitHubLimits.Count.GRAPHQL))
+                    .thenReturn(Optional.of(new RateLimitSnapshot(5000, 10, until, Instant.now(), null)));
+        }
+        var content = new GrantedGitHubContent(model, clients, keys, limits, LONGEST, extended);
+        var args = new GitHubContent.Arguments(Map.of(), Map.of(), null, GitHubContent.Timeout.EXTENDED);
+        var answer = assertTimeoutPreemptively(
+                Duration.ofSeconds(3), () -> content.read(grant(), "Read", args, GitHubContent.Waiter.INBOX));
+        if (throttle) assertThat(answer).isEqualTo(new GitHubContent.Failed(new GitHubContent.Wait(until)));
+        else assertThat(answer).isInstanceOf(GitHubContent.Data.class);
         verify(page).execute();
     }
 

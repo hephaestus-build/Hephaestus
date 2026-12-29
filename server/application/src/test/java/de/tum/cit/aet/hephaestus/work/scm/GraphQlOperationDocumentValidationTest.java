@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.DocumentName;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
@@ -31,7 +30,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -86,34 +84,29 @@ class GraphQlOperationDocumentValidationTest extends BaseUnitTest {
         return arguments.stream();
     }
 
-    @ParameterizedTest
-    @EnumSource(DocumentName.class)
-    void shouldPackageExactlyOneReadWithItsOwnName(DocumentName name) {
-        var vendor = VENDORS.getFirst();
-        assertThat(operationNames(vendor.operations())).containsOnlyOnce(name.name());
-        var source = new FragmentMergingDocumentSource(
-                List.of(new ClassPathResource(vendor.operations())),
-                List.of(".graphql", ".gql"),
-                vendor.fragmentResources());
-        var document = Parser.parse(source.getDocument(name.name()).block());
-        assertThat(document.getDefinitionsOfType(OperationDefinition.class))
-                .singleElement()
-                .satisfies(operation -> {
-                    assertThat(operation.getName()).isEqualTo(name.name());
-                    assertThat(operation.getOperation()).isEqualTo(OperationDefinition.Operation.QUERY);
-                });
-        assertThat(document.getDefinitions())
-                .hasSize(1
-                        + document.getDefinitionsOfType(FragmentDefinition.class)
-                                .size());
-    }
-
     @ParameterizedTest(name = "{0}")
     @MethodSource("operationDocuments")
     void operationDocumentIsValidAgainstTheVendorSchema(
             String label, GraphQLSchema schema, FragmentMergingDocumentSource documentSource, String documentName) {
         String documentText = documentSource.getDocument(documentName).block();
         assertThat(documentText).as("document %s could not be loaded", label).isNotNull();
+
+        if (label.startsWith("github")) {
+            var document = Parser.parse(documentText);
+            var operations = document.getDefinitionsOfType(OperationDefinition.class);
+            assertThat(operations).singleElement().satisfies(operation -> {
+                assertThat(operation.getName()).isEqualTo(documentName);
+                assertThat(operation.getOperation())
+                        .isEqualTo(
+                                documentName.startsWith("Get")
+                                        ? OperationDefinition.Operation.QUERY
+                                        : OperationDefinition.Operation.MUTATION);
+            });
+            assertThat(document.getDefinitions())
+                    .hasSize(1
+                            + document.getDefinitionsOfType(FragmentDefinition.class)
+                                    .size());
+        }
 
         ParseAndValidateResult result = ParseAndValidate.parseAndValidate(
                 schema, ExecutionInput.newExecutionInput(documentText).build());

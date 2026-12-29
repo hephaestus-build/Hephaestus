@@ -3,21 +3,18 @@ package de.tum.cit.aet.hephaestus.work.scm.github.label;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.DocumentName;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages.Listing;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,16 +34,14 @@ public class GitHubLabelSyncService {
     private final GitHubExceptionClassifier failures;
 
     public int syncLabelsForRepository(Long scopeId, Long repositoryId) {
-        Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
+        var repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) return 0;
-        var listing = pages.list(scopeId, repository, DocumentName.GetRepositoryLabels, "labels", GHLabel.class)
+        var listing = pages.list(
+                        scopeId, repository, "GetRepositoryLabels", "labels", new Page(100, false), GHLabel.class)
                 .orElse(null);
         if (listing == null) return 0;
-        var labels = listing.nodes().stream()
-                .map(label -> Objects.requireNonNull(GitHubLabelDTO.fromLabel(label)))
-                .toList();
         try {
-            return writeLabels(listing.grant(), repositoryId, labels, listing.complete());
+            return writeLabels(listing, repositoryId);
         } catch (DataAccessException | TransactionException failure) {
             failures.recordFailure(failure);
             log.warn("Failed to store labels: repoId={}", repositoryId, failure);
@@ -55,23 +50,22 @@ public class GitHubLabelSyncService {
     }
 
     /** Each label commits separately. Only a complete listing can remove stale labels. */
-    private int writeLabels(SourceGrant grant, Long repositoryId, List<GitHubLabelDTO> fetched, boolean complete) {
-        Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
-        if (repository == null) {
-            return 0;
-        }
-        ProcessingContext context =
-                ProcessingContext.forSync(grant.workspaceId(), repository, IdentityProviderType.GITHUB);
-        Set<String> syncedNames = new HashSet<>();
+    private int writeLabels(Listing<GHLabel> listing, Long repositoryId) {
+        var grant = listing.grant();
+        var repository = repositoryRepository.findById(repositoryId).orElse(null);
+        if (repository == null) return 0;
+        var context = ProcessingContext.forSync(grant.workspaceId(), repository, IdentityProviderType.GITHUB);
+        var syncedNames = new HashSet<String>();
         int synced = 0;
-        for (GitHubLabelDTO dto : fetched) {
-            Label label = sourceWrites.writeWithRetry(grant, () -> labelProcessor.process(dto, repository, context));
+        for (var node : listing.nodes()) {
+            var dto = GitHubLabelDTO.fromLabel(node);
+            var label = sourceWrites.writeWithRetry(grant, () -> labelProcessor.process(dto, repository, context));
             if (label != null) {
                 synced++;
                 syncedNames.add(label.getName());
             }
         }
-        complete = complete && synced == fetched.size();
+        boolean complete = listing.complete() && synced == listing.nodes().size();
         int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames, context) : 0;
         log.info(
                 "Synced labels: repoId={}, count={}, removed={}, complete={}", repositoryId, synced, removed, complete);
@@ -81,23 +75,16 @@ public class GitHubLabelSyncService {
     /** Delete through the processor so that it clears both sides of each issue association. */
     private int removeStaleLabels(
             SourceGrant grant, Long repositoryId, Set<String> syncedNames, ProcessingContext context) {
-        List<Label> existingLabels = labelRepository.findAllByRepository_Id(repositoryId);
         int removedCount = 0;
-
-        for (Label existingLabel : existingLabels) {
-            if (!syncedNames.contains(existingLabel.getName())) {
-                sourceWrites.writeWithRetry(grant, () -> {
-                    labelProcessor.delete(existingLabel.getId(), context);
-                    return null;
-                });
-                removedCount++;
-                log.debug(
-                        "Removed stale label: labelName={}, repoId={}",
-                        sanitizeForLog(existingLabel.getName()),
-                        repositoryId);
-            }
+        for (var label : labelRepository.findAllByRepository_Id(repositoryId)) {
+            if (syncedNames.contains(label.getName())) continue;
+            sourceWrites.writeWithRetry(grant, () -> {
+                labelProcessor.delete(label.getId(), context);
+                return null;
+            });
+            removedCount++;
+            log.debug("Removed stale label: labelName={}, repoId={}", sanitizeForLog(label.getName()), repositoryId);
         }
-
         return removedCount;
     }
 }

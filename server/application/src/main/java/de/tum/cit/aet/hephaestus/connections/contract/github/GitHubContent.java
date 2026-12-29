@@ -3,19 +3,31 @@ package de.tum.cit.aet.hephaestus.connections.contract.github;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /** One page of a packaged query. Only the reader interprets the returned data. */
 public interface GitHubContent {
-    enum DocumentName {
-        GetRepositoryLabels,
-        GetRepositoryMilestones
+    record Page(int start, boolean adaptive) {}
+
+    record Arguments(
+            Map<String, String> text,
+            Map<String, Integer> numbers,
+            @Nullable Page first,
+            Timeout timeout) {
+        public Arguments(Map<String, String> text, Map<String, Integer> numbers, @Nullable Page first) {
+            this(text, numbers, first, Timeout.STANDARD);
+        }
     }
 
-    record Arguments(String owner, String name, @Nullable String after) {}
-
     enum Waiter {
-        SYNC
+        SYNC,
+        INBOX
+    }
+
+    enum Timeout {
+        STANDARD,
+        EXTENDED
     }
 
     sealed interface Answer {}
@@ -48,5 +60,5 @@ public interface GitHubContent {
         INVALID
     }
 
-    Answer read(Grant grant, DocumentName document, Arguments arguments, Waiter whoWaits);
+    Answer read(Grant grant, String document, Arguments arguments, Waiter whoWaits);
 }

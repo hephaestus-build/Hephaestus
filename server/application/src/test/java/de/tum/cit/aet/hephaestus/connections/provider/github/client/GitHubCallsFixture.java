@@ -65,7 +65,8 @@ public final class GitHubCallsFixture {
         lenient()
                 .when(clients.bound(any(), any(), isNull(), isNull()))
                 .thenReturn(new GitHubGraphQlClients.Bound(client, "test"));
-        return new GrantedGitHubContent(model, clients, keys, mock(GitHubLimits.class), Duration.ofSeconds(30));
+        return new GrantedGitHubContent(
+                model, clients, keys, mock(GitHubLimits.class), Duration.ofSeconds(30), Duration.ofSeconds(60));
     }
 
     /** The client knows only GitHub's own address, so this sends its requests to the server at {@code standIn}. */
