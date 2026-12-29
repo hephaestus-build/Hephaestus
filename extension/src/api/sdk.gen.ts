@@ -9271,7 +9271,7 @@ export const listWorkspacePeople = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read the open work of team members in shared repositories
+ * Read the open work of team members in repositories that the reader can access
  */
 export const listMemberWork = <ThrowOnError extends boolean = false>(
 	options: Options<ListMemberWorkData, ThrowOnError>,

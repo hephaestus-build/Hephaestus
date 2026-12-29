@@ -72,8 +72,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     private Selection selection(long ws, ReviewFilterParams filter, boolean liveOnly) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND ");
-        where.append(
-                liveOnly ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
+        where.append(liveOnly ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());

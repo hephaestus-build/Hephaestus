@@ -96,8 +96,7 @@ public class ReviewSummaryQueryService {
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public Page<ReviewSummaryDTO> list(
-            long workspaceId, ReviewFilterParams filter, boolean liveOnly, Pageable page) {
+    public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, boolean liveOnly, Pageable page) {
         var found = reviews.search(workspaceId, filter, liveOnly, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));

@@ -15481,7 +15481,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Read the open work of team members in shared repositories
+      summary: Read the open work of team members in repositories that the reader
+        can access
       tags:
       - Workspace People
   /workspaces/{workspaceSlug}/people/{personId}:
@@ -27866,8 +27867,8 @@ components:
       - deliveryStatus
     DirectoryWork:
       type: object
-      description: "Work on the shared repositories, without the reader's personal\
-        \ assignments or their review results."
+      description: "Work in the repositories that the reader may read, without the\
+        \ reader's personal assignments or their review results."
       properties:
         hasMore:
           type: boolean

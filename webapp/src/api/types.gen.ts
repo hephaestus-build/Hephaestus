@@ -2548,7 +2548,7 @@ export type DeliveryEvidence = {
 };
 
 /**
- * Work on the shared repositories, without the reader's personal assignments or their review results.
+ * Work in the repositories that the reader may read, without the reader's personal assignments or their review results.
  */
 export type DirectoryWork = {
 	hasMore: boolean;

@@ -103,11 +103,8 @@ public class ReviewSummaryController {
         // The native query orders the rows; the sort here keeps the page's sort metadata truthful.
         Sort.Direction direction = filter.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
-        return ResponseEntity.ok(OffsetPageDTO.from(queryService.list(
-                workspaceContext.id(),
-                filter.validated(),
-                liveOnly,
-                pageable)));
+        return ResponseEntity.ok(
+                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), liveOnly, pageable)));
     }
 
     @GetMapping("/tab-counts")
@@ -118,10 +115,7 @@ public class ReviewSummaryController {
             @RequestParam(defaultValue = "false") boolean liveOnly) {
         var problems = filter.problems();
         return new ReviewTabCountsDTO(
-                queryService.count(
-                        ws.id(),
-                        filter.reviews(),
-                        liveOnly),
+                queryService.count(ws.id(), filter.reviews(), liveOnly),
                 results.countResults(ws.id(), filter.results()),
                 results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));

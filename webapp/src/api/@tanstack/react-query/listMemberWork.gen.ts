@@ -15,7 +15,7 @@ export const listMemberWorkQueryKey = (options: Options<ListMemberWorkData>) =>
 	createQueryKey("listMemberWork", options, false, ["Workspace People"]);
 
 /**
- * Read the open work of team members in shared repositories
+ * Read the open work of team members in repositories that the reader can access
  */
 export const listMemberWorkOptions = (options: Options<ListMemberWorkData>) =>
 	queryOptions<
