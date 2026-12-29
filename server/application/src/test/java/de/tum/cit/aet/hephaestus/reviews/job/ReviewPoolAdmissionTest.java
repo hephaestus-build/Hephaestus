@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,7 +37,7 @@ class ReviewPoolAdmissionTest {
             mock(ReviewAssignmentProgress.class),
             mock(ReviewJobAssignments.class),
             mock(AgentRuns.class),
-            mock(ActiveWorkspaceIds.class),
+            mock(Workspaces.class),
             mock(ReviewSourceHold.class),
             new SimpleMeterRegistry());
 
