@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -27,15 +29,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ReviewJobServiceTest extends BaseUnitTest {
     @ParameterizedTest
-    @EnumSource(
-            value = ReviewKind.class,
-            names = {"ITEM", "SCAN"})
-    void shouldFreezeNoModelForPrograms(ReviewKind kind) {
+    @CsvSource({"ITEM,true", "ITEM,false", "SCAN,false"})
+    void shouldKeepProgramsModelFreeAndPinAnAvailableModelOnlyForItemFeedback(ReviewKind kind, boolean available) {
         var jobs = mock(ReviewJobRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var policy = mock(ReviewMemberAiPolicy.class);
@@ -48,6 +49,19 @@ class ReviewJobServiceTest extends BaseUnitTest {
         when(policy.permitsReview(any(), eq(List.of(assigned)))).thenReturn(true);
         when(policy.permitsSharedWork(1, review.id())).thenReturn(true);
         var methods = mock(ReviewMethodVerifier.class);
+        var feedbackConfig = JsonNodeFactory.instance.objectNode();
+        feedbackConfig.putObject("model").put("upstreamModelId", "frozen-feedback-model");
+        if (kind == ReviewKind.ITEM) {
+            var route = mock(ModelRoute.class);
+            when(policy.route(any(ReviewJob.class), eq(List.of(assigned)))).thenReturn(Optional.of(route));
+            if (available) {
+                var frozen = mock(FrozenRunModel.class);
+                when(models.freezeIfAvailable(route)).thenReturn(Optional.of(frozen));
+                when(frozen.json()).thenReturn(feedbackConfig);
+            } else {
+                when(models.freezeIfAvailable(route)).thenReturn(Optional.empty());
+            }
+        }
         var service = new ReviewJobService(
                 jobs,
                 mock(ReviewWriteGuard.class),
@@ -62,9 +76,12 @@ class ReviewJobServiceTest extends BaseUnitTest {
         verify(jobs).saveAndFlush(saved.capture());
         var snapshot = saved.getValue().getConfigSnapshot();
         assertThat(ReviewJob.withoutModel(snapshot)).isTrue();
-        verify(policy, never()).route(any(ReviewJob.class), any());
-        assertThat(ReviewJob.withoutModel(snapshot)).isTrue();
-        verifyNoInteractions(models);
+        assertThat(snapshot.path(ReviewPoolAdmission.SESSION_LIMIT).asInt()).isZero();
+        assertThat(ReviewJob.feedbackModelConfig(snapshot)).isEqualTo(available ? feedbackConfig : null);
+        if (kind == ReviewKind.SCAN) {
+            verifyNoInteractions(models);
+            verify(policy, never()).route(any(ReviewJob.class), any());
+        }
     }
 
     @Test

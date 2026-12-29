@@ -342,7 +342,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 ReviewStopReason.COMPOSITION_UNCONFIRMED,
                 false,
                 new TreeSet<>(List.of(developerId)),
-                Set.of(developerId)));
+                Set.of(developerId),
+                Set.of(),
+                false));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
@@ -429,7 +431,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 null,
                 true,
                 new TreeSet<>(List.of(developerId)),
-                Set.of())));
+                Set.of(),
+                Set.of(),
+                false)));
 
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK").isEqualTo(ofWork(everythingMet));
     }
@@ -516,7 +520,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 null,
                 true,
                 new TreeSet<>(List.of(developerId, erased)),
-                Set.of())));
+                Set.of(),
+                Set.of(),
+                false)));
         assertThat(owner.queryForList(
                         "SELECT audience || coalesce(':' || account_id, '') FROM review_feedback WHERE review_id = ?",
                         String.class,
@@ -833,7 +839,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reason,
                 completedAndSealed,
                 new TreeSet<>(List.of(people)),
-                notMet);
+                notMet,
+                Set.of(),
+                false);
     }
 
     private void tell(ReviewEnded.End end) {

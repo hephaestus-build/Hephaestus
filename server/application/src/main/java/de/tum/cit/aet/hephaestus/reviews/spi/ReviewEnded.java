@@ -32,6 +32,8 @@ public interface ReviewEnded {
      * @param people the accounts that its practices are about, without the practices that name nobody or several people
      *     and those that selection left out
      * @param notMet the accounts whose results in this review say that a practice was not met
+     * @param notWritten the accounts whose feedback could not be written
+     * @param workNotWritten whether writing feedback on the work failed
      */
     record End(
             long workspaceId,
@@ -42,7 +44,9 @@ public interface ReviewEnded {
             @Nullable ReviewStopReason stopReason,
             boolean completedAndSealed,
             SortedSet<Long> people,
-            Set<Long> notMet) {}
+            Set<Long> notMet,
+            Set<Long> notWritten,
+            boolean workNotWritten) {}
 
     /**
      * Why no review started, as everybody who can read the work may learn it. The choice of a person is private, so it

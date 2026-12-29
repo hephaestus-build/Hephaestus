@@ -70,17 +70,27 @@ function progress({
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
-	const feedbackContent =
-		live.feedbackWriting === "FAILED" ? (
-			<p>No feedback was written for this review.</p>
-		) : (
-			feedback && (
+	const outcomes = [feedback?.work, feedback?.personal];
+	const hasPlaceFailure = outcomes.includes("NOT_WRITTEN");
+	const hasWrittenFeedback = outcomes.includes("FEEDBACK") || outcomes.includes("PENDING");
+	const failed = live.feedbackWriting === "FAILED";
+	const feedbackContent = (
+		<>
+			{failed && !hasPlaceFailure && (
+				<p>
+					{hasWrittenFeedback
+						? "Hephaestus could not write some feedback for this review."
+						: "No feedback was written for this review."}
+				</p>
+			)}
+			{feedback && (!failed || hasPlaceFailure || hasWrittenFeedback) && (
 				<>
 					<div>{feedbackSentence(feedback, "work")}</div>
 					<div>{feedbackSentence(feedback, "personal")}</div>
 				</>
-			)
-		);
+			)}
+		</>
+	);
 	const description =
 		live.status === "RUNNING"
 			? "The review is running."

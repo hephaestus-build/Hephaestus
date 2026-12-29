@@ -486,8 +486,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
-    @Test
-    void shouldRecordMissingFeedbackWhenTheReviewSettlesWithSavedResults() {
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPLETE", "PARTIAL"})
+    void shouldRecordMissingFeedbackWhenTheReviewSettlesWithSavedResults(String status) {
         var scenario = data.scenario();
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
         long workspace = result.getWorkspaceId();
@@ -497,7 +498,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .tag("reason", "WORKFLOW_FAILED")
                 .counter();
         var before = counter.count();
-        var settled = new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true);
+        var settled = new ReviewCompletion(ReviewStatus.valueOf(status), null, now, now, true);
 
         reviews.complete(workspace, reviewId, settled);
         reviews.complete(workspace, reviewId, settled);
@@ -507,13 +508,14 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         String.class,
                         workspace,
                         reviewId))
-                .isEqualTo("COMPLETE/FAILED");
+                .isEqualTo(status + "/FAILED");
         assertThat(jdbc.queryForObject(
                         "SELECT outcome FROM result WHERE workspace_id=? AND id=?",
                         String.class,
                         workspace,
                         result.getId()))
                 .isEqualTo("NOT_MET");
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
         assertThat(counter.count()).isEqualTo(before + 1);
     }
 

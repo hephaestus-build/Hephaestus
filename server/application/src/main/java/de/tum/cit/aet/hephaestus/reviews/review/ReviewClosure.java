@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -43,6 +45,7 @@ class ReviewClosure {
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
     private final ResultRepository results;
+    private final ReviewReaderOutcomes feedbackOutcomes;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -88,6 +91,16 @@ class ReviewClosure {
         long workspace = review.getWorkspaceId();
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
+        var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
+        var writing = review.getFeedbackWriting() == null
+                ? Map.<Long, FeedbackWriting>of()
+                : feedbackOutcomes.forReview(workspace, id);
+        var notWritten = writing.isEmpty() && review.getFeedbackWriting() == FeedbackWriting.FAILED
+                ? notMet
+                : writing.entrySet().stream()
+                        .filter(entry -> entry.getValue() == FeedbackWriting.FAILED)
+                        .map(Map.Entry::getKey)
+                        .collect(Collectors.toSet());
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
@@ -99,7 +112,9 @@ class ReviewClosure {
                 review.getStopReason(),
                 completedAndSealed,
                 people,
-                new HashSet<>(results.findPeopleOfNotMet(workspace, id))));
+                notMet,
+                notWritten,
+                review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false)));
     }
 
     /**

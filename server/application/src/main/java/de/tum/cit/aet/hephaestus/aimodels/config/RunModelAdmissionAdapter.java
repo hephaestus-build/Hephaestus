@@ -84,6 +84,17 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
         return frozen(snapshot.withPriceSnapshot(admission.admit(assignment).price()));
     }
 
+    @Override
+    @Transactional
+    public Optional<FrozenRunModel> freezeIfAvailable(ModelRoute route) {
+        return assignment(route)
+                .flatMap(assignment -> admission
+                        .admitIfAvailable(assignment)
+                        .map(admitted ->
+                                frozen(ConfigSnapshot.from(assignment, admitted.resolved(), admitted.connection())
+                                        .withPriceSnapshot(admitted.price()))));
+    }
+
     // Not transactional: a refusal must leave the caller's transaction usable. admitIfAvailable keeps its own.
     @Override
     public Optional<FrozenRunModel> readmit(ModelRoute route, JsonNode frozen) {
