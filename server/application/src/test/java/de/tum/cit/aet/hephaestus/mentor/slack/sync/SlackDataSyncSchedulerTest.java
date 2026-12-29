@@ -17,6 +17,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
@@ -63,6 +65,9 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     @Mock
     private SyncJobService syncJobService;
 
+    @Mock
+    private AgentRuns runs;
+
     private SlackDataSyncScheduler scheduler;
 
     @BeforeEach
@@ -74,6 +79,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
                 connections,
                 syncJobService,
                 new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10),
+                runs,
                 inlineExecutor());
     }
 
@@ -189,6 +195,15 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(WS, OTHER_WS);
     }
 
+    @Test
+    void shouldReleasePausedReviewsOnlyWhenAChannelResumes() {
+        scheduler.onChannelResumed(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
+        verifyNoInteractions(runs);
+
+        scheduler.onChannelResumed(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, true));
+        verify(runs).releaseHolds(WS, AgentRunHold.SOURCE_PAUSED);
+    }
+
     /**
      * Consent activation must reach a channel-scoped history sync, not a workspace-wide one: consenting one
      * channel may not spend the workspace's whole request budget replaying every other channel that happens
@@ -200,7 +215,8 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
         when(historySyncService.syncChannel(eq(WS), eq(51L), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(1, 1, 0, 12L, 2, false, 0));
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L));
+        scheduler.onChannelConsentActivated(
+                new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
 
         var stopped = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(historySyncService).syncChannel(eq(WS), eq(51L), stopped.capture());
@@ -218,7 +234,8 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     void channelActivation_withoutAnActiveConnection_touchesSlackNotAtAll() {
         when(connections.findUse(WS)).thenReturn(NO_MESSAGE_USE);
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L));
+        scheduler.onChannelConsentActivated(
+                new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false));
 
         verify(historySyncService, never()).syncChannel(anyLong(), anyLong(), any());
     }
@@ -234,7 +251,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("slack down"));
 
         assertThatCode(() -> scheduler.onChannelConsentActivated(
-                        new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L)))
+                        new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L, false)))
                 .doesNotThrowAnyException();
     }
 

@@ -90,7 +90,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConversationCopySource {
     private static final String THREAD_RESOLUTION_COLUMNS =
-            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
+            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
 
     /** Whether a problem {@code p} of the result {@code result} meets the condition. */
@@ -328,23 +328,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "id,workspace_id,practice_id,number,name,created_by_account_id,created_at",
                                 "id,workspace_id",
                                 "created_by_account_id=NULL"),
-                        // A trial that read the person's work, or evidence derived from their copies, loses its
-                        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
-                        // Its memberships go with the review_item store.
-                        // The report holds every developer's outcome, so a person export names the trial without it.
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "trial",
-                                "review",
-                                "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
-                                        + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=m.workspace_id AND rp.review_id=m.review_id AND rp.account_id=:account) OR "
-                                        + NAMED_THE_PERSON + "))",
-                                "id,workspace_id,status,created_at,completed_at",
-                                "id,workspace_id",
-                                "report=NULL"),
+                        trials(),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -422,7 +406,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                                 (SELECT r.*, coalesce(m.wanted,false) AS resolved,
                                                   CASE WHEN r.stop_reason IS NOT NULL THEN 'STOPPED'
                                                     WHEN m.wanted IS DISTINCT FROM m.seen THEN 'PENDING' ELSE 'DONE' END AS state,
-                                                  m.generation,m.actor,m.provider,m.reopens,m.resolve_written
+                                                  m.generation,m.actor,m.provider,m.resolve_written
                                                  FROM feedback_thread_resolution r
                                                  JOIN LATERAL public.thread_receipt(r.workspace_id,r.id) m ON true) t
                                                 """,
@@ -697,6 +681,31 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                 .stream()
                 .map(store -> (PersonDataContributor) new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
+    }
+
+    private JdbcPersonDataStore trials() {
+        // A trial that read the person's work, or evidence derived from their copies, loses its
+        // report: the report cites that work (ADR 0118), so a person whom a copy only names counts too.
+        // Its memberships go with the review_item store.
+        // The report holds every developer's outcome, so a person export names the trial without it.
+        return new JdbcPersonDataStore(
+                jdbc,
+                mapper,
+                "trial",
+                "review",
+                "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
+                        + " AND (EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=m.workspace_id AND rp.review_id=m.review_id AND rp.account_id=:account) OR "
+                        + NAMED_THE_PERSON + " OR EXISTS(SELECT 1 FROM jsonb_array_elements_text("
+                        + "m.detail->'custody'->'repositoryIds') repo WHERE repo.value::bigint=ANY(:repositories))))",
+                "id,workspace_id,status,created_at,completed_at",
+                "id,workspace_id",
+                "report=NULL") {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(bindings.forTrials(person, PracticesPersonDataCatalog.this.mapper));
+            }
+        };
     }
 
     private static Map<Long, Set<UUID>> byWorkspace(PersonDataSelection selection) {

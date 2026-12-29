@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -1857,8 +1858,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var earlier = decision(restaged, merged.approval().getNativeId());
         assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString())
-                .isEqualTo(type == IdentityProviderType.GITLAB ? "DISMISSED" : "APPROVED");
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
         assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         var reapproved = decision(restaged, reapproval.getNativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
@@ -5904,8 +5904,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(
-                    status -> TestEventAttempt.handle(context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> handleIn(
+                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
         }
 
         payload.putObject("project")
@@ -5935,7 +5935,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl());
+                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBeanProvider(ProviderEventProof.class)
+                        .orderedStream()
+                        .toList());
         return () -> route.handle(
                 workspace,
                 repository,

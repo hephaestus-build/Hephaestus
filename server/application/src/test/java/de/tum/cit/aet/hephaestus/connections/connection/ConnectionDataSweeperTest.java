@@ -8,13 +8,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConnectionErasureRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.AwaitingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -30,7 +31,7 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
     private ConnectionErasures erasures;
 
     @Mock
-    private ConnectionErasureRuns runs;
+    private CleanupRuns.Cleanup cleanup;
 
     @Test
     void shouldReportAFailureAndEraseTheRestWhenOneErasureFails() {
@@ -41,24 +42,33 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
         sweeper().sweepNow();
 
-        verify(runs).ended(1, false);
+        verify(cleanup).failed(1);
     }
 
     @Test
-    void shouldReportAnIncompletePassWhenAnOwnerHasRowsLeft() {
+    void shouldReportFailureWhenAnOwnerHasRowsLeft() {
         when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1), due(2)));
         when(erasures.eraseDue(1, 1)).thenReturn(ConnectionErasures.Outcome.MORE);
         when(erasures.eraseDue(2, 2)).thenReturn(ConnectionErasures.Outcome.DONE);
-        var reports = new ArrayList<String>();
+        var meters = new SimpleMeterRegistry();
 
         new ConnectionDataSweeper(
-                        connections,
-                        erasures,
-                        (erased, complete) -> reports.add("erased=" + erased + " complete=" + complete),
-                        Clock.fixed(NOW, ZoneOffset.UTC))
+                        connections, erasures, new PrivacyJobMetrics(meters), Clock.fixed(NOW, ZoneOffset.UTC))
                 .sweepNow();
 
-        assertThat(reports).containsExactly("erased=1 complete=false");
+        for (String outcome : List.of("success", "incomplete", "failure")) {
+            assertThat(meters.get("privacy.job.completed")
+                            .tags("job", "connection_erasure", "outcome", outcome)
+                            .counter()
+                            .count())
+                    .as(outcome)
+                    .isEqualTo(outcome.equals("failure") ? 1 : 0);
+        }
+        assertThat(meters.get("privacy.job.affected")
+                        .tag("job", "connection_erasure")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
     }
 
     /** The connection has ended already, so the request of the admin does not fail with its erasure. */
@@ -68,7 +78,7 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
         assertThatCode(() -> sweeper().eraseNow(1, 1)).doesNotThrowAnyException();
 
-        verifyNoInteractions(runs);
+        verifyNoInteractions(cleanup);
     }
 
     @Test
@@ -77,7 +87,7 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
         sweeper().sweepNow();
 
-        verify(runs).ended(0, true);
+        verify(cleanup).ended(0, true);
     }
 
     @Test
@@ -87,11 +97,11 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
         assertThatThrownBy(sweeper::sweepNow).hasMessage("database");
 
-        verify(runs).ended(0, false);
+        verify(cleanup).failed(0);
     }
 
     private ConnectionDataSweeper sweeper() {
-        return new ConnectionDataSweeper(connections, erasures, runs, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new ConnectionDataSweeper(connections, erasures, name -> cleanup, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AwaitingErasure due(long id) {

@@ -262,6 +262,19 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         else assertThat(refused.get()).isNull();
     }
 
+    @Test
+    void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
+        var review = reviewOfOldThread();
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C-OLD'",
+                workspace);
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        storeResult(review, refused, () -> {});
+        assertThat(refused.get()).isNull();
+        assertThat(results(review)).isZero();
+        assertThat(member(review)).isEqualTo(tuple("WITHHELD", "READINESS_REFUSED"));
+    }
+
     private ReviewAdmissionData.Pending reviewOfOldThread() {
         new SlackThreadTestSupport(jdbc).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
         long id = sql.sql("INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
@@ -324,10 +337,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         long stranger = Objects.requireNonNull(data.member(workspace).getId());
-        erase(ErasedWork.THREADS.about(stranger), () -> {});
+        erase(ErasedWork.THREADS.about(stranger, null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
-        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId())), () -> {});
+        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", true));
     }
 

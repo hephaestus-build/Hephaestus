@@ -95,25 +95,16 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
 
     @Test
     void shouldResolveAnOwnedThreadAndConfirmItsState() {
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(mutations).containsExactly("ResolveFeedbackThread");
         verify(guard).deliveryAllowed("github.resolve-feedback-thread");
-    }
-
-    @Test
-    void shouldReopenAThreadItResolved() {
-        thread = thread(true, NOTE, true, true, Long.parseLong(BOT));
-
-        assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
-        assertThat(mutations).containsExactly("ReopenFeedbackThread");
-        verify(guard).deliveryAllowed("github.reopen-feedback-thread");
     }
 
     @Test
     void shouldCountAThreadAlreadyInTheAskedStateAsDoneWithoutWriting() {
         thread = thread(true, NOTE, true);
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(mutations).isEmpty();
         verify(guard, never()).deliveryAllowed(anyString());
     }
@@ -121,30 +112,26 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     @Test
     void shouldNotChangeAThreadThatDoesNotStartWithTheOwnedNote() {
         thread = thread(false, "PRRC_other", true);
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
 
         thread = thread(false, NOTE, false);
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome())
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome())
                 .isEqualTo(ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(mutations).isEmpty();
     }
 
     @Test
-    void shouldNotResolveAThreadWhereAPersonRepliedAfterTheNoteButStillReopenOne() {
+    void shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote() {
         thread = thread(false, NOTE, true, false);
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(mutations).isEmpty();
-
-        thread = thread(true, NOTE, true, false, Long.parseLong(BOT));
-        assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
-        assertThat(mutations).containsExactly("ReopenFeedbackThread");
     }
 
     @Test
     void shouldWriteNothingWhileSilentModeHoldsWrites() {
         when(guard.deliveryAllowed(anyString())).thenReturn(false);
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(mutations).isEmpty();
     }
 
@@ -163,7 +150,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         when(access.graphQl(any(), any()))
                 .thenAnswer(call -> silent.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
 
-        var change = new GitHubThreadResolutionWriter(gitHub, silentNow).resolveThread(TARGET, copy(), true, BOT);
+        var change = new GitHubThreadResolutionWriter(gitHub, silentNow).resolveThread(TARGET, copy(), BOT);
 
         assertThat(change.outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(sent).hasValue(0);
@@ -171,18 +158,9 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNeitherReopenNorClaimAThreadThatAPersonResolved() {
+    void shouldNotClaimAThreadThatAPersonResolved() {
         thread = thread(true, NOTE, true, true, 7L);
-        assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
-        assertThat(mutations).isEmpty();
-    }
-
-    @Test
-    void shouldNotReopenAThreadWhenGitHubNamesNoResolver() {
-        thread = thread(true, NOTE, true);
-
-        assertThat(writer.resolveThread(TARGET, copy(), false, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.TAKEN);
         assertThat(mutations).isEmpty();
     }
 
@@ -190,7 +168,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void shouldCountAResolveByTheTokensOwnUserAsItsOwn() {
         thread = thread(true, NOTE, true, true, Long.parseLong(BOT));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
     }
 
     @Test
@@ -199,7 +177,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         replied.put("comments", comments(NOTE, true, List.of(false, true)));
         thread = replied;
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(mutations).isEmpty();
     }
 
@@ -210,7 +188,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
                 "comments", Map.of("totalCount", 101, "nodes", List.of(Map.of("id", NOTE, "viewerDidAuthor", true))));
         thread = longer;
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.REPLIED);
         assertThat(mutations).isEmpty();
     }
 
@@ -218,7 +196,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void shouldReportARemovedThreadGone() {
         thread = null;
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.GONE);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.GONE);
         assertThat(mutations).isEmpty();
     }
 
@@ -226,14 +204,14 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void shouldLeaveAnUnconfirmedChangeTransient() {
         confirms = false;
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.TRANSIENT);
     }
 
     @Test
     void shouldDeferTheChangeWhileGitHubLimitsItsCalls() {
         limited = true;
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(writer.resolveThread(TARGET, copy(), BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(writer.readResolved(TARGET, copy())).isNull();
         assertThat(mutations).isEmpty();
     }
@@ -241,12 +219,6 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     @Test
     void shouldActAsTheViewerOfItsToken() {
         assertThat(writer.actor(TARGET)).isEqualTo(BOT);
-    }
-
-    @Test
-    void shouldDeclareWhetherItReopensThreads() {
-        // GitHub names the account that reopened a thread.
-        assertThat(writer.reopensThreads()).isTrue();
     }
 
     private static MessageOwner.Address copy() {
@@ -292,11 +264,11 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         if (document.startsWith("query FeedbackThreadActor")) fields.put("viewer.databaseId", 41898282);
         else if (document.startsWith("query ReadFeedbackThread")) fields.put("node", thread);
         else {
-            boolean resolve = document.startsWith("mutation ResolveFeedbackThread");
-            mutations.add(resolve ? "ResolveFeedbackThread" : "ReopenFeedbackThread");
-            String field = resolve ? "resolveReviewThread" : "unresolveReviewThread";
+            assertThat(document).startsWith("mutation ResolveFeedbackThread");
+            mutations.add("ResolveFeedbackThread");
+            String field = "resolveReviewThread";
             fields.put(field + ".thread.id", THREAD);
-            fields.put(field + ".thread.isResolved", confirms == resolve);
+            fields.put(field + ".thread.isResolved", confirms);
         }
         var response = mock(ClientGraphQlResponse.class);
         lenient().when(response.getErrors()).thenReturn(List.of());

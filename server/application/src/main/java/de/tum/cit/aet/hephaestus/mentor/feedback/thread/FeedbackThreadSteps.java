@@ -38,7 +38,7 @@ class FeedbackThreadSteps {
     record Plan(Feedback feedback, MessageOwner.Address address) {}
 
     @Transactional
-    public @Nullable Plan plan(long workspaceId, UUID id, int generation, boolean resolved, boolean check) {
+    public @Nullable Plan plan(long workspaceId, UUID id, int generation, boolean check) {
         var row = check
                 ? resolutions.findByIdAndWorkspaceId(id, workspaceId).orElse(null)
                 : resolutions.lockById(id, workspaceId).orElse(null);
@@ -50,13 +50,13 @@ class FeedbackThreadSteps {
                 : feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
                         .orElse(null);
         if (copy == null || owner == null) {
-            if (!check) stop(row, resolved, FeedbackThreadStopReason.GONE);
+            if (!check) stop(row, FeedbackThreadStopReason.GONE);
             return null;
         }
         if (!check) {
             var refusal = permission.refusal(row, owner, copy, false);
             if (refusal != null) {
-                stop(row, resolved, refusal);
+                stop(row, refusal);
                 return null;
             }
         }
@@ -70,8 +70,7 @@ class FeedbackThreadSteps {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public MessageOwner.Permission mayGo(
-            long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
+    public MessageOwner.Permission mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, int generation) {
         boolean allowed = removals.holdForAccount(place.accountId(), Removals.AccountWrite.CONTENT);
         items.lock(workspaceId, place.itemId());
         var owner = resolutions
@@ -88,11 +87,10 @@ class FeedbackThreadSteps {
                 || row.getItemId() != place.itemId()
                 || !Objects.equals(owner.getItemId(), place.itemId())
                 || !row.getThreadRef().equals(place.address().threadRef())
-                || owner.getDeveloperId() != place.accountId())
-            return stop(row, resolved, FeedbackThreadStopReason.WITHDRAWN);
-        var refusal = permission.refusal(row, owner, copy, resolved);
-        if (refusal != null) return stop(row, resolved, refusal);
-        if (!allowed) return stop(row, resolved, FeedbackThreadStopReason.PERSON_SUPPRESSED);
+                || owner.getDeveloperId() != place.accountId()) return stop(row, FeedbackThreadStopReason.WITHDRAWN);
+        var refusal = permission.refusal(row, owner, copy, true);
+        if (refusal != null) return stop(row, refusal);
+        if (!allowed) return stop(row, FeedbackThreadStopReason.PERSON_SUPPRESSED);
         if (!copy.getId().equals(place.address().copyId())
                 || !Objects.equals(copy.getExternalRef(), place.address().externalRef()))
             return MessageOwner.Permission.REPLAN;
@@ -107,11 +105,11 @@ class FeedbackThreadSteps {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(long workspaceId, UUID id, boolean resolved, MessageOwner.End end) {
+    public void ended(long workspaceId, UUID id, MessageOwner.End end) {
         var row = resolutions.lockById(id, workspaceId).orElseThrow();
         var reason = end == MessageOwner.End.DONE ? null : FeedbackThreadStopReason.valueOf(end.name());
         row.record(reason, clock.instant());
-        TransactionCallbacks.afterCommit(() -> meters.record(resolved, reason));
+        TransactionCallbacks.afterCommit(() -> meters.record(reason));
     }
 
     /** Even a superseded request can discover a person's change. */
@@ -124,19 +122,15 @@ class FeedbackThreadSteps {
         threadStates.hold(workspaceId, item, location.getThreadRef());
         var row = resolutions.lockById(id, workspaceId).orElse(null);
         if (row == null) return;
-        if (row.getStopReason() == null) {
-            var event = messages.attribute(workspaceId, id, true, null);
-            TransactionCallbacks.afterCommit(
-                    () -> meters.record(event.resolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED));
-        }
+        if (row.getStopReason() == null)
+            TransactionCallbacks.afterCommit(() -> meters.record(FeedbackThreadStopReason.HUMAN_CONTROLLED));
         row.record(FeedbackThreadStopReason.HUMAN_CONTROLLED, clock.instant());
         threadStates.protect(workspaceId, item, row.getThreadRef());
     }
 
-    private MessageOwner.Permission stop(
-            FeedbackThreadResolution row, boolean resolved, FeedbackThreadStopReason reason) {
+    private MessageOwner.Permission stop(FeedbackThreadResolution row, FeedbackThreadStopReason reason) {
         row.record(reason, clock.instant());
-        TransactionCallbacks.afterCommit(() -> meters.record(resolved, reason));
+        TransactionCallbacks.afterCommit(() -> meters.record(reason));
         return MessageOwner.Permission.STOP;
     }
 }

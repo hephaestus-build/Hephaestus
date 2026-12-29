@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { after, before, dataOf, fixture, met } from "./bundled-workflow-fixture.ts";
+import { after, before, dataOf, fixture, met, patch } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("defers-review-asks-into-tracked-work");
 const records = {
@@ -30,14 +30,7 @@ const records = {
 
 void test("the judgment has review requests, later decisions and linked issue context", async () => {
 	const { result } = await run({
-		parts: [
-			{
-				title: "Totals.swift",
-				paths: ["Totals.swift"],
-				sources: ["scm.pull-request.diff"],
-				characters: 80,
-			},
-		],
+		diff: patch("Totals.swift", "let amount = 0"),
 		records,
 		reply(options) {
 			const data = dataOf(
