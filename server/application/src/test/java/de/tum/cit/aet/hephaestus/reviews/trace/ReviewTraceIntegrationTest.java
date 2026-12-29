@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -236,17 +235,13 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLinkOnlyToARetainedCallInTheSameReviewAndCopy() {
-        var result = data.resultWithoutPerson(scenario, ResultOutcome.MET, AT);
-        var other = data.resultWithoutPerson(scenario, ResultOutcome.MET, AT.plusSeconds(1));
+        var origin = new ReviewIntegrationData.CallOrigin(UUID.randomUUID(), UUID.randomUUID());
+        var result = data.resultCitingCall(scenario, AT, false, origin);
+        var other = data.resultCitingCall(scenario, AT.plusSeconds(1), true, origin);
         permit(result, other);
         var ws = result.getWorkspaceId();
-        var call = ReviewStepFixtures.store(ws, data.job(result), "read", ReviewStepView.State.SUCCEEDED, "{}");
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update("""
-                UPDATE result r SET evidence_copy_id=s.evidence_copy_id,
-                    evidence=jsonb_set(r.evidence,'{citations,0,call}',to_jsonb(s.id))
-                FROM review_step s WHERE r.workspace_id=? AND r.id IN (?,?) AND s.workspace_id=r.workspace_id AND s.id=?
-                """, ws, result.getId(), other.getId(), call);
+        var call = origin.callId();
+        ReviewStepFixtures.store(ws, data.job(result), origin.copyId(), call);
         String place = "/content/results/shown/0/places/0";
         var initial = trace(result);
         assertThat(initial.at("/content/results/shown/0/subject/person").isNull())
@@ -257,14 +252,16 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(unrelated.path("path").asString()).isEqualTo("src/Main.java");
         assertThat(unrelated.path("callId").isNull()).isTrue();
 
+        var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update(
                 "UPDATE review_step SET evidence_copy_id=gen_random_uuid() WHERE workspace_id=? AND id=?", ws, call);
         assertThat(trace(result).at(place).path("callId").isNull()).isTrue();
 
-        owner.update("""
-                UPDATE review_step s SET evidence_copy_id=r.evidence_copy_id,content=NULL
-                FROM result r WHERE r.workspace_id=? AND r.id=? AND s.workspace_id=r.workspace_id AND s.id=?
-                """, ws, result.getId(), call);
+        owner.update(
+                "UPDATE review_step SET evidence_copy_id=?, content=NULL WHERE workspace_id=? AND id=?",
+                origin.copyId(),
+                ws,
+                call);
         assertThat(trace(result).at(place).path("callId").isNull()).isTrue();
     }
 
