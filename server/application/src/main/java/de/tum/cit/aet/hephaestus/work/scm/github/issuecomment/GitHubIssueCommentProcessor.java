@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -74,6 +75,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
     private final DeletedItems deletedItems;
+    private final SyncRunWriteCheck writeCheck;
 
     public GitHubIssueCommentProcessor(
             IssueCommentRepository commentRepository,
@@ -85,7 +87,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
             GitHubMisfiledWork misfiledWork,
-            DeletedItems deletedItems) {
+            DeletedItems deletedItems,
+            SyncRunWriteCheck writeCheck) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
@@ -93,6 +96,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
         this.deletedItems = deletedItems;
+        this.writeCheck = writeCheck;
     }
 
     /**
@@ -461,6 +465,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return new ParentRepair(ceiling, 0);
         }
         long last = ids.getLast();
+        writeCheck.checkWithConnection();
         return new ParentRepair(last, commentRepository.moveToCanonicalPullRequest(repositoryId, ids));
     }
 

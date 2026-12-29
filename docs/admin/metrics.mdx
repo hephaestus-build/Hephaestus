@@ -1077,7 +1077,7 @@ Each server replica counts its own failed reads.
 ## Sync jobs that wait
 
 `integration_sync_oldest_waiting_seconds` is a gauge. It shows for how long the oldest sync job that a server can take has waited. It is 0 if none waits.
-Each server measures it every minute, so read the maximum. Today it covers the Outline syncs.
+Each server measures it every minute, so read the maximum. It covers GitHub and Outline syncs.
 
 A sync of a paused workspace, or of a connection that its provider suspends, does not count.
 `HephaestusSyncWaiting` reads this gauge.
