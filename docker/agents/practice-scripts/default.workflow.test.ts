@@ -63,8 +63,18 @@ void test("the default workflow judges two reviewers of one practice", async () 
 		return { outcome: "MET", reason: "The comment says what to change." };
 	});
 
-	assert.match(prompts[0] ?? "", /Judge the work of person a1\./u);
-	assert.match(prompts[1] ?? "", /Judge the work of person b2\./u);
+	assert.match(prompts[0] ?? "", /what the practice asks of person a1\./u);
+	assert.match(prompts[1] ?? "", /what the practice asks of person b2\./u);
+	for (const prompt of prompts) {
+		assert.match(
+			prompt,
+			/The practice decides which sources count, even if someone else wrote them/u,
+		);
+		assert.match(prompt, /this person's own words or actions, only theirs count/u);
+		assert.match(prompt, /Do not supply an explanation that the sources do not contain/u);
+		assert.doesNotMatch(prompt, /the work as a whole/u);
+		assert.ok(prompt.includes(`${practice.text}\n\n## The reason field`));
+	}
 	assert.deepEqual(
 		results.map(({ practice: key, person }) => [key, person]),
 		[
@@ -95,8 +105,10 @@ void test("notes that no agent chose from reach the judge", async () => {
 	const results = await defaultReview(
 		practice,
 		parts,
-		async (_prompt, { label, phase, data } = {}) => {
+		async (prompt, { label, phase, data } = {}) => {
 			if (phase === "Judge") {
+				assert.match(prompt, /the work as a whole/u);
+				assert.doesNotMatch(prompt, /The practice decides which sources count/u);
 				judged.push(data);
 				return { outcome: "MET", reason: "The text says why." };
 			}

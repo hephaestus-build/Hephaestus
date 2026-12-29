@@ -1,4 +1,5 @@
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { WorkspaceListItem } from "@/api/types.gen";
@@ -79,11 +80,12 @@ export function WorkspaceSwitcher({
 }) {
 	if (loading) {
 		return (
-			<div role="status" className="flex h-10 items-center gap-2 px-1 pointer-coarse:h-11">
-				<span className="sr-only">Loading workspaces</span>
-				<Skeleton className="size-6 shrink-0 rounded-md" />
-				<Skeleton className="h-3 w-24 group-data-[collapsible=icon]:hidden" />
-			</div>
+			<LoadingRegion label="Loading workspaces">
+				<div className="flex h-10 items-center gap-2 px-1 pointer-coarse:h-11">
+					<Skeleton className="size-6 shrink-0 rounded-md" />
+					<Skeleton className="h-3 w-24 group-data-[collapsible=icon]:hidden" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	if (workspaces.length === 0) {

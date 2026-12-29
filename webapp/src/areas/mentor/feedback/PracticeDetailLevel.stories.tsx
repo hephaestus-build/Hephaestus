@@ -426,7 +426,7 @@ export const SelectedObservationStillLoading = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		screen.getByText("Loading the observation you opened…");
+		await screen.findByText("Loading the observation you opened…");
 		await expect(screen.queryByText("No observations match your filters")).not.toBeInTheDocument();
 	},
 });

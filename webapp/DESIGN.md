@@ -624,6 +624,10 @@ route.
 
 Choose by **region**, not by feel.
 
+Use `LoadingRegion` for a group of decorative placeholders. Give it a label that says what loads.
+Keep headings, captions, and controls outside it. A busy ancestor can delay the announcement until the placeholders disappear.
+The `hephaestus/no-busy-announcement` rule checks for a status or a hidden loading message directly inside a busy element.
+
 | The thing that is loading | Show |
 |---|---|
 | A region whose shape you know at author time — list, table, card grid, form, page body, drawer body | A skeleton mirroring that shape, inside the region's real container |

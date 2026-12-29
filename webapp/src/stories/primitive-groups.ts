@@ -75,7 +75,7 @@ export const groups = [
 	{
 		name: "Status and progress",
 		hint: "Show progress, a problem, or an outcome.",
-		parts: ["Alert", "Toast Host", "Empty", "Skeleton", "Spinner", "Progress"],
+		parts: ["Alert", "Toast Host", "Empty", "Loading Region", "Skeleton", "Spinner", "Progress"],
 	},
 	{
 		name: "Time and metrics",

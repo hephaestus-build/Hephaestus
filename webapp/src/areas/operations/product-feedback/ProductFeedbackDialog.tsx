@@ -1,6 +1,7 @@
 import type { InputController } from "@ui-sdk/core/input";
 import { CircleAlertIcon, MessageSquarePlus, Minus, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { FeedbackRequest } from "@/api/types.gen";
 import { Alert, AlertAction, AlertDescription, AlertRegion } from "@/components/ui/alert";
@@ -384,9 +385,8 @@ export function ProductFeedbackDialog({
 
 function SharingSkeleton() {
 	return (
-		<>
-			<span className="sr-only">Loading the sharing option…</span>
+		<LoadingRegion label="Loading the sharing option…">
 			<Skeleton className="h-16 w-full" />
-		</>
+		</LoadingRegion>
 	);
 }

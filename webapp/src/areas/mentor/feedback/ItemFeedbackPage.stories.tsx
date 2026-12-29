@@ -114,7 +114,7 @@ export const Loading = meta.story({
 		reviews: <ItemReviewsExample feed={{ status: "loading" }} answerable />,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading reviews…");
+		await canvas.findByText("Loading reviews…");
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 	},
 });
