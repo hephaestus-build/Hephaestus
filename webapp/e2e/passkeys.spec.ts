@@ -157,7 +157,7 @@ test("real user verification grants admin access and recovery requires re-enroll
 		expect(verifiedAgain.verified).toBe(true);
 		await expectAdminAccess(context, true);
 
-		await page.getByText("Recover passkeys", { exact: true }).click();
+		await page.getByRole("button", { name: "Recover passkeys", exact: true }).click();
 		await page.getByLabel("Recovery code", { exact: true }).fill(recoveryCode);
 		await page.getByRole("button", { name: "Start recovery", exact: true }).click();
 		await expect(page.getByRole("alertdialog", { name: "Start passkey recovery?" })).toBeVisible();
