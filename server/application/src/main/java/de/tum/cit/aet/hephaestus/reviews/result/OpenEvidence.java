@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -42,6 +43,7 @@ public class OpenEvidence {
     }
 
     private final CurrentDeveloperLookup developer;
+    private final StandingWorkspaceAccess access;
     private final ResultRepository results;
     private final ProblemRepository problems;
     private final EvidenceAuthorization authorization;
@@ -76,7 +78,11 @@ public class OpenEvidence {
             if (selected.owner() instanceof EvidenceReader.Checked checked) {
                 if (selected.request().citation() == null) return () -> UNAVAILABLE;
                 return () -> checked.authorize(selected.request())
-                        .map(read -> snapshot.read(() -> selected.equals(select.get()) ? read.get() : UNAVAILABLE))
+                        .map(read -> snapshot.read(() ->
+                                access.isMember(workspaceId, selected.request().reader())
+                                                && selected.equals(select.get())
+                                        ? read.get()
+                                        : UNAVAILABLE))
                         .orElse(UNAVAILABLE);
             }
             if (!(selected.owner() instanceof EvidenceReader.Local local)) return () -> UNAVAILABLE;

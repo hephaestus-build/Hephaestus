@@ -16,10 +16,12 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class OpenEvidenceTest {
     private final CurrentDeveloperLookup developer = mock();
+    private final StandingWorkspaceAccess access = mock();
     private final ResultRepository results = mock();
     private final Result result = mock();
     private final EvidenceAuthorization authorization = mock();
@@ -37,6 +40,7 @@ class OpenEvidenceTest {
     private final JsonMapper json = new JsonMapper();
     private final OpenEvidence evidence = new OpenEvidence(
             developer,
+            access,
             results,
             mock(),
             authorization,
@@ -87,12 +91,13 @@ class OpenEvidenceTest {
     }
 
     @Test
-    void shouldRecheckResultAndVersionAfterAnIndependentReaderCheck() {
+    void shouldRecheckMembershipResultAndVersionAfterAnIndependentReaderCheck() {
         var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null, null);
         EvidenceReader.Checked checked = mock();
         Supplier<EvidencePiece> body = mock();
         var guarded = new OpenEvidence(
                 developer,
+                access,
                 results,
                 mock(),
                 authorization,
@@ -118,7 +123,21 @@ class OpenEvidenceTest {
                 .put("quoteSha256", CanonicalDigest.sha256Hex("Text"))
                 .put("itemSha256", "a".repeat(64));
         when(result.getEvidence()).thenReturn(stored);
-        when(checked.authorize(any())).thenReturn(Optional.of(body));
+        var member = new AtomicBoolean(true);
+        when(access.isMember(1, 7)).thenAnswer(call -> member.get());
+        when(checked.authorize(any()))
+                .thenAnswer(call -> {
+                    member.set(false);
+                    return Optional.of(body);
+                })
+                .thenReturn(Optional.of(body));
+        when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(true);
+        assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        verifyNoInteractions(body);
+
+        member.set(true);
         when(authorization.permits(1, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true, false, true);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
