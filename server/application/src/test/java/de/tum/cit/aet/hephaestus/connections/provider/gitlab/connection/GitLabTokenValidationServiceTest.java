@@ -11,9 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;

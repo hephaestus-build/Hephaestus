@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.dto;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;

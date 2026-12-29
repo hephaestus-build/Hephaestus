@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.workspaces.resource;
 
 /**
  * Who on the provider can see a monitored resource, as far as Hephaestus has proven it. Mentoring reads only what each
