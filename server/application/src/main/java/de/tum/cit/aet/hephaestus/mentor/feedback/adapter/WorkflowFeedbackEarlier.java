@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.feedback;
+package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;

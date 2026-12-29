@@ -63,15 +63,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
         """, nativeQuery = true)
     Set<UUID> unsettledJobIds(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** The jobs of these reviews, each with its current run. */
-    @Query(value = """
-        SELECT review_id, id, run_id FROM review_job
-         WHERE workspace_id = :workspaceId AND review_id = ANY(CAST(:reviewIds AS uuid[]))
-        """, nativeQuery = true)
-    List<RunOfJob> currentRuns(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    record RunOfJob(UUID reviewId, UUID jobId, UUID runId) {}
-
     /** @param heldRuns the workspace's queued runs that wait for its budget */
     default QueueCounts queueCounts(long workspaceId, Instant asOf, UUID[] heldRuns) {
         return queueCountsAt(workspaceId, asOf, asOf.minusSeconds(3600), asOf.minusSeconds(86400), heldRuns);

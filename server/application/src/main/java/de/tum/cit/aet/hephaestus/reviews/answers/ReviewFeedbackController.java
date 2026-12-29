@@ -113,7 +113,7 @@ public class ReviewFeedbackController {
         try {
             request = json.readTree(bytes);
         } catch (JacksonException invalid) {
-            throw new JobDeliveryException("Give feedback as a JSON object.");
+            throw new JobDeliveryException("Give feedback as a JSON object.", invalid);
         }
         if (request == null
                 || !request.isObject()
@@ -138,7 +138,7 @@ public class ReviewFeedbackController {
         try {
             Answer.FailureReason.valueOf(reason);
         } catch (IllegalArgumentException invalid) {
-            throw new JobDeliveryException("Give failure.reason as a workflow failure reason.");
+            throw new JobDeliveryException("Give failure.reason as a workflow failure reason.", invalid);
         }
         if (!message.isString()
                 || message.asString().isBlank()
@@ -160,7 +160,7 @@ public class ReviewFeedbackController {
             id = UUID.fromString(reader.asString());
             if (!id.toString().equals(reader.asString())) throw new IllegalArgumentException();
         } catch (IllegalArgumentException invalid) {
-            throw new JobDeliveryException("Give reader as an entry id.");
+            throw new JobDeliveryException("Give reader as an entry id.", invalid);
         }
         var answer = value.path("answer");
         if (!answer.isObject()) throw new JobDeliveryException("Give answer as an object.");

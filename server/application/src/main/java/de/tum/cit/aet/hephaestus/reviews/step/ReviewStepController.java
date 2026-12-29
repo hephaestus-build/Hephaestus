@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
@@ -326,7 +327,7 @@ public class ReviewStepController {
             var id = UUID.fromString(value);
             if (id.toString().equals(value)) return id;
         } catch (IllegalArgumentException invalid) {
-            throw refused("Give reader as an entry id.");
+            throw new JobDeliveryException("Give reader as an entry id.", invalid);
         }
         throw refused("Give reader as an entry id.");
     }

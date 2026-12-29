@@ -87,9 +87,9 @@ platform	platform
 practices	Practices
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
-reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
+reviews.handler.BoardReviewSeal	Mentor
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor

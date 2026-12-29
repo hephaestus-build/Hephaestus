@@ -79,7 +79,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
-                developer(),
+                mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class));
 
         assertThat(service.ofReview(1L, id, 2L))
@@ -137,7 +137,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewItemRepository.class),
                 mock(ResultSourceAuthorization.class),
                 mock(OwnItemTraceQueryService.class),
-                developer(),
+                mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class));
 
         var opened = service.one(1L, id, call, 2L);

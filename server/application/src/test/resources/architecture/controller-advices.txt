@@ -35,8 +35,8 @@ PracticeReleaseController <- PracticesControllerAdvice -2147483648
 PracticeSettingsController <- PracticesControllerAdvice -2147483648
 PracticeWorkflowController <- PracticesControllerAdvice -2147483648
 ReviewAnswersController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
-ReviewFeedbackController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
+ReviewFeedbackController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ReviewSandboxController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
 ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
 ReviewStepController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648

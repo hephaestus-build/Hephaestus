@@ -19,7 +19,7 @@ class ReviewFeedbackReadTest extends BaseUnitTest {
         var fact = mock(ReviewFeedbackRepository.Fact.class);
         when(fact.getPersonal()).thenReturn(personal);
         when(fact.getTextState()).thenReturn(FeedbackState.WITHHELD);
-        when(fact.getStopReason()).thenReturn(FeedbackStopReason.NOT_COMPOSED);
+        if (personal) when(fact.getStopReason()).thenReturn(FeedbackStopReason.NOT_COMPOSED);
         var facts = List.of(fact);
         assertThat(ReviewFeedbackRead.outcome(facts, !personal)).isEqualTo(Outcome.NO_FEEDBACK);
         assertThat(ReviewFeedbackRead.outcome(facts, personal))

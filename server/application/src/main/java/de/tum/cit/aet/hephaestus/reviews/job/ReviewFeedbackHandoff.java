@@ -54,7 +54,7 @@ public class ReviewFeedbackHandoff {
         end.recordExecution(job);
         if (!runs.requeue(job.getId(), run.fence(), AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM))
             throw new StaleRunException(run.fence());
-        sandboxes.revoke(run.sandbox(), AgentSandboxes.Revocation.CARRIES_SOURCE);
+        sandboxes.revokeSourceCarrier(run.sandbox());
         return true;
     }
 }

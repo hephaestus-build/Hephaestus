@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
@@ -57,6 +58,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             ReviewSnapshotQueryService.class,
                             ReviewStartService.class,
                             ReviewClosure.class,
+                            ReviewReaderOutcomes.class,
                             ReviewFollowUp.class,
                             OffPracticeMilestones.class,
                             OwedPractices.class,
@@ -100,6 +102,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             NotReadLines.class,
             ReviewEnded.class,
             ReviewRepository.class,
+            ReviewJobRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
             ScanReportService.class,

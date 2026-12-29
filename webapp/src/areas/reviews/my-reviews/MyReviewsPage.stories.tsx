@@ -254,7 +254,7 @@ export const PersonalFeedbackFailed = meta.story({
 	},
 });
 
-const privateCall = reviewCall("Write practice-page feedback");
+const privateCall = reviewCall("Write practice page feedback");
 export const OwnFeedbackCall = meta.story({
 	args: {
 		calls: { status: "ready", journal: callJournal(trace.review.id, [privateCall]) },
@@ -266,7 +266,7 @@ export const OwnFeedbackCall = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: /call details for write practice-page feedback/iu }),
+			canvas.getByRole("button", { name: /call details for write practice page feedback/iu }),
 		).toBeVisible();
 	},
 });

@@ -1,7 +1,10 @@
-package de.tum.cit.aet.hephaestus.mentor.feedback;
+package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
+import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -259,13 +262,14 @@ public class WorkflowFeedback implements AfterReview {
             workAnswered |= work;
         }
         requireAuthority.run();
-        if (!drafts.isEmpty()) feedback.write(job.getWorkspaceId(), job.getReviewId(), drafts);
         var state = drafts.isEmpty()
                 ? (failure == null ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.FAILED)
                 : FeedbackWriting.WRITTEN;
+        // The delivery checks flush and clear the persistence context.
         writing.record(review, state, workAnswered, workFailed, failure);
         capture.remove("feedbackReaders");
         job.setCapture(capture);
+        if (!drafts.isEmpty()) feedback.write(job.getWorkspaceId(), job.getReviewId(), drafts);
     }
 
     private ReviewJob own(Attempt attempt, Runnable requireAuthority) {

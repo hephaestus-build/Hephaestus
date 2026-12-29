@@ -31,6 +31,7 @@ public class ReviewFeedbackWriting {
     private final EnumMap<Failure, Counter> failed = new EnumMap<>(Failure.class);
     private final Clock clock;
 
+    @NamedInterface(name = "review", propagate = false)
     public enum Failure {
         WORKFLOW_FAILED(0),
         TIME(1),

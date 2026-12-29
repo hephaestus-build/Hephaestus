@@ -1,8 +1,11 @@
-package de.tum.cit.aet.hephaestus.mentor.feedback;
+package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -142,7 +145,7 @@ final class WorkflowFeedbackAnswers {
                     .flatMap(row -> Stream.concat(
                             row.candidate().evidence().citations().stream(),
                             row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
-                    .map(EvidenceCitation::quote);
+                    .map(EvidenceCitation::shownQuote);
             var priorQuotes = prior.stream()
                     .flatMap(row -> row.problems().stream())
                     .flatMap(problem -> problem.evidence().stream())
@@ -236,13 +239,14 @@ final class WorkflowFeedbackAnswers {
 
     private static Line anchor(
             AdmittedResultSnapshot result, int index, @Nullable PinnedInlineAnchors placement, String field) {
+        int remaining = index;
         for (var problem : result.problems()) {
             var citations = problem.candidate().citations();
-            if (index >= citations.size()) {
-                index -= citations.size();
+            if (remaining >= citations.size()) {
+                remaining -= citations.size();
                 continue;
             }
-            var citation = citations.get(index);
+            var citation = citations.get(remaining);
             if (placement != null && placement.permits(citation))
                 return new Line(
                         problem.id(),
@@ -292,7 +296,7 @@ final class WorkflowFeedbackAnswers {
         try {
             id = UUID.fromString(value.asString(""));
         } catch (IllegalArgumentException invalid) {
-            throw refused(correction);
+            throw new JobDeliveryException(correction, invalid);
         }
         if (!id.toString().equals(value.asString())) throw refused(correction);
         return id;

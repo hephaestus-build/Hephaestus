@@ -530,6 +530,11 @@ public class AgentSandboxes {
                 }));
     }
 
+    /** Takes back a sandbox after it served the source of a run. */
+    public void revokeSourceCarrier(LiveSandbox sandbox) {
+        revoke(sandbox, Revocation.CARRIES_SOURCE);
+    }
+
     /** Frees a revoked sandbox's slot after commit. The reaper retries any deletion the claim API fails. */
     public void deleteRevoked(LiveSandbox sandbox) {
         if (TransactionSynchronizationManager.isActualTransactionActive())

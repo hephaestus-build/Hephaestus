@@ -122,7 +122,7 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
 
         verify(runs).requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM);
         verify(end).recordExecution(job);
-        verify(owner).revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+        verify(owner).revokeSourceCarrier(sandbox);
         assertThat(ReviewSandboxBinding.feedback(job.getConfigSnapshot())).isTrue();
     }
 }

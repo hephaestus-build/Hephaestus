@@ -854,7 +854,7 @@ The source of each document is in the module that owns its data:
 
 | Document under `inputs/context/` | Source |
 | --- | --- |
-| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json` | `mentor/agent/context/providers/conversation/` |
+| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, and `delivered_feedback.json` with the item path `delivered_feedback/<id>` | `mentor/context/providers/conversation/` |
 | `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `mentor/agent/context/providers/conversation/` |
 | `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `work/scm/context/` |
 | `slack_conversations.json` | `mentor/slack/capture/SlackThreadsCaptureSource` |
@@ -867,7 +867,6 @@ This metadata does not change the recorded review result.
 
 A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
 `delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
-`prepared_conversation_feedback.json` does not list a piece about that problem.
 The item paths keep the words, because the developer can ask about the point.
 
 Each document obeys these rules:

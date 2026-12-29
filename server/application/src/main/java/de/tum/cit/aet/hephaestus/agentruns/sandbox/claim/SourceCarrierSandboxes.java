@@ -56,7 +56,7 @@ public class SourceCarrierSandboxes {
             boolean retired = Boolean.TRUE.equals(transactions.execute(status -> {
                 if (rows.lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
                         .isEmpty()) return false;
-                sandboxes.revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
+                sandboxes.revokeSourceCarrier(sandbox);
                 return true;
             }));
             // A second call finds the sandbox retired: the first one requested its successor.

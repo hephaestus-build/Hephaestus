@@ -1402,6 +1402,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("FAILED");
                 assertThat(saved.path(page.id().toString()).path("reason").asString())
                         .isEqualTo("TIME");
+                assertThat(Objects.requireNonNull(jobs.findById(attempt.jobId())
+                                        .orElseThrow()
+                                        .getCapture())
+                                .has("feedbackReaders"))
+                        .isFalse();
                 assertThat(jdbc.queryForList(
                                 "SELECT body FROM feedback WHERE workspace_id=? AND review_id=?",
                                 String.class,
@@ -1482,6 +1487,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 .path("reason")
                                 .asString())
                         .isEqualTo("EARLIER_RESULTS_UNAVAILABLE");
+                assertThat(Objects.requireNonNull(job.getCapture()).has("feedbackReaders"))
+                        .isFalse();
                 assertThat(feedback.findByIdAndWorkspaceId(id, current.workspaceId()))
                         .isEmpty();
                 assertThat(admission.sealIfComplete(current.identity())).isTrue();

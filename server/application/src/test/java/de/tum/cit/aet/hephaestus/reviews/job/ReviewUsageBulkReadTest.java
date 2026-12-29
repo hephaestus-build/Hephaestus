@@ -1,16 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -19,9 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -106,40 +98,17 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldListAClaimWithoutCallsInTheDatabasesOrderOfJobsAndAttempts() {
+    void shouldListCallsInTheDatabasesOrderOfJobsAndAttempts() {
         var review = UUID.randomUUID();
         var early = UUID.fromString("10000000-0000-0000-0000-000000000000");
         // Java compares the halves of a UUID as signed numbers, so it puts this one first.
         var late = UUID.fromString("80000000-0000-0000-0000-000000000000");
         var first = attempt(late, 0, 1, 10, 5, 0, BigDecimal.ONE, UsagePricingState.PRICED);
+        var second = attempt(late, 1, 1, 6, 2, 0, BigDecimal.ZERO, UsagePricingState.NO_CHARGE);
         var other = attempt(early, 2, 1, 10, 5, 0, BigDecimal.ONE, UsagePricingState.PRICED);
         when(modelUsage.reviewUsage(WORKSPACE, Set.of(review)))
-                .thenReturn(called(review, List.of(other, first)).toList());
-        var runId = UUID.randomUUID();
-        when(runtime.currentRuns(eq(WORKSPACE), any()))
-                .thenReturn(List.of(new ReviewRuntimeRepository.RunOfJob(review, late, runId)));
-        when(runs.facts(WORKSPACE, List.of(runId)))
-                .thenReturn(Map.of(
-                        runId,
-                        new AgentRunFacts(
-                                runId,
-                                AgentRunKind.REVIEW,
-                                AgentRunBand.BATCH,
-                                "review:" + review,
-                                AgentRunState.LEASED,
-                                2,
-                                0,
-                                Instant.EPOCH,
-                                null,
-                                null,
-                                Instant.EPOCH,
-                                Instant.EPOCH)));
-
-        assertThat(adapter.usage(WORKSPACE, review).attempts())
-                .containsExactly(
-                        other,
-                        first,
-                        attempt(late, 1, 0, 0, 0, 0, new BigDecimal("0.000000"), UsagePricingState.NO_CHARGE));
+                .thenReturn(called(review, List.of(second, first, other)).toList());
+        assertThat(adapter.usage(WORKSPACE, review).attempts()).containsExactly(other, first, second);
     }
 
     private static Stream<ReviewCallUsage> called(UUID review, List<ReviewUsageAttempt> attempts) {
