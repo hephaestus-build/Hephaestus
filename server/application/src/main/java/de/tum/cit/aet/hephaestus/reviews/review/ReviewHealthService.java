@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -44,7 +45,7 @@ public class ReviewHealthService {
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
     private final FeedbackSending sending;
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Problem> health(WorkspaceContext context, long readerAccountId) {
         long workspaceId = context.id();
         var totals = queue.totals(workspaceId, readerAccountId);

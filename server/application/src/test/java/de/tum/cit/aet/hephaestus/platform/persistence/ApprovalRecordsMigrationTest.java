@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackFiguresRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
@@ -319,16 +319,15 @@ class ApprovalRecordsMigrationTest {
         copy(database, n, "'POSTED', now(), NULL, 'provider:" + n + "', now()");
     }
 
-    /** Both schemas in this test still store citations in feedback_basis and posting times in feedback_copy. */
+    /** Both schemas in this test still store posting times in feedback_copy. */
     private static String timelines() throws Exception {
-        return ReviewTimingRepository.class
-                .getMethod("timelines", long.class, Collection.class)
+        return FeedbackFiguresRepository.class
+                .getMethod("firstTimes", long.class, Collection.class)
                 .getAnnotation(Query.class)
                 .value()
-                .replace("text_source", "feedback_basis")
                 .replace("cp.posted_at", "c.posted_at")
                 .replace(
-                        "JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id",
+                        "LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id",
                         "");
     }
 
@@ -336,7 +335,8 @@ class ApprovalRecordsMigrationTest {
     private static List<@Nullable String> timedReviews(TestDatabase database, String query) {
         var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
         return JdbcClient.create(source)
-                .sql("SELECT right(id::text, 1) FROM (" + query + ") t WHERE firstPostedAt IS NOT NULL ORDER BY id")
+                .sql("SELECT right(review_id::text, 1) FROM (" + query
+                        + ") t WHERE postedAt IS NOT NULL ORDER BY review_id")
                 .param("workspaceId", 978001L)
                 .param(
                         "ids",

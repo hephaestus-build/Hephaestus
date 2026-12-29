@@ -2,22 +2,32 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -170,6 +180,57 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(facts.window(scenario.workspace().getId(), at, at.plusSeconds(60)))
                 .extracting(row -> row.reviewId())
                 .containsExactly(selected.getReviewId());
+    }
+
+    @Test
+    void shouldUseTheFirstPracticePageDeliveryAndIgnoreEarlierConversationFeedback() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var rows = new BoardReviewRows(jdbc);
+        var id = result.getReviewId();
+        rows.feedbackAt(id, result, "CONVERSATION", "DELIVERED", null, true, at);
+        rows.feedbackAt(id, result, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(120));
+        rows.feedbackAt(id, result, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(60));
+
+        assertThat(facts.timelines(result.getWorkspaceId(), List.of(id))
+                        .getFirst()
+                        .firstReadAt())
+                .isEqualTo(at.plusSeconds(60));
+    }
+
+    @Test
+    void shouldKeepTheHealthSnapshotWhenFeedbackArrivesDuringTiming(
+            @Autowired ReviewHealthService health,
+            @Autowired ReviewTimingRepository reviews,
+            @Autowired ReviewFeedbackCounts feedback,
+            @Autowired WorkItems items,
+            @Autowired WorkEvents events) {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
+        long ws = result.getWorkspaceId();
+        var ids = List.of(result.getReviewId());
+        when(models.models(anyLong(), any())).thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        when(runtime.queue(anyLong(), any(), anyInt(), any()))
+                .thenReturn(new ReviewQueueSnapshot(at.plusSeconds(10800), 0, 1, at, 0, List.of(), 0, 0));
+        // Acceptance is read between the review and the first post. A separate connection commits the post.
+        var timing = new ReviewTimingFactsQueryService(
+                reviews, feedback, items, events, mergeTimes, (workspace, reviewIds) -> {
+                    var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
+                    var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+                    writer.postedCopy(result, piece);
+                    return Map.of();
+                });
+        when(runtime.timing(anyLong(), any(), any(), any())).thenAnswer(call -> {
+            assertThat(timing.timelines(ws, ids).getFirst().firstAutomaticPostedAt())
+                    .isNull();
+            return new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0);
+        });
+
+        health.health(
+                WorkspaceContext.fromWorkspace(scenario.workspace(), null, null),
+                Objects.requireNonNull(scenario.account().getId()));
+        verify(runtime).timing(anyLong(), any(), any(), any());
+        assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt()).isEqualTo(at);
     }
 
     /** An admin's approval decided when such feedback was posted, so its post is no post of the review on its own. */

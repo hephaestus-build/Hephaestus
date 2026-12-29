@@ -449,9 +449,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(newer.getReviewId().toString());
     }
 
+    // A thread needs no repository access. A pull request without a known repository stays out of the queue.
+    private Scenario readableWork() {
+        return data.onOtherWork(scenario, new ItemKind("chat.thread"), 10L);
+    }
+
     @Test
     void shouldCountThePracticesThatEarlierAttemptsEndedWhileAReviewWaitsToContinue() {
-        var review = data.continuingReview(scenario, scenarioAccountId, 1, 3);
+        var review = data.continuingReview(readableWork(), scenarioAccountId, 1, 3);
 
         get("/practices/reviews?queueState=WAITING")
                 .expectStatus()
@@ -493,7 +498,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameTheAuthorOnceAndOmitTheAssigneeOfAWithheldPracticeInTheQueue() {
-        var work = data.onOtherWork(scenario, new ItemKind("chat.thread"), 10L);
+        var work = readableWork();
         var review = data.queuedReviewOfOnePerson(work, scenarioAccountId);
         data.withheldAtCreation(work, review);
         long ws = review.getWorkspaceId();
@@ -514,8 +519,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotCountAPracticeWithheldBeforeTheFirstAttemptAsFinished() {
-        var review = data.continuingReview(scenario, scenarioAccountId, 0, 2);
-        data.withheldAtCreation(scenario, review);
+        var work = readableWork();
+        var review = data.continuingReview(work, scenarioAccountId, 0, 2);
+        data.withheldAtCreation(work, review);
 
         get("/practices/reviews/queue")
                 .expectStatus()
