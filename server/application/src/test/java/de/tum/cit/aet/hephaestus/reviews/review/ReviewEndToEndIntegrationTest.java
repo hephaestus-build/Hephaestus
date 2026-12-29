@@ -54,7 +54,7 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -678,7 +678,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldDiscardEvidenceWhenTheBoardVersionIsWithdrawnDuringItsRead(
             @Autowired ReviewJobRepository jobs,
-            @Autowired ResultAdmissionService admission,
+            @Autowired AnswerAdmission admission,
             @Autowired EvidenceFileReads files) {
         var board = capturedBoard();
         String note = "Return cups by the service hatch";

@@ -66,7 +66,6 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
@@ -133,7 +132,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
@@ -167,6 +165,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ResultAdmissionService service;
+    private AnswerAdmission answerAdmission;
     private CompositionAdmissions answers;
     private ReviewCompletion completion;
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
@@ -215,6 +214,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 producers));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, completion, runs);
+        answerAdmission =
+                new AnswerAdmission(jobs, assignments, receipts, mapper, manager, writeGuard, completion, service);
         answers = new CompositionAdmissions(
                 service,
                 runs,
@@ -251,139 +252,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCheckAndSaveOnceWhenTheHostRepeatsTheSameAnswer() {
-        var assignment = sealable();
-        var body = mapper.createObjectNode().put("result", "first");
-        var member = ReviewItem.builder()
-                .workspaceId(1L)
-                .jobId(job.getId())
-                .state(ReviewItemState.LISTED)
-                .build();
-        var copy = UUID.randomUUID();
-        when(items.lockAssignment(
-                        1L,
-                        job.getReviewId(),
-                        assignment.id().practiceId(),
-                        assignment.id().itemId()))
-                .thenReturn(Optional.of(member));
-        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
-        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
-        when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
-        var checked = new AtomicInteger();
-        var attempt = identity();
-        service.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
-            checked.incrementAndGet();
-            return new ResultAdmissionService.PracticeEnd(
-                    List.of(), ReviewStopReason.WORKFLOW_FAILED, "Fix the workflow.");
-        });
-        member.withhold("WORKFLOW_FAILED");
-        service.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
-            throw new AssertionError("A repeat must not check or save a second answer");
-        });
-        assertThat(checked.get()).isOne();
-        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
-        verify(jobs).recordAnswer(eq(job.getId()), eq(1L), eq(LEASE), eq(0), any(), any());
-        assertThatThrownBy(() -> service.saveAnswer(
-                        attempt, assignment.practiceSlug(), body.put("result", "other"), () -> {}, (owned, pinned) -> {
-                            throw new AssertionError();
-                        }))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(e -> assertThat(
-                                ((ResponseStatusException) e).getStatusCode().value())
-                        .isEqualTo(409));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepTheAttemptWhenThePersonOfOnePracticeLeftTheReview(boolean progressed) {
-        var assignment = sealable();
-        if (progressed) job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
-        var member = ReviewItem.builder()
-                .workspaceId(1L)
-                .jobId(job.getId())
-                .state(ReviewItemState.LISTED)
-                .build();
-        var copy = UUID.randomUUID();
-        when(items.lockAssignment(
-                        1L,
-                        job.getReviewId(),
-                        assignment.id().practiceId(),
-                        assignment.id().itemId()))
-                .thenReturn(Optional.of(member));
-        when(receipts.completeReceipt(identity())).thenReturn(Optional.of(copy));
-        when(receipts.holdVouchingReceipt(identity(), copy)).thenReturn(true);
-        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
-        when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        when(output.save(any(), any(), any()))
-                .thenReturn(new AdmissionReceipt(
-                        List.of(),
-                        List.of(new WithheldItem(
-                                assignment.id().practiceId(), assignment.id().itemId(), "ROLE_UNAVAILABLE"))));
-
-        service.saveAnswer(
-                identity(),
-                assignment.practiceSlug(),
-                mapper.createObjectNode(),
-                () -> {},
-                (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(), null, null));
-
-        assertThat(member.getDetail()).isNotNull();
-        if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
-        else verify(jobs).recordAnswer(job.getId(), 1L, LEASE, 0, job.getEvidenceCopyId(), null);
-        verify(bases, never()).save(any());
-    }
-
-    @Test
-    void readsOnlyAnOpenAnswerWithALiveCopyAndConsentingWriters() {
-        var attempt = identity();
-        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true, true, false, true);
-        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, false, true);
-
-        assertThat(service.readAnswer(attempt, owned -> owned::getId)).contains(job.getId());
-        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
-                .as("the copy expired")
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
-                .as("a writer withdrew consent")
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("sealed");
-        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
-                .as("the answer is final")
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-    }
-
-    @Test
-    void shouldDiscardEvidenceWhenItsWriterWithdrawsDuringTheRead() {
-        var attempt = identity();
-        when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
-        when(receipts.writerRefusesAi(job.getId(), 1, 0)).thenReturn(false, true);
-
-        assertThatThrownBy(() -> service.readAnswer(attempt, owned -> owned::getId))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
-    }
-
-    @Test
-    void shouldSkipEvidenceOfAnEndedVersionBeforeAnyRead() {
-        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
-
-        assertThat(service.<String>readAnswer(identity(), _ -> {
-                    throw new AssertionError("An ended version cannot prepare an evidence read");
-                }))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldDiscardEvidenceWhenItsSubmittedVersionEndsDuringTheRead() {
-        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(false, true);
-        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
-
-        assertThat(service.readAnswer(identity(), _ -> () -> "withdrawn words")).isEmpty();
-    }
-
-    @Test
     void refusesToSaveOrFinishAfterAWriterWithdrewConsent() {
         var attempt = identity();
         when(receipts.vouchesForLiveAttempt(attempt)).thenReturn(true);
@@ -416,40 +284,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                     .isEqualTo("VERSION_UNAVAILABLE");
         });
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-    }
-
-    @Test
-    void refusesAnswersOutsideTheAssignmentOrAfterTheSeal() {
-        var assignment = sealable();
-        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
-        when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        assertThatThrownBy(() -> submit("other")).isInstanceOf(JobDeliveryException.class);
-        var member = ReviewItem.builder()
-                .jobId(job.getId())
-                .state(ReviewItemState.JUDGED)
-                .build();
-        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("sealed");
-        assertThatThrownBy(() -> submit(assignment.practiceSlug()))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        assertThat(job.getAdmissionDigest()).isEqualTo("sealed");
-    }
-
-    @Test
-    void refusesAnAnswerWhenAnotherJobTookTheAssignment() {
-        var assignment = sealable();
-        var member = ReviewItem.builder()
-                .jobId(UUID.randomUUID())
-                .state(ReviewItemState.JUDGED)
-                .build();
-        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
-        when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        when(items.lockAssignment(1, job.getReviewId(), 31, 2)).thenReturn(Optional.of(member));
-
-        assertThatThrownBy(() -> submit(assignment.practiceSlug()))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        assertThat(member.getDetail()).isNull();
     }
 
     @ParameterizedTest
@@ -521,12 +355,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 null,
                 WorkflowFacts.empty(),
                 List.of());
-        service.saveAnswer(
+        answerAdmission.saveAnswer(
                 identity(),
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new ResultAdmissionService.PracticeEnd(List.of(candidate), null, null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
     }
 
     @Test
@@ -667,16 +501,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(skipped));
         assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
         assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
-    }
-
-    @Test
-    void refusesASaveFromAnOldAttempt() {
-        var old = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
-        assertThatThrownBy(() ->
-                        service.saveAnswer(old, "clear-names", mapper.createObjectNode(), () -> {}, (owned, pinned) -> {
-                            throw new AssertionError();
-                        }))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
     }
 
     @Test

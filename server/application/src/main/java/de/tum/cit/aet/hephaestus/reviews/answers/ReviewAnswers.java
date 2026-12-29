@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
@@ -72,6 +73,7 @@ public class ReviewAnswers {
     private final Map<ItemKind, CitationVerifier> verifiers;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
+    private final AnswerAdmission answerAdmission;
     private final ResultAdmissionService admission;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
@@ -82,6 +84,7 @@ public class ReviewAnswers {
             List<CitationVerifier> verifiers,
             ClasspathSourceCatalogRegistry catalogs,
             ObjectMapper mapper,
+            AnswerAdmission answerAdmission,
             ResultAdmissionService admission,
             ReviewJobAssignments assignments,
             EvidenceFileReads files,
@@ -95,6 +98,7 @@ public class ReviewAnswers {
         this.verifiers = Map.copyOf(byKind);
         this.catalogs = catalogs;
         this.mapper = mapper;
+        this.answerAdmission = answerAdmission;
         this.admission = admission;
         this.assignments = assignments;
         this.files = files;
@@ -103,7 +107,7 @@ public class ReviewAnswers {
     }
 
     List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
-        return admission
+        return answerAdmission
                 .<List<Answer.CheckedEvidence>>readAnswer(identity, job -> {
                     var assignment = assignments.load(job).getFirst();
                     return () -> checkedEvidence(job, assignment, request);
@@ -148,7 +152,7 @@ public class ReviewAnswers {
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote captured work from the answer.
     void save(AdmissionIdentity identity, String practice, JsonNode body, Runnable requireAuthority) {
-        admission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
+        answerAdmission.saveAnswer(identity, practice, body, requireAuthority, (job, assignment) -> {
             try {
                 var end = mapper.treeToValue(body, Answer.End.class);
                 if (end == null
@@ -158,7 +162,7 @@ public class ReviewAnswers {
                     throw refuse("Give results with their facts or one failure.");
                 var failure = end.failure();
                 if (failure != null)
-                    return new ResultAdmissionService.PracticeEnd(
+                    return new AnswerAdmission.PracticeEnd(
                             List.of(),
                             stop(job, assignment, failure.reason()),
                             masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
@@ -179,7 +183,7 @@ public class ReviewAnswers {
                 var candidates = results.stream()
                         .map(result -> captured.candidate(result, measured))
                         .toList();
-                return new ResultAdmissionService.PracticeEnd(candidates, null, null);
+                return new AnswerAdmission.PracticeEnd(candidates, null, null);
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }

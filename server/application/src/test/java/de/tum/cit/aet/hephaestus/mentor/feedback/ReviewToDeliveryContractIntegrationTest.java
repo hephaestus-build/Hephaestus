@@ -116,6 +116,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -149,7 +150,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -5205,21 +5205,21 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewAnswers answersWith(AttemptCopyReceipts copyReads) {
-        var saving = new ResultAdmissionService(
+        var saving = new AnswerAdmission(
                 jobs,
-                context.getBean(AdmittedResultQuery.class),
                 assignments,
                 copyReads,
                 mapper,
                 context.getBean(PlatformTransactionManager.class),
                 context.getBean(ReviewWriteGuard.class),
                 context.getBean(ReviewCompletion.class),
-                agentRuns);
+                admission);
         return new ReviewAnswers(
                 List.copyOf(context.getBeansOfType(CitationVerifier.class).values()),
                 context.getBean(ClasspathSourceCatalogRegistry.class),
                 mapper,
                 saving,
+                admission,
                 assignments,
                 context.getBean(EvidenceFileReads.class),
                 context.getBean(Validator.class),

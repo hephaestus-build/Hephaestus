@@ -430,14 +430,6 @@ class LlmProxyService {
         return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
     }
 
-    private static ResponseEntity<String> fenceCheckFailed(ProxyRouting routing, Throwable failure) {
-        log.warn(
-                "The check before a model request failed for principal {}: reason={}",
-                routing.principalDescription(),
-                failure.getClass().getSimpleName());
-        return ResponseEntity.status(502).body("The server could not check whether this call may go.");
-    }
-
     private @Nullable ResponseEntity<?> forward(
             ProxyRouting routing,
             LlmApiProtocol protocol,
@@ -468,7 +460,7 @@ class LlmProxyService {
             } catch (ProxyRoutingService.ModelRequestRefused refused) {
                 return sendRefusal(routing, refused);
             } catch (RuntimeException failure) {
-                return fenceCheckFailed(routing, failure);
+                return refusals.fenceCheckFailed(routing, failure);
             }
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
@@ -761,7 +753,7 @@ class LlmProxyService {
                     // No byte left, so the provider's health takes no failure from it and the row keeps no cost bound.
                     permit.released();
                     row.notSent();
-                    return fenceCheckFailed(routing, failed.failure);
+                    return refusals.fenceCheckFailed(routing, failed.failure);
                 }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.

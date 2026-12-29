@@ -83,7 +83,7 @@ public class ReviewCompletion {
             ReviewJob job,
             ReviewAssignmentSnapshot assignment,
             String digest,
-            ResultAdmissionService.PracticeEnd end,
+            AnswerAdmission.PracticeEnd end,
             UUID copy,
             AnswerInputs inputs) {
         String nonResult = null;
@@ -150,7 +150,7 @@ public class ReviewCompletion {
                 : AnswerFiles.CONTEXT_AND_QUOTES;
     }
 
-    AnswerInputs answerInputs(ReviewJob job, ResultAdmissionService.PracticeEnd end, AnswerFiles files) {
+    AnswerInputs answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd end, AnswerFiles files) {
         if (end.failure() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
         var captured = output.quoteProbe(job);
         if (files == AnswerFiles.NONE) return new AnswerInputs(captured, null, false);
