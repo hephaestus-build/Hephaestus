@@ -21,19 +21,12 @@ import { toast } from "@/lib/toast";
 
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
-import { usePasskeysApply } from "./use-passkeys-apply";
 
 const SESSION_REVOKE_KEY = ["revokeSession"];
 
 export function SecuritySettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();
-	const passkeys = usePasskeySettings({ signInReturnTo: returnTo });
-	const passkeysApply = usePasskeysApply();
-	// They stay for the visit in which the last one was removed, with what the removal answered.
-	const [showsPasskeys, setShowsPasskeys] = useState(passkeysApply);
-	if (passkeysApply && !showsPasskeys) {
-		setShowsPasskeys(true);
-	}
+	const passkeys = usePasskeySettings({ signInReturnTo: returnTo, showsCodes: "settings" });
 	const sessionsQuery = useQuery(listSessionsOptions({}));
 	// Read the list again after every answer: a session can end even when its sign-out fails.
 	const rereadSessionsAfterSignOut = async () =>
@@ -99,7 +92,7 @@ export function SecuritySettings({ returnTo }: SettingsPaneProps) {
 
 	return (
 		<>
-			{showsPasskeys && <PasskeySettings {...passkeys} />}
+			<PasskeySettings {...passkeys} />
 			<SessionsSection state={sessionsState} />
 			<RecentSignInConfirmAccess
 				challenge={signOutChallenge}

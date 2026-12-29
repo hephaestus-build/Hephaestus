@@ -111,7 +111,11 @@ export function SettingsGroup({
 				<div
 					role={list === false ? undefined : "list"}
 					aria-label={typeof list === "string" ? list : undefined}
-					className={cn("divide-y *:py-3", titleHidden ? "*:first:pt-0" : "mt-2 border-t")}
+					className={cn(
+						"divide-y *:py-3",
+						titleHidden ? "*:first:pt-0" : "mt-2 border-t",
+						titleHidden && rendersContent(description) && "mt-4",
+					)}
 				>
 					{children}
 				</div>

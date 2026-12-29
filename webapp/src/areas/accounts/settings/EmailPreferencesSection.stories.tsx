@@ -20,6 +20,8 @@ const ready = {
 	onChange: fn(),
 } as const;
 
+const OBLIGATORY_EMAILS = /are not optional\.$/u;
+
 const meta = preview.meta({
 	component: EmailPreferencesSection,
 	args: { state: ready, isAppAdmin: false },
@@ -50,6 +52,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText(OBLIGATORY_EMAILS)).toBeVisible();
 		const alerts = canvas.getByRole("switch", { name: "Connection alerts" });
 		await expect(alerts).toBeChecked();
 		await userEvent.click(alerts);
@@ -124,6 +127,7 @@ export const NoVerifiedAddress = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
 		const product = canvas.getByRole("switch", { name: "Connection alerts" });
 		await userEvent.click(product);
 		await expect(product).not.toBeChecked();
@@ -159,7 +163,12 @@ export const Saving = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
+	},
+});
 
 export const LoadError = meta.story({
 	args: {
@@ -169,6 +178,9 @@ export const LoadError = meta.story({
 			error: new Error("Email preferences unavailable"),
 			onRetry: fn(),
 		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
 	},
 });
 

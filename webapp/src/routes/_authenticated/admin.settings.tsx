@@ -122,7 +122,7 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 
 function WorkspaceSettingsPage() {
 	const { getUserId } = useAuth();
-	const passkeys = usePasskeySettings();
+	const passkeys = usePasskeySettings({ showsCodes: "instance-settings" });
 	const queryClient = useQueryClient();
 	const silentModeOptions = adminGetSilentModeOptions();
 	const silentModeQuery = useQuery(silentModeOptions);
