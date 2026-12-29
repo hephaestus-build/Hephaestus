@@ -146,6 +146,8 @@ public class GitLabScopeSync {
         return session.isPresent();
     }
 
+    @SuppressWarnings(
+            "InterruptedInCatchBlock") // Clear the flag so the job service can release the job in the database.
     private void read(
             SyncSession started,
             SyncExecutionHandle handle,
@@ -191,10 +193,6 @@ public class GitLabScopeSync {
             var cancellation = new GitLabSyncReports.Cancellation(handle);
             List<Repository> availableRepos =
                     repositorySync.syncRepositories(session, cancellation, resourceErrors, reads, type, waiting);
-            if (Thread.interrupted()) {
-                handle.reportCancelled();
-                return;
-            }
             if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                 log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
                 GitLabSyncReports.warn(
@@ -212,10 +210,7 @@ public class GitLabScopeSync {
                 repositorySync.syncPostRepo(session, handle, resourceErrors, availableRepos, reads);
             }
 
-            if (Thread.interrupted()) {
-                handle.reportCancelled();
-                return;
-            }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             resourceErrors.forEach((targetId, error) -> {
                 if (error != null || !handle.isCancellationRequested()) {
                     syncTargetProvider.updateSyncError(targetId, SyncPass.RECENT, error);
@@ -260,6 +255,9 @@ public class GitLabScopeSync {
             }
 
             log.info("Completed GitLab workspace sync: scopeId={}", scopeId);
+        } catch (InterruptedException stopped) {
+            Thread.interrupted();
+            handle.reportCancelled();
         } finally {
             syncContextProvider.clearContext();
         }

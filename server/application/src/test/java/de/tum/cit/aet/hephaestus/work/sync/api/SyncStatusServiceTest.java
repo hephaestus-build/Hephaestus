@@ -706,14 +706,14 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseManualReconciliationWhenNewProjectsAreSyncing() {
+    void shouldRefuseManualReconciliationWhenNewSourcesAreSyncing() {
         SyncJob active = pendingJob();
         active.setTrigger(SyncJobTrigger.SYSTEM);
         when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(active));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("new projects");
+                .hasMessage("Try again when the sync for new sources finishes.");
         verify(taskExecutor, never()).execute(any());
     }
 
