@@ -6,10 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -94,10 +94,11 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(shared.version()).isEqualTo(1);
         assertThat(shared.name()).isEqualTo("Hand-off");
         assertThat(shared.digest()).hasSize(64);
-        assertThat(shared.runsTogether()).isTrue();
-        assertThat(shared.steps())
-                .containsExactly(new PinnedWorkflow.Step("read-linked-issue", "Reading the linked issue", "READ"));
-        assertThat(shared.modelPurposes()).isEqualTo(Map.of("names-issue", List.of("check"), "verify", List.of()));
+        var meta = Objects.requireNonNull(shared.content().meta());
+        assertThat(meta.phases())
+                .extracting(WorkflowMetaDTO.PhaseDTO::title)
+                .containsExactly("Reading the linked issue");
+        assertThat(meta.models()).containsExactly("strong");
         assertThat(workflows.files(workspace, workflow)).isEqualTo(files("Read both."));
 
         var edited = versions.append(first, DefinitionTestFixtures.withCriteria(DEFINITION, "Name the issue."), null);
@@ -123,8 +124,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(currentPins(contract, workspace, Set.of(none, old, now, same, otherKey, again)))
                 .as("the package that was in use last with this check")
                 .containsExactlyInAnyOrder(now, same, again);
-        assertThat(reviewDigests.withSameDigest(workspace, now)).containsExactlyInAnyOrder(now, same, again);
-        assertThat(reviewDigests.withSameDigest(workspace, none)).containsExactly(none);
         assertThat(reviewDigests.sameQuestion(workspace, all))
                 .isEqualTo(Map.of(
                         none, Set.of(none),
@@ -156,7 +155,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspace = workspace("largest");
         var practice = practice(workspace, "names-issue");
         var files = new HashMap<>(files("Read once."));
-        files.put("workflow.ts", "\"".repeat(760 * 1024));
+        files.put("workflow.ts", files.get("workflow.ts") + "//" + "\"".repeat(760 * 1024));
         long workflow = packages.save(workspace, "hand-off", files, null);
         long version = id(named(practice, workflow, "names-issue"));
 
@@ -274,16 +273,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspace = workspace("fit");
         var practice = practice(workspace, "names-issue");
         long workflow = packages.save(workspace, "hand-off", files("Read once."), null);
-        assertThatThrownBy(() -> named(practice, workflow, "missing")).hasMessageContaining("package names");
-        assertThatThrownBy(() -> named(
-                        practice,
-                        packages.save(
-                                workspace,
-                                "issues",
-                                DefinitionTestFixtures.workflowFiles("Read once.", "scm.issue"),
-                                null),
-                        "names-issue"))
-                .hasMessageContaining("another item kind");
         assertThatThrownBy(() -> versions.appendWithWorkflow(
                         practice,
                         DefinitionTestFixtures.withScript(DEFINITION, "export default () => null;"),
@@ -397,6 +386,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static Map<String, String> files(String prompt) {
-        return DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request");
+        return DefinitionTestFixtures.workflowFiles(prompt);
     }
 }

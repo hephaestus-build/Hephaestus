@@ -129,7 +129,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         erase(person(job));
 
         assertThat(resultIsKept()).isTrue();
-        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
+        assertThat(count(
+                        "SELECT count(*) FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                        result.getId()))
                 .as("the review item that holds the result's copy record")
                 .isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback))
@@ -185,7 +187,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         eraseInOrder(frozen, person);
 
         assertThat(resultIsKept()).isFalse();
-        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
+        assertThat(count(
+                        "SELECT count(*) FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                        result.getId()))
                 .isZero();
         assertThat(feedbackIsKept(feedback)).isFalse();
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
@@ -433,7 +437,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("a key in the answer", "arguments"),
                 outside("the outcome", "not_met"),
                 outside("a source kind", "pull-request"),
-                outside("the source of the coverage", "host"),
                 outside("the type of the basis", "introduced"),
                 outside("the destination of the feedback", "practice_page"),
                 outside("the audience of the feedback", "open"),
@@ -472,8 +475,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 new Words("result", "evidence", "{citations,0,quote}", "\"Reviewed by\\nmerger-login\""),
                 new Words("result", "evidence", "{citations,0,anchor}", "{\"elementId\":\"merger-login\"}"),
                 new Words("result", "example", "{note}", "\"_merger-login_\""),
-                new Words(
-                        "result", "coverage", "{receipts}", "[{\"status\":\"SEARCHED\",\"pattern\":\"merger-login\"}]"),
+                new Words("result", "facts", "{read}", "[{\"source\":\"thread\",\"missed\":[\"merger-login\"]}]"),
                 new Words("problem", "key", null, "ask-merger-login"),
                 new Words("problem", "summary", null, "Ask merger-login."),
                 new Words("problem", "explanation", null, "Ask\nErika\r\nMuster."),
@@ -586,7 +588,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc.update(
                         "UPDATE result SET item_kind='scm.file', item_path='docs/guide.md' WHERE id=?", row.getId());
                 jdbc.update(
-                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE result_id=?",
+                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                         row.getId());
             }
             jdbc.update("UPDATE result SET summary='Read the guide before merging.' WHERE id=?", other.getId());
@@ -610,6 +612,31 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
                 .isZero();
+    }
+
+    @Test
+    void shouldNameOnlyTheWriterThatIsThePersonInTheirExport() {
+        long own = Objects.requireNonNull(result.getDeveloperId());
+        asOwnerOfHistory(() -> {
+            jdbc.update(
+                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,by}','\"987654321\"') WHERE id=?",
+                    result.getId());
+            jdbc.update(
+                    "UPDATE problem SET citations=jsonb_set(citations,'{0,by}',to_jsonb(?::text)) WHERE result_id=?",
+                    Long.toString(own),
+                    result.getId());
+        });
+
+        var exported = export(account());
+
+        assertThat(exported.get("result")).singleElement().satisfies(row -> {
+            assertThat(row.at("/evidence/citations/0/quote").isString()).isTrue();
+            assertThat(row.at("/evidence/citations/0/by").isMissingNode()).isTrue();
+        });
+        assertThat(exported.get("problem"))
+                .singleElement()
+                .satisfies(
+                        row -> assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
     }
 
     @Test
@@ -1305,7 +1332,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     private void detail(Result of, @Nullable UUID producedBy, String detail) {
         asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE review_item SET job_id=?, detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=?, detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 producedBy,
                 detail,
                 of.getWorkspaceId(),

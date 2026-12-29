@@ -29,14 +29,8 @@ enum SearchedText {
             "end_reason",
             "evidence.search.consulted",
             "evidence.inapplicability.consulted",
-            "coverage.source",
-            "coverage.omitted[].reason",
-            "coverage.receipts[].sourceKind",
-            "coverage.receipts[].version",
-            "coverage.receipts[].status",
-            "coverage.receipts[].contentDigest",
-            "coverage.scope.chosenBy",
-            "coverage.scope.version"),
+            "facts.read[].source",
+            "facts.model"),
     /** {@code identity} repeats the key, which is searched, or holds a hash. */
     PROBLEM(List.of("citations[]"), "severity", "identity", "basis.type"),
     /**

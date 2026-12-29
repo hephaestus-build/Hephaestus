@@ -27,6 +27,7 @@ MENTOR card_command
 MENTOR feedback_decision
 MENTOR review_feedback
 MENTOR review_item
+REVIEWS review_person
 MENTOR problem_lineage
 MENTOR result
 MENTOR problem

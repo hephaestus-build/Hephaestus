@@ -474,6 +474,16 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** Jobs of reviews about the person, even when no evidence copy contains their words. */
+    public Set<UUID> jobsNaming(PersonScope person) {
+        if (person.accountId() == null) return Set.of();
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT DISTINCT j.id FROM review_job j
+                JOIN review_person p ON (p.workspace_id,p.review_id)=(j.workspace_id,j.review_id)
+                WHERE p.account_id=?
+                """, UUID.class, person.accountId()));
+    }
+
     /**
      * The results of other developers that go with the person because they are about a change that the person wrote and
      * nothing tells who made the change that they read. A receipt or a copy record names nobody for them.

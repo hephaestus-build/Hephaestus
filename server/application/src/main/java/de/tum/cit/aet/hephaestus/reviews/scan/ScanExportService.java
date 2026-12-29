@@ -4,12 +4,11 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionContent;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanEvidencePolicy;
@@ -54,7 +53,6 @@ public class ScanExportService {
     private final ProblemComparison comparison;
     private final ReviewablePractices practices;
     private final ResultProofMapper proof;
-    private final ReviewItemRepository members;
     private final ReviewPracticeRepository assignments;
     private final ResultRepository results;
     private final ScanReportExporter exporter;
@@ -123,22 +121,14 @@ public class ScanExportService {
                     .filter(v -> !exportVersions.containsKey(v))
                     .collect(Collectors.toSet());
             if (!missingVersions.isEmpty()) exportVersions.putAll(practices.contents(workspaceId, missingVersions));
-            var memberRows = members.findByWorkspaceIdAndReviewIdAndItemIdIn(
+            var currentRows = results.findByWorkspaceIdAndReviewIdAndItemIdIn(
                     workspaceId,
                     id,
                     page.stream().map(p -> p.key().itemId()).distinct().toList());
-            var currentRows = results.findByWorkspaceIdAndIdIn(
-                    workspaceId,
-                    memberRows.stream()
-                            .map(ReviewItem::getResultId)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .toList());
             var currentAllowed = eligibility.permitted(review, currentRows);
             var currentUnmarked = eligibility.unmarked(review, currentRows);
-            var currentByKey = memberRows.stream()
-                    .filter(m -> m.getResultId() != null)
-                    .collect(Collectors.toMap(m -> new Key(m.getPracticeId(), m.getItemId()), ReviewItem::getResultId));
+            var currentByKey = currentRows.stream()
+                    .collect(Collectors.toMap(m -> new Key(m.getPracticeId(), m.getItemId()), Result::getId));
             for (var row : page) {
                 if (!unmarked.contains(row.result().getId())) continue;
                 if (row.dto().baselineState() == ProblemBaselineState.ABSENT) {
@@ -217,7 +207,6 @@ public class ScanExportService {
                 .toList();
         var exportCounts = new TreeMap<String, Long>();
         exportCounts.put("reviewed", (long) counts.reviewed());
-        exportCounts.put("reused", (long) counts.reused());
         exportCounts.put("withheld", (long) counts.withheld());
         exportCounts.put("notReviewed", (long) counts.notReviewed());
         var exclusions = reports.exclusions(review);

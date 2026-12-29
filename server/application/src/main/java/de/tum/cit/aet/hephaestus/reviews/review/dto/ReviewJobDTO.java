@@ -16,6 +16,5 @@ public record ReviewJobDTO(
         Instant availableAt,
         @Nullable Instant startedAt,
         @Nullable Instant completedAt,
-        @Nullable Integer exitCode,
         @Nullable String errorMessage,
         String traceId) {}

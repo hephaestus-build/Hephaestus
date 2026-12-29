@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReuseCandidateQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -201,9 +199,7 @@ public class ProblemComparison {
                 && !previous.itemVersion().equals(current.itemVersion())
                 && previous.itemId() == current.itemId()
                 && previous.practiceId() == current.practiceId()
-                && (current.outcome() == ResultOutcome.MET || current.outcome() == ResultOutcome.NOT_MET)
-                && current.coverage() instanceof HostCoverage host
-                && ReuseCandidateQuery.trusted(host);
+                && (current.outcome() == ResultOutcome.MET || current.outcome() == ResultOutcome.NOT_MET);
     }
 
     public record Standard(String selectorDigest, long meaningKey, String modelDigest, int epoch) {}

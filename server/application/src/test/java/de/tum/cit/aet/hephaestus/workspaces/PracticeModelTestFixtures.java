@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -269,7 +269,7 @@ public class PracticeModelTestFixtures {
                 .developerId(developerId)
                 .outcome(problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET)
                 .summary(summary)
-                .coverage(mapper.valueToTree(new HostCoverage(true, null, 0, 0, 0, List.of())))
+                .facts(mapper.valueToTree(WorkflowFacts.empty()))
                 .evidence(mapper.valueToTree(new ResultEvidence(List.of(), null, null, List.of())))
                 .recordedAt(Instant.now())
                 .build();
@@ -297,7 +297,7 @@ public class PracticeModelTestFixtures {
                             "explanation",
                             problemText)));
         }
-        frozen.judge(result.getId());
+        frozen.judge();
         frozen.setAttemptedAt(Instant.now());
         assignment.finish();
         ReviewJobFixtures.withStatus(work.job(), ReviewJobStatus.COMPLETED);

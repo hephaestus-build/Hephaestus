@@ -1,257 +1,48 @@
 ---
-title: Workflow runner
-description: How the review runner hosts the program of a workflow package, what a program can reach, which candidates it accepts, and how to test it.
+title: Review call journal
+description: How the review host records calls, reuses answers, and protects their contents.
+page_type: reference
 ---
 
-The program of a [workflow package](./practice-catalog.mdx#workflow-packages) gives one candidate for each assigned practice and item.
-A practice without a package uses the built-in review, which starts no program.
-The strict contract is version 3. `SandboxLayout.RUNTIME_CONTRACT_VERSION` has the version of the runtime image contract.
-The host and server validate the same result shape.
+The journal records each call of a workflow or agent.
+The [workflow guide](./write-a-workflow.mdx) gives the TypeScript API.
+The [workspace ABI](./agent/agent-workspace-abi.mdx) gives the files and sandbox boundaries.
 
-## The public API
+## Call records
 
-The [workflow imports](/admin/practice-scripts#the-script-api) list every public name.
-The `exports` map in `docker/agents/practice-scripts/package.json` is the one home of the entry points.
+A workflow call records its practices, people and arguments.
+An agent call records its prompt, data and parts of the work.
+The parent call links the agent to its workflow.
+A phase is a title from the workflow's `meta`.
 
-A map alone does not enforce the boundary, because a relative path still reaches any file.
-Thus, `lib/core/script-imports.ts` resolves each import of a package through the map or to its own `lib/<name>.ts`. It refuses anything else.
-This boundary is a contract. It is not a security boundary.
+The asked, started and ended times show when the call entered the queue, began and ended.
+A tool call records its time, tool and target, with a marker if it failed.
+A refused answer records the value, time and reason.
+A failed call can give the file, line and column of the error.
 
-A program can still load a private module, for example through `process.getBuiltinModule`.
-The sandbox container and the host's IPC checks are the boundary.
-The host accepts only the reads that it receipts.
+Each quote from an agent leads to its call through the `call` field.
+The reader can inspect the prompt and answer where the quote appeared.
+A quote from workflow code can have no agent call.
 
-A new public name needs at least 3 packages that use it. Until then, the helper stays in its package.
-If a second format can hold the same structure, the helper must also pass a test on that format.
-Promoting a helper is additive. Demoting a helper is a breaking change.
+## Call identity and replay
 
-### What can change, and when
+A call key uses the parent key, the request and the count of earlier equal requests from that parent.
+For an agent, the request includes the prompt, tools, schema, model and effort.
+The count keeps equal requests in parallel distinct.
 
-The API's major version is the product's major version. A package names no API version.
-The contract version and the runtime image contract are facts between the host and the server. Authors do not see them.
+When a review resumes, the host runs open workflows from the beginning.
+On the same captured copy, a call with a stored answer returns that answer.
+Replay does not ask the model again or check those quotes again.
+A live call returns the value that the server stored.
+A new trial starts its own journal.
 
-| Change | When |
-| --- | --- |
-| New export, optional option, returned field, record field, `UnratedReason`, outcome or higher limit | Any minor release |
-| Which lines a site rule, `isTestPath`, `languageOf` or the mask match, and the text of a helper's direction | Any minor release |
-| Removed or renamed name, new required option, lower limit, changed meaning of null | A major release, with new versions of the shipped packages and a recorded refusal for the rest |
+## Access and retention
 
-There is no deprecation period and no second path.
+The server checks access to the review and the call on every read.
+A shared journal can contain the words of several people, so access must protect all of them.
+The [review pipeline](./practice-review-pipeline.mdx#what-staff-read-of-a-private-reason) gives the privacy rules.
 
-### Errors and unknown values
-
-A program can throw `UnratedError` with the reason `no-access`, `too-large` or `unavailable`.
-The host treats any other reason or error that the program makes up as a fault of the program.
-[The program of a workflow package](#the-program-of-a-workflow-package) says which practices then have no result.
-
-A program must not branch on every reason or outcome, because the sets can grow.
-A code-decided result uses a known outcome. The host refuses any other.
-
-Records ignore unknown fields. A string with a closed list of values is open in the type.
-A program reads a value that it does not know as unknown, never as false.
-
-## The program of a workflow package
-
-See [Write a practice workflow](./write-a-workflow.mdx) for code decisions, child workflows and replay.
-A [workflow package](./practice-catalog.mdx#workflow-packages) has its program in `workflow.ts`.
-`lib/core/workflow-host.ts` runs it in a process of its own, which stays alive during its reviews.
-
-```ts
-import { defineWorkflow } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-
-export default defineWorkflow(async (ctx) => {
-  const linked = await ctx.read("read-linked-issue", (from) =>
-    scm(from, "scm.pull_request").linkedIssues(),
-  );
-  await ctx.each(ctx.assignments, async (assignment) => {
-    await ctx.review("check-practice", assignment, {
-      context: [{ label: "Linked issues", value: linked?.items.map((i) => i.title) ?? null }],
-    });
-  });
-});
-```
-
-An assignment has a key and the key of the practice in the package.
-The program gets the scope, origin and event of the review. The scope includes the version of the work.
-An assignment has no person or workspace ID.
-The captured record of the work can still name a person.
-
-- **Steps.** A program runs one step at a time. It can read the work only inside `ctx.read`. The name and kind of a step must agree with `workflow.json`.
-- **Failures.** A failed step inside `ctx.each` ends the work on that practice. The next round starts.
-  Outside `ctx.each`, a failed step ends the program even if the program catches the error.
-  A failed step affects the practice it names or the practice of its round.
-  This includes a step that the program names twice in one round.
-  Outside `ctx.each`, the practices that the program did not finish stay open.
-  A shared step such as a `ctx.read` outside `ctx.each` names no practice. Its failure applies to all practices that the program did not finish.
-  A step that `workflow.json` does not list, a step limit or a lost gateway stops the [whole run](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
-  A program can catch an optional file read inside a step. The failure stays in the record.
-- **Results.** The result of a practice is what its last `ctx.decide` returned, or else its last `ctx.review`. A later failed step for the practice leaves it without a result.
-- **Reasons.** The program and the kits can report `no-access`, `too-large` and `unavailable`.
-  Inside `ctx.each`, the reason applies to the practice of the round. The first failure of a practice counts.
-  The host accepts such a reason for the whole program until a practice reports that same reason.
-  If the program then throws that error again, the other practices stay open.
-  `no-access` says that the practice needs an issue of another repository that Hephaestus did not read.
-  It counts only if the practice reads `scm.linked-work-items` and the capture names such an issue.
-  If not, the practice ends with `WORKFLOW_FAILED`.
-- **End.** After a failure or the deadline, only the practices whose round of `ctx.each` had ended normally keep their result. After a cancel, none does.
-- **Imports.** A package can import the script API and its own `lib/<name>.ts`.
-
-## Context and trust
-
-The context of a program holds the assignments and the scope, origin and event of the review.
-It holds no earlier result of a practice.
-
-The core treats the domain item record as unknown until a domain kit validates it.
-SCM helpers do not belong in the core context.
-Bigint identifiers are positive decimal strings, not JavaScript numbers.
-UUIDs remain UUID strings.
-
-A review can use prepared leads, facts, directions, context and limitations.
-The host attaches item, practice, review, job and attempt identity.
-A program cannot choose a different developer or workspace.
-
-A domain kit validates its own record before it supplies domain tools.
-SCM supports changes and repository files. Chat and docs support their own ITEM records.
-
-The board kit reads a board from a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
-Its citations name the lines of an element in the snapshot's text.
-A kit holds no meaning of one course or template. The practice holds that meaning.
-[Interpret the work](/admin/practice-scripts#keep-the-meaning-of-a-course-in-the-practice) gives the rules for authors.
-
-A scan's scope is one file at the pinned repository version.
-Its product review concerns the repository. About is null.
-
-## Candidate proof
-
-The [product vocabulary](./practice-feedback-language.mdx#observation-outcomes) owns outcome requirements.
-A candidate has outcome, summary, explanation, coverage, citations and evidence.
-Only Not met carries nonempty problems.
-It can also carry nonempty open questions.
-Could not determine requires open questions without problems.
-
-Severity belongs to problems, never to the candidate.
-The server derives the result's worst severity.
-Every new problem has verified citations and a permitted claim basis.
-An example can appear only on Met or Not met.
-Admission leaves out an example on the lines of a problem and keeps the problem.
-
-The [pipeline](./practice-review-pipeline.mdx#admit-results) owns how the host measures coverage.
-
-Host coverage checks the practice's required sources and the sources that its result cites.
-A source supplied in full by the opening brief needs no duplicate read.
-Other required or cited sources need continuous reads from line 1 through EOF.
-A partial window remains incomplete until further reads cover the whole source.
-Its omissions name only unresolved gaps in these sources.
-
-Exploration does not expand the required sources.
-Listings, metadata, history queries and failed reads of optional paths do not prevent complete coverage.
-Session diagnostics retain all observed reads.
-Candidate failure counts describe only unresolved gaps in required or cited sources.
-A scan Met needs a COMPLETE receipt for its assigned file at the pinned commit.
-An unavailable required read withholds the result instead of producing an outcome.
-
-A candidate that code decided stops with the stop reason `unread-evidence` after any of these:
-
-- A failed read.
-- A read of a record that was not captured.
-- A kit's capture failure. The host counts it as a failed read of the program.
-
-## Citation verification
-
-Core verifies the quote against captured text and fills coordinates.
-An ambiguous quote is refused.
-A duty basis must cite the captured event.
-Its `criterionQuote` names the criteria text that it rests on, and Core does not compare it with the criteria.
-Domain citation verifiers own change-side, version and basis checks.
-
-In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.
-The runner accepts one `args`, `arguments`, or `input` wrapper before it validates the call.
-For outcomes other than `NOT_MET`, omitted, null, or empty `problems` means no problems.
-`evidence` is an object: `search` for a search warrant, `inapplicability` for `DOES_NOT_APPLY`, and `openQuestions` for `COULD_NOT_DETERMINE`.
-`NOT_MET` can also carry `search` and `openQuestions`.
-
-The tool description gives an example for each outcome.
-An invalid field gets a correction example.
-An example never supplies evidence or changes the stored result.
-
-The runner resolves source kind, manifest identity, and the captured repository revision.
-Repository-relative paths and absolute sandbox paths are accepted.
-For a diff, you can set `sourcePath` to `work/change/diff.patch` and `path` to the changed file.
-The runner resolves the diff side from the quote when you omit `side`.
-Historical repository quotes still need a full commit SHA.
-
-Git history output is not repository file content.
-Cite the captured commit record for commit facts.
-A citation refusal includes a corrected example from captured text or an exact read call when text is unavailable.
-An example proves citation syntax only. The evidence must still support the claim.
-
-A missing verifier cannot authorize version-dependent proof.
-
-Non-code source records cannot borrow diff-side semantics.
-A scan state problem must cite its own file or an authorized inventory witness.
-Context from another file cannot replace that witness.
-The [source contract](./item-source-contract.mdx) owns source citation capabilities.
-
-## Revise problems in a model session
-
-`submit_result` accepts a complete result in one call.
-For a result with several problems, the model can instead use `upsert_problem` to save each complete problem under a stable local key.
-Replacing a key validates the new body before changing the draft.
-`remove_problem` discards a draft, and `read_problem` retrieves its complete body after context compaction.
-
-The final `submit_result` selects ordered `problemKeys` or supplies inline `problems`, never both.
-Both paths use the same candidate and evidence checks.
-Drafts belong to one practice session and create no product records.
-Only the complete candidate reaches admission.
-Removing a draft does not repair or remove a recorded Problem.
-
-## Compare what packages send
-
-`docker/agents/practice-scripts/corpus.test.ts` runs every bundled package on the authored work in `corpus-cases.ts`.
-It records each package's review input in `corpus/snapshots/<slug>.snapshot`, or the reason that the package stopped.
-It uses no network and no model.
-
-A library change shows its effect on each package as a snapshot difference.
-No difference means that the packages send the same input for this work.
-A difference changes what a review reads, so the [catalog rules](./practice-catalog.mdx#changing-bundled-defaults) apply to it.
-
-To record a change on purpose, run this command and review the difference:
-
-```bash
-node --test --test-update-snapshots docker/agents/practice-scripts/corpus.test.ts
-```
-
-A snapshot proves what a package sends, not that a review judges better.
-
-## Review limits
-
-The workspace configures the review model and its budget.
-The public context exposes neither direct model calls nor budget controls.
-The child process has no job token or provider secret.
-A failed or unreported provider call keeps its reservation.
-
-Summary length is at most 160 UTF-16 code units. Candidate output is at most 131,072 UTF-8 bytes.
-A result has at most 50 problems. A problem has at most 20 citations.
-Open questions have a limit of 20.
-The runtime withholds excessive proof rather than truncating a claim.
-
-[Practice workflows](/admin/practice-scripts) lists the public names and the author limits.
-[AI models and spending](/user/ai-models) describes the workspace's models and budget.
-
-## Test a package locally
-
-Use a checkout with the repository's pinned Node and Vite+ versions.
-`run-bundled.ts` runs a bundled package on authored work, with a mocked model and captured evidence.
-Do not call live providers.
-
-1. Run the toolkit test file that covers the package while you develop it.
-2. Run the agent suite before you ship the package:
-
-   ```bash
-   vp run test:agents
-   ```
-
-Include both ITEM and SCAN cases when the practice supports scans.
-Test a refused read and an unavailable required model as operational failures.
-Never assert that a missing required source produces Could not determine.
+The database table is `review_step`.
+Its content can include personal data in prompts and answers.
+Erasure and retention can clear that content without leaving an answer to reuse.
+See the [personal data map](/admin/dsms/personal-data-map) and [data retention](/admin/data-retention).

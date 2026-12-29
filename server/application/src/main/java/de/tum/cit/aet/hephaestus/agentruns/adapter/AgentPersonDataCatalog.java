@@ -46,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class AgentPersonDataCatalog implements PersonDataCatalog {
     // A review id is unique. The composite foreign key binds each job to its review's workspace.
+    // Reviews includes jobs that name the person and jobs that hold copies in the frozen scope.
     private static final String SELECTED_JOBS = """
         SELECT j.id,j.workspace_id,j.review_id FROM review_job j JOIN unnest(:reviews) r(id) ON r.id=j.review_id
         UNION ALL SELECT id,workspace_id,review_id FROM review_job WHERE id=ANY(:derivedJobs)

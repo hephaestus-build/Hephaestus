@@ -54,36 +54,11 @@ const gate = parseGateConfig(readJson("scripts/feedback-eval/gate.json"));
 const catalog = catalogPractices(shippedPractices);
 const compositionsFile = readJson("scripts/feedback-eval/compositions.json");
 
-/**
- * G6: the bundled workflow packages are deterministic, so each runs over the authored corpus and must
- * give its recorded snapshot. An intended change records new snapshots in the same pull request.
- */
-function practiceScripts(): string[] {
-	const corpus = "docker/agents/practice-scripts/corpus.test.ts";
-	const run = spawnSync("node", ["--test", "--test-reporter=tap", corpus], {
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	});
-	if (run.status === 0) {
-		return [];
-	}
-	const differing = [...run.stdout.matchAll(/^not ok \d+ - (?<name>.+)$/gmu)].map(
-		(match) => match.groups?.name,
-	);
-	return differing.length === 0
-		? [`${corpus} failed with exit status ${String(run.status)}; run it to see why`]
-		: differing.map(
-				(slug) =>
-					`${slug ?? "a package"} gives other leads than its snapshot; if intended, run node --test --test-update-snapshots ${corpus}`,
-			);
-}
-
 const checks = deterministic({
 	gate,
 	compositions: compositionsFile,
 	claims: readJson("scripts/feedback-eval/cases.json"),
 	catalog,
-	scripts: practiceScripts(),
 });
 const deterministicPassed = checks.every((check) => check.problems.length === 0);
 
@@ -173,7 +148,10 @@ function compose(caseIds: string[]): { run: RunFile; model: Model } | Panel {
 	if (recordedCalls().some((each) => each > gate.panel.callsPerCase)) {
 		return { status: "ceiling-reached", reason: ceilingReached(gate, recordedCalls()) ?? "" };
 	}
-	const head = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+	const head = spawnSync("git", ["rev-parse", "HEAD"], {
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+	}).stdout.trim();
 	const measured = measuredAt(
 		existsSync(checked)
 			? parseRun(readJson(checked), checked)

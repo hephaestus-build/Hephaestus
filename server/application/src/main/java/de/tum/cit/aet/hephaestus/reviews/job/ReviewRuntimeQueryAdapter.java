@@ -85,7 +85,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 run.availableAt(),
                 job.startedAt(),
                 job.completedAt(),
-                job.exitCode(),
                 job.errorMessage(),
                 job.traceId());
     }

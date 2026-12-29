@@ -54,12 +54,10 @@ public interface DataOwner {
      */
     record Policy(boolean stable, boolean reapplies, boolean locksWorkspaces, boolean removesOutside) {
         /**
-         * What the store's step still erases, or null when it is done. A live store erases its whole selection on every
-         * pass. A receipt covers every row of the selection: also unerased rows, when a server of the previous release
-         * ran the step over the whole selection. Without a receipt, a step erases its unerased rows if a Resume left
-         * some, and otherwise its whole selection. A step that re-applies its redaction runs over its whole selection
-         * again, also with a receipt, and redacts the rows that still name the person (#6208). The export reads what a
-         * step will redact by the same rule (#5668).
+         * What the store's step still erases, or null when it is done. A live step and a step that repeats its
+         * redaction use the whole selection, even with a receipt (#6208). For other steps a receipt covers the whole
+         * selection. Without one, the step erases the rows marked as unerased, or the whole selection if none are
+         * marked. The export reads what a step will redact by the same rule (#5668).
          */
         public @Nullable PersonDataSelection stillErases(PersonDataSelection selection, boolean receipt) {
             if (!stable || reapplies) return selection;

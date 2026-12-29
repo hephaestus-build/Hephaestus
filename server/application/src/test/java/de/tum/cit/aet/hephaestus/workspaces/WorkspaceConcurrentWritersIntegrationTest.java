@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -126,11 +127,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         long workspaceId = Objects.requireNonNull(workspaceRepository
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug))
                 .getId());
-        var files = Map.of("workflow.ts", "export {};\n", "workflow.json", """
-                {"format":"hephaestus.workflow/1","name":"Hand-off","runsTogether":false,
-                 "steps":[{"name":"read","kind":"READ","label":"Reading the description"}],
-                 "practices":{"names-issue":{"itemKind":"scm.pull_request","modelPurposes":[]}}}
-                """);
+        var files = DefinitionTestFixtures.workflowFiles("Read the issue.");
 
         // The purge keeps the row of a team workspace, so no foreign key refuses a package that is saved beside it.
         Future<Throwable> purge = whileFirstWriterHoldsItsTransaction(

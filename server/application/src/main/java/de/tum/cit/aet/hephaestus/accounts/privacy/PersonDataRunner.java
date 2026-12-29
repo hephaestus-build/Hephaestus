@@ -96,7 +96,7 @@ final class PersonDataRunner {
             if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
             for (int round = 1; ; round++) {
                 // Each round gives the copy fence back, so another person's erasure or a capture can go in between.
-                var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures, round);
+                var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures);
                 if (left.isEmpty()) return waitsAgain.get();
                 if (round == MAX_ROUNDS) throw new PersonDataLeft(left);
             }
@@ -190,8 +190,7 @@ final class PersonDataRunner {
             TransactionTemplate tx,
             AtomicReference<@Nullable String> activeStore,
             AtomicBoolean waitsAgain,
-            Counter failures,
-            int round) {
+            Counter failures) {
         var admission = hold.erase();
         try (admission) {
             // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
@@ -204,9 +203,9 @@ final class PersonDataRunner {
                 // A store that this release does not register can be erased only by a release that does.
                 if (!stores.containsAll(selected))
                     throw new IllegalStateException("Erasure contributor inventory changed");
-                // Each later round selects again. So does a request that an earlier release froze without a store.
-                // Keep the first selection time until then so the frozen rows still tell which copies were confirmed.
-                if (round > 1 || r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
+                // All receipts can be present at the start of another pass if the last round left rows or the
+                // server stopped after its last step. Select again before a store checks its selection in preparation.
+                if (r.getSelectedAgainAt() == null || !selected.containsAll(stores) || hasAllReceipts(r, stores)) {
                     // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
                     if (recovery == null && r.getSelectedAgainAt() == null && PersonDataOpenWrites.waits(r, jdbc)) {
                         waitsAgain.set(true);
@@ -391,9 +390,8 @@ final class PersonDataRunner {
             return Objects.requireNonNull(tx.execute(status -> {
                 PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
                 if (r.getState() != PersonDataRequest.State.ERASING) return Map.of();
-                if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
-                        .keySet()
-                        .equals(inventory)) throw new IllegalStateException("Erasure store receipts are incomplete");
+                if (!hasAllReceipts(r, inventory))
+                    throw new IllegalStateException("Erasure store receipts are incomplete");
                 var person = PersonDataSelectionRebuild.widened(scopes, scope(r));
                 var left = new TreeMap<String, Integer>();
                 for (var store : registry.stores()) {
@@ -409,6 +407,12 @@ final class PersonDataRunner {
                 return left;
             }));
         }
+    }
+
+    private boolean hasAllReceipts(PersonDataRequest request, Set<String> inventory) {
+        return PersonDataStoreReceipt.read(mapper, request.getCompletedJson())
+                .keySet()
+                .equals(inventory);
     }
 
     private void prepare(

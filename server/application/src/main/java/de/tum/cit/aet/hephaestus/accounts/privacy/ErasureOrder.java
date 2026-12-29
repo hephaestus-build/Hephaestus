@@ -74,6 +74,8 @@ final class ErasureOrder {
             // After feedback, whose writers lock it before this record.
             new Step(MENTOR, "review_feedback"),
             new Step(MENTOR, "review_item"),
+            // Keep the people of a review until the trial report and review items that identify them are erased.
+            new Step(REVIEWS, "review_person"),
             new Step(MENTOR, "problem_lineage"),
             // After review_item, whose rows tell whose words a result copied. A step cannot take the problems first:
             // a result that is not met must have one.
