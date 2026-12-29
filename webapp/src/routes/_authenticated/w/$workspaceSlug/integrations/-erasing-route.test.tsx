@@ -74,23 +74,22 @@ describe("an ended connection whose data is not erased yet", () => {
 	});
 
 	it.each([
-		["the overview", PAGES, "OUTLINE", "Outline"],
-		["Slack", `${PAGES}/slack`, "SLACK", "Slack"],
-		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline"],
-		["GitLab", `${PAGES}/gitlab`, "GITLAB", "GitLab"],
-	])("offers no connection on the page of %s", async (_page, path, kind, displayName) => {
-		serve(() => erasing(kind, displayName));
-		renderRouteAt(path);
+		["the overview", PAGES, "OUTLINE", "Outline", /^Data deletion is still in progress/u],
+		["Slack", `${PAGES}/slack`, "SLACK", "Slack", STILL_ERASING],
+		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline", STILL_ERASING],
+		["GitLab", `${PAGES}/gitlab`, "GITLAB", "GitLab", STILL_ERASING],
+	] as const)(
+		"offers no connection on the page of %s",
+		async (_page, path, kind, displayName, notice) => {
+			serve(() => erasing(kind, displayName));
+			renderRouteAt(path);
 
-		await screen.findByText(
-			path === PAGES ? /^Data deletion is still in progress/u : STILL_ERASING,
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
-		expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
-		expect(screen.queryByLabelText(/server url|access token/iu)).toBeNull();
-	});
+			await screen.findByText(notice, undefined, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
+			expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
+			expect(screen.queryByLabelText(/server url|access token/iu)).toBeNull();
+		},
+	);
 
 	it("offers the connection once the data is erased, without a reload", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
