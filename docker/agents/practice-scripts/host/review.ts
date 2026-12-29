@@ -726,8 +726,8 @@ export const runReview: RunReview = async (input, outside) => {
 				? Math.min(180_000, Math.floor(remaining / 4))
 				: 0;
 		if (open.size > 0) {
-			const measure = AbortSignal.timeout(remaining - reserve);
-			const reviewSignal = AbortSignal.any([signal, measure]);
+			const measure = reserve > 0 ? AbortSignal.timeout(remaining - reserve) : undefined;
+			const reviewSignal = measure === undefined ? signal : AbortSignal.any([signal, measure]);
 			capture = await openCapture(outside.folder);
 			await checkTrial();
 			const reviewFrame = frameFor(input.practices, people);
@@ -744,7 +744,7 @@ export const runReview: RunReview = async (input, outside) => {
 				if (endsAttempt(error) || signal.aborted) {
 					throw error;
 				}
-				reviewFrame.failed = measure.aborted
+				reviewFrame.failed = measure?.aborted
 					? { reason: "TIME", message: "The review reached the time reserved for feedback." }
 					: workflowFailure(error);
 			}

@@ -220,7 +220,16 @@ void test("the server adapter distinguishes a refused answer from an ended attem
 void test("the server adapter reads readers, passes a correction and retries the same feedback write", async () => {
 	const paths: string[] = [];
 	const writes: (BodyInit | null | undefined)[] = [];
-	const entry = { id: "reader", person: "41", place: "PAGE", results: [], said: [] };
+	const entry = {
+		id: "reader",
+		person: "41",
+		place: "PAGE",
+		results: [],
+		said: [],
+		earlier: [
+			{ id: "earlier-result", practice: "practice", reason: "The test missed a boundary." },
+		],
+	};
 	const server = reviewServer(context("http://gateway.invalid"), async (input, init) => {
 		const { pathname } = new URL(input instanceof Request ? input.url : input);
 		const route = pathname.slice(pathname.indexOf("/review/") + "/review/".length);

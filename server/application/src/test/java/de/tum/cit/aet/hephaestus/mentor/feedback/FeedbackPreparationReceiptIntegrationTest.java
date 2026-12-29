@@ -3,18 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -169,7 +165,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Test
     void shouldKeepACommentThatAMarkHeldBackUnsentHoweverOftenItIsPrepared() {
         long ws = workspace.getId();
-        // A comment on the work reaches the decision on the held results. A conversation is refused before it.
         var piece = draft(false);
         var mark = markSupport();
         workflowStore.write(ws, reviewId, List.of(piece));
@@ -195,12 +190,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .getId();
     }
 
-    private Feedback current(UUID id) {
-        return feedback.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
-    }
-
     @Test
-    void shouldRefuseAPackageForARecipientWhoseProcessingIsSuppressed() {
+    void shouldRefuseFeedbackForARecipientWhoseProcessingIsSuppressed() {
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
 
         assertThatThrownBy(() -> workflowStore.write(workspace.getId(), reviewId, List.of(draft(false))))
@@ -223,26 +214,5 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "feedback:" + feedbackId + ":",
                         reviewId))
                 .isTrue();
-    }
-
-    private FeedbackDraft conversation(long developer) {
-        UUID id = FeedbackIds.conversation(workspace.getId(), reviewId, developer, List.of(supportingResult.getId()));
-        UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
-        return new FeedbackDraft(
-                id,
-                workspace.getId(),
-                reviewId,
-                itemId,
-                developer,
-                FeedbackDestination.CONVERSATION,
-                FeedbackState.READY,
-                null,
-                "Discuss a focused regression test.",
-                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
-                List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
-                Map.of(),
-                null,
-                null);
     }
 }
