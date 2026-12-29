@@ -191,20 +191,6 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
-    ReviewCompositionBasi {
-        UUID job_id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        INTEGER admission_attempt "NOT NULL"
-        VARCHAR(64) admission_digest
-        VARCHAR(64) basis_digest "NOT NULL"
-        INTEGER basis_version "NOT NULL"
-        UUID copy_id "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        JSONB payload "NOT NULL"
-        JSONB copies "NOT NULL"
-        JSONB tools "NOT NULL"
-    }
-
     ReviewItem {
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id PK,FK,UK
@@ -364,7 +350,6 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Problem ||--|| ProblemLineage : has
-    ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
     Workspace ||--|| ReviewSetting : reviewed
@@ -403,7 +388,6 @@ erDiagram
     Account ||--o{ ReviewBatch : requested_by_account_id
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
-    Workspace ||--o{ ReviewCompositionBasi : reviewed
     Item ||--o{ ReviewItem : reviewed
     ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
