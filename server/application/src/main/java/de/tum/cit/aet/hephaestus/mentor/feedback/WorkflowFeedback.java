@@ -131,6 +131,9 @@ public class WorkflowFeedback implements AfterReview {
                 .map(id -> history.find(workspaceId, id, accountId))
                 .flatMap(Optional::stream)
                 .filter(row -> row.wordsAllowed()
+                        && row.deliveredAt() != null
+                        && row.body() != null
+                        && row.copiesRecorded()
                         && row.copyAuthorityComplete()
                         && row.destination() == WorkflowFeedbackReaders.destination(Place.PAGE))
                 .map(FeedbackHistoryEntry::feedbackId)
