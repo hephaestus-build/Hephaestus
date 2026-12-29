@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -72,7 +70,7 @@ class EndedVersionResultSweeper {
     private final SubmittedVersions versions;
     private final ReviewRuntimeQuery runtime;
     private final ReviewJobOutputs outputs;
-    private final PrivacyJobMetrics metrics;
+    private final CleanupRuns.Cleanup cleanup;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
@@ -89,7 +87,7 @@ class EndedVersionResultSweeper {
             SubmittedVersions versions,
             ReviewRuntimeQuery runtime,
             ReviewJobOutputs outputs,
-            PrivacyJobMetrics metrics,
+            CleanupRuns runs,
             PlatformTransactionManager transactions,
             Clock clock) {
         this.reviews = reviews;
@@ -101,7 +99,7 @@ class EndedVersionResultSweeper {
         this.versions = versions;
         this.runtime = runtime;
         this.outputs = outputs;
-        this.metrics = metrics;
+        this.cleanup = runs.cleanup("board_result_cleanup");
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setTimeout(60);
         this.clock = clock;
@@ -119,12 +117,11 @@ class EndedVersionResultSweeper {
         try {
             pass(run, clock.instant().plus(BUDGET));
         } catch (RuntimeException e) {
-            metrics.recordAffected(Job.BOARD_RESULT_CLEANUP, run.removed);
-            metrics.record(Job.BOARD_RESULT_CLEANUP, Outcome.FAILURE);
+            cleanup.failed(run.removed);
             throw e;
         }
-        metrics.recordAffected(Job.BOARD_RESULT_CLEANUP, run.removed);
-        metrics.record(Job.BOARD_RESULT_CLEANUP, run.outcome());
+        if (run.failed) cleanup.failed(run.removed);
+        else cleanup.ended(run.removed, !run.incomplete);
         if (run.removed > 0) log.info("board.results: removed content of {} row(s) of ended versions", run.removed);
     }
 
@@ -275,10 +272,5 @@ class EndedVersionResultSweeper {
         private int removed;
         private boolean incomplete;
         private boolean failed;
-
-        private Outcome outcome() {
-            if (failed) return Outcome.FAILURE;
-            return incomplete ? Outcome.INCOMPLETE : Outcome.SUCCESS;
-        }
     }
 }
