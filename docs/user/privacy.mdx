@@ -7,12 +7,12 @@ page_type: reference
 Hephaestus can read your work in a connected project even if you’ve never signed in.
 You can ask the operator for a copy or erasure without an account.
 
-- **[What it reads](#what-hephaestus-reads).** Workspace admins can connect GitHub, GitLab, Slack and Outline. Reviews can use code, comments, messages and documents.
-- **[What it writes](#what-it-records).** Hephaestus records observations and gives you feedback. It can also post comments on your work.
-- **[Who sees it](#who-can-see-what).** Workspace admins can read your practice feedback, except in conversation. Anyone who can read the work can read posted feedback. The operator can access stored data.
-- **[What stays](#how-long-data-stays).** The default period for feedback, observations and conversations is 400 days. A monitored repository has no age limit.
-- **[What you choose](#your-choices-and-right-to-object).** You can limit AI use, comments, Slack channel use, public activity and research participation.
-- **[What you can delete](#delete-your-account-or-request-wider-erasure).** You can [download your data](#get-a-copy-of-your-data), delete messages or delete your account. Posted copies can remain.
+- **[What it reads](./privacy#what-hephaestus-reads).** Workspace admins can connect GitHub, GitLab, Slack and Outline. Reviews can use code, comments, messages and documents.
+- **[What it writes](./privacy#what-it-records).** Hephaestus records observations and gives you feedback. It can also post comments on your work.
+- **[Who sees it](./privacy#who-can-see-what).** Workspace admins can read your practice feedback, except in conversation. Anyone who can read the work can read posted feedback. The operator can access stored data.
+- **[What stays](./privacy#how-long-data-stays).** The default period for feedback, observations and conversations is 400 days. A monitored repository has no age limit.
+- **[What you choose](./privacy#your-choices-and-right-to-object).** You can limit AI use, comments, Slack channel use, public activity and research participation.
+- **[What you can delete](./privacy#delete-your-account-or-request-wider-erasure).** You can [download your data](./privacy#get-a-copy-of-your-data), delete messages or delete your account. Posted copies can remain.
 
 ## Where is my privacy contact?
 
@@ -36,7 +36,7 @@ Practice reviews can read code changes, repository snapshots and Git history, in
 
 Hephaestus reads identities, privacy choices, your direct messages with Hephaestus and messages in channels your workspace admin monitors.
 Monitoring starts after Hephaestus posts an announcement in the channel.
-It can then read earlier messages within the [retention period](#how-long-data-stays).
+It can then read earlier messages within the [retention period](./privacy#how-long-data-stays).
 
 Each participant’s own messages get a separate review when Hephaestus reviews the thread.
 Hephaestus can also use your messages in reviews and answers for others who wrote in the same thread.
@@ -123,7 +123,7 @@ If you leave the workspace, the feedback details no longer show your name as the
 
 Workspace admins cannot read your notes, ratings or answers, including **Disagree**, **Addressed** and **Not applicable**.
 They cannot see your AI choice or whether you turned off **Comments on your work**.
-[Research exports](#research-exports) have separate rules.
+[Research exports](./privacy#research-exports) have separate rules.
 
 When you disagree or mark a point as not applicable, Hephaestus leaves it out of later feedback on the same work.
 This applies to comments, your **Practices** page and conversation.
@@ -161,7 +161,7 @@ The results, problems, feedback and work traces require a workspace admin or own
 
 ### What does a research export include? [#research-exports]
 
-If you [allow research use](#signing-in-and-choosing-research-participation), an instance admin can export your practice history for the research organization.
+If you [allow research use](./privacy#signing-in-and-choosing-research-participation), an instance admin can export your practice history for the research organization.
 The file includes **Helpful** and **Not helpful** ratings and whether you marked feedback addressed or not applicable.
 It leaves out **Disagree**, conversations and text you or a model wrote.
 It does not identify an answer or setting as the reason a review or feedback stopped.
@@ -222,7 +222,7 @@ The research team replaces your name, username and contact details with a code b
 It keeps the key separately.
 Only the team and its AI model providers work with data that could identify you.
 Others get only anonymized datasets.
-The [practice history export](#research-exports) leaves out your conversation.
+The [practice history export](./privacy#research-exports) leaves out your conversation.
 
 **Save and continue** records your decisions with the version of the text that you saw.
 Hephaestus asks again if new text allows more or different research use, or if your instance names a different research organization.
@@ -374,7 +374,7 @@ Some records also hold another person’s content, such as a commit message that
 For such a record, the download shows that the record exists, without that content.
 It also omits conversation summaries, technical records and tool results because they can hold other people’s data.
 The privacy contact answers a request for those outside Hephaestus.
-[Who can see what](#who-can-see-what) says what an instance admin can export.
+[Who can see what](./privacy#who-can-see-what) says what an instance admin can export.
 
 ## How do I delete my account or request wider erasure? [#delete-your-account-or-request-wider-erasure]
 
@@ -441,7 +441,7 @@ GitLab sends no deletion event for issues, merge requests or comments.
 Hephaestus removes a deleted comment when a later sync confirms it’s gone.
 
 A change or deletion can arrive late or never reach Hephaestus.
-You can [ask for wider erasure](#delete-your-account-or-request-wider-erasure) to remove a copy.
+You can [ask for wider erasure](./privacy#delete-your-account-or-request-wider-erasure) to remove a copy.
 The event that brought the comment has [its own retention period](../admin/data-retention#provider-events).
 Observations and feedback can still quote the comment.
 

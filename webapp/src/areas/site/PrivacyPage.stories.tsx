@@ -61,3 +61,22 @@ export const NotPublishedAdmin = meta.story({
 		await expect(canvas.getByRole("link", { name: /^Publish the legal pages/u })).toBeVisible();
 	},
 });
+
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("group", { name: "Loading the privacy notice" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+	},
+});
+
+export const LoadFailed = meta.story({
+	args: { state: { status: "error" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the privacy notice",
+		);
+	},
+});

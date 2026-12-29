@@ -55,3 +55,11 @@ export const Loading = meta.story({
 		).toHaveAttribute("aria-busy", "true");
 	},
 });
+
+/** The page still says what the project knows. */
+export const LoadFailed = meta.story({
+	args: { state: { status: "error" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Accessibility status" })).toBeVisible();
+	},
+});
