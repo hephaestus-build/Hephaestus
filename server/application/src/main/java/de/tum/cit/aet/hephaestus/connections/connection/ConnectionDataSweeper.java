@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConnectionErasureRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
@@ -25,14 +25,14 @@ public class ConnectionDataSweeper {
 
     private final ConnectionRepository connections;
     private final ConnectionErasures erasures;
-    private final ConnectionErasureRuns runs;
+    private final CleanupRuns.Cleanup cleanup;
     private final Clock clock;
 
     ConnectionDataSweeper(
-            ConnectionRepository connections, ConnectionErasures erasures, ConnectionErasureRuns runs, Clock clock) {
+            ConnectionRepository connections, ConnectionErasures erasures, CleanupRuns runs, Clock clock) {
         this.connections = connections;
         this.erasures = erasures;
-        this.runs = runs;
+        this.cleanup = runs.cleanup("connection_erasure");
         this.clock = clock;
     }
 
@@ -62,7 +62,8 @@ public class ConnectionDataSweeper {
             }
             complete = !pending;
         } finally {
-            runs.ended(erased, complete);
+            if (complete) cleanup.ended(erased, true);
+            else cleanup.failed(erased);
         }
     }
 
