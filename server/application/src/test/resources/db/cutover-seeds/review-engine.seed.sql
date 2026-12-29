@@ -4,8 +4,6 @@
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (978600, 'review-engine', 'Review engine', 'review-engine', 'ORG', 'SUSPENDED');
 INSERT INTO account (id, display_name, status) VALUES (978601, 'Reviewed', 'ACTIVE'), (978602, 'Gone', 'DELETED');
--- The rows need no input from a provider, and an earlier release refuses a new use of an earlier result.
-SET session_replication_role = replica;
 DO $$
 DECLARE
     converted boolean := to_regclass('public.review_person') IS NOT NULL;
@@ -22,6 +20,8 @@ BEGIN
         "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
         "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
     }');
+    -- Let the insert trigger set the version's meaning key. Only then bypass immutability and result admission.
+    SET LOCAL session_replication_role = replica;
     IF to_regclass('public.workflow_version') IS NOT NULL AND NOT converted THEN
         INSERT INTO workflow_version (id, workspace_id, workflow_key, version, digest, files, created_at)
         VALUES (978606, 978600, 'explain-why', 1, repeat('a', 64),
@@ -61,4 +61,3 @@ BEGIN
     END IF;
 END
 $$;
-RESET session_replication_role;
