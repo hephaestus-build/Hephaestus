@@ -56,10 +56,10 @@ class ReviewJobServiceTest extends BaseUnitTest {
             when(policy.route(any(ReviewJob.class), eq(List.of(assigned)))).thenReturn(Optional.of(route));
             if (available) {
                 var frozen = mock(FrozenRunModel.class);
-                when(models.freezeIfAvailable(route)).thenReturn(Optional.of(frozen));
+                when(models.freeze(route)).thenReturn(Optional.of(frozen));
                 when(frozen.json()).thenReturn(feedbackConfig);
             } else {
-                when(models.freezeIfAvailable(route)).thenReturn(Optional.empty());
+                when(models.freeze(route)).thenReturn(Optional.empty());
             }
         }
         var service = new ReviewJobService(
