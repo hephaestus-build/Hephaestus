@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
@@ -141,42 +141,74 @@ public class WorkflowFeedback implements AfterReview {
         var review = review(job);
         if (!open(review)) return;
         var submitted = submission.get();
-        if (submitted instanceof Failure) {
-            writing.record(review, FeedbackWriting.FAILED, false);
-            forgetReaders(job);
-            return;
-        }
-        var pieces = ((Pieces) submitted).pieces();
+        var capture = job.getCapture() instanceof ObjectNode kept ? kept.deepCopy() : json.createObjectNode();
+        var planned = capture.path("feedbackReaders");
+        var outcomes = capture.putObject("feedbackOutcomes");
+        var failure = submitted instanceof Failure failed ? ReviewFeedbackWriting.Failure.of(failed.reason()) : null;
+        if (failure != null) capture.putObject("feedbackFailure").put("reason", failure.name());
+        var pieces = submitted instanceof Pieces supplied ? supplied.pieces() : List.<Piece>of();
         var entries = pieces.isEmpty() ? List.<WorkflowFeedbackReaders.Entry>of() : readers.read(job, false);
         var entriesById = entries.stream()
                 .collect(Collectors.toMap(entry -> entry.reader().id(), entry -> entry));
-        var used = new HashSet<UUID>();
+        var answers = new LinkedHashMap<UUID, JsonNode>();
+        for (var piece : pieces) {
+            if (!planned.has(piece.reader().toString())) throw unknownReader();
+            if (answers.putIfAbsent(piece.reader(), piece.answer()) != null)
+                throw new JobDeliveryException("Give at most one answer for each reader.");
+        }
         var drafts = new ArrayList<FeedbackDraft>();
         boolean workAnswered = false;
-        for (var piece : pieces) {
-            var plan = planned(job, piece.reader());
-            if (plan.isMissingNode()) throw unknownReader();
-            if (!used.add(piece.reader())) throw new JobDeliveryException("Give at most one answer for each reader.");
-            var entry = entriesById.get(piece.reader());
-            if (entry == null) continue;
-            requirePlanned(entry, plan, piece.answer());
-            if (inputsChanged(entry, plan)) continue;
-            if (!answered.test(piece.reader(), piece.answer()))
+        boolean workFailed = false;
+        for (var field : planned.properties()) {
+            UUID reader = UUID.fromString(field.getKey());
+            var plan = field.getValue();
+            boolean work = plan.path("place").asString().equals(Place.WORK.name());
+            var outcome = outcomes.putObject(field.getKey())
+                    .put("person", plan.path("person").asLong())
+                    .put("place", plan.path("place").asString());
+            var answer = answers.get(reader);
+            if (answer == null) {
+                if (failure == null) failure = ReviewFeedbackWriting.Failure.WORKFLOW_FAILED;
+                outcome.put("outcome", FeedbackWriting.FAILED.name()).put("reason", failure.name());
+                workFailed |= work;
+                continue;
+            }
+            var entry = entriesById.get(reader);
+            if (entry == null) {
+                withhold(outcome, "READER_NO_LONGER_ELIGIBLE");
+                continue;
+            }
+            requirePlanned(entry, plan, answer);
+            if (inputsChanged(entry, plan)) {
+                withhold(outcome, "RESULTS_CHANGED");
+                continue;
+            }
+            if (!answered.test(reader, answer))
                 throw new JobDeliveryException("Use the answer of the journal call for this reader.");
             var retained = recordedHistory(job, entry, plan);
-            if (retained == null) continue;
+            if (retained == null) {
+                withhold(outcome, "EARLIER_FEEDBACK_UNAVAILABLE");
+                continue;
+            }
             var copied = copiedPeople(job, retained, plan);
-            if (copied == null) continue;
-            WorkflowFeedbackAnswers.drafts(job, retained, piece.answer(), placement(job, piece.answer())).stream()
-                    .map(draft -> draft.withCopiedPeople(copied))
-                    .forEach(drafts::add);
-            workAnswered |= entry.reader().place() == Place.WORK;
+            if (copied == null) {
+                withhold(outcome, "SUPPORT_UNAVAILABLE");
+                continue;
+            }
+            var written = WorkflowFeedbackAnswers.drafts(job, retained, answer, placement(job, answer));
+            outcome.put(
+                    "outcome", (written.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN).name());
+            written.stream().map(draft -> draft.withCopiedPeople(copied)).forEach(drafts::add);
+            workAnswered |= work;
         }
         requireAuthority.run();
         if (!drafts.isEmpty()) feedback.write(job.getWorkspaceId(), job.getReviewId(), drafts);
-        writing.record(
-                review, drafts.isEmpty() ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.WRITTEN, workAnswered);
-        forgetReaders(job);
+        var state = drafts.isEmpty()
+                ? (failure == null ? FeedbackWriting.NOTHING_TO_SAY : FeedbackWriting.FAILED)
+                : FeedbackWriting.WRITTEN;
+        writing.record(review, state, workAnswered, workFailed, failure);
+        capture.remove("feedbackReaders");
+        job.setCapture(capture);
     }
 
     private ReviewJob own(AdmissionIdentity attempt, Runnable requireAuthority) {
@@ -205,12 +237,8 @@ public class WorkflowFeedback implements AfterReview {
                 : capture.path("feedbackReaders").path(reader.toString());
     }
 
-    private static void forgetReaders(ReviewJob job) {
-        if (job.getCapture() instanceof ObjectNode capture) {
-            var clean = capture.deepCopy();
-            clean.remove("feedbackReaders");
-            job.setCapture(clean);
-        }
+    private static void withhold(ObjectNode outcome, String reason) {
+        outcome.put("outcome", "WITHHELD").put("reason", reason);
     }
 
     private static void requirePlanned(WorkflowFeedbackReaders.Entry entry, JsonNode plan, JsonNode answer) {

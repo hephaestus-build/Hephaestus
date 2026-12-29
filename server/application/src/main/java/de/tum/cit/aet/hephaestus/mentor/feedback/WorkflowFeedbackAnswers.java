@@ -135,7 +135,7 @@ final class WorkflowFeedbackAnswers {
             var quotes = entry.rows().stream()
                     .filter(row -> results.contains(row.id()))
                     .flatMap(row -> Stream.concat(
-                            row.candidate().citations().stream(),
+                            row.candidate().evidence().citations().stream(),
                             row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
                     .map(EvidenceCitation::quote)
                     .toList();

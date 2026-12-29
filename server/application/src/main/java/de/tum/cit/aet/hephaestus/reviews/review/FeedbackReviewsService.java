@@ -64,10 +64,13 @@ class FeedbackReviewsService implements FeedbackReviews {
     private CommentedReview.Did did(Review review) {
         var counts = memberships.stateCounts(review.getWorkspaceId(), review.getId());
         boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
-        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
+        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL)) {
+            if (review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false))
+                return CommentedReview.Did.WRITING_FAILED;
             return review.getStopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED
                     ? CommentedReview.Did.WRITING_UNCONFIRMED
                     : CommentedReview.Did.REVIEWED;
+        }
         return CommentedReview.Did.NOT_REVIEWED;
     }
 

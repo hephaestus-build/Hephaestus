@@ -75,7 +75,7 @@ ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 | `agent_job_total`             | Counter   | `outcome` | Committed terminal transitions                                  |
 | `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
 | `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
-| `practice_review_feedback_failed_total` | Counter | None | Reviews whose feedback writing ended in failure |
+| `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
 
 The `execution` phase measures from the recorded execution start until the sandbox ends the review or hands it on.
 Attempts that lose their holder before they return a result have their own `agent_run_reaped_total` signal.

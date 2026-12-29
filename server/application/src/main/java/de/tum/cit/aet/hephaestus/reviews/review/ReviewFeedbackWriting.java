@@ -8,26 +8,74 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.util.EnumMap;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Records the feedback outcome while the caller holds the review. */
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "review", propagate = false)
 public class ReviewFeedbackWriting {
-    private final Counter failed;
+    private static final Logger log = LoggerFactory.getLogger(ReviewFeedbackWriting.class);
+    public static final String WORK_FAILED = "workFeedbackFailed";
+    private final EnumMap<Failure, Counter> failed = new EnumMap<>(Failure.class);
     private final Clock clock;
 
+    public enum Failure {
+        WORKFLOW_FAILED,
+        TIME,
+        LIMIT;
+
+        public static Failure of(String reason) {
+            return switch (reason) {
+                case "TIME" -> TIME;
+                case "LIMIT" -> LIMIT;
+                default -> WORKFLOW_FAILED;
+            };
+        }
+    }
+
     public ReviewFeedbackWriting(MeterRegistry meters, Clock clock) {
-        this.failed = meters.counter(PracticeMetrics.REVIEW_FEEDBACK_FAILED);
+        for (var reason : Failure.values())
+            failed.put(reason, meters.counter(PracticeMetrics.REVIEW_FEEDBACK_FAILED, "reason", reason.name()));
         this.clock = clock;
     }
 
     public void record(Review review, FeedbackWriting outcome, boolean workAnswered) {
+        record(
+                review,
+                outcome,
+                workAnswered,
+                false,
+                outcome == FeedbackWriting.FAILED ? Failure.WORKFLOW_FAILED : null);
+    }
+
+    public void record(
+            Review review,
+            FeedbackWriting outcome,
+            boolean workAnswered,
+            boolean workFailed,
+            @Nullable Failure reason) {
         if (review.getFeedbackWriting() != null) return;
         if (workAnswered && review.getWorkFeedbackAt() == null) review.setWorkFeedbackAt(clock.instant());
         review.setFeedbackWriting(outcome);
-        if (outcome == FeedbackWriting.FAILED) TransactionCallbacks.afterCommit(failed::increment);
+        if (workFailed) {
+            var checks = (ObjectNode) review.getChecks().deepCopy();
+            checks.put(WORK_FAILED, true);
+            review.setChecks(checks);
+        }
+        if (reason != null)
+            TransactionCallbacks.afterCommit(() -> {
+                failed.get(reason).increment();
+                log.atInfo()
+                        .addKeyValue("review.id", review.getId())
+                        .addKeyValue("reason", reason)
+                        .log("Feedback writing failed");
+            });
     }
 }
