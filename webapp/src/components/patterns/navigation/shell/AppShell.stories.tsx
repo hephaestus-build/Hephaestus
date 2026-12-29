@@ -5,6 +5,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { ORBIT, ShellExample } from "@/stories/shell-pages";
+import { hoursBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
@@ -25,7 +26,11 @@ const COMMIT = "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0";
 
 const STAGING = {
 	environmentName: "Staging",
-	build: { version: "0.74.0-rc.2", commit: COMMIT },
+	build: {
+		version: "0.74.0-rc.2",
+		commit: COMMIT,
+		startedAt: hoursBefore(2).toISOString(),
+	},
 };
 
 async function openAccountMenu(canvas: Pick<Canvas, "getByRole">) {
@@ -224,6 +229,20 @@ export const Collapsed = meta.story({
 	},
 });
 
+/** The menu opens from the folded sidebar and still names each workspace. */
+export const CollapsedWithWorkspacesOpen = meta.story({
+	args: { startsFolded: true, reader: "admin" },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: ORBIT.displayName }));
+		const menu = await screen.findByRole("menu");
+		await expectSettledVisible(menu);
+		// A name for screen readers only is one pixel wide.
+		await expect(
+			within(menu).getByText(ORBIT.displayName).getBoundingClientRect().width,
+		).toBeGreaterThan(40);
+	},
+});
+
 /** A press on the edge opens the folded sidebar, and folds the open one. */
 export const EdgeOfTheSidebar = meta.story({
 	args: { startsFolded: true },
@@ -303,29 +322,48 @@ export const NewMemberPutsTheStepsAway = meta.story({
 });
 
 async function openEnvironment(canvas: Canvas, name: string) {
-	await userEvent.hover(canvas.getByRole("link", { name: `${name}, about this server` }));
-	const card = await screen.findByText("Version");
-	await expectSettledVisible(card);
+	await userEvent.hover(canvas.getByRole("button", { name: `${name}, what runs here` }));
+	const details = await screen.findByRole("dialog", { name: `What runs on ${name}` });
+	await expectSettledVisible(details);
+	return within(details);
 }
 
 /** A server that is not production says so beside the name of the app, on every page. */
 export const Staging = meta.story({
 	args: STAGING,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Staging, about this server" })).toHaveAttribute(
-			"href",
-			"/about",
-		);
+		await expect(canvas.getByRole("button", { name: "Staging, what runs here" })).toBeVisible();
 	},
 });
 
-/** Hover or keyboard focus shows what runs there. */
+/** Hover, or a press on a touch screen, shows what runs there, since when, and leads to its source. */
 export const StagingDetails = meta.story({
 	args: STAGING,
 	play: async ({ canvas }) => {
-		await openEnvironment(canvas, "Staging");
-		await expect(screen.getByText("0.74.0-rc.2")).toBeVisible();
-		await expect(screen.getByText("cb544ad")).toBeVisible();
+		const details = await openEnvironment(canvas, "Staging");
+		await expect(
+			details.getByRole("link", { name: /^0\.74\.0-rc\.2 Release notes/u }),
+		).toHaveAttribute(
+			"href",
+			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0-rc.2",
+		);
+		await expect(details.getByRole("link", { name: /^cb544ad Changes/u })).toHaveAttribute(
+			"href",
+			`https://github.com/hephaestus-build/Hephaestus/commit/${COMMIT}`,
+		);
+		await expect(details.getByText(/^Started/u)).toBeVisible();
+	},
+});
+
+/** An instance admin goes on to the releases that ran on the server before. */
+export const StagingDetailsForAnInstanceAdmin = meta.story({
+	args: { ...STAGING, reader: "admin", isAppAdmin: true },
+	play: async ({ canvas }) => {
+		const details = await openEnvironment(canvas, "Staging");
+		await expect(details.getByRole("link", { name: /^Started .* Releases$/u })).toHaveAttribute(
+			"href",
+			"/admin",
+		);
 	},
 });
 
@@ -336,8 +374,11 @@ export const LocalDetails = meta.story({
 		build: { version: "Development build", branch: "feat/app-shell", commit: COMMIT },
 	},
 	play: async ({ canvas }) => {
-		await openEnvironment(canvas, "Local");
-		await expect(screen.getByText("feat/app-shell")).toBeVisible();
+		const details = await openEnvironment(canvas, "Local");
+		await expect(
+			details.getByRole("link", { name: /^feat\/app-shell Pull request/u }),
+		).toBeVisible();
+		await expect(details.queryByRole("link", { name: /cb544ad/u })).toBeNull();
 	},
 });
 
@@ -345,7 +386,7 @@ export const LocalDetails = meta.story({
 export const LongEnvironmentName = meta.story({
 	args: { ...STAGING, environmentName: "Acceptance-test-of-the-winter-term" },
 	play: async ({ canvas }) => {
-		const badge = canvas.getByRole("link", { name: /about this server$/u });
+		const badge = canvas.getByRole("button", { name: /what runs here$/u });
 		const search = canvas.getByRole("button", { name: "Search pages and actions" });
 		await expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
 			search.getBoundingClientRect().left,
@@ -415,6 +456,19 @@ export const PhoneAccountMenuOpen = meta.story({
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(await openPhoneNavigation(canvas));
 		await expectWithinViewport(menu.getByRole("menuitem", { name: "Sign out" }));
+	},
+});
+
+/** A touch screen has no hover: a press opens the same details. */
+export const PhoneStagingDetails = meta.story({
+	args: { ...STAGING, reader: "admin", isAppAdmin: true },
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		const navigation = await openPhoneNavigation(canvas);
+		await userEvent.click(navigation.getByRole("button", { name: "Staging, what runs here" }));
+		const details = await screen.findByRole("dialog", { name: "What runs on Staging" });
+		await expectSettledVisible(details);
+		await expectWithinViewport(details);
 	},
 });
 

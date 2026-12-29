@@ -19,6 +19,7 @@ export async function useFixtureApi(
 		// A name other than production or local would stand in front of every page title.
 		deploymentEnvironment: "local",
 		commit: "",
+		startedAt: "2026-01-01T00:00:00Z",
 		browserFaultReports: false,
 		pageExperienceMetrics: false,
 		pageTools: false,

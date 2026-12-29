@@ -2,9 +2,7 @@ import {
 	ArrowRightLeft,
 	BookOpen,
 	BookUser,
-	Building2,
 	CircleDollarSign,
-	Compass,
 	FolderGit2,
 	Handshake,
 	Inbox,
@@ -12,27 +10,27 @@ import {
 	Keyboard,
 	KeyRound,
 	ListChecks,
+	ListRestart,
 	type LucideIcon,
 	Megaphone,
 	MessageSquarePlus,
-	Monitor,
 	Milestone,
+	Monitor,
 	Moon,
 	Network,
 	PanelLeft,
 	PersonStanding,
 	Plus,
+	Scale,
 	ScanEye,
 	ScrollText,
-	ShieldCheck,
-	ListRestart,
 	Sun,
-	Workflow,
 } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { GitHubIcon } from "@/components/icons/brand";
+import { PracticeIcon, PrivacyIcon, ReviewIcon } from "@/components/icons/concept-icons";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
 	Command as CommandRoot,
@@ -67,9 +65,9 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"create-practice": Plus,
 	members: BookUser,
 	"team-setup": Network,
-	"all-reviews": Workflow,
-	"review-observations": Workflow,
-	"review-problems": Workflow,
+	"all-reviews": ReviewIcon,
+	"review-observations": ReviewIcon,
+	"review-problems": ReviewIcon,
 	"review-settings": ScanEye,
 	"mentoring-plans": Milestone,
 	"workspace-ai-usage": CircleDollarSign,
@@ -77,7 +75,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"workspace-audit-log": ScrollText,
 	"github-installations": GitHubIcon,
 	"instance-failed-events": Inbox,
-	"person-data": ShieldCheck,
+	"person-data": PrivacyIcon,
 	"instance-ai-usage": CircleDollarSign,
 	"login-providers": KeyRound,
 	"instance-audit-log": ScrollText,
@@ -89,8 +87,8 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"admin-guide": BookOpen,
 	"whats-new": Megaphone,
 	accessibility: PersonStanding,
-	privacy: ShieldCheck,
-	imprint: Building2,
+	privacy: PrivacyIcon,
+	imprint: Scale,
 	about: Info,
 	"get-started": ListChecks,
 	"theme-light": Sun,
@@ -100,7 +98,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 
 /** The icon of the page that lists the records of each heading. */
 const DATA_PAGE_ICONS: Record<DataPageGroup, LucideIcon> = {
-	Practices: Compass,
+	Practices: PracticeIcon,
 	"Practice settings": ListChecks,
 	Repositories: FolderGit2,
 	Members: BookUser,

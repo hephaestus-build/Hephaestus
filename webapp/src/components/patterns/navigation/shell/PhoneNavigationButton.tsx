@@ -28,18 +28,19 @@ export function PhoneNavigationButton({ waiting, ref }: PhoneNavigationButtonPro
 		>
 			<div
 				className={cn(
-					"fixed start-[calc(env(safe-area-inset-left)+0.5rem)] top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 rounded-lg transition-[background-color,box-shadow] duration-150 motion-reduce:transition-none",
-					floating && "bg-background/90 shadow-sm ring-1 ring-foreground/10 backdrop-blur-sm",
+					"fixed start-[calc(env(safe-area-inset-left)+0.5rem)] top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 rounded-lg",
+					floating && "bg-background shadow-sm ring-1 ring-foreground/10",
 				)}
 			>
 				<SidebarTrigger ref={ref} className="size-11">
-					<PanelLeftIcon aria-hidden className="size-5 rtl:-scale-x-100" />
+					{/* At the size that Lucide draws it, each line falls on whole pixels. */}
+					<PanelLeftIcon aria-hidden className="size-6 text-foreground rtl:-scale-x-100" />
 					{waiting !== undefined && <span className="sr-only">{waiting}, </span>}
 				</SidebarTrigger>
 				{waiting !== undefined && (
 					<span
 						aria-hidden
-						className="pointer-events-none absolute end-2 top-2 size-2 rounded-full bg-primary ring-2 ring-background"
+						className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
 					/>
 				)}
 			</div>

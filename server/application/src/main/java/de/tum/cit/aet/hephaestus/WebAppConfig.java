@@ -10,6 +10,7 @@ package de.tum.cit.aet.hephaestus;
  * @param xsrfCookieName        The name of the CSRF double-submit cookie.
  * @param deploymentEnvironment The name of this deployment, such as {@code production}.
  * @param commit                The source commit of the release, or empty.
+ * @param startedAt             When this server started, as an ISO instant. A rollout starts a new server.
  * @param browserFaultReports   Whether the web app reports the faults that readers meet.
  * @param pageExperienceMetrics Whether the web app reports page experience metrics.
  * @param pageTools             Whether the web app offers browser assistant page tools.
@@ -23,6 +24,7 @@ record WebAppConfig(
         String xsrfCookieName,
         String deploymentEnvironment,
         String commit,
+        String startedAt,
         boolean browserFaultReports,
         boolean pageExperienceMetrics,
         boolean pageTools,
@@ -37,6 +39,7 @@ record WebAppConfig(
                 xsrfCookieName,
                 deploymentEnvironment,
                 commit,
+                startedAt,
                 browserFaultReports,
                 pageExperienceMetrics,
                 pageTools,

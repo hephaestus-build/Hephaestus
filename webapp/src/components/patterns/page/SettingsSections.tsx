@@ -65,7 +65,7 @@ export function SettingsSections({
 									className={buttonVariants({
 										variant: "quiet",
 										className:
-											"w-full justify-start text-start aria-[current=location]:bg-highlight-wash aria-[current=location]:font-semibold aria-[current=location]:text-highlight",
+											"w-full justify-start text-start aria-[current=location]:bg-highlight-wash aria-[current=location]:text-highlight",
 									})}
 								>
 									{icon}

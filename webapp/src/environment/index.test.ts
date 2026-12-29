@@ -7,6 +7,7 @@ const record = {
 	xsrfCookieName: "__Host-XSRF-TOKEN",
 	deploymentEnvironment: "staging",
 	commit: "a".repeat(40),
+	startedAt: "2026-12-29T09:15:00.123456Z",
 	browserFaultReports: true,
 	pageExperienceMetrics: true,
 	pageTools: true,

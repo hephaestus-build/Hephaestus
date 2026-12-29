@@ -17,12 +17,20 @@ export function LegalLinks({ className }: { className?: string }) {
 			<LegalLink to="/privacy">Privacy notice</LegalLink>
 			<DotSeparator />
 			<LegalLink to="/imprint">Imprint</LegalLink>
+			<DotSeparator />
+			<LegalLink to="/accessibility">Accessibility</LegalLink>
 		</nav>
 	);
 }
 
 /** Keep unsaved consent and setup choices in the original tab. */
-export function LegalLink({ to, children }: { to: "/privacy" | "/imprint"; children: string }) {
+export function LegalLink({
+	to,
+	children,
+}: {
+	to: "/privacy" | "/imprint" | "/accessibility";
+	children: string;
+}) {
 	return (
 		<InlineLink tone="prose" render={<Link to={to} target="_blank" rel="noopener noreferrer" />}>
 			{children}

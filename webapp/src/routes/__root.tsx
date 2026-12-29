@@ -817,6 +817,7 @@ function AppSidebarContainer({
 					<EnvironmentBadge
 						name={environment.deployment.nameBesideProduction}
 						build={environment.build}
+						isAppAdmin={isAppAdmin}
 					/>
 				),
 				search,

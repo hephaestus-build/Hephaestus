@@ -183,7 +183,7 @@ export function ShellExample({
 					brand={{
 						home,
 						environment: environmentName !== undefined && (
-							<EnvironmentBadge name={environmentName} build={build} />
+							<EnvironmentBadge name={environmentName} build={build} isAppAdmin={isAppAdmin} />
 						),
 						search,
 					}}

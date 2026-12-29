@@ -17,6 +17,7 @@ const configRecord = z.object({
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
+	startedAt: z.iso.datetime(),
 	browserFaultReports: z.boolean(),
 	pageExperienceMetrics: z.boolean(),
 	pageTools: z.boolean(),
@@ -74,6 +75,7 @@ const environment = {
 		version: version === "" ? "Development build" : version,
 		commit: record?.commit ?? checkoutMeta("commit"),
 		branch: record === undefined ? checkoutMeta("branch") : "",
+		startedAt: record?.startedAt,
 	},
 
 	/** The operator's switch for browser fault reports, also available on signed-out pages. */

@@ -21,8 +21,17 @@ export const Default = meta.story({
 		const link = canvas.getByRole("link", { name: SECTION });
 		const section = canvas.getByRole("region", { name: SECTION });
 		await expect(link).toHaveAttribute("href", `#${section.id}`);
+		const box = () => {
+			const { width, height } = link.querySelector("span")?.getBoundingClientRect() ?? {};
+			const text = document.createRange();
+			text.selectNodeContents(link);
+			return [width, height, text.getBoundingClientRect().width];
+		};
+		const before = box();
 		section.scrollIntoView();
 		await waitFor(async () => expect(link).toHaveAttribute("aria-current", "location"));
+		// The words of the present entry stay where they are.
+		await expect(box()).toEqual(before);
 		window.scrollTo(0, 0);
 	},
 });

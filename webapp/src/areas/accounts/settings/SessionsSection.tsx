@@ -1,6 +1,7 @@
-import { BotIcon, MonitorIcon, PaletteIcon, PuzzleIcon } from "lucide-react";
+import { MonitorIcon, PaletteIcon, PuzzleIcon } from "lucide-react";
 import { useRef } from "react";
 
+import { AgentIcon } from "@/components/icons/concept-icons";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import type { SessionView } from "@/api/types.gen";
@@ -111,7 +112,7 @@ function rowLabels(sessions: readonly SessionView[], today: Date) {
 const SESSION_ICONS = {
 	WEB: MonitorIcon,
 	BROWSER_EXTENSION: PuzzleIcon,
-	MCP_CLIENT: BotIcon,
+	MCP_CLIENT: AgentIcon,
 	FIGMA_PLUGIN: PaletteIcon,
 } satisfies Record<SessionView["client"], unknown>;
 

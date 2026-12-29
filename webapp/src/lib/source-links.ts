@@ -23,6 +23,11 @@ export function releaseNotesUrl(version: string = environment.version): string {
 		: `${REPOSITORY_URL}/releases`;
 }
 
+/** The pull request of a branch. The search also answers for a branch that is not on GitHub yet. */
+export function branchPullRequestUrl(branch: string): string {
+	return `${REPOSITORY_URL}/pulls?q=${encodeURIComponent(`is:pr head:${branch}`)}`;
+}
+
 export function commitUrl(commit: string): string {
 	return `${REPOSITORY_URL}/commit/${commit}`;
 }

@@ -1,13 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import {
-	BookOpenIcon,
-	BrainCircuitIcon,
-	ChevronDownIcon,
-	DownloadIcon,
-	Trash2Icon,
-} from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
+import { AiIcon } from "@/components/icons/concept-icons";
 import { Section } from "@/components/patterns/page/Section";
 import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { Button } from "@/components/ui/button";
@@ -94,7 +89,7 @@ function YourData({ reader }: { reader: SiteReader }) {
 					What Hephaestus knows about you
 					<OutboundMark />
 				</DataLink>
-				<DataLink icon={<BrainCircuitIcon />} link={<Link {...open("ai", "ai-choice")} />}>
+				<DataLink icon={<AiIcon />} link={<Link {...open("ai", "ai-choice")} />}>
 					Your AI choice
 				</DataLink>
 				<DataLink icon={<DownloadIcon />} link={<Link {...open("account", "export")} />}>
@@ -153,7 +148,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 							{sections.map(({ id, label }) => (
 								<li key={id}>
 									<SectionIndexLink targetId={id} className="block">
-										<span className="block border-s py-1.5 ps-3 text-pretty text-muted-foreground hover:text-foreground in-aria-[current=location]:border-foreground in-aria-[current=location]:font-medium in-aria-[current=location]:text-foreground">
+										<span className="block border-s py-1.5 ps-3 text-pretty text-muted-foreground hover:text-foreground in-aria-[current=location]:border-foreground in-aria-[current=location]:text-foreground">
 											{label}
 										</span>
 									</SectionIndexLink>

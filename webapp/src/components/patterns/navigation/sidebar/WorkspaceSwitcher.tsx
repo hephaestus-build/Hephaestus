@@ -1,7 +1,8 @@
-import { Building2, Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 
 import { cn } from "cn";
 import type { WorkspaceListItem } from "@/api/types.gen";
+import { WorkspaceIcon } from "@/components/icons/concept-icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
 	DropdownMenu,
@@ -19,11 +20,14 @@ import { firstNonBlank } from "@/lib/text";
 
 function WorkspaceIdentity({
 	workspace,
-	withLogin = false,
+	inList = false,
 }: {
 	workspace?: WorkspaceListItem;
-	/** Where several workspaces are side by side, the organization tells two of one name apart. */
-	withLogin?: boolean;
+	/**
+	 * In the list, the organization tells two workspaces of one name apart. The list is inside the
+	 * sidebar, so it must not take the rule that hides the name in a folded one.
+	 */
+	inList?: boolean;
 }) {
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
@@ -38,16 +42,19 @@ function WorkspaceIdentity({
 			<Avatar aria-hidden size="sm" shape="square">
 				<AvatarImage src={image ?? undefined} alt="" />
 				<AvatarFallback>
-					{workspace ? name.slice(0, 2).toUpperCase() : <Building2 aria-hidden />}
+					{workspace ? name.slice(0, 2).toUpperCase() : <WorkspaceIcon aria-hidden />}
 				</AvatarFallback>
 			</Avatar>
-			<span className="grid min-w-0 flex-1 text-start leading-4.5 wrap-anywhere group-data-[collapsible=icon]:sr-only">
-				<span
-					className={cn("font-medium", !withLogin && (suspended ? "truncate" : "line-clamp-2"))}
-				>
+			<span
+				className={cn(
+					"grid min-w-0 flex-1 text-start leading-4.5 wrap-anywhere",
+					!inList && "group-data-[collapsible=icon]:sr-only",
+				)}
+			>
+				<span className={cn("font-medium", !inList && (suspended ? "truncate" : "line-clamp-2"))}>
 					{name}
 				</span>
-				{withLogin && login !== undefined && login !== name.trim() && (
+				{inList && login !== undefined && login !== name.trim() && (
 					<span className="text-xs text-muted-foreground">{login}</span>
 				)}
 				{suspended && <span className="text-xs leading-4 text-warning">Suspended</span>}
@@ -85,7 +92,7 @@ export function WorkspaceSwitcher({
 					role="status"
 					className="flex h-10 items-center gap-2 px-2 text-sm text-muted-foreground pointer-coarse:h-11"
 				>
-					<Building2 className="size-4 shrink-0" aria-hidden />
+					<WorkspaceIcon className="size-4 shrink-0" aria-hidden />
 					<span className="group-data-[collapsible=icon]:sr-only">No workspace</span>
 				</div>
 			);
@@ -135,7 +142,7 @@ export function WorkspaceSwitcher({
 										onSelect={() => onWorkspaceChange?.(workspace)}
 										className="py-1.5"
 									>
-										<WorkspaceIdentity workspace={workspace} withLogin />
+										<WorkspaceIdentity workspace={workspace} inList />
 										{current && <Check aria-hidden className="ms-auto text-highlight" />}
 									</DropdownMenuItem>
 								);
