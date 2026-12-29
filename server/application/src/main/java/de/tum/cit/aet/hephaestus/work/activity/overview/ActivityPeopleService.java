@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -54,6 +56,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
+    private final ScmReferences references;
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
@@ -65,28 +68,33 @@ public class ActivityPeopleService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var facets = memberFacets(workspace);
+        var source = references.page(workspace);
+        var facets = memberFacets(workspace, source);
         var scope = select(workspace, team, repositoryKeys, facets.teams(), facets.repositories());
-        return aggregate(scope, params, facets.teams(), facets.repositories());
+        return aggregate(source, scope, params, facets.teams(), facets.repositories());
     }
 
-    private ActivityFacetsDTO memberFacets(long workspace) {
+    private ActivityFacetsDTO memberFacets(long workspace, ScmReferences.Page source) {
         var organizationId = workspaces.organizationId(workspace);
         var teams = organizationId
                 .map(id -> queries.teams(
-                        workspace, id, teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
+                        source,
+                        workspace,
+                        id,
+                        teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
                 .orElseGet(List::of);
-        return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null)), teams);
+        return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null), source), teams);
     }
 
-    private List<ActivityRepositoryDTO> publicRepositories(long workspace) {
+    private List<ActivityRepositoryDTO> publicRepositories(long workspace, ScmReferences.Page source) {
         return queries.publicRepositories(
-                workspace, workspaces.organizationId(workspace).orElse(null), visibility.maxAgeSeconds());
+                source, workspace, workspaces.organizationId(workspace).orElse(null), visibility.maxAgeSeconds());
     }
 
     /** The monitored repositories that member Activity reads: those that the reader may read on the provider. */
-    private List<ActivityRepositoryDTO> repositories(long workspace, @Nullable Long organizationId) {
-        var monitored = queries.repositories(workspace, organizationId);
+    private List<ActivityRepositoryDTO> repositories(
+            long workspace, @Nullable Long organizationId, ScmReferences.Page source) {
+        var monitored = queries.repositories(source, workspace, organizationId);
         var reader = SecurityUtils.getCurrentAccountId().map(List::of).orElseGet(List::of);
         var readable = access.confirmedForAll(
                 workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList(), () -> reader);
@@ -103,7 +111,7 @@ public class ActivityPeopleService {
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityFacetsDTO facets(long workspace) {
-        return memberFacets(workspace);
+        return memberFacets(workspace, references.page(workspace));
     }
 
     /**
@@ -116,11 +124,12 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var repositories = publicRepositories(workspace);
+        var source = references.page(workspace);
+        var repositories = publicRepositories(workspace, source);
         var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
-        return aggregate(scope, params, List.of(), repositories);
+        return aggregate(source, scope, params, List.of(), repositories);
     }
 
     private static ActivityScope.WithoutAccount withoutAccount(boolean shown) {
@@ -128,11 +137,13 @@ public class ActivityPeopleService {
     }
 
     private ActivityPeopleDTO aggregate(
+            ScmReferences.Page page,
             ActivityScope scope,
             ActivityPeopleRangeParams params,
             List<ActivityTeamDTO> teams,
             List<ActivityRepositoryDTO> repositories) {
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
+
         var rows = queries.findPeople(scope, range, 0, false);
         Map<Long, ActivityPeopleQueryRepository.CountRow> totals = new LinkedHashMap<>();
         Map<Long, List<ActivitySparklineWeekDTO>> weeks = new LinkedHashMap<>();
@@ -150,6 +161,7 @@ public class ActivityPeopleService {
         Map<Long, ActivityLastWorkDTO> lastWork = scope.publicOnly()
                 ? Map.of()
                 : queries.lastWork(
+                        page,
                         scope,
                         range,
                         totals.values().stream()
@@ -158,7 +170,7 @@ public class ActivityPeopleService {
                                 .toList());
         List<ActivityPersonDTO> all = totals.values().stream()
                 .map(row -> new ActivityPersonDTO(
-                        row.person(),
+                        row.person(page),
                         row.kind(),
                         row.counts(),
                         row.getFirstContribution(),
@@ -201,26 +213,29 @@ public class ActivityPeopleService {
             @Nullable String team,
             Set<String> repositoryKeys) {
         boolean own = CurrentScmIdentityHolder.getAccountActorIds().contains(userId);
-        var facets = memberFacets(workspace);
+        var source = references.page(workspace);
+        var facets = memberFacets(workspace, source);
         var repositories = facets.repositories();
         var contributor = queries.contributor(
+                source,
                 workspace,
                 userId,
                 own,
                 repositories.stream().map(ActivityRepositoryDTO::id).toList());
         var scope = select(workspace, team, repositoryKeys, facets.teams(), repositories);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
-        return detail(scope, range, userId, own, contributor, repositories);
+        return detail(source, scope, range, userId, own, contributor, repositories);
     }
 
     private ActivityPersonDetailDTO detail(
+            ScmReferences.Page source,
             ActivityScope scope,
             TimeRange range,
             long userId,
             boolean own,
             ActivityPeopleQueryRepository.Contributor contributor,
             List<ActivityRepositoryDTO> repositories) {
-        var rows = queries.people(scope, range, userId, own);
+        var rows = queries.people(source, scope, range, userId, own);
         var total = rows.stream()
                 .filter(ActivityPeopleQueryRepository.PersonCount::total)
                 .findFirst()
@@ -266,14 +281,15 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var repositories = publicRepositories(workspace);
+        var source = references.page(workspace);
+        var repositories = publicRepositories(workspace, source);
         var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
-        var contributor = publicContributor(scope, login);
+        var contributor = publicContributor(source, scope, login);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return PublicActivityPersonDetailDTO.from(
-                detail(scope, range, contributor.person().id(), false, contributor, repositories));
+                detail(source, scope, range, contributor.person().id(), false, contributor, repositories));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)
@@ -284,11 +300,12 @@ public class ActivityPeopleService {
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page,
             boolean contributorsWithoutAccount) {
-        var repositories = publicRepositories(workspaceId);
+        var source = references.page(workspaceId);
+        var repositories = publicRepositories(workspaceId, source);
         var selected = select(workspaceId, null, repositoryKeys, List.of(), repositories);
         var scope = ActivityScope.published(
                 workspaceId, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
-        var contributor = publicContributor(scope, login);
+        var contributor = publicContributor(source, scope, login);
         var kinds = page.kinds() == null || page.kinds().isEmpty()
                 ? PublicActivityPersonDetailDTO.SUPPORTED_KINDS
                 : List.copyOf(page.kinds());
@@ -304,26 +321,40 @@ public class ActivityPeopleService {
                 new PublicActivityWorkQueryRepository.Selection(
                         kinds.stream().map(kind -> kind.eventType().name()).toList(), page.pageSize() + 1),
                 page.position(range));
+
         boolean hasNext = groups.size() > page.pageSize();
         var content = hasNext ? groups.subList(0, page.pageSize()) : groups;
         return new CursorPageDTO<>(
                 content.stream()
-                        .map(group -> new PublicActivityWorkDTO(
-                                group.getId(),
-                                new PublicActivityWorkSummaryDTO(
-                                        WorkItemType.valueOf(group.getType()),
-                                        group.getNumber(),
-                                        group.getTitle(),
-                                        State.valueOf(group.getState()),
-                                        group.getDraft(),
-                                        group.getHtmlUrl(),
-                                        new PublicActivityRepositoryDTO(
-                                                group.getRepositoryKey(), group.getRepositoryName())),
-                                PublicActivityPersonDetailDTO.SUPPORTED_KINDS.stream()
-                                        .filter(kind -> group.count(kind) > 0)
-                                        .map(kind -> new ActivityActionDTO(kind, Math.toIntExact(group.count(kind))))
-                                        .toList(),
-                                group.getLastOccurredAt()))
+                        .map(group -> {
+                            var repository = source.repository(
+                                    group.getProviderId(), group.getRepositoryId(), group.getRepositoryKey());
+                            var kind = WorkItemType.valueOf(group.getType()) == WorkItemType.ISSUE
+                                    ? ScmItemEvents.ISSUE
+                                    : ScmItemEvents.PULL_REQUEST;
+                            return new PublicActivityWorkDTO(
+                                    group.getId(),
+                                    new PublicActivityWorkSummaryDTO(
+                                            WorkItemType.valueOf(group.getType()),
+                                            source.work(
+                                                    group.getProviderId(),
+                                                    group.getWorkId(),
+                                                    kind,
+                                                    group.getNumber(),
+                                                    group.getTitle(),
+                                                    group.getHtmlUrl(),
+                                                    group.getDraft(),
+                                                    repository),
+                                            State.valueOf(group.getState()),
+                                            group.getDraft(),
+                                            new PublicActivityRepositoryDTO(group.getRepositoryKey(), repository)),
+                                    PublicActivityPersonDetailDTO.SUPPORTED_KINDS.stream()
+                                            .filter(kind -> group.count(kind) > 0)
+                                            .map(kind ->
+                                                    new ActivityActionDTO(kind, Math.toIntExact(group.count(kind))))
+                                            .toList(),
+                                    group.getLastOccurredAt());
+                        })
                         .toList(),
                 hasNext
                         ? new ActivityWorkCursor(
@@ -334,7 +365,8 @@ public class ActivityPeopleService {
                         : null);
     }
 
-    private ActivityPeopleQueryRepository.Contributor publicContributor(ActivityScope scope, String login) {
+    private ActivityPeopleQueryRepository.Contributor publicContributor(
+            ScmReferences.Page source, ActivityScope scope, String login) {
         var matches = scope.repositoryIds().isEmpty()
                 ? List.<ActivityPeopleQueryRepository.ContributorRow>of()
                 : queries.findPublicContributor(scope, login);
@@ -342,7 +374,7 @@ public class ActivityPeopleService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This public activity page is not available.");
         }
         var person = matches.getFirst();
-        return new ActivityPeopleQueryRepository.Contributor(person.person(), person.kind());
+        return new ActivityPeopleQueryRepository.Contributor(person.person(source), person.kind());
     }
 
     ActivityScope select(

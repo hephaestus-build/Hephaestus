@@ -360,7 +360,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 capture,
                 mock(ScmRetainedOccasionEvidence.class),
                 new ScmItemTransactions(),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                ScmLabelFixtures.labels());
         var pinned = service.pin(item, null);
         var core = PullRequestContentSource.CORE;
         var diff = PullRequestContentSource.DIFF;

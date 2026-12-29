@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team.Privacy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
@@ -15,7 +17,7 @@ public record TeamSummaryDTO(
         @NonNull @Schema(description = "Unique identifier of the team")
         Long id,
 
-        @NonNull @Schema(description = "Name of the team") String name,
+        @NonNull ProviderReference reference,
 
         @Nullable @Schema(description = "ID of the parent team, if this is a sub-team")
         Long parentId,
@@ -27,9 +29,6 @@ public record TeamSummaryDTO(
 
         @Schema(description = "Organization the team belongs to") @Nullable
         String organization,
-
-        @Schema(description = "URL to the team's page on the git provider")
-        String htmlUrl,
 
         @NonNull @Schema(description = "Whether the team is hidden from workspace activity")
         Boolean hidden) {
@@ -43,15 +42,14 @@ public record TeamSummaryDTO(
      * @param isHidden whether the team is hidden in this scope
      * @return the DTO with scope-specific settings applied
      */
-    public static TeamSummaryDTO fromTeamWithScopeSettings(Team team, boolean isHidden) {
+    public static TeamSummaryDTO fromTeamWithScopeSettings(Team team, boolean isHidden, ScmReferences.Page page) {
         return new TeamSummaryDTO(
                 team.getId(),
-                team.getName(),
+                page.team(team.getProviderId(), team.getId(), team.getName(), team.getSlug()),
                 team.getParentId(),
                 team.getDescription(),
                 team.getPrivacy(),
                 team.getOrganizationLogin(),
-                team.getHtmlUrl(),
                 isHidden);
     }
 }

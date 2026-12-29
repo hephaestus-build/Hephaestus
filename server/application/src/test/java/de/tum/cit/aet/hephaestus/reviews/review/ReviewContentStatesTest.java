@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -25,11 +27,46 @@ class ReviewContentStatesTest extends BaseUnitTest {
     @Test
     void shouldGiveHiddenWorkTheUtcDayOnWhichItWasRemoved() {
         var removed = Instant.parse("2026-11-20T23:59:59.999Z");
-        var item = new ItemRefDTO("9", "design.board", null, null, "A board", null, null, null, null, removed);
+        var item = new ItemRefDTO(
+                "9",
+                "design.board",
+                null,
+                removed,
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "9",
+                        "design.board",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "A board",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
 
         assertThat(ReviewContentStates.withheld(item).removedAt()).isEqualTo(Instant.parse("2026-11-20T00:00:00Z"));
         assertThat(ReviewContentStates.withheld(new ItemRefDTO(
-                                "9", "design.board", null, null, "A board", null, null, null, null, null))
+                                "9",
+                                "design.board",
+                                null,
+                                null,
+                                new ProviderReference.Visible(
+                                        "AVAILABLE",
+                                        "9",
+                                        "design.board",
+                                        ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
+                                        new ProviderReference.Noun("work", "work"),
+                                        "A board",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null)))
                         .removedAt())
                 .isNull();
         assertThat(ReviewContentStates.day(Instant.parse("2026-11-21T00:00:00Z")))

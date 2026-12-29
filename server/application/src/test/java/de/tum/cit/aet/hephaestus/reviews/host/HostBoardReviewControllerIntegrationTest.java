@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
@@ -433,6 +434,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         var shown = read(asker, board(source, review), HostBoardReviewDTO.class);
 
         assertThat(shown.review().closed()).isTrue();
+        var reference = (ProviderReference.Visible) shown.review().reference();
+        assertThat(reference.id()).isEqualTo(Long.toString(board));
+        assertThat(reference.origin().sourceKey()).isEqualTo("submission:FIGMA");
+        assertThat(reference.toString()).doesNotContain(source.toString());
         assertThat(shown.review().feedback()).satisfies(written -> {
             var text = Objects.requireNonNull(written);
             assertThat(text.feedbackId()).isEqualTo(feedback);

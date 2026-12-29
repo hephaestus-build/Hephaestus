@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityRepositoryDTO;
@@ -35,8 +36,7 @@ public record PublicActivityPersonDetailDTO(
         return new PublicActivityPersonDetailDTO(
                 detail.from(),
                 detail.to(),
-                new PublicActivityPersonIdentityDTO(
-                        person.login(), person.name(), person.avatarUrl(), person.htmlUrl()),
+                new PublicActivityPersonIdentityDTO(person.login(), person.reference()),
                 PublicActivityCountsDTO.from(detail.counts()),
                 new PublicActivityReviewBreakdownDTO(
                         detail.breakdown().approvals(),
@@ -57,17 +57,14 @@ public record PublicActivityPersonDetailDTO(
                                 Long.toString(repository.repository().id()),
                                 new PublicActivityRepositoryDTO(
                                         repository.repository().key(),
-                                        repository.repository().name()),
+                                        repository.repository().reference()),
                                 PublicActivityCountsDTO.from(repository.counts())))
                         .toList(),
                 SUPPORTED_KINDS);
     }
 
     public record PublicActivityPersonIdentityDTO(
-            @NonNull String login,
-            @NonNull String name,
-            @NonNull String avatarUrl,
-            @NonNull String htmlUrl) {}
+            @NonNull String login, @NonNull ProviderReference reference) {}
 
     public record PublicActivityPersonWeekDTO(
             @NonNull Instant start,

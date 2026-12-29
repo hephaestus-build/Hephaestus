@@ -124,7 +124,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .expectBody()
                 .jsonPath("$.open")
                 .isEqualTo(false)
-                .jsonPath("$.sources[0].provider")
+                .jsonPath("$.sources[0].reference.origin.provider")
                 .isEqualTo("FIGMA")
                 .jsonPath("$.sources[0].firstRead")
                 .doesNotHaveJsonPath();

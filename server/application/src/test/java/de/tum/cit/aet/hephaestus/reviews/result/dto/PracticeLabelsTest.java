@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
@@ -132,7 +133,7 @@ class PracticeLabelsTest {
         var ref = new ReviewRefDTO(
                 UUID.randomUUID(),
                 ReviewKind.ITEM,
-                new ItemRefDTO("1", "scm.pull_request", null, null, "#1", "Add login", null, "octo/app", null, null),
+                new ItemRefDTO("1", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.PARTIAL,

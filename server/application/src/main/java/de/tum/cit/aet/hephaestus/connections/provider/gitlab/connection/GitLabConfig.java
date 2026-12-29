@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +27,26 @@ public record GitLabConfig(
         Objects.requireNonNull(serverUrl, "A GitLab connection names its server");
         if (ScmOrigin.serverUrl(serverUrl).isEmpty())
             throw new IllegalArgumentException("A GitLab connection requires a server URL without a path.");
+    }
+
+    @Override
+    public ProviderReference.Place rootPlace(
+            ProviderReference.Origin origin, long nativeId, AccountType type, String path) {
+        if (type != AccountType.ORG || gitlabGroupId != nativeId || path.isBlank())
+            return ProviderReference.UNAVAILABLE;
+        return new ProviderReference.VisiblePlace(
+                "AVAILABLE",
+                Long.toString(nativeId),
+                "scm.group",
+                origin,
+                new ProviderReference.Noun("group", "groups"),
+                null,
+                path.substring(path.lastIndexOf('/') + 1),
+                path,
+                null,
+                null,
+                null,
+                null);
     }
 
     @Override

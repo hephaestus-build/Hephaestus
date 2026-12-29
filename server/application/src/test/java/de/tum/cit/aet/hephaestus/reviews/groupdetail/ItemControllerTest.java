@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -35,7 +36,7 @@ class ItemControllerTest extends BaseUnitTest {
     void shouldReturnAnItemWithUnknownFactsWhenItsVersionIsUnavailable(ItemCaptureCode code) {
         when(items.require(1L, 2L)).thenReturn(item);
         when(items.currentState(item)).thenThrow(new ItemCaptureException(code, "Unknown"));
-        var reference = new ItemRefDTO("2", "scm.pull_request", "4", null, "#7", "Pilot work", null, null, null, null);
+        var reference = new ItemRefDTO("2", "scm.pull_request", "4", null, ProviderReference.UNAVAILABLE);
         when(trace.requireItem(1L, 2L)).thenReturn(reference);
 
         var result = controller.facts(workspace, 2L);

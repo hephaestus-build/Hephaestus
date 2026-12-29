@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
@@ -16,10 +17,9 @@ public record PublicActivityWorkDTO(
 
     public record PublicActivityWorkSummaryDTO(
             @NonNull WorkItemType type,
-            @NonNull Integer number,
-            @NonNull String title,
+            @NonNull ProviderReference reference,
             @NonNull State state,
             @NonNull Boolean isDraft,
-            @NonNull String htmlUrl,
+
             @NonNull PublicActivityRepositoryDTO repository) {}
 }

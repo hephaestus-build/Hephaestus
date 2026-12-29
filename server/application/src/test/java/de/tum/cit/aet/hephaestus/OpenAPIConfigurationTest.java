@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -124,7 +124,7 @@ class OpenAPIConfigurationTest {
                         .addSchemas("PracticeGuidance", authored)
                         .addSchemas("PracticeGuidanceDTO", response)
                         .addSchemas("PracticeDefinition", definition)
-                        .addSchemas("ProviderIdentityRefDTO", objectWithFields("provider")),
+                        .addSchemas("ProviderOrigin", objectWithFields("provider")),
                 operation);
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
@@ -138,12 +138,12 @@ class OpenAPIConfigurationTest {
         assertThat(guidanceResponse.getProperties()).containsKey("practiceSlug").doesNotContainKey("goingWell");
         assertThat(responseSchema(operation).get$ref()).isEqualTo("#/components/schemas/PracticeGuidanceDTO");
         Schema<?> identity =
-                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderIdentityRef"));
+                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderOrigin"));
         Schema<?> provider = Objects.requireNonNull(identity.getProperties().get("provider"));
         assertThat(provider.getEnum()).isNull();
         assertThat(provider.getExamples())
-                .isEqualTo(Stream.of(IntegrationKind.values())
-                        .map(IntegrationKind::name)
+                .isEqualTo(Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
                         .toList());
     }
 

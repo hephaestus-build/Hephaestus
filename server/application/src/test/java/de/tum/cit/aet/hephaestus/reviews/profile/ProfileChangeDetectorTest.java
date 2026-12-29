@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
@@ -54,8 +55,9 @@ class ProfileChangeDetectorTest {
             assertThat(change.at()).isEqualTo(PR_22.at());
             // Named without a run to read the name off: the kind alone, never a number that was not there.
             assertThat(change.evidence())
-                    .extracting(ItemRefDTO::id, ItemRefDTO::label)
-                    .containsExactly(tuple("22", "Pull or merge request"), tuple("21", "Pull or merge request"));
+                    .extracting(ItemRefDTO::id, ItemRefDTO::reference)
+                    .containsExactly(
+                            tuple("22", ProviderReference.UNAVAILABLE), tuple("21", ProviderReference.UNAVAILABLE));
         });
     }
 
@@ -237,11 +239,9 @@ class ProfileChangeDetectorTest {
     private static Map<Long, ItemRefDTO> items() {
         return Map.of(
                 21L,
-                new ItemRefDTO(
-                        "21", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null, null),
+                new ItemRefDTO("21", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 22L,
-                new ItemRefDTO(
-                        "22", "scm.pull_request", null, null, "Pull or merge request", null, null, null, null, null));
+                new ItemRefDTO("22", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE));
     }
 
     private static Work work(long id, String at) {

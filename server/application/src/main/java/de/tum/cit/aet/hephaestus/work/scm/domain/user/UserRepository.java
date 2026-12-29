@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
     interface IdentityProfileView {
+        long getId();
+
         long getProviderId();
 
         long getNativeId();
@@ -32,7 +34,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     @Query("""
-        SELECT u.providerId AS providerId, u.nativeId AS nativeId, u.login AS login,
+        SELECT u.id AS id, u.providerId AS providerId, u.nativeId AS nativeId, u.login AS login,
                u.name AS displayName, u.avatarUrl AS avatarUrl, u.htmlUrl AS profileUrl
         FROM User u WHERE u.providerId IN :providerIds AND u.nativeId IN :nativeIds
         """)

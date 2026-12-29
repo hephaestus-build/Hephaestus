@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -90,12 +91,10 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
         var named = references.items(
                 scenario.workspace().getId(), refs.stream().map(ItemRef::itemId).toList());
         assertThat(named).containsOnlyKeys(refs.stream().map(ItemRef::itemId).toArray(Long[]::new));
-        assertThat(Objects.requireNonNull(named.get(github.itemId())).label()).isEqualTo("#5");
-        assertThat(Objects.requireNonNull(named.get(thread.itemId())).label()).isEqualTo("Conversation thread");
-        assertThat(Objects.requireNonNull(named.get(document.itemId())).label()).isEqualTo("Document");
+        for (var ref : refs)
+            assertThat(Objects.requireNonNull(named.get(ref.itemId())).reference())
+                    .isEqualTo(ProviderReference.UNAVAILABLE);
         for (var ref : List.of(thread, document)) {
-            var label = Objects.requireNonNull(named.get(ref.itemId()));
-            assertThat(label.url()).isNull();
             assertThatThrownBy(() -> items.pin(ref, null))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("The item has no unambiguous source.");

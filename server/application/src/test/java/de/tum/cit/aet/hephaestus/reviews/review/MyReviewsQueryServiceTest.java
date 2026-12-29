@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -37,7 +38,7 @@ class MyReviewsQueryServiceTest extends BaseUnitTest {
         var page = service.list(11, null, 1);
         assertThat(page.content()).singleElement().satisfies(review -> {
             assertThat(review.reviewId()).isEqualTo(row.getReviewId());
-            assertThat(review.label()).isEqualTo("Unavailable work · 41");
+            assertThat(review.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
         });
         assertThat(page.nextCursor()).isNull();
     }

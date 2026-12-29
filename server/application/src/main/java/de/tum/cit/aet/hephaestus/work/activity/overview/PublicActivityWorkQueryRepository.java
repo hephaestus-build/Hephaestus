@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
 interface PublicActivityWorkQueryRepository extends Repository<ActivityEvent, UUID> {
     String PAGE = ActivityPeopleQueryRepository.PUBLIC_EVENTS + """
             , public_work AS (
-                SELECT concat('work:', work.id) AS id, n.event_type, n.occurred_at,
+                SELECT concat('work:', work.id) AS id,work.id AS work_id,r.provider_id,r.id AS repository_id, n.event_type, n.occurred_at,
                     work.issue_type AS type, work.number, work.title, work.state,
                     coalesce(work.is_draft, false) AS draft, work.html_url,
                     r.name_with_owner AS repository_key, r.name AS repository_name
@@ -34,7 +34,7 @@ interface PublicActivityWorkQueryRepository extends Repository<ActivityEvent, UU
                   OR (max(occurred_at) = :#{#after.lastOccurredAt()} AND id < :#{#after.id()})
                 ORDER BY max(occurred_at) DESC, id DESC LIMIT :#{#selection.limit()}
             )
-            SELECT w.id AS id, max(w.occurred_at) AS lastOccurredAt,
+            SELECT w.id AS id,w.work_id,w.provider_id,w.repository_id, max(w.occurred_at) AS lastOccurredAt,
                 w.type AS type, w.number AS number, w.title AS title, w.state AS state,
                 w.draft AS draft, w.html_url AS htmlUrl, w.repository_key AS repositoryKey,
                 w.repository_name AS repositoryName,
@@ -45,7 +45,7 @@ interface PublicActivityWorkQueryRepository extends Repository<ActivityEvent, UU
                 count(*) FILTER (WHERE w.event_type = 'REVIEW_COMMENTED') AS commentReviews,
                 count(*) FILTER (WHERE w.event_type = 'ISSUE_CREATED') AS issuesOpened
             FROM public_work w JOIN page p ON p.id = w.id
-            GROUP BY w.id, w.type, w.number, w.title, w.state, w.draft, w.html_url, w.repository_key, w.repository_name
+            GROUP BY w.id,w.work_id,w.provider_id,w.repository_id, w.type, w.number, w.title, w.state, w.draft, w.html_url, w.repository_key, w.repository_name
             ORDER BY max(w.occurred_at) DESC, w.id DESC
             """;
 
@@ -61,6 +61,12 @@ interface PublicActivityWorkQueryRepository extends Repository<ActivityEvent, UU
     record Selection(List<String> eventTypes, int limit) {}
 
     interface PublicWorkRow {
+        long getProviderId();
+
+        long getWorkId();
+
+        long getRepositoryId();
+
         String getId();
 
         Instant getLastOccurredAt();

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Duration;
@@ -16,7 +17,7 @@ public record SyncResourceStateDTO(
         @NonNull @Schema(description = "Vendor-side identifier")
         String externalId,
 
-        @NonNull @Schema(description = "Display name") String name,
+        @NonNull ProviderReference reference,
         @Schema(description = "Resource kind") SyncResourceState.@NonNull Type type,
 
         @NonNull @Schema(description = "Integration-defined status string")
@@ -50,11 +51,35 @@ public record SyncResourceStateDTO(
 
         @Schema(description = "Per-resource backfill percent") @Nullable
         Integer backfillPercent) {
-    public static SyncResourceStateDTO from(SyncResourceState state, @Nullable Duration interval, Instant now) {
+    public static SyncResourceStateDTO from(
+            SyncResourceState state,
+            @Nullable Duration interval,
+            Instant now,
+            ProviderReference.Origin origin,
+            ProviderReference.Noun repository) {
+        var reference = switch (state.type()) {
+            case REPOSITORY ->
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        state.id().toString(),
+                        "scm.monitor",
+                        origin,
+                        repository,
+                        null,
+                        state.name(),
+                        state.externalId(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+            case COLLECTION -> origin.collection(state.externalId(), state.name(), "DELETED".equals(state.state()));
+            case CHANNEL -> origin.channel(state.externalId(), state.name());
+        };
         return new SyncResourceStateDTO(
                 state.id(),
                 state.externalId(),
-                state.name(),
+                reference,
                 state.type(),
                 state.state(),
                 state.lastSyncedAt(),

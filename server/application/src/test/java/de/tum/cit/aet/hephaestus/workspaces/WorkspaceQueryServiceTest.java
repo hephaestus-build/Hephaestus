@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
@@ -23,6 +26,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -52,7 +56,25 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 provider,
                 new ModelLinkHosts(provider, "http://localhost:4200"),
                 publicActivityPolicy,
-                slug -> "http://localhost:4200/w/" + slug);
+                slug -> "http://localhost:4200/w/" + slug,
+                Mockito.mock(MembershipByLink.class));
+    }
+
+    @Test
+    void shouldEnablePersonalScmRoutesOnlyForTheWorkspaceWithTheVerifiedActor() {
+        var mine = workspace(220L, "mine", "My workspace", false);
+        var other = workspace(221L, "other", "Other workspace", false);
+        var service = newService();
+        try {
+            WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(mine, Set.of(), null));
+            assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isFalse();
+            CurrentScmIdentityHolder.set(17L, Set.of(17L));
+            assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isTrue();
+            assertThat(service.toWorkspaceDTO(other).hasScmIdentity()).isFalse();
+        } finally {
+            CurrentScmIdentityHolder.clear();
+            WorkspaceContextHolder.clearContext();
+        }
     }
 
     @AfterEach
@@ -63,9 +85,9 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
         var local = new ModelLinkHosts(provider, "https://App.example.org:8443");
-        var listing = new ConnectedProvider.Listing(null, Set.of("docs.example.org"));
+        var listing = new ConnectedProvider.Listing(Set.of("docs.example.org"), List.of());
         when(provider.findAll(Set.of(1L))).thenReturn(Map.of(1L, listing));
-        when(provider.findAll(Set.of(2L))).thenReturn(Map.of(2L, new ConnectedProvider.Listing(null, Set.of())));
+        when(provider.findAll(Set.of(2L))).thenReturn(Map.of(2L, new ConnectedProvider.Listing(Set.of(), List.of())));
 
         assertThat(local.of(1L))
                 .isEqualTo(local.withInstanceHosts(listing.linkHosts()))
@@ -91,9 +113,9 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(provider.findAll(List.of(1L, 2L)))
                 .thenReturn(Map.of(
                         1L,
-                        new ConnectedProvider.Listing(IntegrationKind.GITHUB, Set.of("github.com")),
+                        new ConnectedProvider.Listing(Set.of("github.com"), List.of()),
                         2L,
-                        new ConnectedProvider.Listing(null, Set.of())));
+                        new ConnectedProvider.Listing(Set.of(), List.of())));
 
         assertThat(newService().findAccessibleWorkspaceListItems())
                 .extracting(WorkspaceListItemDTO::linkHosts, WorkspaceListItemDTO::onlyOwner)

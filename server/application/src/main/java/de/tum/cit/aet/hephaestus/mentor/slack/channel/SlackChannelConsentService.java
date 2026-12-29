@@ -84,11 +84,17 @@ public class SlackChannelConsentService {
         this.announcements = announcements;
     }
 
+    private SlackMonitoredChannelDTO describe(SlackMonitoredChannel channel) {
+        return SlackMonitoredChannelDTO.from(
+                channel, slackConnections.findActive(channel.getWorkspaceId()).orElse(null));
+    }
+
     /** All allow-listed channels for the workspace with their consent state. */
     @Transactional(readOnly = true)
     public List<SlackMonitoredChannelDTO> listChannels(long workspaceId) {
+        var team = slackConnections.findActive(workspaceId).orElse(null);
         return monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
-                .map(SlackMonitoredChannelDTO::from)
+                .map(channel -> SlackMonitoredChannelDTO.from(channel, team))
                 .toList();
     }
 
@@ -151,7 +157,7 @@ public class SlackChannelConsentService {
             }
             if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
                 return new RegistrationOutcome(
-                        SlackMonitoredChannelDTO.from(monitoredChannelRepository
+                        describe(monitoredChannelRepository
                                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
                                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId))),
                         false);
@@ -165,7 +171,7 @@ public class SlackChannelConsentService {
             SlackMonitoredChannel saved = monitoredChannelRepository.save(channel);
             var registered = recordAudit(workspaceId, slackChannelId, null, ConsentState.PENDING, null);
             if (needsJoin) joins.enqueue(saved, Objects.requireNonNull(registered.getId()));
-            return new RegistrationOutcome(SlackMonitoredChannelDTO.from(saved), true);
+            return new RegistrationOutcome(describe(saved), true);
         });
     }
 
@@ -176,7 +182,7 @@ public class SlackChannelConsentService {
                 .hold(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
         if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
-            return new RegistrationOutcome(SlackMonitoredChannelDTO.from(channel), false);
+            return new RegistrationOutcome(describe(channel), false);
         }
         boolean changed = updateChannelName(channel, resolvedName);
         if (channel.getConsentState() == ConsentState.REVOKED) {
@@ -191,12 +197,12 @@ public class SlackChannelConsentService {
             var registered = recordAudit(
                     workspaceId, channel.getSlackChannelId(), from, ConsentState.PENDING, "channel re-added");
             joins.enqueue(channel, Objects.requireNonNull(registered.getId()));
-            return new RegistrationOutcome(SlackMonitoredChannelDTO.from(channel), false);
+            return new RegistrationOutcome(describe(channel), false);
         }
         if (changed) {
             monitoredChannelRepository.save(channel);
         }
-        return new RegistrationOutcome(SlackMonitoredChannelDTO.from(channel), false);
+        return new RegistrationOutcome(describe(channel), false);
     }
 
     /**
@@ -225,7 +231,7 @@ public class SlackChannelConsentService {
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
         var from = channel.getConsentState();
         if (from == target || (from == ConsentState.ACTIVATING && target == ConsentState.ACTIVE))
-            return SlackMonitoredChannelDTO.from(channel);
+            return describe(channel);
         boolean firstActivation =
                 target == ConsentState.ACTIVE && (from == ConsentState.PENDING || from == ConsentState.FAILED);
         ConsentState next = firstActivation ? ConsentState.ACTIVATING : target;
@@ -237,7 +243,7 @@ public class SlackChannelConsentService {
             var request = recordAudit(workspaceId, channelId, from, ConsentState.ACTIVATING, reason);
             if (from == ConsentState.PENDING) joins.enqueue(channel, Objects.requireNonNull(request.getId()));
             announcements.enqueue(channel, request, from == ConsentState.FAILED);
-            return SlackMonitoredChannelDTO.from(channel);
+            return describe(channel);
         }
         switch (target) {
             case ACTIVE -> {
@@ -264,7 +270,7 @@ public class SlackChannelConsentService {
             case PENDING, ACTIVATING, FAILED -> throw new IllegalStateException("Not a requested consent state");
         }
         recordAudit(workspaceId, channelId, from, target, reason);
-        return SlackMonitoredChannelDTO.from(channel);
+        return describe(channel);
     }
 
     private <T> T connected(long workspaceId, String teamId, Supplier<T> work) {

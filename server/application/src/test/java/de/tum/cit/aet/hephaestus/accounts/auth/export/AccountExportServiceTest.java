@@ -93,7 +93,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         var identityKey = new GitProviderRegistry.IdentityKey(55L, "123", "");
         when(gitProviderRegistry.profiles(List.of(identityKey)))
                 .thenReturn(Map.of(
-                        identityKey, new GitProviderRegistry.IdentityProfile("ada", "Ada on GitLab", null, null)));
+                        identityKey, new GitProviderRegistry.IdentityProfile(17L, "ada", "Ada on GitLab", null, null)));
 
         when(accountService.requireById(ACCOUNT_ID)).thenReturn(account);
         when(accountService.activeIdentities(ACCOUNT_ID)).thenReturn(List.of(link));

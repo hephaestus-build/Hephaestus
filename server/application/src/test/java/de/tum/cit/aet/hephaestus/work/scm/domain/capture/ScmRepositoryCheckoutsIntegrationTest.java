@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -200,10 +201,23 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .ensureRepository(any(), anyString(), any(), any());
         var preparer =
                 new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
-        checkouts =
-                new ScmRepositoryCheckouts(git, snapshots, preparer, credentials, pullRequests, teamRepositorySettings);
+        checkouts = new ScmRepositoryCheckouts(
+                git,
+                snapshots,
+                preparer,
+                credentials,
+                pullRequests,
+                teamRepositorySettings,
+                ScmLabelFixtures.manifests());
         loader = new ScmContextLoader(
-                checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);
+                checkouts,
+                preparer,
+                teamRepositorySettings,
+                pullRequests,
+                work,
+                authoredWork,
+                access,
+                ScmLabelFixtures.manifests());
     }
 
     @AfterEach

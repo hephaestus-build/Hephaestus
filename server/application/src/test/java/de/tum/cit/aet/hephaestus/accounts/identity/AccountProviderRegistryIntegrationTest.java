@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.IdentityKey;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -55,8 +56,9 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("stored provider address");
         assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
-        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L))
-                .isFalse();
+        assertThat(resolver.visibleOrigins(
+                        7L, List.of(new IdentityKey(Objects.requireNonNull(old.getId()), "user", ""))))
+                .isEmpty();
     }
 
     @Test
@@ -91,13 +93,18 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         long id = Objects.requireNonNull(provider.getId());
-        assertThat(resolver.visibleInWorkspace(id, mine.getId())).isTrue();
-        assertThat(resolver.visibleInWorkspace(id, other.getId())).isFalse();
-        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(wrongKind.getId()), mine.getId()))
-                .isFalse();
+        assertThat(resolver.visibleOrigins(mine.getId(), List.of(new IdentityKey(id, "user", "team-" + suffix))))
+                .hasSize(1);
+        assertThat(resolver.visibleOrigins(other.getId(), List.of(new IdentityKey(id, "user", "team-" + suffix))))
+                .isEmpty();
+        assertThat(resolver.visibleOrigins(
+                        mine.getId(),
+                        List.of(new IdentityKey(Objects.requireNonNull(wrongKind.getId()), "user", "team-" + suffix))))
+                .isEmpty();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(connection);
-        assertThat(resolver.visibleInWorkspace(id, mine.getId())).isFalse();
+        assertThat(resolver.visibleOrigins(mine.getId(), List.of(new IdentityKey(id, "user", "team-" + suffix))))
+                .isEmpty();
     }
 
     @Test
@@ -134,9 +141,14 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(profiles).containsOnlyKeys(firstKey, secondKey);
         assertThat(profiles.get(firstKey))
                 .isEqualTo(new GitProviderRegistry.IdentityProfile(
-                        firstUser.getLogin(), firstUser.getName(), firstUser.getAvatarUrl(), firstUser.getHtmlUrl()));
+                        firstUser.getId(),
+                        firstUser.getLogin(),
+                        firstUser.getName(),
+                        firstUser.getAvatarUrl(),
+                        firstUser.getHtmlUrl()));
         assertThat(profiles.get(secondKey))
                 .isEqualTo(new GitProviderRegistry.IdentityProfile(
+                        secondUser.getId(),
                         secondUser.getLogin(),
                         secondUser.getName(),
                         secondUser.getAvatarUrl(),

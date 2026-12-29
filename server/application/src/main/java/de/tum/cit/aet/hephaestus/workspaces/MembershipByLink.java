@@ -26,10 +26,14 @@ public class MembershipByLink {
     @Transactional(readOnly = true)
     public boolean membersFollowProviderRoster(long workspaceId) {
         return workspaces
-                        .findById(workspaceId)
-                        .filter(workspace -> workspace.getAccountType() == AccountType.ORG)
-                        .isPresent()
-                && provider.syncsMembers(workspaceId);
+                .findById(workspaceId)
+                .filter(workspace -> membersFollowProviderRoster(workspace, false))
+                .isPresent();
+    }
+
+    boolean membersFollowProviderRoster(Workspace workspace, boolean hasActiveSource) {
+        return workspace.getAccountType() == AccountType.ORG
+                && (hasActiveSource || provider.syncsMembers(workspace.getId()));
     }
 
     /** The caller holds the workspace for update. Existing members keep their roles. */

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
@@ -193,8 +195,25 @@ class ReviewsContractTest {
                         counts(40, partial ? 37 : 40, 0, partial ? 3 : 0),
                         new ReviewResultCountsDTO(partial ? 30 : 33, 4, 2, 1)),
                 practice("ci-runs-the-tests", PracticeLevel.ITEM, counts(1, 1, 0, 0)));
-        var repository =
-                new ItemRefDTO("4711", "scm.repository", null, null, "acme/shop", "acme/shop", null, null, null, null);
+        var repository = new ItemRefDTO(
+                "4711",
+                "scm.repository",
+                null,
+                null,
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "4711",
+                        "scm.repository",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "acme/shop",
+                        "acme/shop",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
         return detail(
                 id,
                 ReviewKind.SCAN,
@@ -216,7 +235,24 @@ class ReviewsContractTest {
     /** A review of one board that a member sent. */
     private static ReviewCase boardReview(String id, ReviewStatus status) {
         var board = new ItemRefDTO(
-                "9001", "design.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
+                "9001",
+                "design.board",
+                null,
+                null,
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "9001",
+                        "design.board",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "Checkout flow",
+                        "Checkout flow",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
         return detail(
                 id,
                 ReviewKind.ITEM,
@@ -287,12 +323,20 @@ class ReviewsContractTest {
                 "scm.pull_request",
                 "4711",
                 null,
-                "acme/shop#42",
-                "Pay with a saved card",
-                null,
-                null,
-                null,
-                null);
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "5150",
+                        "scm.pull_request",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "acme/shop#42",
+                        "Pay with a saved card",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
         return detail(
                 "cccc0000-0000-4000-8000-000000000031",
                 ReviewKind.ITEM,

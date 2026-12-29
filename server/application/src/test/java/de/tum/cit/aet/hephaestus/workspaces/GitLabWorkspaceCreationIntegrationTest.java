@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -1188,7 +1189,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         // providerType is derived from the active Connection: the GitLab workspace created via the
         // REST
         // API path provisions a GitLab Connection inline and surfaces as GITLAB.
-        assertThat(workspaces).extracting(WorkspaceListItemDTO::providerType).contains(IdentityProviderType.GITLAB);
+        assertThat(workspaces)
+                .flatExtracting(WorkspaceListItemDTO::sites)
+                .extracting(site -> ((ProviderReference.Visible) site).origin().provider())
+                .contains("GITLAB");
     }
 
     @Test

@@ -268,7 +268,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(review.get("contentState").asString()).isEqualTo("SHOWN");
         assertThat(review.get("practices")).isNotEmpty();
         assertThat(review.get("results").isNull()).isFalse();
-        assertThat(review.get("item").get("label").asString()).isNotEqualTo(ReviewContentStates.CAPTURED_LABEL);
+        assertThat(review.get("item").has("reference")).isTrue();
     }
 
     private static void assertHidden(JsonNode review) {
@@ -278,7 +278,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(review.get("itemVersion").isNull()).isTrue();
         assertThat(review.get("startedBy").isNull()).isTrue();
         var item = review.get("item");
-        assertThat(item.get("label").asString()).isEqualTo(ReviewContentStates.CAPTURED_LABEL);
+        assertThat(item.get("reference").size()).isEqualTo(1);
+        assertThat(item.get("reference").get("availability").asString()).isEqualTo("UNAVAILABLE");
         for (var field : new String[] {"title", "url", "container", "path", "parentId"})
             assertThat(item.path(field).isMissingNode() || item.get(field).isNull())
                     .as(field)

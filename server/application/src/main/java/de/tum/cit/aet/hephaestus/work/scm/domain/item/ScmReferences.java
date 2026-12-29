@@ -9,13 +9,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Fact;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -25,32 +26,55 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmReferences {
     private final WorkspaceSources connections;
+    private final IntegrationManifestRegistry manifests;
     private final IdentityProviderLookup providers;
     private final WorkReferences words;
 
     public Page page(long workspaceId) {
         var matched = new HashMap<Long, Source>();
-        var ambiguous = new HashSet<Long>();
-        for (var site : connections.activeSources(workspaceId)) {
-            if (site.kind().family() != IntegrationFamily.SCM) continue;
-            providers.findByOrigin(site.kind().scmProviderType(), site.origin()).ifPresent(provider -> {
-                var origin = Origin.connection(site.connectionId(), site.kind(), site.origin());
-                if (matched.put(provider.id(), new Source(site.kind(), origin, site.origin())) != null)
-                    ambiguous.add(provider.id());
-            });
+        var sites = connections.activeSources(workspaceId).stream()
+                .filter(site -> site.kind().family() == IntegrationFamily.SCM)
+                .collect(Collectors.groupingBy(
+                        WorkspaceSources.Source::kind, Collectors.groupingBy(WorkspaceSources.Source::origin)));
+        for (var entry : sites.entrySet()) {
+            var kind = entry.getKey();
+            var manifest = ScmManifest.find(manifests, kind);
+            if (manifest.isEmpty()) continue;
+            var origins = entry.getValue();
+            var type = kind.scmProviderType();
+            for (var provider : providers.atOrigins(type, origins.keySet())) {
+                var server = type.sourceOrigin(provider.serverUrl()).orElseThrow();
+                var candidates = origins.get(server);
+                if (candidates == null || candidates.size() != 1) continue;
+                var origin = Origin.connection(candidates.getFirst().connectionId(), kind, server);
+                matched.put(provider.id(), new Source(kind, origin, server, manifest.get()));
+            }
         }
-        ambiguous.forEach(matched::remove);
         return new Page(Map.copyOf(matched), words);
     }
 
-    private record Source(IntegrationKind kind, Origin origin, String server) {}
+    private record Source(IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {}
 
     @RequiredArgsConstructor
     public static final class Page {
         private final Map<Long, Source> sources;
         private final WorkReferences words;
 
+        private static @Nullable String exactPage(Source source, String path, @Nullable String url) {
+            if (url == null || url.contains("?") || url.contains("#")) return null;
+            return ReviewedWorkUrls.page(url)
+                            .filter(page -> page.origin().equals(source.server())
+                                    && String.join("/", page.segments()).equals(path))
+                            .isPresent()
+                    ? url
+                    : null;
+        }
+
         public ProviderReference repository(long providerId, long id, String path) {
+            return repository(providerId, id, path, null);
+        }
+
+        public ProviderReference repository(long providerId, long id, String path, @Nullable String url) {
             var source = sources.get(providerId);
             if (source == null || path.isBlank()) return ProviderReference.UNAVAILABLE;
             var kind = ScmItemEvents.REPOSITORY;
@@ -63,7 +87,7 @@ public class ScmReferences {
                     null,
                     path.substring(path.lastIndexOf('/') + 1),
                     path,
-                    null,
+                    exactPage(source, path, url),
                     null,
                     null,
                     null,
@@ -82,7 +106,7 @@ public class ScmReferences {
             var source = sources.get(providerId);
             if (source == null || number <= 0) return ProviderReference.UNAVAILABLE;
             var noun = words.noun(source.kind(), kind);
-            var label = ScmItemAccess.nativeNumber(source.kind(), noun.one(), number);
+            var label = source.manifest().nativeNumber(kind, number);
             var place = repository instanceof Visible visible
                             && visible.origin().equals(source.origin())
                             && visible.kind().equals(ScmItemEvents.REPOSITORY.value())
@@ -91,9 +115,11 @@ public class ScmReferences {
             String address = null;
             if (place instanceof ProviderReference.VisiblePlace location
                     && url != null
+                    && !url.contains("?")
+                    && !url.contains("#")
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
-                            .flatMap(page -> ReviewedWorkUrls.workAddress(source.kind(), page))
+                            .flatMap(source.manifest()::workAddress)
                             .filter(found -> found.repositoryName().equals(location.path())
                                     && found.kind().equals(kind)
                                     && found.number() == number)
@@ -114,6 +140,26 @@ public class ScmReferences {
                     place);
         }
 
+        ProviderReference file(long providerId, long id, String path, Visible repository) {
+            var source = sources.get(providerId);
+            if (source == null || !source.origin().equals(repository.origin())) return ProviderReference.UNAVAILABLE;
+            var kind = ScmItemEvents.FILE;
+            return new Visible(
+                    "AVAILABLE",
+                    Long.toString(id),
+                    kind.value(),
+                    source.origin(),
+                    words.noun(source.kind(), kind),
+                    null,
+                    path.substring(path.lastIndexOf('/') + 1),
+                    path,
+                    null,
+                    null,
+                    null,
+                    null,
+                    repository.asPlace());
+        }
+
         public ProviderReference team(long providerId, long id, String name, @Nullable String slug) {
             var source = sources.get(providerId);
             if (source == null) return ProviderReference.UNAVAILABLE;
@@ -122,7 +168,9 @@ public class ScmReferences {
                     Long.toString(id),
                     "scm.team",
                     source.origin(),
-                    new Noun("team", "teams"),
+                    new Noun(
+                            source.manifest().teamName().one(),
+                            source.manifest().teamName().many()),
                     null,
                     name,
                     slug,
@@ -134,10 +182,21 @@ public class ScmReferences {
         }
 
         public ProviderReference person(
-                long providerId, long id, String login, @Nullable String name, @Nullable String avatar) {
+                long providerId,
+                long id,
+                String login,
+                @Nullable String name,
+                @Nullable String avatar,
+                @Nullable String url) {
             var source = sources.get(providerId);
             if (source == null) return ProviderReference.UNAVAILABLE;
-            return source.origin().person(Long.toString(id), login, name, avatar);
+            return source.origin()
+                    .person(
+                            Long.toString(id),
+                            login,
+                            name,
+                            avatar,
+                            login.contains("/") ? null : exactPage(source, login, url));
         }
     }
 }

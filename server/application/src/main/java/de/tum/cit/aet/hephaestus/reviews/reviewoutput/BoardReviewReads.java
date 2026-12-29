@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.BoardSectionReader;
 import de.tum.cit.aet.hephaestus.work.spi.Boards;
@@ -52,6 +54,7 @@ public class BoardReviewReads {
     private final BoardReviewOutputRepository output;
     private final ReviewResultQueryService presentation;
     private final BoardFeedbackReads feedback;
+    private final WorkReferences references;
 
     /**
      * @param open whether something can still come: the review runs, or the Mentor still writes
@@ -62,7 +65,8 @@ public class BoardReviewReads {
             ReviewStatus status,
             Instant createdAt,
             boolean open,
-            BoardFeedbackReads.@Nullable Written feedback) {}
+            BoardFeedbackReads.@Nullable Written feedback,
+            ProviderReference reference) {}
 
     /** @param results newest first */
     public record Detail(BoardReview review, List<BoardResult> results) {}
@@ -142,6 +146,7 @@ public class BoardReviewReads {
                 workspaceId,
                 texts.stream().flatMap(text -> text.restsOn().stream()).collect(Collectors.toSet()));
         var gone = availability.unavailable(workspaceId, found);
+        var reference = references.submission(new ItemKind(ItemKind.CAPTURED_BOARD), board.id());
         return found.stream()
                 .filter(review -> !gone.contains(review.getId()))
                 .map(review -> {
@@ -152,7 +157,8 @@ public class BoardReviewReads {
                             review.getStatus(),
                             review.getCreatedAt(),
                             !review.getStatus().isTerminal() || (of != null && of.due()),
-                            text != null && readable.containsAll(text.restsOn()) ? text : null);
+                            text != null && readable.containsAll(text.restsOn()) ? text : null,
+                            reference);
                 })
                 .toList();
     }

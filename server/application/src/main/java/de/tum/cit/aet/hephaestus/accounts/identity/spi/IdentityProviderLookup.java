@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +15,9 @@ public interface IdentityProviderLookup {
     Map<Long, Provider> requireByIds(Set<Long> providerIds);
 
     Optional<Provider> findByOrigin(IdentityProviderType type, String origin);
+
+    /** All registrations of this type at one of the requested origins, including retained aliases. */
+    List<Provider> atOrigins(IdentityProviderType type, Set<String> origins);
 
     Optional<Long> findId(IdentityProviderType type, String serverUrl);
 
@@ -39,5 +43,10 @@ public interface IdentityProviderLookup {
         record Source(long connectionId, IntegrationKind kind, String origin, String teamId) {}
     }
 
-    record Provider(long id, IdentityProviderType type, String serverUrl) {}
+    record Provider(long id, IdentityProviderType type, String serverUrl) {
+        public Optional<String> address() {
+            if (type.sourceOrigin(serverUrl).isEmpty()) return Optional.empty();
+            return Optional.of(ProviderNamespace.of(type.name(), serverUrl).orElse(serverUrl));
+        }
+    }
 }

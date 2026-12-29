@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -25,7 +26,6 @@ public interface ConnectedProvider {
      * What a list shows of each of these workspaces, by workspace ID, from one read of the connections. Each workspace
      * has an entry, also without a connection.
      *
-     * @throws IllegalStateException when one of them has more than one active source connection
      */
     Map<Long, Listing> findAll(Collection<Long> workspaceIds);
 
@@ -36,7 +36,9 @@ public interface ConnectedProvider {
     Optional<Instant> findConnectedAt(long workspaceId);
 
     /** Tools with a connection on record, including ones that have since disconnected. */
-    Map<IntegrationKind, SourceState> sourceStates(long workspaceId);
+    List<RecordedSource> sourceStates(long workspaceId);
+
+    record RecordedSource(long id, IntegrationKind kind, SourceState state, ProviderReference reference) {}
 
     enum SourceState {
         DISCONNECTED,
@@ -57,10 +59,10 @@ public interface ConnectedProvider {
     record Provider(IntegrationKind kind, String serverUrl) {}
 
     /**
-     * @param kind the kind of the provider, or null without one
+     * @param sites active source-control origins for explicit browser grants
      * @param linkHosts hosts of all active connections. Workspaces adds its own addresses.
      */
-    record Listing(@Nullable IntegrationKind kind, Set<String> linkHosts) {}
+    record Listing(Set<String> linkHosts, List<ProviderReference> sites) {}
 
     /**
      * @param active whether the connection is active now

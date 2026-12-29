@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -57,7 +58,12 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     /** ADR 0125: the queue shows the waiting work, never whose work it is. */
     @Test
     void shouldShowTheWaitingWorkAndReadNoPerson() {
-        assertThat(service.queue(WORKSPACE, READER).head().getFirst().item().url())
+        assertThat(((ProviderReference.Visible) service.queue(WORKSPACE, READER)
+                                .head()
+                                .getFirst()
+                                .item()
+                                .reference())
+                        .url())
                 .isEqualTo("https://example.test/project/pull/5");
         verify(references, never()).developers(anyLong(), anyCollection());
         verify(references, never()).accounts(anyLong(), anyCollection());
@@ -70,9 +76,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
 
         var item = service.queue(WORKSPACE, READER).head().getFirst().item();
 
-        assertThat(item.label()).isEqualTo(ReviewContentStates.CAPTURED_LABEL);
-        assertThat(item.title()).isNull();
-        assertThat(item.url()).isNull();
+        assertThat(item.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
     }
 
     private static ItemRefDTO item() {
@@ -80,12 +84,32 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                 "5",
                 "scm.pull_request",
                 null,
-                IntegrationKind.GITHUB,
-                "#5",
-                "A change",
-                "https://example.test/project/pull/5",
-                "example/project",
                 null,
-                null);
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        "5",
+                        "scm.pull_request",
+                        ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                        new ProviderReference.Noun("work", "work"),
+                        "#5",
+                        "A change",
+                        null,
+                        "https://example.test/project/pull/5",
+                        null,
+                        null,
+                        null,
+                        new ProviderReference.VisiblePlace(
+                                "AVAILABLE",
+                                "10",
+                                "scm.repository",
+                                ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
+                                new ProviderReference.Noun("repository", "repositories"),
+                                null,
+                                null,
+                                "example/project",
+                                null,
+                                null,
+                                null,
+                                null)));
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
@@ -44,7 +45,7 @@ public record PublicActivityDTO(
                 new PublicActivityHighlightsDTO(
                         logins(loginsById, activity.highlights().firstContributors())),
                 activity.repositories().stream()
-                        .map(repository -> new PublicActivityRepositoryDTO(repository.key(), repository.name()))
+                        .map(repository -> new PublicActivityRepositoryDTO(repository.key(), repository.reference()))
                         .toList());
     }
 
@@ -57,13 +58,11 @@ public record PublicActivityDTO(
     public record PublicActivityHighlightsDTO(@NonNull List<String> firstContributors) {}
 
     public record PublicActivityRepositoryDTO(
-            @NonNull String key, @NonNull String name) {}
+            @NonNull String key, @NonNull ProviderReference reference) {}
 
     public record PublicActivityPersonDTO(
             @NonNull String login,
-            @NonNull String name,
-            @NonNull String avatarUrl,
-            @NonNull String profileUrl,
+            @NonNull ProviderReference reference,
             @NonNull PublicActivityCountsDTO counts,
             @Nullable Instant firstContributionAt,
             @NonNull List<ActivitySparklineWeekDTO> weeks) {
@@ -72,9 +71,7 @@ public record PublicActivityDTO(
             var counts = row.counts();
             return new PublicActivityPersonDTO(
                     person.login(),
-                    person.name(),
-                    person.avatarUrl(),
-                    person.htmlUrl(),
+                    person.reference(),
                     PublicActivityCountsDTO.from(counts),
                     row.firstContributionAt(),
                     row.weeks());
