@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.Install
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources.Use;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -49,6 +50,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(42L);
     private final SourceConnectionReader sources =
             new SourceConnectionReader(connections, credentials, workspaces, mock(ConnectionWebhooks.class));
+    private final RepositorySourceQuery repositories = new RepositorySourceQuery(sources);
 
     @Test
     void shouldChooseNoConnectionWhenTwoCodeHostsAreActive() {
@@ -87,6 +89,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
 
         assertThat(sources.findForRequests(42L)).isEmpty();
         assertThat(sources.findActive(42L)).isPresent();
+        assertThat(repositories.source(42L, Use.REQUEST)).isEmpty();
+        assertThat(repositories.source(42L, Use.ACTIVE)).isPresent();
         verifyNoInteractions(credentials);
     }
 
@@ -94,12 +98,19 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     void shouldGiveNoConnectionForRequestsWhileTheProviderSuspendsTheApp() {
         active(row(IntegrationKind.GITHUB, APP, null));
         assertThat(sources.findForRequests(42L)).isPresent();
+        var grant = repositories.source(42L, Use.REQUEST).orElseThrow().grant();
+        assertThat(grant.connection().workspaceId()).isEqualTo(42L);
+        assertThat(grant.connection().providerAccountId()).isEqualTo("instance");
+        assertThat(ConnectionFencingToken.from(grant))
+                .isEqualTo(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 3L));
         assertThat(sources.providerSuspended(42L)).isFalse();
 
         active(row(IntegrationKind.GITHUB, APP, ConnectionProblemType.PROVIDER_SUSPENDED));
 
         assertThat(sources.findForRequests(42L)).isEmpty();
         assertThat(sources.findActive(42L)).isPresent();
+        assertThat(repositories.source(42L, Use.REQUEST)).isEmpty();
+        assertThat(repositories.source(42L, Use.ACTIVE)).isPresent();
         assertThat(sources.providerSuspended(42L)).isTrue();
     }
 
