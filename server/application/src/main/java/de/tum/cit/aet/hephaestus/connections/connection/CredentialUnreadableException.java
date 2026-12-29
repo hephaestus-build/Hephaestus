@@ -17,7 +17,7 @@ public class CredentialUnreadableException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private final long connectionId;
-    private final IntegrationKind kind;
+    private final transient IntegrationKind kind;
 
     public CredentialUnreadableException(long connectionId, IntegrationKind kind, Throwable cause) {
         super(

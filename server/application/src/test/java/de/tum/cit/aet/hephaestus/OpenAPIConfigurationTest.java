@@ -40,7 +40,7 @@ class OpenAPIConfigurationTest {
                 new ModelConverterContextImpl(List.of(new OpenAPIConfiguration().integrationKindSchema(manifests)));
         var key = context.resolve(new AnnotatedType(IntegrationKind.class));
         assertThat(key.get$ref()).isEqualTo("#/components/schemas/IntegrationKind");
-        var schema = context.getDefinedModels().get("IntegrationKind");
+        Schema<?> schema = Objects.requireNonNull(context.getDefinedModels().get("IntegrationKind"));
         assertThat(schema.getType()).isEqualTo("string");
         assertThat(schema.getEnum()).isNull();
         assertThat(schema.getExamples()).isEqualTo(List.of("QUILLROOM"));

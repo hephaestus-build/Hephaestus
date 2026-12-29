@@ -129,7 +129,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(problem.repair()).isNotBlank();
         // The overview and the list serve the same decision.
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
-                .filteredOn(entry -> entry.kind() == connection.getKind())
+                .filteredOn(entry -> entry.kind().equals(connection.getKind()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(problem);
         assertThat(get("/connections", ConnectionSummaryDTO[].class))
