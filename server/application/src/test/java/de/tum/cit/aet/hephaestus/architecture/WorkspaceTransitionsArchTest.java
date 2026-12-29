@@ -11,11 +11,15 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceActivity;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
 
 /** A second way out of ACTIVE could leave an old Slack answer authorized after a resume. */
 class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
@@ -67,22 +71,36 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                 .containsOnly("suspend", "requestDeletion");
     }
 
-    // Include schema names, aliases, tuple assignments and a status after another column. A WHERE test is not a write.
+    // An assignment starts after SET or a comma. A previous value can include a subquery with its own WHERE.
     private static final Pattern STATUS_WRITE = Pattern.compile(
-            "(?i)\\b(?:update|merge\\s+into|insert\\s+into)\\s+(?:only\\s+)?(?:\\w+\\s*\\.\\s*)*workspace\\b"
+            "(?i)\\b(?:update(?:\\s+versioned)?|merge\\s+into|insert\\s+into)\\s+(?:only\\s+)?(?:\\w+\\s*\\.\\s*)*workspace\\b"
                     + "(?:\\s*\\*)?(?:\\s+(?:as\\s+)?\\w+)?(?:[^;]*?\\b(?:then|do)\\s+update)?\\s+set\\b"
-                    + "(?:(?!\\b(?:where|from|returning)\\b|;).)*?\\bstatus\\s*(?:=|[,\\)])");
+                    + "(?:[^;]*,)?\\s*\\(?\\s*(?:\\w+\\s*\\.\\s*)?status\\s*(?:=|[,\\)])");
+
+    private static Matcher statusWrites(String sql) {
+        return STATUS_WRITE.matcher(sql.replace("\"", ""));
+    }
 
     @Test
-    void shouldWriteStatusInSqlOnlyToSuspendAPersonalSpace() throws IOException {
+    void shouldFindAStatusAssignmentAfterASubquery() {
+        assertThat(statusWrites("UPDATE workspace SET updated_at = (SELECT max(x) FROM t), status = ''")
+                        .find())
+                .isTrue();
+        assertThat(statusWrites("UPDATE VERSIONED Workspace w SET w.status = :s")
+                        .find())
+                .isTrue();
+        assertThat(statusWrites("UPDATE workspace SET updated_at = now() WHERE status = 'ACTIVE'")
+                        .find())
+                .isFalse();
+    }
+
+    @Test
+    void shouldWriteStatusInJavaQueriesOnlyToSuspendAPersonalSpace() throws IOException {
         var writers = new ArrayList<String>();
         for (var type : classes) {
             for (var method : type.getMethods()) {
                 for (String sql : SourceSql.annotationSql(method, false)) {
-                    STATUS_WRITE
-                            .matcher(sql.replace("\"", ""))
-                            .results()
-                            .forEach(match -> writers.add(method.getFullName()));
+                    statusWrites(sql).results().forEach(match -> writers.add(method.getFullName()));
                 }
             }
         }
@@ -92,11 +110,54 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                         paths.filter(path -> path.toString().endsWith(".java")).toList()) {
                     String source = Files.readString(file);
                     for (String sql : SourceSql.statements(SourceSql.withoutQueryAnnotations(source))) {
-                        if (STATUS_WRITE.matcher(sql.replace("\"", "")).find()) writers.add(file.toString());
+                        if (statusWrites(sql).find()) writers.add(file.toString());
                     }
                 }
             }
         }
         assertThat(writers).containsExactly(WorkspaceRepository.class.getName() + ".suspendPersonalSpace(long)");
+    }
+
+    @Test
+    void shouldNotChangeStatusInNewDatabaseScripts() throws Exception {
+        var db = Path.of("src/main/resources/db");
+        var writers = new ArrayList<Path>();
+        try (var paths = Files.walk(db)) {
+            for (var file : paths.filter(Files::isRegularFile).toList()) {
+                String sql;
+                if (file.toString().endsWith(".sql")) sql = Files.readString(file);
+                else if (file.toString().endsWith(".xml")) sql = changelogSql(file);
+                else continue;
+                // Keep function bodies between dollar quotes. They can change the status too.
+                statusWrites(sql.replaceAll("(?s)/\\*.*?\\*/|--[^\\r\\n]*", " "))
+                        .results()
+                        .forEach(match -> writers.add(db.relativize(file)));
+            }
+        }
+        // This released migration set ACTIVE for workspaces that only GitHub had suspended.
+        assertThat(writers)
+                .containsExactly(Path.of("changelog/next/20261226101056-fix-github-suspension-stops-only-github.xml"));
+    }
+
+    /** Include Liquibase update elements as well as SQL text. */
+    private static String changelogSql(Path file) throws Exception {
+        var factory = DocumentBuilderFactory.newNSInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        var root = factory.newDocumentBuilder().parse(file.toFile()).getDocumentElement();
+        var sql = new StringBuilder(root.getTextContent());
+        var updates = root.getElementsByTagNameNS("*", "update");
+        for (int i = 0; i < updates.getLength(); i++) {
+            var update = (Element) updates.item(i);
+            var columns = update.getElementsByTagNameNS("*", "column");
+            for (int j = 0; j < columns.getLength(); j++) {
+                var column = (Element) columns.item(j);
+                sql.append("\nUPDATE ")
+                        .append(update.getAttribute("tableName"))
+                        .append(" SET ")
+                        .append(column.getAttribute("name"))
+                        .append(" = ?;");
+            }
+        }
+        return sql.toString();
     }
 }

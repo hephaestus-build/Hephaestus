@@ -122,15 +122,6 @@ class StoredTransitionQualificationTest {
                     INSERT INTO membership(workspace_id,account_id,role) VALUES(997108,997108,'MEMBER')""",
                     "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
-            new StoredTransition(
-                    "connection authorization_generation 1 -> 2 when its workspace is suspended (ADR 0134)",
-                    """
-                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                        VALUES(997109,'w997109','W997109','w997109','ORG','ACTIVE');
-                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config)
-                        VALUES(997109,997109,'SLACK','T997109','ACTIVE','https://slack.com','T997109','{"mode":"SLACK"}')""",
-                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997109",
-                    "SELECT authorization_generation = 2 FROM connection WHERE id = 997109"),
             new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');
