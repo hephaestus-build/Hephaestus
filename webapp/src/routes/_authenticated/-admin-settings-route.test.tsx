@@ -393,10 +393,10 @@ function usagePolicy(allowed: boolean): PublicUsagePolicy {
 const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 
 describe("the operator statement", () => {
-	it("saves the whole statement with the newest revision, whatever changed it, and keeps the edit", async () => {
+	it("saves the whole statement with the newest revision and keeps the edit, also after another setting changes", async () => {
 		const user = userEvent.setup();
-		// The statement and the public usage switch are one settings row, whose version is the revision of the statement.
-		// The public activity choice has a revision of its own.
+		// The public usage switch and the public activity choice are stored apart from the statement, so neither changes its
+		// revision.
 		let version = 1;
 		let activityVersion = 1;
 		let usageAllowed = true;
@@ -404,7 +404,6 @@ describe("the operator statement", () => {
 		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
 		serve("put", USAGE, () => {
 			usageAllowed = false;
-			version += 1;
 			return HttpResponse.json(usagePolicy(usageAllowed));
 		});
 		serve("get", ACTIVITY, () =>
@@ -445,7 +444,7 @@ describe("the operator statement", () => {
 		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
 		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
 		await readsSettled(queryClient);
-		saves.answer = ok({ name: "Example University Lab", etag: '"4"' });
+		saves.answer = ok({ name: "Example University Lab", etag: '"3"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
 
@@ -456,8 +455,8 @@ describe("the operator statement", () => {
 		};
 		expect(saves.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
 			['"1"', statement],
-			['"3"', statement],
-			['"3"', statement],
+			['"2"', statement],
+			['"2"', statement],
 		]);
 		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
 	});
