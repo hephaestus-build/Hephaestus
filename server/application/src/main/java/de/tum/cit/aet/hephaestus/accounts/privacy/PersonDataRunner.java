@@ -330,8 +330,8 @@ final class PersonDataRunner {
                                         .run(() -> replies.settled(id, scope(r)));
                         }
                         var result = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                .call(() -> store.owner()
-                                        .erase(new EraseRows(store.store(), erasing, admitted.scope())));
+                                .call(() ->
+                                        store.owner().erase(new EraseRows(store.store(), erasing, admitted.scope())));
                         boolean reapplying = previous != null && store.policy().reapplies();
                         long count = switch (result) {
                             case Done done -> done.count();
@@ -395,9 +395,7 @@ final class PersonDataRunner {
     }
 
     private void prepare(
-            PersonDataRegistry.Store store,
-            FrozenErasure admitted,
-            AtomicReference<@Nullable String> activeStore) {
+            PersonDataRegistry.Store store, FrozenErasure admitted, AtomicReference<@Nullable String> activeStore) {
         activeStore.set(store.store());
         store.owner()
                 .erase(new Prepare(

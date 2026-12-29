@@ -81,12 +81,10 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                                 && !type.isAssignableTo(PersonDataContributor.class)
                                 && !type.isAssignableTo(DataOwner.class))
                         .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
-                        .filter(dependency -> List.of(
-                                        PersonDataCatalog.class,
-                                        PersonDataContributor.class,
-                                        HoldsWorkspaceRows.class)
-                                .stream()
-                                .anyMatch(dependency.getTargetClass()::isAssignableTo))
+                        .filter(dependency ->
+                                List.of(PersonDataCatalog.class, PersonDataContributor.class, HoldsWorkspaceRows.class)
+                                        .stream()
+                                        .anyMatch(dependency.getTargetClass()::isAssignableTo))
                         .map(Dependency::getDescription))
                 .isEmpty();
     }
