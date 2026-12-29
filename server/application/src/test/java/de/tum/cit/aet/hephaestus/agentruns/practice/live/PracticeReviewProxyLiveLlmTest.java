@@ -295,10 +295,14 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         BOARD("design.board"),
         RESUME("scm.issue");
 
-        final ItemKind kind;
+        private final String kind;
 
         Work(String kind) {
-            this.kind = new ItemKind(kind);
+            this.kind = kind;
+        }
+
+        ItemKind kind() {
+            return new ItemKind(kind);
         }
     }
 
@@ -388,9 +392,13 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<UUID> paidCalls(ReviewJob job) {
-        return jdbc.queryForList("""
+        return jdbc.query(
+                """
                 SELECT id FROM llm_usage_event WHERE workspace_id = ? AND review_id = ? ORDER BY id
-                """, UUID.class, job.getWorkspaceId(), job.getReviewId());
+                """,
+                (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                job.getWorkspaceId(),
+                job.getReviewId());
     }
 
     private int run(PracticeSandboxSpec spec, String token, ReviewJob job, boolean interrupt, StringBuilder log)
@@ -540,7 +548,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     private PracticeVersionService.NewPractice practiceFor(long workspace, Work work) {
         String slug = work == Work.CHANGE ? "commit-subjects-explain-each-change" : "builtin-like";
-        var kind = work.kind;
+        var kind = work.kind();
         WorkflowPin pin = null;
         PracticeDefinition definition = switch (work) {
             case CHANGE -> {
@@ -624,7 +632,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
             var issue =
                     issues.findByRepositoryIdAndNumber(repository.getId(), 1).orElseThrow();
             var item = itemWriter.upsert(
-                    new ItemRegistration(workspace.getId(), work.kind, issue.getId(), holder.itemId(), null));
+                    new ItemRegistration(workspace.getId(), work.kind(), issue.getId(), holder.itemId(), null));
             return new Fixture(item, null, List.of(accountId(developer)));
         }
 
@@ -647,7 +655,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .setDirectory(mirror.toFile())
                 .setBare(true)
                 .call()) {
-            assertThat(cloned.getRepository().resolve("HEAD").name()).isEqualTo(head);
+            assertThat(Objects.requireNonNull(cloned.getRepository().resolve("HEAD"))
+                            .name())
+                    .isEqualTo(head);
         }
         doNothing().when(git).fetch(any());
         pullRequests.upsertCore(
@@ -690,7 +700,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow()
                 .getId());
         var item = itemWriter.upsert(
-                new ItemRegistration(workspace.getId(), work.kind, pullRequestId, holder.itemId(), null));
+                new ItemRegistration(workspace.getId(), work.kind(), pullRequestId, holder.itemId(), null));
         return new Fixture(item, null, List.of(accountId(developer)));
     }
 
@@ -703,7 +713,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 board,
                 author,
                 "After the payment clears, send a receipt. If payment fails, ask for a different card.");
-        var item = itemWriter.upsert(new ItemRegistration(workspace.getId(), Work.BOARD.kind, board, null, null));
+        var item = itemWriter.upsert(new ItemRegistration(workspace.getId(), Work.BOARD.kind(), board, null, null));
         return new Fixture(item, new ItemVersion(version.toString(), null), List.of());
     }
 
@@ -731,7 +741,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         document.setCreatedByName("Mira");
         document = documents.saveAndFlush(document);
         var item = itemWriter.upsert(
-                new ItemRegistration(workspace.getId(), Work.DOCUMENT.kind, document.getId(), null, null));
+                new ItemRegistration(workspace.getId(), Work.DOCUMENT.kind(), document.getId(), null, null));
         return new Fixture(item, null, List.of(author));
     }
 
@@ -763,7 +773,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 id,
                 "C1",
                 "1700000000.000000"));
-        var item = itemWriter.upsert(new ItemRegistration(id, Work.THREAD.kind, thread, null, null));
+        var item = itemWriter.upsert(new ItemRegistration(id, Work.THREAD.kind(), thread, null, null));
         return new Fixture(item, null, List.of(first, second));
     }
 
