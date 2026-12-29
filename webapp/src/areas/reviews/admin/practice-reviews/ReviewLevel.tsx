@@ -215,7 +215,15 @@ export function ReviewLevel({
 						id,
 						() => {
 							setCallsOpen(true);
-							setReveal(id);
+							// The folded list can still be loading when the reader follows the link.
+							setReveal({
+								id,
+								onMount: (row) => {
+									if (row) {
+										window.location.replace(`#${row.id}`);
+									}
+								},
+							});
 							callDetail?.onSelect(id);
 						},
 					]),

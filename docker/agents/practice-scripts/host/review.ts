@@ -10,6 +10,7 @@ import { answerTo, resultsOf, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
+	RefusedValueError,
 	type AwayError,
 	type AgentTask,
 	type Call,
@@ -548,6 +549,28 @@ export const runReview: RunReview = async (input, outside) => {
 			},
 		);
 	}
+	async function recordFailure(failure: Failure, practices: string[]) {
+		// The review owns the save. A practice workflow can already have a stored answer.
+		const asked = { workflow: "review", practices, people: [] };
+		const call: Call = {
+			kind: "WORKFLOW",
+			key: identify(undefined, ["review failure", asked]),
+			label: "Review",
+			asked,
+		};
+		try {
+			const row = await server.begin(call);
+			await server.start(row.id);
+			await end(call, row.id, { failure });
+			return { failedStepId: row.id };
+		} catch (error) {
+			if (!(error instanceof RefusedValueError)) {
+				throw error;
+			}
+			// Calls from an earlier attempt can fill the journal before this one reaches its limit.
+			return { unrecordedFailure: failure.reason };
+		}
+	}
 	async function checkTrial() {
 		if (!input.trial) {
 			return;
@@ -581,26 +604,13 @@ export const runReview: RunReview = async (input, outside) => {
 		);
 		for (const [failure, practices] of pending) {
 			signal.throwIfAborted();
-			let failedStepId;
-			if (typeof failure === "string") {
-				failedStepId = failure;
-			} else {
-				// The review owns the save. A practice workflow can already have a stored answer.
-				const asked = { workflow: "review", practices, people: [] };
-				const call: Call = {
-					kind: "WORKFLOW",
-					key: identify(undefined, ["review failure", asked]),
-					label: "Review",
-					asked,
-				};
-				const row = await server.begin(call);
-				await server.start(row.id);
-				await end(call, row.id, { failure });
-				failedStepId = row.id;
-			}
+			const outcome =
+				typeof failure === "string"
+					? { failedStepId: failure }
+					: await recordFailure(failure, practices);
 			for (const key of practices) {
 				signal.throwIfAborted();
-				await server.save(key, { failedStepId });
+				await server.save(key, outcome);
 			}
 		}
 		signal.throwIfAborted();

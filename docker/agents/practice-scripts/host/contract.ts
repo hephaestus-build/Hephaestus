@@ -171,15 +171,23 @@ export interface Server {
 	/** `POST …/review/evidence` with `{ call, values }`: the places in the order of the values. */
 	evidence: (call: string, values: readonly EvidenceQuote[]) => Promise<readonly CheckedEvidence[]>;
 	/**
-	 * `PUT …/review/results/{practice}`: ends the practice with its results or the id of a failed workflow step. A repeated
+	 * `PUT …/review/results/{practice}`: ends the practice with its results or a failed workflow step. If the journal refuses the step, send only the reason code. A repeated
 	 * save of the same results does nothing, another one is refused (409). A refused value (422) gives the reason.
 	 */
 	save: (
 		practice: string,
-		end: { results: readonly SavedResult[]; facts: Facts } | { failedStepId: string },
+		end:
+			| { results: readonly SavedResult[]; facts: Facts }
+			| { failedStepId: string }
+			| { unrecordedFailure: FailureReason },
 	) => Promise<void>;
 	/** `POST …/review/end`: every practice of this attempt has its end. */
 	finish: () => Promise<void>;
+}
+
+/** The server refused the value (422). The attempt can continue. */
+export class RefusedValueError extends Error {
+	override name = "RefusedValueError";
 }
 
 /** The server ended this attempt: erased, no longer allowed, cancelled, or taken by another attempt. No workflow sees it. */

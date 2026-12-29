@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -251,7 +253,17 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     @Test
-    void shouldKeepTheFailureThatExplainsAnItemWhenTheNextAttemptAsksAgain() {
+    void shouldKeepBothLinkedFailuresWhenAThirdAttemptAsksAgain(@Autowired PracticeVersionService versions) {
+        var scenario = pending.scenario();
+        var sibling = versions.create(new PracticeVersionService.NewPractice(
+                job().getWorkspaceId(),
+                "second-practice",
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                scenario.account().getId()));
+        admissions.assigned(pending, sibling);
         var step = root();
         journal.start(fence(), step);
         var content = JSON.createObjectNode();
@@ -260,10 +272,11 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var owner = PostgreSQLTestContainer.ownerJdbc();
         assertThat(owner.update(
                         "UPDATE review_item SET failed_step_id=?,state='WITHHELD',reason='WORKFLOW_FAILED',attempted_at=now()"
-                                + " WHERE workspace_id=? AND job_id=?",
+                                + " WHERE workspace_id=? AND job_id=? AND practice_id=?",
                         step,
                         job().getWorkspaceId(),
-                        pending.jobId()))
+                        pending.jobId(),
+                        scenario.practice().getId()))
                 .isOne();
 
         RuntimeJobTestData.reclaim(jdbc, job());
@@ -274,8 +287,21 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var different = JSON.createObjectNode();
         different.putObject("failure").put("message", "The call timed out.");
         journal.end(fence(), next, new ReviewSteps.Finish(ReviewStepView.FailureReason.TIME, different));
+        assertThat(owner.update("""
+                UPDATE review_item SET failed_step_id=?,state='WITHHELD',reason='NOT_RUN',attempted_at=now()
+                WHERE workspace_id=? AND job_id=? AND practice_id=?
+                """, next, job().getWorkspaceId(), pending.jobId(), sibling.getId()))
+                .isOne();
         RuntimeJobTestData.reclaim(jdbc, job());
-        assertThat(root()).isEqualTo(next);
+        var third = root();
+        assertThat(third).isNotIn(step, next);
+        assertThat(root()).isEqualTo(third);
+        assertThat(owner.queryForObject("""
+                SELECT s.content->'failure'->>'message' FROM review_item i
+                JOIN review_step s ON s.workspace_id=i.workspace_id AND s.id=i.failed_step_id
+                WHERE i.workspace_id=? AND i.job_id=? AND s.id=? AND s.status='FAILED' AND s.reason='TIME'
+                """, String.class, job().getWorkspaceId(), pending.jobId(), next))
+                .isEqualTo("The call timed out.");
         assertThat(owner.queryForObject("""
                 SELECT s.content->'failure'->>'message' FROM review_item i
                 JOIN review_step s ON s.workspace_id=i.workspace_id AND s.id=i.failed_step_id

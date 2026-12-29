@@ -1,7 +1,9 @@
-#### 🔴 Stop every role before the migration removes duplicate workflow messages
+#### 🔴 Stop every role before the migration removes messages from review items
 
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
 
-An older server can write a second copy of the message after the migration.
-The free text that a practice workflow gave as its reason for no result is deleted. Only a backup can restore it. The reason code stays.
+An older server can write a message on the review item after the migration.
+The migration deletes the text from the workflow or server that explained why a practice had no result.
+Some messages were stored only on the review item.
+The reason code stays. Only a backup can restore the text.

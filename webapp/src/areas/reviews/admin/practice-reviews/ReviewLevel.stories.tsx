@@ -1103,7 +1103,7 @@ const failedWorkflow = reviewCall("Check the repository", {
 	practiceSlugs: [firstPractice.practiceSlug],
 });
 
-const failedPractice = (contentState: "KEPT" | "DELETED") =>
+const failedPractice = (contentState: "KEPT" | "DELETED" | "HIDDEN", total = 1) =>
 	ready({
 		...reviewDetailCompleted,
 		status: "PARTIAL",
@@ -1113,21 +1113,19 @@ const failedPractice = (contentState: "KEPT" | "DELETED") =>
 				status: "WITHHELD",
 				reason: "WORKFLOW_FAILED",
 				results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
-				itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
+				itemCounts: { listed: total, reviewed: 0, withheld: total, notReviewed: 0 },
 				failures: {
-					total: 1,
-					steps: [
-						{
-							id: failedWorkflow.id,
-							reason: "WORKFLOW_FAILED",
-							itemCount: 1,
-							contentState,
-							...(contentState === "KEPT" && {
-								message: "The workflow gave no result for this practice",
-								at: "workflow.ts:4:7",
-							}),
-						},
-					],
+					total,
+					steps: Array.from({ length: Math.min(20, total) }, (_, i) => ({
+						id: i === 0 ? failedWorkflow.id : `other-${i}`,
+						reason: "WORKFLOW_FAILED",
+						itemCount: 1,
+						contentState,
+						...(contentState === "KEPT" && {
+							message: "The workflow gave no result for this practice",
+							at: "workflow.ts:4:7",
+						}),
+					})),
 				},
 			},
 			secondPractice,
@@ -1135,6 +1133,9 @@ const failedPractice = (contentState: "KEPT" | "DELETED") =>
 	});
 
 export const WithFailureMessage = meta.story({
+	beforeEach: () => {
+		window.localStorage.setItem("hephaestus:section-folded:review-level:calls", "true");
+	},
 	args: {
 		review: failedPractice("KEPT"),
 		calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id, [failedWorkflow]) },
@@ -1146,8 +1147,9 @@ export const WithFailureMessage = meta.story({
 		await expect(row).toHaveTextContent(
 			"The workflow gave no result for this practice · workflow.ts:4:7",
 		);
-		await userEvent.click(await panel.findByRole("button", { name: "Review calls" }));
-		await userEvent.click(within(row).getByRole("link", { name: "Show call" }));
+		await userEvent.click(
+			within(row).getByRole("link", { name: `Show call for ${firstPractice.practiceName}` }),
+		);
 		await expect(args.callDetail?.onSelect).toHaveBeenCalledWith(failedWorkflow.id);
 		await waitFor(async () =>
 			expect(panel.getByText("Check the repository").closest("li")).toHaveFocus(),
@@ -1170,9 +1172,56 @@ export const MessageNoLongerStored = meta.story({
 		const row = practiceRow(panel, firstPractice.practiceName);
 		await expect(row).toHaveTextContent("The details of this call are no longer available.");
 		await expect(row).not.toHaveTextContent("workflow.ts");
-		await userEvent.click(within(row).getByRole("link", { name: "Show call" }));
+		await userEvent.click(
+			within(row).getByRole("link", { name: `Show call for ${firstPractice.practiceName}` }),
+		);
 		await waitFor(async () =>
 			expect(panel.getByText("Check the repository").closest("li")).toHaveFocus(),
+		);
+	},
+});
+
+export const HiddenFailure = meta.story({
+	args: {
+		review: failedPractice("HIDDEN"),
+		calls: {
+			status: "ready",
+			journal: callJournal(reviewDetailCompleted.id, [
+				{ ...failedWorkflow, contentState: "HIDDEN" },
+			]),
+		},
+	},
+	play: async () => {
+		const row = practiceRow(within(await settledDrawerPanel()), firstPractice.practiceName);
+		await expect(row).toHaveTextContent("You do not have access to the details of this call.");
+		await expect(row).not.toHaveTextContent("workflow.ts");
+	},
+});
+
+export const MoreThanTwentyFailures = meta.story({
+	args: {
+		review: failedPractice("KEPT", 21),
+		calls: {
+			status: "ready",
+			journal: callJournal(
+				reviewDetailCompleted.id,
+				Array.from({ length: 21 }, (_, i) => ({
+					...failedWorkflow,
+					id: i === 0 ? failedWorkflow.id : `other-${i}`,
+				})),
+			),
+		},
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		const row = practiceRow(panel, firstPractice.practiceName);
+		await expect(row).toHaveTextContent("Showing the 20 most recent of 21 failed calls.");
+		await expect(within(row).getAllByRole("link", { name: /Show call/u })).toHaveLength(20);
+		await userEvent.click(
+			within(row).getByRole("link", { name: `Show call 20 for ${firstPractice.practiceName}` }),
+		);
+		await waitFor(async () =>
+			expect(panel.getAllByText("Check the repository").at(-1)?.closest("li")).toHaveFocus(),
 		);
 	},
 });

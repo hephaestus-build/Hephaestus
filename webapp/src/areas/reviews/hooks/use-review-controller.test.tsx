@@ -139,7 +139,67 @@ function callStateOf(controller: ReviewController): string | undefined {
 	return controller.calls.status === "ready" ? controller.calls.journal.calls[0]?.state : undefined;
 }
 
+function step(controller: ReviewController) {
+	return controller.review.status === "ready"
+		? controller.review.review.practices[0]?.failures?.steps[0]
+		: undefined;
+}
 describe("the calls of a review", () => {
+	it("checks a settled failure again on opening and removes its text when the call is cleared", async () => {
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+		});
+		const call = reviewCall("failed", { state: "FAILED", kind: "WORKFLOW" });
+		serveCall("COMPLETE", call);
+		let contents: { contentState: string; message?: string; at?: string } = {
+			contentState: "KEPT",
+			message: "Private words",
+			at: "workflow.ts:5",
+		};
+		const failure = () => ({
+			total: 1,
+			steps: [
+				{
+					id: call.id,
+					reason: "WORKFLOW_FAILED",
+					itemCount: 1,
+					...contents,
+				},
+			],
+		});
+		server.use(
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
+				HttpResponse.json({
+					...reviewDetailCompleted,
+					practices: reviewDetailCompleted.practices.map((p) => ({ ...p, failures: failure() })),
+				}),
+			),
+		);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const first = render(client);
+		try {
+			await waitFor(() => expect(step(first.result.current)?.message).toBe("Private words"));
+			first.unmount();
+			const again = render(client);
+			try {
+				expect(step(again.result.current)?.message).toBeUndefined();
+				await waitFor(() => expect(step(again.result.current)?.message).toBe("Private words"));
+				contents = { contentState: "DELETED" };
+				await act(async () => {
+					await vi.advanceTimersByTimeAsync(15_000);
+				});
+				await waitFor(() => expect(step(again.result.current)?.contentState).toBe("DELETED"));
+				expect(step(again.result.current)?.message).toBeUndefined();
+				expect(step(again.result.current)?.at).toBeUndefined();
+			} finally {
+				again.unmount();
+			}
+		} finally {
+			client.clear();
+			vi.useRealTimers();
+		}
+	});
+
 	it("are read again when the review ends, so no call stays running on the page", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		serveCall("RUNNING", reviewCall("check-practice", { state: "RUNNING", endedAt: null }));

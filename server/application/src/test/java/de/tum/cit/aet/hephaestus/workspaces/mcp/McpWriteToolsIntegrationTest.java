@@ -462,9 +462,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
             UPDATE review_step SET status='FAILED', reason='WORKFLOW_FAILED',
-              content=jsonb_build_object('failure',jsonb_build_object('message',CAST(? AS text)))
+              content=jsonb_build_object('label',CAST(? AS text),'failure',jsonb_build_object('message',CAST(? AS text)))
             WHERE workspace_id=? AND id=?
-            """, QUOTE, workspace.getId(), step);
+            """, QUOTE, QUOTE, workspace.getId(), step);
         owner.update("""
             INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,
                 state,reason,attempted_at,job_id,failed_step_id)
@@ -480,6 +480,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(shown.at("/practices/0/failures/steps/0/message").asString()).isEqualTo(QUOTE);
         String readToken = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
                 .accessToken();
+        assertThat(structured(call(writeToken, "list_review_calls", query))
+                        .at("/calls/0/label")
+                        .asString())
+                .isEqualTo(QUOTE);
+        var calls = structured(call(readToken, "list_review_calls", query));
+        assertThat(calls.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(calls.path("calls").size()).isZero();
+        assertThat(calls.path("workflows").size()).isZero();
+        assertThat(calls.toString()).doesNotContain(QUOTE);
         var hidden = structured(call(readToken, "get_review", query));
         assertThat(hidden.at("/practices/0/status").isString()).isTrue();
         assertThat(hidden.at("/practices/0/failures").isMissingNode()).isTrue();

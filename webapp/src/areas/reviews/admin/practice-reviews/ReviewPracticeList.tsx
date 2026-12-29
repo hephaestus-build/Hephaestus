@@ -1,4 +1,3 @@
-import { flushSync } from "react-dom";
 import type {
 	ReviewDetail,
 	ReviewPractice,
@@ -200,11 +199,11 @@ export function FailedCalls({
 								tone="action"
 								onClick={(event) => {
 									event.preventDefault();
-									flushSync(showCall);
-									window.location.replace(`#${callAnchor(step.id)}`);
+									showCall();
 								}}
 							>
 								Show call{failures.steps.length > 1 ? ` ${index + 1}` : ""}
+								<span className="sr-only"> for {practice.practiceName}</span>
 							</InlineLink>
 						)}
 					</p>

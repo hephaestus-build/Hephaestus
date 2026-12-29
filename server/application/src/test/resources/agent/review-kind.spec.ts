@@ -190,6 +190,20 @@ void test("the server adapter replays transient failures and redacts persisted t
 	);
 });
 
+void test("the journal can refuse a closing call without ending the attempt", async () => {
+	const server = reviewServer(context("http://gateway.invalid"), async () =>
+		Response.json({ detail: "LIMIT" }, { status: 422 }),
+	);
+	await assert.rejects(
+		server.begin({
+			key: "0".repeat(64),
+			kind: "WORKFLOW",
+			asked: { workflow: "review", practices: ["P"], people: [] },
+		}),
+		{ name: "RefusedValueError", message: "LIMIT" },
+	);
+});
+
 void test("the server adapter distinguishes a refused answer from an ended attempt", async () => {
 	let requests = 0;
 	const server = reviewServer(context("http://gateway.invalid"), async () => {

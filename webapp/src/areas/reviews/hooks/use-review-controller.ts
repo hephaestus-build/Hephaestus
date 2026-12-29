@@ -43,6 +43,12 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 
+import { CALL_REFRESH_MS } from "./use-review-call-detail";
+
+function hasFailures(review: ReviewDetail | undefined) {
+	return review?.practices.some((practice) => practice.failures !== undefined) === true;
+}
+
 export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
 	/** Set while the connection or the server fails, so the parts that are ready show their last known state. */
@@ -63,15 +69,24 @@ function isMoving(review: ReviewDetail): boolean {
 	);
 }
 
+function callInterval(review: ReviewDetail | undefined) {
+	if (review !== undefined && isMoving(review)) {
+		return ACTIVE_REVIEW_POLL_MS;
+	}
+	return hasFailures(review) ? CALL_REFRESH_MS : false;
+}
+
 export function useReviewController(workspaceSlug: string, reviewId: string): ReviewController {
 	const queryClient = useQueryClient();
 	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId } });
 	const reviewQuery = useQuery({
 		...reviewOptions,
+		refetchOnMount: ({ state: { data } }) => (hasFailures(data) ? "always" : true),
 		retry: retryQuery,
 		refetchInterval: ({ state: { data } }) => {
-			if (data !== undefined && isMoving(data)) {
-				return ACTIVE_REVIEW_POLL_MS;
+			const interval = callInterval(data);
+			if (interval !== false) {
+				return interval;
 			}
 			return feedbackPending(data?.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
 		},
@@ -91,8 +106,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const callsQuery = useQuery({
 		...callsOptions,
 		retry: retryQuery,
-		refetchInterval:
-			reviewQuery.data !== undefined && isMoving(reviewQuery.data) ? ACTIVE_REVIEW_POLL_MS : false,
+		refetchInterval: callInterval(reviewQuery.data),
 	});
 	const onWorkOptions = listReviewFeedbackOptions({
 		path: { workspaceSlug },
@@ -156,7 +170,22 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	});
 
 	return {
-		review: lastReadState(reviewQuery, (review) => ({ status: "ready" as const, review })),
+		review: lastReadState(reviewQuery, (review) => {
+			// A previous read cannot establish that the reader can still open a call.
+			if (
+				hasFailures(review) &&
+				(!reviewQuery.isFetchedAfterMount || reviewQuery.failureCount > 0 || reviewQuery.isError)
+			) {
+				return {
+					status: "ready" as const,
+					review: {
+						...review,
+						practices: review.practices.map(({ failures: _, ...practice }) => practice),
+					},
+				};
+			}
+			return { status: "ready" as const, review };
+		}),
 		refreshFailure: combineReadFailures(
 			[reviewQuery, checksQuery, coverageQuery, traceQuery, callsQuery].filter(keepsLastRead),
 		),

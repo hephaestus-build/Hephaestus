@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -44,7 +45,8 @@ public final class Answer {
     public record End(
             @Nullable List<@NotNull @Valid Result> results,
             @Nullable @Valid WorkflowFacts facts,
-            @Nullable UUID failedStepId) {}
+            @Nullable UUID failedStepId,
+            @Nullable FailureReason unrecordedFailure) {}
 
     public record Result(
             @NotBlank String practice,

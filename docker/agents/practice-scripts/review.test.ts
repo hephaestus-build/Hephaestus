@@ -8,6 +8,7 @@ import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
 import {
 	AttemptEndedError,
+	RefusedValueError,
 	AwayError,
 	type AgentTask,
 	type CallEnd,
@@ -924,6 +925,18 @@ void test("review returns results directly and fills the only person or the work
 		assert.ok(saved && "results" in saved);
 		assert.equal(saved.results[0]?.person, person);
 	}
+});
+
+void test("the review ends without a link when the journal refuses its closing call", async (t) => {
+	const s = await setup(t, workflowCode("return [];"), captured, (input) => {
+		input.review = pack(workflowCode('throw new Error("Cannot finish")'));
+	});
+	s.local.server.begin = async () => {
+		throw new RefusedValueError("LIMIT");
+	};
+	await s.run(never);
+	assert.equal(s.local.finished, true);
+	assert.deepEqual(s.local.results.get("P"), { unrecordedFailure: "WORKFLOW_FAILED" });
 });
 
 void test("the review limits the number of calls and how many agents run together", async (t) => {

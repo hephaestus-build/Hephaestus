@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.answers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -50,6 +51,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
@@ -75,10 +78,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -140,8 +147,9 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(inputs.content(resumed, "INDEX.json")).isEqualTo(Files.readAllBytes(source));
     }
 
-    @Test
-    void shouldStageAnUnreadIssueAfterLosingTheAttemptThatCapturedIt() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStageAnUnreadIssueAfterLosingTheAttemptThatCapturedIt(boolean journalFull) {
         var d = DefinitionTestFixtures.definition();
         var definition = new PracticeDefinition(
                 d.name(),
@@ -200,6 +208,23 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                     .recordUnmeasured(next, RuntimeJobTestData.fence(jdbc, next), reused);
             var identity = new ResultAdmissionService.AdmissionIdentity(
                     next.getId(), next.getWorkspaceId(), next.getAttempt(), next.getRunId());
+            if (journalFull) {
+                ReviewStepFixtures.fillJournal(next);
+                assertThatThrownBy(() -> ReviewStepFixtures.beginWorkflow(context, next, slug))
+                        .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                            assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                            assertThat(failure.getReason()).isEqualTo("LIMIT");
+                        });
+                var end = new Answer.End(null, null, null, FailureReason.NO_ACCESS);
+                workflowAnswers.save(identity, slug, end, () -> {});
+                workflowAnswers.save(identity, slug, end, () -> {});
+                assertThat(jdbc.queryForObject("""
+                    SELECT reason FROM review_item WHERE workspace_id=? AND job_id=?
+                    AND failed_step_id IS NULL AND attempted_at IS NOT NULL
+                    """, String.class, next.getWorkspaceId(), next.getId()))
+                        .isEqualTo("LINKED_WORK_NOT_ACCESSIBLE");
+                return;
+            }
             saveAnswers(
                     identity,
                     ReviewAnswerFixtures.answers(

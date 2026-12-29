@@ -24,7 +24,7 @@ const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
 	calls: readonly ReviewCall[];
 	/** Show the target even when it follows the first ten calls or has no details. */
-	reveal?: string;
+	reveal?: { id: string; onMount: (row: HTMLLIElement | null) => void };
 	names?: CallNames;
 	/** Omit to show only the summary of each call. */
 	detail?: {
@@ -55,7 +55,7 @@ function containsCall(node: CallNode, id: string): boolean {
 
 function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; label: string }) {
 	const [all, setAll] = useState(false);
-	const selected = options.reveal ?? options.detail?.selected;
+	const selected = options.reveal?.id ?? options.detail?.selected;
 	const tail = nodes.slice(CALLS_OPEN);
 	const current =
 		selected === undefined ? undefined : tail.find((node) => containsCall(node, selected));
@@ -70,7 +70,13 @@ function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; 
 		<div className="min-w-0 space-y-3 text-sm">
 			<ol aria-label={label} className="space-y-3">
 				{visible.map(({ call, phases }) => (
-					<li className="space-y-1" key={call.id} tabIndex={-1} id={callAnchor(call.id)}>
+					<li
+						className="space-y-1"
+						key={call.id}
+						tabIndex={-1}
+						id={callAnchor(call.id)}
+						ref={options.reveal?.id === call.id ? options.reveal.onMount : undefined}
+					>
 						<CallRow call={call} {...options} />
 						{[...phases].map(([phase, children]) => (
 							<div key={JSON.stringify(phase)} className="space-y-2 border-l pt-2 pl-4">

@@ -60,10 +60,26 @@ public final class ReviewStepFixtures {
         var journal = context.getBean(ReviewSteps.class);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var json = new JsonMapper();
+        var id = beginWorkflow(context, job, practice);
+        journal.start(fence, id);
+        var content = json.createObjectNode();
+        content.putArray("answer")
+                .addObject()
+                .put("practice", practice)
+                .put("outcome", "MET")
+                .put("reason", "The guard is present.");
+        journal.end(fence, id, new ReviewSteps.Finish(null, content));
+        return id;
+    }
+
+    public static UUID beginWorkflow(ApplicationContext context, ReviewJob job, String practice) {
+        var journal = context.getBean(ReviewSteps.class);
+        var fence = RuntimeJobTestData.fence(PostgreSQLTestContainer.ownerJdbc(), job);
+        var json = new JsonMapper();
         var asked = json.createObjectNode().put("workflow", "review");
         asked.putArray("practices").add(practice);
         asked.putArray("people");
-        var id = journal.begin(
+        return journal.begin(
                         fence,
                         new ReviewSteps.Begin(
                                 CanonicalDigest.sha256Hex("root"),
@@ -75,15 +91,22 @@ public final class ReviewStepFixtures {
                                 null,
                                 asked))
                 .id();
-        journal.start(fence, id);
-        var content = json.createObjectNode();
-        content.putArray("answer")
-                .addObject()
-                .put("practice", practice)
-                .put("outcome", "MET")
-                .put("reason", "The guard is present.");
-        journal.end(fence, id, new ReviewSteps.Finish(null, content));
-        return id;
+    }
+
+    public static void fillJournal(ReviewJob job) {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+            INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,evidence_copy_id,job_attempt,run_id,
+                lease_epoch,status,reason,asked_at,started_at,ended_at,content,content_bytes)
+            SELECT gen_random_uuid(),workspace_id,id,lpad(n::text,64,'0'),'WORKFLOW',evidence_copy_id,attempt,run_id,?,
+                'FAILED','WORKFLOW_FAILED',now(),now(),now(),'{}',2
+            FROM review_job CROSS JOIN generate_series(1,?) n WHERE workspace_id=? AND id=?
+            """,
+                        ReviewRunKind.epoch(job.getAttempt()),
+                        ReviewCallLimits.STANDARD.calls(),
+                        job.getWorkspaceId(),
+                        job.getId());
     }
 
     public static UUID store(

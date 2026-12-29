@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
@@ -129,16 +130,18 @@ class ReviewAnswersTest extends BaseUnitTest {
         var failure = UUID.randomUUID();
         var facts = WorkflowFacts.empty();
         for (var end : List.of(
-                new Answer.End(null, null, null),
-                new Answer.End(List.of(result), facts, failure),
-                new Answer.End(List.of(result), null, null),
-                new Answer.End(null, facts, failure))) {
+                new Answer.End(null, null, null, null),
+                new Answer.End(null, null, failure, FailureReason.LIMIT),
+                new Answer.End(List.of(result), facts, null, FailureReason.LIMIT),
+                new Answer.End(List.of(result), facts, failure, null),
+                new Answer.End(List.of(result), null, null, null),
+                new Answer.End(null, facts, failure, null))) {
             assertThatThrownBy(() -> answers.save(identity, assignment.practiceSlug(), end, () -> {}))
                     .isInstanceOf(JobDeliveryException.class)
                     .hasMessage("Give results with their facts or one failure.");
         }
         for (var results : List.of(List.<Answer.Result>of(), List.of(result, result))) {
-            var end = new Answer.End(results, facts, null);
+            var end = new Answer.End(results, facts, null, null);
             assertThatThrownBy(() -> answers.save(identity, assignment.practiceSlug(), end, () -> {}))
                     .isInstanceOf(JobDeliveryException.class)
                     .hasMessage("Give one result per person.");

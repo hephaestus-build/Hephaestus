@@ -95,22 +95,11 @@ public class ReviewCompletion {
             UUID copy,
             AnswerInputs inputs) {
         String nonResult = null;
-        if (end.failedStepId() != null) {
-            owners.ofWorkspaceJob(job.getWorkspaceId());
-            var failure = items.linkFailure(
-                            job.getWorkspaceId(),
-                            job.getReviewId(),
-                            assignment.id().practiceId(),
-                            assignment.id().itemId(),
-                            job.getId(),
-                            job.getRunId(),
-                            ReviewRunKind.epoch(job.getAttempt()),
-                            job.getAttempt(),
-                            job.getEvidenceCopyId(),
-                            assignment.practiceSlug(),
-                            end.failedStepId())
-                    .orElseThrow(() -> new JobDeliveryException("Choose a failed step of this practice."));
-            var reason = stop(job, assignment, FailureReason.valueOf(failure));
+        if (end.failedStepId() != null || end.unrecordedFailure() != null) {
+            var failure = end.failedStepId() == null
+                    ? Objects.requireNonNull(end.unrecordedFailure())
+                    : linkFailure(job, assignment, end.failedStepId());
+            var reason = stop(job, assignment, failure);
             membership.fail(job.getWorkspaceId(), assignment.id(), job.getId(), ReviewWithholdings.unmeasured(reason));
             nonResult = mapper.writeValueAsString(mapper.createObjectNode()
                     .put("practiceSlug", assignment.practiceSlug())
@@ -150,6 +139,24 @@ public class ReviewCompletion {
         var detail = row.getDetail() instanceof ObjectNode data ? data.deepCopy() : mapper.createObjectNode();
         row.setDetail(detail.put("answerDigest", digest));
         return nonResult;
+    }
+
+    private FailureReason linkFailure(ReviewJob job, ReviewAssignmentSnapshot assignment, UUID stepId) {
+        owners.ofWorkspaceJob(job.getWorkspaceId());
+        var failure = items.linkFailure(
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        assignment.id().practiceId(),
+                        assignment.id().itemId(),
+                        job.getId(),
+                        job.getRunId(),
+                        ReviewRunKind.epoch(job.getAttempt()),
+                        job.getAttempt(),
+                        job.getEvidenceCopyId(),
+                        assignment.practiceSlug(),
+                        stepId)
+                .orElseThrow(() -> new JobDeliveryException("Choose a failed step of this practice."));
+        return FailureReason.valueOf(failure);
     }
 
     private ReviewStopReason stop(ReviewJob job, ReviewAssignmentSnapshot assignment, FailureReason reason) {
@@ -193,7 +200,8 @@ public class ReviewCompletion {
     }
 
     AnswerInputs answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd end, AnswerFiles files) {
-        if (end.failedStepId() != null) return new AnswerInputs(CapturedTextProbe.NONE, null, false);
+        if (end.failedStepId() != null || end.unrecordedFailure() != null)
+            return new AnswerInputs(CapturedTextProbe.NONE, null, false);
         var captured = output.quoteProbe(job);
         if (files == AnswerFiles.NONE) return new AnswerInputs(captured, null, false);
         var quotes = end.results().stream()

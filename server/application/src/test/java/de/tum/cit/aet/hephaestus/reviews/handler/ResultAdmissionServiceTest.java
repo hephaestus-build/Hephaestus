@@ -364,7 +364,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
     }
 
     @Test

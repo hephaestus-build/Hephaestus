@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -101,7 +102,9 @@ public class AnswerAdmission {
     }
 
     public record PracticeEnd(
-            List<ResultCandidate> results, @Nullable UUID failedStepId) {}
+            List<ResultCandidate> results,
+            @Nullable UUID failedStepId,
+            @Nullable FailureReason unrecordedFailure) {}
 
     private record OpenAnswer(ReviewJob job, ReviewAssignmentSnapshot assignment, UUID copy) {}
 

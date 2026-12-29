@@ -154,7 +154,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
         var attempt = identity();
         answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
             checked.incrementAndGet();
-            return new AnswerAdmission.PracticeEnd(List.of(), step);
+            return new AnswerAdmission.PracticeEnd(List.of(), step, null);
         });
         member.withhold("WORKFLOW_FAILED");
         answerAdmission.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
@@ -205,7 +205,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 assignment.practiceSlug(),
                 mapper.createObjectNode(),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(), null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(), null, null));
 
         assertThat(member.getDetail()).isNotNull();
         if (progressed) verify(jobs, never()).recordAnswer(any(), anyLong(), any(), anyInt(), any(), any());
@@ -326,7 +326,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 slug,
                 mapper.valueToTree(candidate),
                 () -> {},
-                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null));
+                (owned, pinned) -> new AnswerAdmission.PracticeEnd(List.of(candidate), null, null));
     }
 
     private ResultAdmissionService.AdmissionIdentity identity() {

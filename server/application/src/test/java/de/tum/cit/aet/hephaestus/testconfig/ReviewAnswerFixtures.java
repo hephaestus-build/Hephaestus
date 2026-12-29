@@ -24,7 +24,7 @@ public final class ReviewAnswerFixtures {
 
     public record PracticeAnswer(String practice, Answer.End end) {
         public PracticeAnswer forPractice(String name) {
-            if (end.failedStepId() != null) return new PracticeAnswer(name, end);
+            if (end.results() == null) return new PracticeAnswer(name, end);
             return new PracticeAnswer(name, end).withResult(((ObjectNode) result()).put("practice", name));
         }
 
@@ -34,7 +34,8 @@ public final class ReviewAnswerFixtures {
 
         public PracticeAnswer withResult(JsonNode value) {
             return new PracticeAnswer(
-                    practice, new Answer.End(List.of(JSON.treeToValue(value, Answer.Result.class)), end.facts(), null));
+                    practice,
+                    new Answer.End(List.of(JSON.treeToValue(value, Answer.Result.class)), end.facts(), null, null));
         }
     }
 
@@ -72,7 +73,8 @@ public final class ReviewAnswerFixtures {
         }
         return new PracticeAnswer(
                 practice,
-                new Answer.End(List.of(JSON.treeToValue(result, Answer.Result.class)), WorkflowFacts.empty(), null));
+                new Answer.End(
+                        List.of(JSON.treeToValue(result, Answer.Result.class)), WorkflowFacts.empty(), null, null));
     }
 
     private static JsonNode evidence(JsonNode citations) {
@@ -116,7 +118,7 @@ public final class ReviewAnswerFixtures {
                         content.toString().length(),
                         identity.workspaceId(),
                         identity.jobId());
-        return new PracticeAnswer(practice, new Answer.End(null, null, step));
+        return new PracticeAnswer(practice, new Answer.End(null, null, step, null));
     }
 
     public static List<PracticeAnswer> answers(List<PracticeAnswer> results, List<PracticeAnswer> failures) {

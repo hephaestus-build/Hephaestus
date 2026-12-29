@@ -4,7 +4,7 @@
         <preConditions onFail="HALT" onError="HALT">
             <columnExists schemaName="public" tableName="review_item" columnName="detail"/>
         </preConditions>
-        <comment>Review items kept a copy of the message for a missing result. No code reads this copy. The upgrade cannot restore the text.</comment>
+        <comment>The migration deletes the text from the workflow or server that explained why a practice had no result. Some messages were stored only on the review item. The reason code stays. Only a backup can restore the text.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 

@@ -152,10 +152,14 @@ public class ReviewAnswers {
                 var end = mapper.treeToValue(body, Answer.End.class);
                 if (end == null
                         || !validator.validate(end).isEmpty()
-                        || (end.failedStepId() == null) == (end.results() == null)
+                        || Stream.of(end.results(), end.failedStepId(), end.unrecordedFailure())
+                                        .filter(Objects::nonNull)
+                                        .count()
+                                != 1
                         || (end.results() == null) != (end.facts() == null))
                     throw refuse("Give results with their facts or one failure.");
-                if (end.failedStepId() != null) return new AnswerAdmission.PracticeEnd(List.of(), end.failedStepId());
+                if (end.results() == null)
+                    return new AnswerAdmission.PracticeEnd(List.of(), end.failedStepId(), end.unrecordedFailure());
                 var results = Objects.requireNonNull(end.results());
                 if (results.isEmpty()
                         || results.stream()
@@ -173,7 +177,7 @@ public class ReviewAnswers {
                 var candidates = results.stream()
                         .map(result -> captured.candidate(result, measured))
                         .toList();
-                return new AnswerAdmission.PracticeEnd(candidates, null);
+                return new AnswerAdmission.PracticeEnd(candidates, null, null);
             } catch (JacksonException invalid) {
                 throw refuse("Give results with their facts or one failure.");
             }
