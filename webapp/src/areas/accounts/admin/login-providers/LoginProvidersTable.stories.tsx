@@ -17,6 +17,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "github",
 		type: "GITHUB",
+		use: "SIGN_IN",
 		displayName: "GitHub",
 		baseUrl: "https://github.com",
 		scopes: "read:user user:email",
@@ -29,6 +30,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "gitlab-acme",
 		type: "GITLAB",
+		use: "SIGN_IN",
 		displayName: "ACME GitLab",
 		baseUrl: "https://gitlab.acme.test",
 		scopes: "read_user",
@@ -41,6 +43,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "outline-acme",
 		type: "OUTLINE",
+		use: "LINK_ONLY",
 		displayName: "ACME Outline",
 		baseUrl: "https://outline.acme.test",
 		scopes: "read",
@@ -405,6 +408,7 @@ export const FigmaCallback = meta.story({
 			{
 				registrationId: "figma",
 				type: "FIGMA",
+				use: "SIGN_IN",
 				displayName: "Figma",
 				enabled: true,
 				seededFromEnv: true,

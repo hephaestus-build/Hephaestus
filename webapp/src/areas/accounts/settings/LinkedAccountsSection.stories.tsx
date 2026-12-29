@@ -9,6 +9,7 @@ import { LinkedAccountsSection } from "./LinkedAccountsSection";
 const github: IdentityView = {
 	id: 1,
 	providerType: "GITHUB",
+	use: "SIGN_IN",
 	subject: "12345",
 	username: "octocat",
 	displayName: "The Octocat",
@@ -18,6 +19,7 @@ const github: IdentityView = {
 const gitlab: IdentityView = {
 	id: 2,
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	subject: "67890",
 	username: "tux",
 	displayName: "Tux",
@@ -27,6 +29,7 @@ const gitlab: IdentityView = {
 const outline: IdentityView = {
 	id: 3,
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	subject: "o-1",
 	username: "octocat",
 	displayName: "Octo Docs",
@@ -35,6 +38,7 @@ const outline: IdentityView = {
 const slack: IdentityView = {
 	id: 4,
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 	subject: "U-1",
 	displayName: "Octo in Slack",
 };
@@ -43,17 +47,20 @@ const githubProvider: IdentityProviderView = {
 	registrationId: "github",
 	displayName: "GitHub",
 	providerType: "GITHUB",
+	use: "SIGN_IN",
 };
 const gitlabProvider: IdentityProviderView = {
 	registrationId: "gitlab",
 	displayName: "GitLab",
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	baseUrl: "https://gitlab.com",
 };
 const lrzGitlabProvider: IdentityProviderView = {
 	registrationId: "gitlab-lrz",
 	displayName: "LRZ GitLab",
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	baseUrl: "https://gitlab.lrz.de",
 };
 
@@ -68,12 +75,14 @@ const outlineProvider: IdentityProviderView = {
 	registrationId: "outline-acme",
 	displayName: "ACME Outline",
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	baseUrl: "https://outline.acme.test",
 };
 const secondOutlineProvider: IdentityProviderView = {
 	registrationId: "outline-research",
 	displayName: "Research Outline",
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	baseUrl: "https://docs.research.test",
 };
 
@@ -187,6 +196,23 @@ export const OnlySignInBesideLinkOnly = meta.story({
 	},
 });
 
+export const UnknownIdentity = meta.story({
+	args: {
+		identities: [
+			github,
+			{ id: 8, providerType: "UNKNOWN", subject: "8", displayName: "Old account" },
+		],
+		providers: [githubProvider],
+		linkedProviders: [githubLinked],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Old account" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Old account?" });
+		await expect(dialog).not.toHaveTextContent(/sign in|attributing/iu);
+	},
+});
+
 /** Connect GitLab before you disconnect GitHub, your only sign-in method. */
 export const WithLinkableProvider = meta.story({
 	args: { identities: [github], linkedProviders: [githubLinked] },
@@ -217,7 +243,9 @@ export const UnavailableSignInProvider = meta.story({
 export const ConnectFigma = meta.story({
 	args: {
 		identities: [github],
-		providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+		providers: [
+			{ registrationId: "figma", providerType: "FIGMA", use: "SIGN_IN", displayName: "Figma" },
+		],
 	},
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Connect Figma" }));
@@ -228,7 +256,7 @@ export const ConnectFigma = meta.story({
 /** Figma is the only sign-in method. */
 export const OnlyFigma = meta.story({
 	args: {
-		identities: [{ id: 5, providerType: "FIGMA", subject: "private-subject" }],
+		identities: [{ id: 5, providerType: "FIGMA", use: "SIGN_IN", subject: "private-subject" }],
 		providers: [],
 	},
 	play: async ({ canvas }) => {
@@ -247,6 +275,7 @@ export const ConnectedFigma = meta.story({
 			{
 				id: 5,
 				providerType: "FIGMA",
+				use: "SIGN_IN",
 				subject: "private-subject",
 				linkedAt: new Date("2026-10-24T11:00:00Z"),
 			},
@@ -303,6 +332,7 @@ export const OneOutlineOfTwoConnected = meta.story({
 const schoolLogin: IdentityView = {
 	id: 5,
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	subject: "3f6c2a1e-9b1d-4f0e-a2c4-5d6e7f8a9b0c",
 	// The server names an OIDC identity by its login provider: no mirror names it, and its subject is an opaque key.
 	displayName: "School Login",
@@ -312,12 +342,14 @@ const schoolLoginProvider: IdentityProviderView = {
 	registrationId: "school",
 	displayName: "School Login",
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	baseUrl: "https://login.school.test/realms/students",
 };
 const staffLoginProvider: IdentityProviderView = {
 	registrationId: "school-staff",
 	displayName: "Staff Login",
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	baseUrl: "https://login.school.test/realms/staff",
 };
 const schoolLoginLinked = { type: "OIDC", serverUrl: "https://login.school.test/realms/students" };
@@ -340,7 +372,10 @@ export const SingleSignOnBesideGitHub = meta.story({
 /** When the provider is gone, the row shows the provider type and keeps the private identifier hidden. */
 export const SingleSignOnWithoutItsProvider = meta.story({
 	args: {
-		identities: [github, { id: 5, providerType: "OIDC", subject: schoolLogin.subject }],
+		identities: [
+			github,
+			{ id: 5, providerType: "OIDC", use: "SIGN_IN", subject: schoolLogin.subject },
+		],
 		providers: [githubProvider],
 		linkedProviders: [githubLinked, schoolLoginLinked],
 	},

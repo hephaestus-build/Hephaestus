@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -34,14 +34,16 @@ public class ScmCommentFormatter implements RequestAnswerText {
         return key;
     }
 
-    private final String webappUrl;
     private final String preferencesUrl;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
+    private final WorkspaceAddress addresses;
 
-    public ScmCommentFormatter(ApplicationProperties applicationProperties, WorkspaceSummaryQuery workspaces) {
-        this.webappUrl = applicationProperties.webapp().url();
+    public ScmCommentFormatter(
+            ApplicationProperties applicationProperties, Workspaces workspaces, WorkspaceAddress addresses) {
         this.workspaces = workspaces;
-        this.preferencesUrl = UriComponentsBuilder.fromUriString(webappUrl)
+        this.addresses = addresses;
+        this.preferencesUrl = UriComponentsBuilder.fromUriString(
+                        applicationProperties.webapp().url())
                 .pathSegment("settings")
                 .fragment("practice-feedback")
                 .build()
@@ -105,10 +107,10 @@ public class ScmCommentFormatter implements RequestAnswerText {
     /** The page in Hephaestus that holds the feedback on this work. */
     public String feedbackAddress(long workspaceId, long itemId) {
         String slug = workspaces
-                .findById(workspaceId)
+                .find(workspaceId)
                 .orElseThrow(() -> new IllegalStateException("A review job's workspace exists"))
                 .slug();
-        return UriComponentsBuilder.fromUriString(WorkspaceAddresses.of(webappUrl, slug))
+        return UriComponentsBuilder.fromUriString(addresses.of(slug))
                 .pathSegment("feedback", Long.toString(itemId))
                 .build()
                 .encode()

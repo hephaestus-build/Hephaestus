@@ -1,6 +1,6 @@
 import { browser } from "@wxt-dev/browser";
 
-import { DEV_PROVIDER_TYPE, isSignInProvider } from "@/lib/sign-in-providers";
+import { isSignInProvider } from "@/lib/sign-in-providers";
 import {
 	type ActionDependencies,
 	bindConfirmation,
@@ -21,7 +21,7 @@ import {
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
 import { discoverInstance } from "~/background/instance";
-import { versionMismatch } from "~/background/server-fit";
+import { signInProviders, versionMismatch } from "~/background/server-fit";
 import { type Credentials, SessionStore } from "~/background/session";
 import { signIn, type SignInMethod } from "~/background/sign-in";
 import {
@@ -423,7 +423,7 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 
 	async "list-sign-in-options"() {
 		const instance = await requireInstance();
-		const providers = await publicApi.identityProviders(instance.apiBase);
+		const providers = await signInProviders(instance.apiBase);
 		const registered = await publicApi
 			.isRegistered(instance.apiBase, browser.runtime.id)
 			.catch(() => false);
@@ -433,7 +433,7 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 				displayName: provider.displayName ?? provider.registrationId ?? "",
 				providerType: provider.providerType ?? "",
 			})),
-			devSignIn: providers.some((provider) => provider.providerType === DEV_PROVIDER_TYPE),
+			devSignIn: providers.some((provider) => provider.use === "DEV_SIGN_IN"),
 			registered,
 			extensionId: browser.runtime.id,
 		};

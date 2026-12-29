@@ -12,20 +12,10 @@ import { SETTINGS } from "@/lib/commands/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
 import type { LoadState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
-import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
+import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { SettingsGroup, type SettingsGroupProps, SettingsRow } from "./SettingsGroup";
-
-/**
- * The identities the server counts as a way in when it refuses to disconnect the last one. Named
- * rather than derived from the link-only set: the server counts no other type, so an identity of a
- * type not listed here never holds the account's last sign-in.
- */
-const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC", "FIGMA"]);
-
-const signsIn = (identity: IdentityView) =>
-	SIGN_IN_PROVIDER_TYPES.has(identity.providerType.toUpperCase());
 
 /**
  * Providers an instance can run more than one deployment of, each its own registration. An account
@@ -67,7 +57,7 @@ export interface LinkedAccountsSectionProps {
  *
  * Users can connect additional providers (re-running sign-in, which links the resulting
  * identity to this account) and disconnect ones they no longer want — except the last
- * remaining identity, which is kept so the account can never be locked out of sign-in.
+ * remaining sign-in identity. The server checks again when the person disconnects an account.
  */
 export function LinkedAccountsSection({
 	identities,
@@ -112,16 +102,12 @@ export function LinkedAccountsSection({
 		identities.map((identity) => identity.providerType.toUpperCase()),
 	);
 
-	// Providers the account can still link. A GitLab or Outline deployment is linked only when the
-	// account reports that type at that same origin; an origin missing on either side proves nothing,
-	// so the deployment stays offered. Every other type allows one deployment, so a linked identity of
-	// that type is enough. The synthetic DEV sign-in is not a federated identity — it is never offered
-	// as something to "connect".
+	// A missing origin on either side cannot prove a match. Keep that deployment available.
 	const linkableProviders = providers.filter((provider) => {
-		const type = provider.providerType?.toUpperCase();
-		if (type === "DEV") {
+		if (provider.use === "DEV_SIGN_IN") {
 			return false;
 		}
+		const type = provider.providerType?.toUpperCase();
 		if (!hasText(type)) {
 			return true;
 		}
@@ -138,13 +124,16 @@ export function LinkedAccountsSection({
 		return !linkedProviderTypes.has(type);
 	});
 
-	const signInCount = identities.filter(signsIn).length;
-	// A sign-in provider that is not connected yet would let the last one go; Slack and Outline would not.
-	const canConnectSignIn = linkableProviders.some(
+	// A provider without a stated use is no way to connect anything, so it is not offered.
+	const offeredProviders = linkableProviders.filter(
 		(provider) =>
-			SIGN_IN_PROVIDER_TYPES.has(provider.providerType?.toUpperCase() ?? "") &&
-			hasText(provider.registrationId),
+			provider.use === "SIGN_IN" ||
+			(provider.use === "LINK_ONLY" && hasRegistrationId(provider.registrationId)),
 	);
+
+	// The server protects the last sign-in identity even if its registration is no longer listed.
+	const signInCount = identities.filter((identity) => identity.use === "SIGN_IN").length;
+	const canConnectSignIn = offeredProviders.some(isSignInProvider);
 
 	return (
 		<LinkedAccountsFrame headingRef={headingRef} list>
@@ -162,7 +151,7 @@ export function LinkedAccountsSection({
 						);
 				const linkedAt = asDate(identity.linkedAt);
 				const lastLogin = asDate(identity.lastLoginAt);
-				const isOnlySignIn = signsIn(identity) && signInCount <= 1;
+				const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
 				const details = [
 					ownName,
 					figma && linkedAt && `Connected ${formatDate(linkedAt)}`,
@@ -196,6 +185,7 @@ export function LinkedAccountsSection({
 								headingRef={headingRef}
 								name={ownName ?? providerLabel}
 								providerType={identity.providerType}
+								use={identity.use}
 								unlink={{
 									pending: unlinkingId === identity.id,
 									onConfirm: () => onUnlink(identity.id),
@@ -205,13 +195,13 @@ export function LinkedAccountsSection({
 					</SettingsRow>
 				);
 			})}
-			{linkableProviders.map((provider) => {
+			{offeredProviders.map((provider) => {
 				const type = provider.providerType?.toUpperCase() ?? "";
 				const Icon = getProviderIcon(type);
 				const label =
 					firstNonBlank(
 						provider.displayName,
-						LINK_ONLY_PROVIDER_TYPES.has(type) ? undefined : provider.registrationId,
+						provider.use === "LINK_ONLY" ? undefined : provider.registrationId,
 					) ?? getProviderLabel(type, "Another provider");
 				const { registrationId } = provider;
 				return (
@@ -225,9 +215,9 @@ export function LinkedAccountsSection({
 						<Button
 							variant="outline"
 							size="sm"
-							disabled={!hasText(registrationId)}
+							disabled={!hasRegistrationId(registrationId)}
 							onClick={() => {
-								if (hasText(registrationId)) {
+								if (hasRegistrationId(registrationId)) {
 									onLink(registrationId);
 								}
 							}}
@@ -262,17 +252,21 @@ function LinkedAccountsFrame({
 interface UnlinkControlProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 	name: string;
-	providerType?: string;
+	providerType: string;
+	use: IdentityView["use"];
 	unlink: { pending: boolean; onConfirm: () => void };
 }
 
-function UnlinkControl({ headingRef, name, providerType, unlink }: UnlinkControlProps) {
+function UnlinkControl({ headingRef, name, providerType, use, unlink }: UnlinkControlProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
 
 	const provider = getProviderLabel(providerType);
-	// Slack and Outline are link-only — they are never a sign-in method, so the consequence copy must
-	// not claim the user is losing one.
-	const isLinkOnly = LINK_ONLY_PROVIDER_TYPES.has(providerType?.toUpperCase() ?? "");
+	let description: string | undefined;
+	if (use === "LINK_ONLY") {
+		description = `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time.`;
+	} else if (use === "SIGN_IN") {
+		description = `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again at any time.`;
+	}
 	return (
 		<AlertDialog>
 			<AlertDialogTrigger
@@ -293,11 +287,7 @@ function UnlinkControl({ headingRef, name, providerType, unlink }: UnlinkControl
 			/>
 			<ConfirmDialogContent
 				title={`Disconnect ${name}?`}
-				description={
-					isLinkOnly
-						? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time.`
-						: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again at any time.`
-				}
+				description={description}
 				confirmLabel="Disconnect"
 				confirmVariant="destructive"
 				finalFocus={() => trigger.current ?? headingRef.current}

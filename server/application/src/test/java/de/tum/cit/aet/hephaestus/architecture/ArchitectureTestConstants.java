@@ -111,7 +111,6 @@ public final class ArchitectureTestConstants {
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
                     BASE_PACKAGE + ".agentruns.spi..",
                     BASE_PACKAGE + ".calibration..",
-                    BASE_PACKAGE + ".delivery.review..",
                     BASE_PACKAGE + ".delivery.spi..",
                     BASE_PACKAGE + ".mentor..",
                     BASE_PACKAGE + ".operations.research..",

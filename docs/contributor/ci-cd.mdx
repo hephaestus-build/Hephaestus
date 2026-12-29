@@ -340,8 +340,8 @@ If `db:check-drift` also fails, first run `vp run db:draft-changelog`, which wri
 3. If the patch applies, review the diff. Commit the changes. Push the commit.
 
 If the checks find local changes in the generated paths, save them before you retry.
-For a pull request, CI builds the merge of the branch with `main`.
-If the generated paths differ from the CI commit, rebase onto `main` and use the artifact from the next run if drift remains.
+For a pull request, CI builds the merge of the branch with its base branch.
+If the generated paths differ from the CI commit, rebase onto the base branch and use the artifact from the next run if drift remains.
 You can also run the generator where you can build the server: `vp run generate:api`, `generate:configuration-reference` or `db:generate-erd-docs`.
 
 ### API compatibility
@@ -1438,14 +1438,15 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
-For a server change, the layer also runs `Server package`, `Server test classes` and Unit. This includes a change to migrations only.
+For a server change, the layer also runs `Server package`, `Server test classes`, `Generated API` and Unit. This includes a change to migrations only.
+If generated files of the layer are stale, the run keeps [their patch](#generated-file-drift).
 A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp Storybook build builds the Storybook of the layer but skips the brand-asset check, the render check and the selected plays.
 The two Webapp stories jobs with the interaction tests do not start.
 The summary of the build says that they did not run and that the merge group runs them.
 A [Visual review](#visual-review) on request publishes the preview of the layer.
-The layer runs no Architecture, integration or database suite, no artifact gate, no image build and no cluster leg.
+The layer runs no Architecture, integration or database suite, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
 `Changes` reads the base from the pull request when it runs, not from the event, and publishes `light-tier`.
@@ -1507,7 +1508,7 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
 - The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
 - For a server change, `Server package`, `Server test classes`, Unit, Architecture and the generated-artifact checks.
 
-Unlike the light tier, a draft also runs Architecture and the generated-artifact checks.
+Unlike the light tier, a draft also runs Architecture.
 A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
 It also skips `Server test classes`, because no job of that draft reads them.
 Its only server check is the migration replay and drift check in `Generated API`.

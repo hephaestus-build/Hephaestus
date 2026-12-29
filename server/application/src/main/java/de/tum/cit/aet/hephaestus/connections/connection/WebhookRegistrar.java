@@ -17,8 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Collection;
@@ -64,7 +65,7 @@ public class WebhookRegistrar {
     private final ProviderResourceRegistrations registrations;
     private final ConnectionWebhooks webhooks;
     private final WorkspaceProviderAccounts accounts;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ConnectedRepositories repositories;
     private final ConnectionProblemService problems;
     private final ClusterLock locks;
@@ -130,8 +131,8 @@ public class WebhookRegistrar {
     /** A suspended or purged workspace must not call the provider, so it has no active connection here. */
     private Optional<Connection> findActive(long workspaceId, WebhookSetup setup) {
         return workspaces
-                .findState(workspaceId)
-                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .find(workspaceId)
+                .filter(WorkspaceFacts::active)
                 .flatMap(ignored -> connections.findActive(workspaceId, setup.kind()));
     }
 

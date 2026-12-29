@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
@@ -95,7 +95,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return new ActionExecutor(
                 store,
                 context.getBean(ObjectMapper.class),
-                context.getBean(WorkspaceSummaryQuery.class),
+                context.getBean(Workspaces.class),
                 List.copyOf(context.getBeansOfType(ActionAdapter.class).values()),
                 new SimpleMeterRegistry());
     }

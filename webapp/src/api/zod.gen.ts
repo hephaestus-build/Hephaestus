@@ -708,6 +708,7 @@ export const zConnectionProblemType = z.string();
 export const zConnectionProblem = z.object({
 	action: zConnectionProblemAction,
 	projects: z.array(z.string()).optional(),
+	repair: z.string().optional(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	type: zConnectionProblemType,
 });
@@ -2025,7 +2026,12 @@ export const zIdentity = z.object({
 export const zIdentityProviderType = z.string();
 
 /**
- * One row per sign-in option. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zIdentityProviderUse = z.string();
+
+/**
+ * One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
  * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
  * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
  * accounts can match it to a linked identity's provider.
@@ -2040,6 +2046,7 @@ export const zIdentityProviderView = z.object({
 	displayName: z.string().optional(),
 	providerType: z.string().optional(),
 	registrationId: z.string().optional(),
+	use: zIdentityProviderUse,
 });
 
 export const zIdentityView = z.object({
@@ -2051,6 +2058,7 @@ export const zIdentityView = z.object({
 	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	subject: z.string(),
+	use: zIdentityProviderUse.optional(),
 	username: z.string().optional(),
 });
 
@@ -2761,6 +2769,7 @@ export const zLoginProviderView = z.object({
 	seededFromEnv: z.boolean().optional(),
 	type: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	use: zIdentityProviderUse,
 });
 
 export const zMarkedCommentState = z.enum(["ON_WORK", "TAKEN_BACK"]);
@@ -8953,6 +8962,7 @@ export const zWorkspaceNotice = z.object({
 	cause: zConnectionProblemType,
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	repair: z.string().optional(),
 	tool: zIntegrationKind,
 });
 

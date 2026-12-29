@@ -151,7 +151,12 @@ describe("the settings over a page", () => {
 			http.get("*/identity-providers", () =>
 				HttpResponse.json([
 					...identityProviders,
-					{ registrationId: "slack", displayName: "Slack", providerType: "SLACK" },
+					{
+						registrationId: "slack",
+						displayName: "Slack",
+						providerType: "SLACK",
+						use: "LINK_ONLY",
+					},
 				]),
 			),
 		);
