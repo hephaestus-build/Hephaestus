@@ -17,6 +17,7 @@ import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFoote
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
+import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
 import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -179,7 +180,13 @@ export function ShellExample({
 			}
 			sidebar={
 				<AppSidebar
-					brand={{ home, environmentName, search }}
+					brand={{
+						home,
+						environment: environmentName !== undefined && (
+							<EnvironmentBadge name={environmentName} build={build} />
+						),
+						search,
+					}}
 					area={area}
 					getStarted={
 						getStarted !== undefined &&

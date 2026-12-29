@@ -33,6 +33,11 @@ const record = readConfigRecord();
 // oxlint-disable-next-line unicorn/no-typeof-undefined -- Storybook can load without this Vite define.
 const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
 
+/** What the development server writes in place of a record (`tools/checkout-meta.ts`). */
+function checkoutMeta(name: "branch" | "commit") {
+	return document.querySelector<HTMLMetaElement>(`meta[name="hephaestus-${name}"]`)?.content ?? "";
+}
+
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */
 const SECURE_XSRF_COOKIE_NAME = "__Host-XSRF-TOKEN";
 
@@ -67,7 +72,8 @@ const environment = {
 	/** What runs on this server. */
 	build: {
 		version: version === "" ? "Development build" : version,
-		commit: record?.commit ?? "",
+		commit: record?.commit ?? checkoutMeta("commit"),
+		branch: record === undefined ? checkoutMeta("branch") : "",
 	},
 
 	/** The operator's switch for browser fault reports, also available on signed-out pages. */

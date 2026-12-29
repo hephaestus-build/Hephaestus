@@ -9,6 +9,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
+import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
@@ -162,7 +163,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 					</nav>
 				)}
 				{long && <ContentsBar sections={sections} />}
-				<SectionIndexBody className="min-w-0 @5xl/surface:col-start-2">
+				<SectionIndexBody className="min-w-0 @5xl/surface:col-start-2 [&_a]:scroll-mt-20">
 					{intro !== "" && (
 						<div>
 							<OperatorDocument>{intro}</OperatorDocument>
@@ -180,10 +181,7 @@ function Notice({ title = NOTICE, intro, sections, facts }: DocumentOutline) {
 /** Stays at the top while the reader scrolls: it names the present section and opens the list. */
 function ContentsBar({ sections }: { sections: readonly DocumentSection[] }) {
 	return (
-		<nav
-			aria-label="Contents"
-			className="sticky top-0 z-10 bg-background py-2 ps-(--navigation-button-inset,0px) @5xl/surface:hidden"
-		>
+		<StickyBar render={<nav aria-label="Contents" />} className="@5xl/surface:hidden">
 			<DropdownMenu>
 				<DropdownMenuTrigger render={<Button variant="outline" className="w-full" />}>
 					<SectionIndexCurrent render={<span className="min-w-0 truncate" />}>
@@ -199,7 +197,7 @@ function ContentsBar({ sections }: { sections: readonly DocumentSection[] }) {
 					))}
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</nav>
+		</StickyBar>
 	);
 }
 

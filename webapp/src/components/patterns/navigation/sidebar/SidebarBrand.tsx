@@ -1,11 +1,10 @@
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import { PanelLeftIcon, SearchIcon, XIcon } from "lucide-react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cn } from "cn";
 import { HephaestusWordmark } from "@/components/brand/HephaestusLogo";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DrawerClose } from "@/components/ui/drawer";
 import { FOCUS_RING } from "@/components/ui/focus";
@@ -30,8 +29,8 @@ export interface ShellSearch {
 export interface SidebarBrandProps {
 	/** Where the mark and the name lead. */
 	home: LinkOptions;
-	/** The name of a deployment that is not production, such as "Staging". */
-	environmentName?: string;
+	/** The badge of a server that is not production. */
+	environment?: ReactNode;
 	search: ShellSearch;
 }
 
@@ -40,7 +39,7 @@ export interface SidebarBrandProps {
  * button that opens the sidebar again, and turns into the sidebar icon on hover, focus and touch. Search has
  * no button there: its shortcut still opens it.
  */
-export function SidebarBrand({ home, environmentName, search }: SidebarBrandProps) {
+export function SidebarBrand({ home, environment, search }: SidebarBrandProps) {
 	const { isMobile, state } = useSidebar();
 	const folded = state === "collapsed" && !isMobile;
 	return (
@@ -63,11 +62,7 @@ export function SidebarBrand({ home, environmentName, search }: SidebarBrandProp
 					<HephaestusWordmark className="text-base" />
 				</Link>
 			)}
-			{!folded && environmentName !== undefined && (
-				<Badge variant="warning" className="min-w-0 shrink" title={environmentName}>
-					<span className="truncate">{environmentName}</span>
-				</Badge>
-			)}
+			{!folded && environment}
 			<div className={cn("flex shrink-0 items-center", folded ? "absolute start-0" : "ms-auto")}>
 				{!folded && <SearchButton {...search} />}
 				{isMobile ? <CloseButton /> : <ToggleButton folded={folded} />}

@@ -9,6 +9,7 @@ import { precedes } from "@/test/dom";
 
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
+import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
 import { SidebarBrand } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { AccountMenu } from "./AccountMenu";
 import { AppShell } from "./AppShell";
@@ -61,6 +62,7 @@ const meta = preview.meta({
 		AppShell,
 		AppSidebar,
 		SidebarBrand,
+		EnvironmentBadge,
 		AreaNavigation,
 		AccountMenu,
 		PhoneNavigationButton,
@@ -300,11 +302,42 @@ export const NewMemberPutsTheStepsAway = meta.story({
 	},
 });
 
+async function openEnvironment(canvas: Canvas, name: string) {
+	await userEvent.hover(canvas.getByRole("link", { name: `${name}, about this server` }));
+	const card = await screen.findByText("Version");
+	await expectSettledVisible(card);
+}
+
 /** A server that is not production says so beside the name of the app, on every page. */
 export const Staging = meta.story({
 	args: STAGING,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Staging")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Staging, about this server" })).toHaveAttribute(
+			"href",
+			"/about",
+		);
+	},
+});
+
+/** Hover or keyboard focus shows what runs there. */
+export const StagingDetails = meta.story({
+	args: STAGING,
+	play: async ({ canvas }) => {
+		await openEnvironment(canvas, "Staging");
+		await expect(screen.getByText("0.74.0-rc.2")).toBeVisible();
+		await expect(screen.getByText("cb544ad")).toBeVisible();
+	},
+});
+
+/** A developer's own server names the branch of its checkout, to tell several worktrees apart. */
+export const LocalDetails = meta.story({
+	args: {
+		environmentName: "Local",
+		build: { version: "Development build", branch: "feat/app-shell", commit: COMMIT },
+	},
+	play: async ({ canvas }) => {
+		await openEnvironment(canvas, "Local");
+		await expect(screen.getByText("feat/app-shell")).toBeVisible();
 	},
 });
 
@@ -312,9 +345,12 @@ export const Staging = meta.story({
 export const LongEnvironmentName = meta.story({
 	args: { ...STAGING, environmentName: "Acceptance-test-of-the-winter-term" },
 	play: async ({ canvas }) => {
-		const name = canvas.getByText("Acceptance-test-of-the-winter-term").getBoundingClientRect();
+		const badge = canvas.getByRole("link", { name: /about this server$/u });
 		const search = canvas.getByRole("button", { name: "Search pages and actions" });
-		await expect(name.right).toBeLessThanOrEqual(search.getBoundingClientRect().left);
+		await expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
+			search.getBoundingClientRect().left,
+		);
+		await openEnvironment(canvas, "Acceptance-test-of-the-winter-term");
 	},
 });
 
@@ -324,15 +360,6 @@ export const HelpBetweenReleases = meta.story({
 	play: async ({ canvas }) => {
 		const menu = await openHelp(canvas);
 		await expect(menu.getByRole("menuitem", { name: "About Hephaestus cb544ad" })).toBeVisible();
-	},
-});
-
-/** A developer's own server knows no version and no commit. */
-export const HelpOnALocalServer = meta.story({
-	args: { build: { version: "Development build" } },
-	play: async ({ canvas }) => {
-		const menu = await openHelp(canvas);
-		await expect(menu.getByRole("menuitem", { name: "About Hephaestus" })).toBeVisible();
 	},
 });
 

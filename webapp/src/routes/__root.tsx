@@ -44,6 +44,7 @@ import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeade
 import { SendFeedbackContext } from "@/components/patterns/navigation/shell/send-feedback";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
+import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
 import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
 import type { ShellSearch } from "@/components/patterns/navigation/sidebar/SidebarBrand";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
@@ -812,7 +813,12 @@ function AppSidebarContainer({
 		<AppSidebar
 			brand={{
 				home: homeOf(chromeWorkspaceSlug),
-				environmentName: environment.deployment.nameBesideProduction,
+				environment: environment.deployment.nameBesideProduction !== undefined && (
+					<EnvironmentBadge
+						name={environment.deployment.nameBesideProduction}
+						build={environment.build}
+					/>
+				),
 				search,
 			}}
 			area={areaNavigation}

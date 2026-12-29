@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { SectionStack } from "./SectionStack";
+import { StickyBar } from "./StickyBar";
 
 export interface SettingsSection {
 	/** Keep the fragment stable. Sign-in can return the reader to this section. */
@@ -35,9 +36,9 @@ export function SettingsSections({
 	return (
 		<SectionIndex className="@container/settings">
 			<div className="grid items-start gap-4 @4xl/settings:grid-cols-[14rem_minmax(0,1fr)] @4xl/settings:gap-10">
-				<nav
-					aria-label="Settings sections"
-					className="sticky top-0 z-10 min-w-0 bg-background py-2 ps-(--navigation-button-inset,0px) @4xl/settings:top-4 @4xl/settings:max-h-[calc(100dvh-6rem)] @4xl/settings:overflow-y-auto @4xl/settings:p-1"
+				<StickyBar
+					render={<nav aria-label="Settings sections" />}
+					className="@4xl/settings:top-4 @4xl/settings:max-h-[calc(100dvh-6rem)] @4xl/settings:overflow-y-auto @4xl/settings:p-1 @4xl/settings:after:hidden"
 				>
 					<DropdownMenu>
 						<DropdownMenuTrigger
@@ -73,7 +74,7 @@ export function SettingsSections({
 							</li>
 						))}
 					</ul>
-				</nav>
+				</StickyBar>
 				<SectionIndexBody
 					className="min-w-0"
 					render={cards ? <div className="space-y-5" /> : <SectionStack />}

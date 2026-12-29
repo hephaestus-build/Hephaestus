@@ -24,13 +24,21 @@ export interface AboutPageProps {
 	people: AboutPeopleProps;
 	/** What runs on this server. */
 	build: RunningBuild;
+	/** The name of a deployment that is not production. */
+	environmentName?: string;
 	/** Whether this server publishes Hephaestus in numbers. */
 	showPublicUsage?: boolean;
 }
 
 /** What Hephaestus is, who makes it and how to take part. */
-export function AboutPage({ reader, people, build, showPublicUsage = false }: AboutPageProps) {
-	const { version, commit } = build;
+export function AboutPage({
+	reader,
+	people,
+	build,
+	environmentName,
+	showPublicUsage = false,
+}: AboutPageProps) {
+	const { version, commit, branch } = build;
 	return (
 		<SiteDocument
 			page="about"
@@ -42,10 +50,18 @@ export function AboutPage({ reader, people, build, showPublicUsage = false }: Ab
 			facts={
 				<MetaRow
 					captions={[
+						environmentName,
+						hasText(branch) && branch,
 						<InlineLink key="version" tone="muted" external href={releaseNotesUrl(version)}>
 							Version {version}
 						</InlineLink>,
-						hasText(commit) && (
+						// A developer's commit may not be on GitHub yet.
+						hasText(commit) && hasText(branch) && (
+							<span key="commit" className="font-mono">
+								{commit.slice(0, 7)}
+							</span>
+						),
+						hasText(commit) && !hasText(branch) && (
 							<InlineLink key="commit" tone="muted" external href={commitUrl(commit)}>
 								<span className="sr-only">Commit </span>
 								<span className="font-mono">{commit.slice(0, 7)}</span>

@@ -41,6 +41,13 @@ export const ContentsInABar = meta.story({
 		await userEvent.keyboard("{Escape}");
 		section.scrollIntoView();
 		await waitFor(async () => expect(bar).toHaveTextContent(SECTION));
+		// A link under the bar comes out from under it when the keyboard reaches it.
+		const link = within(section.parentElement ?? section).getAllByRole("link")[0];
+		window.scrollBy(0, (link?.getBoundingClientRect().top ?? 0) - 12);
+		link?.focus();
+		await waitFor(async () =>
+			expect(link?.getBoundingClientRect().top).toBeGreaterThan(bar.getBoundingClientRect().bottom),
+		);
 	},
 });
 

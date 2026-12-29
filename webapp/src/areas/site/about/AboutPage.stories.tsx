@@ -43,8 +43,28 @@ export const Phone = meta.story({
 	play: async () => expectNoPageOverflow(),
 });
 
-/** A build without a release number and without a commit. */
-export const DevelopmentBuild = meta.story({ args: { build: { version: "Development build" } } });
+export const Staging = meta.story({
+	args: { environmentName: "Staging" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Staging")).toBeVisible();
+	},
+});
+
+/** A developer's own server names the branch of its checkout. Its commit may not be on GitHub yet. */
+export const DevelopmentBuild = meta.story({
+	args: {
+		environmentName: "Local",
+		build: {
+			version: "Development build",
+			branch: "feat/app-shell",
+			commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("feat/app-shell")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /cb544ad/u })).toBeNull();
+	},
+});
 
 /** A server that publishes Hephaestus in numbers links the page here, for people who are signed in too. */
 export const WithNumbers = meta.story({

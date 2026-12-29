@@ -558,6 +558,17 @@ Only `DrawerBody` scrolls.
   A picture summary, such as a ring and its counts, can sit beside the title.
   It wraps below the title below `sm`.
 
+### Content under a fixed edge
+
+Never cut a line of text with an edge that nobody can see.
+
+- **A control that stays at the top of a page** is a `StickyBar`. The text fades out below it.
+- **The body of a dialog, a drawer, a sheet or the sidebar** has `SCROLL_EDGES`. An edge fades only while more content is behind it.
+- **A line or a ground of its own** makes the edge visible. A table header and a dialog footer have one, so they need no fade.
+
+Do not blur text behind text.
+The floating navigation button on a phone is small, so it can blur its ground.
+
 ### Guarded levels
 
 A level whose kind is in the host's `guardedKinds` closes **straight to the URL, without the exit
