@@ -336,7 +336,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleOnRoute(objectMapper.treeToValue(delivery, GitLabNoteEventDTO.class));
 
-            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, savedPr.getProviderId()))
                     .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
         }
 
@@ -347,7 +347,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             var note = new GitLabIssueCommentProcessor.SyncNoteData(
                     NATIVE_MR_NOTE_ID,
                     body,
-                    null,
+                    savedPr.getHtmlUrl() + "#note_" + NATIVE_MR_NOTE_ID,
                     null,
                     null,
                     null,
@@ -357,9 +357,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:14Z");
 
-            issueCommentProcessor.processFromSync(note, savedPr, providerId(), workspaceId);
+            issueCommentProcessor.processFromSync(note, savedPr, savedPr.getProviderId(), workspaceId);
 
-            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, savedPr.getProviderId()))
                     .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
         }
 
