@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -40,6 +41,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -138,7 +140,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 assignment.practice().practiceId(),
                 assignment.practice().practiceVersionId(),
                 assignment.item().itemId(),
-                assignment.version().value(),
+                Objects.requireNonNull(assignment.version()).value(),
                 PERSON,
                 ResultOutcome.NOT_MET,
                 words,
@@ -152,18 +154,30 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
     }
 
     private static FeedbackHistoryEntry previous(FeedbackDestination destination, String words, long item) {
-        var entry = mock(FeedbackHistoryEntry.class);
-        when(entry.developerAccountId()).thenReturn(PERSON);
-        when(entry.destination()).thenReturn(destination);
-        if (destination == FeedbackDestination.ON_WORK) {
-            when(entry.itemId()).thenReturn(item);
-            when(entry.deliveredAt()).thenReturn(NOW.minusSeconds(30));
-            when(entry.wordsAllowed()).thenReturn(true);
-            when(entry.body()).thenReturn(words);
-            when(entry.copiesRecorded()).thenReturn(true);
-            when(entry.copyAuthorityComplete()).thenReturn(true);
-            when(entry.practiceSlugs()).thenReturn(List.of("clear-names"));
-        }
-        return entry;
+        var delivered = NOW.minusSeconds(30);
+        return new FeedbackHistoryEntry(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                item,
+                PERSON,
+                destination,
+                FeedbackState.DELIVERED,
+                words,
+                delivered,
+                delivered,
+                List.of(),
+                List.of(),
+                List.of("clear-names"),
+                null,
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                true,
+                null,
+                true,
+                true,
+                null);
     }
 }
