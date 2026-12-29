@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -152,9 +153,8 @@ public class GitHubPullRequestCommitSyncService {
             try {
                 whole += read(scopeId, sourceWrites.renewed(grant), name, repository, asked);
                 failedInARow = 0;
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (RuntimeException e) {
+                rethrowIfStopped(e);
                 failedInARow++;
                 log.warn(
                         "Failed to read the commits of pull requests: repoName={}, prCount={}, error={}",

@@ -190,8 +190,23 @@ GitHub also answers 403 when an App installation gets no token.
 If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
 A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that records `PROVIDER_SUSPENDED` at the connection.
 Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
-This problem does not stop the sync, because only the next request for a token can end it.
-It ends with a new token, or when that request finds that the installation is suspended.
+A later request for a token can clear this problem or show that GitHub suspended the installation.
+
+A missing installation (`InstallationNotFoundException`) or a refusal of the installation stops the current sync for that connection.
+A limit, a timeout, an outage or a 403 on one query does not have this effect.
+If either failure interrupts a list, the server removes nothing on the evidence of that list.
+Of these two failures, only a missing installation can cause the sync to record a loss of access to the repository it was reading.
+
+The server keeps the pages it stored before the stop.
+GitHub can refuse a token during a separate read of conversation comments on an issue or pull request.
+The server then stores the comments it already read.
+
+If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
+After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+
+The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
+If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.
+A server that lost the job writes no result.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.

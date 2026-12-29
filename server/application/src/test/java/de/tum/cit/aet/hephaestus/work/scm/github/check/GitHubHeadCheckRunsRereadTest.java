@@ -82,14 +82,14 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
                     return null;
                 })
                 .when(checkRuns)
-                .read(eq(3L), eq(REPOSITORY), eq(lagging), any());
+                .read(eq(3L), eq(REPOSITORY), eq(lagging), any(), eq(true));
 
         reread.reread(3L, REPOSITORY);
 
-        verify(checkRuns).read(eq(3L), eq(REPOSITORY), eq(lagging), any());
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)), any());
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)), any());
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)), any());
+        verify(checkRuns).read(eq(3L), eq(REPOSITORY), eq(lagging), any(), eq(true));
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)), any(), eq(true));
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)), any(), eq(true));
+        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)), any(), eq(true));
         verify(recorder).observe(eq(7L), eq(settled), any(), any());
     }
 
@@ -104,7 +104,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         reread.reread(3L, REPOSITORY);
 
         verify(pullRequests, never()).findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(any(), any());
-        verify(checkRuns, never()).read(any(Long.class), anyString(), anyString(), any());
+        verify(checkRuns, never()).read(any(Long.class), anyString(), anyString(), any(), eq(true));
     }
 
     @Test
@@ -118,7 +118,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, Issue.State.OPEN))
                 .thenReturn(List.of(pending));
         var lost = mock(SyncRunLostException.class);
-        doThrow(lost).when(checkRuns).read(eq(3L), eq(REPOSITORY), eq(sha), any());
+        doThrow(lost).when(checkRuns).read(eq(3L), eq(REPOSITORY), eq(sha), any(), eq(true));
 
         assertThatThrownBy(() -> reread.reread(3L, REPOSITORY)).isSameAs(lost);
     }

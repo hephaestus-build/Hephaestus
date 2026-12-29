@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
@@ -40,6 +41,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -236,6 +239,32 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             ArgumentCaptor<GitHubCommentDTO> captor = ArgumentCaptor.forClass(GitHubCommentDTO.class);
             verify(commentProcessor).process(captor.capture(), eq(NUMBER), any(), any());
             assertThat(captor.getValue().id()).isEqualTo(1001L);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldStoreTheConversationPrefixBeforeReportingARefusedInstallation(boolean pull) {
+            Issue issue = pull ? new PullRequest() : new Issue();
+            issue.setId(500L);
+            issue.setNumber(NUMBER);
+            issue.setRepository(createRepository());
+            when(graphQlClient.documentName(pull ? "GetPullRequestComments" : "GetIssueComments"))
+                    .thenReturn(requestSpec);
+            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
+            var first = commentPage(
+                    pull ? "repository.pullRequest.comments" : "repository.issue.comments",
+                    List.of(createGHComment(2001L, "Already read")),
+                    true);
+            var refused = new InstallationRefusedException(17L, new IllegalStateException("fixture"));
+            when(requestSpec.execute())
+                    .thenReturn(Mono.just(first))
+                    .thenReturn(Mono.error(new IllegalStateException(refused)));
+
+            assertThatThrownBy(() -> service.syncRemainingComments(SCOPE_ID, issue, "cursor-page-1"))
+                    .isSameAs(refused);
+
+            verify(requestSpec, times(2)).execute();
+            verify(commentProcessor).process(any(), eq(NUMBER), any(), any());
         }
 
         @Test
