@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -17,14 +21,26 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 class GitHubFirstSourceRulesTest extends BaseUnitTest {
     @Mock
-    private CurrentAccountUsers accounts;
+    private AccountIdentityQuery accounts;
 
     @InjectMocks
     private GitHubFirstSourceRules rules;
+
+    @AfterEach
+    void clearContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldRefuseWhenNoAccountIsAuthenticated() {
+        assertThatThrownBy(() -> rules.requireLinkedPerson(null)).isInstanceOf(AccessForbiddenException.class);
+        verifyNoInteractions(accounts);
+    }
 
     @ParameterizedTest
     @NullSource
@@ -45,7 +61,10 @@ class GitHubFirstSourceRulesTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPersonWithoutAGitHubLink() {
-        when(accounts.providerLinks("GITHUB")).thenReturn(List.of()).thenReturn(List.of("https://github.com"));
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext("42", new String[0], "token"));
+        when(accounts.linkedServers(42L, IdentityProviderType.GITHUB))
+                .thenReturn(List.of())
+                .thenReturn(List.of("https://github.com"));
 
         assertThatThrownBy(() -> rules.requireLinkedPerson(null)).isInstanceOf(AccessForbiddenException.class);
         assertThatCode(() -> rules.requireLinkedPerson(null)).doesNotThrowAnyException();
