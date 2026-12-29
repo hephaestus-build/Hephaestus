@@ -49,11 +49,7 @@ public class GitHubClosingIssueClient {
         var first = pull.getClosingIssuesReferences();
         var info = first.getPageInfo();
         if (first.getNodes() == null || info == null) throw new IllegalStateException("Incomplete closing references");
-        if (first.getNodes().stream().anyMatch(Objects::isNull)) {
-            pull.setClosingIssuesReferences(null);
-            return;
-        }
-        if (!info.getHasNextPage()) return;
+        if (first.getNodes().stream().anyMatch(Objects::isNull) || !info.getHasNextPage()) return;
 
         String cursor = info.getEndCursor();
         if (cursor == null || cursor.isBlank()) throw new IllegalStateException("Missing closing reference cursor");
@@ -67,10 +63,7 @@ public class GitHubClosingIssueClient {
                 GHIssue.class,
                 Coverage.REQUIRE_COMPLETE,
                 null);
-        if (result.missingItem()) {
-            pull.setClosingIssuesReferences(null);
-            return;
-        }
+        if (result.missingItem()) return;
         if (result.failedRequest() != null) throw new UnreadableReferences(result.failedRequest(), true);
         if (result.missingField() != null) throw new UnreadableReferences(result.missingField(), false);
         if (!result.complete())

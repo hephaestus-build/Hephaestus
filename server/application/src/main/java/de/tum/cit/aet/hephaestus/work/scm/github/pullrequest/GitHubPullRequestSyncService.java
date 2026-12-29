@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -672,10 +673,10 @@ public class GitHubPullRequestSyncService {
                         result.failure().category());
                 return false;
             }
-            var graphQlPullRequest = result.value();
-            if (graphQlPullRequest != null && result.missingItem()) graphQlPullRequest.setClosingIssuesReferences(null);
-            closingIssueClient.completeReferences(() -> grant, waiter, graphQlPullRequest);
-            GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(graphQlPullRequest);
+            var pull = result.value();
+            if (pull != null && result.missingItem()) pull.setClosingIssuesReferences(new GHIssueConnection());
+            else closingIssueClient.completeReferences(() -> grant, waiter, pull);
+            GitHubPullRequestDTO dto = GitHubPullRequestDTO.fromPullRequest(pull);
             if (dto == null) {
                 log.debug(
                         "Skipped pull request refresh: reason=notFound, repoName={}, prNumber={}",

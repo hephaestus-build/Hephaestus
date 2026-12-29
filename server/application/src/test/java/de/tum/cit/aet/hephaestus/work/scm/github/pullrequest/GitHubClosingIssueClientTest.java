@@ -10,18 +10,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -80,17 +77,15 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
                 new GitHubContent.Gap("node.closingIssuesReferences.nodes[0].number", GitHubContent.Failure.RETRYABLE);
         when(content.read(any(), any(), any(), any())).thenReturn(new GitHubContent.Data(page.text(), List.of(gap)));
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
-        var reads = new GitHubReads(
-                mock(RepositorySources.class),
-                content,
-                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
-                coordinator);
+        var reads = GitHubRepositoryPagesFixture.reads(content, coordinator);
         var client = new GitHubClosingIssueClient(reads);
 
         client.completeReferences(() -> GitHubRepositoryPagesFixture.grant(42L), GitHubContent.Waiter.SYNC, pull);
         verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
         verifyNoInteractions(coordinator);
-        assertThat(pull.getClosingIssuesReferences()).isNull();
+        assertThat(GitHubPullRequestDTO.fromPullRequest(pull))
+                .extracting(GitHubPullRequestDTO::closingIssueNumbers)
+                .isNull();
     }
 
     @Test
