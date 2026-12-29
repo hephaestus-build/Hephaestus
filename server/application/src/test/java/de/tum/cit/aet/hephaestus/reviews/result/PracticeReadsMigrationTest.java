@@ -45,10 +45,11 @@ class PracticeReadsMigrationTest {
             """;
 
     @Test
-    void shouldAlsoAcceptTheUpgradeSeedAfterTheRelease() throws Exception {
+    void shouldStoreTheSameDefinitionForBothVersionsOnTheNewSchema() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         execute(database, resource("seed"));
         execute(database, resource("expect"));
+        assertThat(stored(database, 978863)).isEqualTo(stored(database, 978864));
     }
 
     private static String resource(String part) throws Exception {

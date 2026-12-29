@@ -12,7 +12,9 @@ const citationRequirement = z.enum(["REQUIRED", "OPTIONAL", "FORBIDDEN"]);
 const catalogs = globSync(
 	"../server/application/src/main/resources/contracts/source-use/*/catalog.json",
 );
-if (catalogs.length !== 1 || !catalogs[0]) throw new Error("Expected one source catalog");
+if (catalogs.length !== 1 || !catalogs[0]) {
+	throw new Error("Expected one source catalog");
+}
 const catalog = z
 	.object({
 		sources: z.array(
