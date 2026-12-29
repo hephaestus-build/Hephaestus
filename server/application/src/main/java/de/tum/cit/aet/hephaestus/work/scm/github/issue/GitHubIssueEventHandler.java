@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -68,7 +68,7 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
         var issue = event.issue();
         Long nativeId = issue == null ? null : issue.getDatabaseId();
         if (event.actionType() == GitHubEventAction.Issue.DELETED && nativeId != null)
-            waitingEvents.end(delivery, GitHubEventResources.issue(nativeId), attempt);
+            waitingEvents.end(delivery, Kind.ISSUE.withId(nativeId), attempt);
         writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 

@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -68,7 +68,7 @@ public class GitHubPullRequestReviewCommentEventHandler
     protected void handlePayload(Event delivery, GitHubPullRequestReviewCommentEventDTO event, EventSteps attempt) {
         var comment = event.comment();
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
-            waitingEvents.end(delivery, GitHubEventResources.reviewComment(comment.id()), attempt);
+            waitingEvents.end(delivery, Kind.REVIEW_COMMENT.withId(comment.id()), attempt);
         writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
