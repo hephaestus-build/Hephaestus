@@ -48,6 +48,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -274,10 +275,13 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .thenReturn(catalog.data());
 
         var sync = service();
-        sync.refreshCollectionCatalog(REF, EventSteps.untracked());
+        var committed = new HashSet<String>();
+        var retry = mock(EventSteps.class);
+        when(retry.claim(anyString())).thenAnswer(call -> committed.add(call.getArgument(0)));
+        sync.refreshCollectionCatalog(REF, retry);
         assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
 
-        sync.refreshCollectionCatalog(REF, EventSteps.untracked());
+        sync.refreshCollectionCatalog(REF, retry);
         assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
         assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
 
@@ -291,6 +295,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         var entry = MAPPER.readValue("""
                 {"id":"%s", "permission":"read_write", "%s":"2026-01-01T00:00:00Z"}
                 """.formatted(COLLECTION_ID, field), OutlineCollectionModel.class);
+        assertNotNull(entry.getPermission());
         assertThat(entry.getPermission().getValue()).isEqualTo("read_write");
         collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))

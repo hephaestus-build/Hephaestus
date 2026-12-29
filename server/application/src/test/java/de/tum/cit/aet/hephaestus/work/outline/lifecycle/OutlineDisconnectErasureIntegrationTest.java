@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -49,11 +51,14 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** An Outline disconnect ends the access first. Then each owner erases its rows in its own transaction. */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
@@ -101,6 +106,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private OutlineCollectionRepository collections;
 
     @Autowired
+    private OutlineCollectionAdminService admin;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     // A fixture changes the schema as its owner: the application role cannot.
@@ -134,6 +145,22 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void dropBlocker() {
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON outline_collection");
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
+        var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            if (remove) admin.delete(workspaceId, COLLECTION);
+            else admin.updateState(workspaceId, COLLECTION, OutlineCollection.MirrorState.PAUSED);
+            collections.flush();
+        });
+        var ending = CompletableFuture.runAsync(this::disconnect);
+        edit.commitAfter(ending, () -> assertThat(ending).isNotDone());
+        ending.get(30, TimeUnit.SECONDS);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(rows("outline_collection")).isZero();
     }
 
     @Test

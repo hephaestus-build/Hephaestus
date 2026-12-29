@@ -30,6 +30,10 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     /** One connection's registered collections — the unified sync-observability resource rows. */
     List<OutlineCollection> findByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
+    /** A change of access holds the connection first, then the registrations in the same order as erasure. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<OutlineCollection> findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(Long workspaceId, Long connectionId);
+
     Optional<OutlineCollection> findByWorkspaceIdAndConnectionIdAndCollectionId(
             Long workspaceId, Long connectionId, String collectionId);
 

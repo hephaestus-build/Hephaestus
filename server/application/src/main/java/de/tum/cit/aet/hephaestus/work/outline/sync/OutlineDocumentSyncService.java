@@ -526,10 +526,11 @@ public class OutlineDocumentSyncService {
         }
         for (var selection : selections) {
             Entry upstream = live.get(selection.collectionId());
+            // A retry reads the catalog again. A new withdrawal must not reuse a committed confirmation's step.
             mirrorWriter.updateCollection(
                     ctx.grant(),
                     selection.collectionId(),
-                    OutlineMirrorWriter.CATALOG,
+                    OutlineMirrorWriter.CATALOG + selection.registrationId() + "." + selection.generation(),
                     target -> {
                         if (target.getId() != selection.registrationId()) return;
                         target.recordTeamAccess(selection, requestedAt, teamPermission(upstream));

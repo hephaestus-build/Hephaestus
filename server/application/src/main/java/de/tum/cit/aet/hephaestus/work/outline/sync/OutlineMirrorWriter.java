@@ -47,7 +47,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class OutlineMirrorWriter {
 
-    static final String CATALOG = "catalog";
+    static final String CATALOG = "catalog.";
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorWriter.class);
 
@@ -102,7 +102,7 @@ public class OutlineMirrorWriter {
                     },
                     collectionId);
         } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (CATALOG.equals(purpose) || attempt.eventReceipt() != null) throw stillContended;
+            if (purpose.startsWith(CATALOG) || attempt.eventReceipt() != null) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
     }

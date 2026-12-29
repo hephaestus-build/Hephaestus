@@ -379,12 +379,11 @@ This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDelet
 
 For an enabled collection, Hephaestus records `PROVIDER_TEAM` only when Outline returns `read` or `read_write` and the collection is neither archived nor deleted.
 The sharing setting and the rights of the API key owner cannot establish this permission.
-The proof applies to the collection. Hephaestus must also check that the reader can read content shared with the whole Outline workspace.
+The proof applies to the collection. No document reader uses it yet.
 
-The proof dates from the start of the request. A failed request does not renew it.
-The database clock gives both the request time and the time of the check.
-The proof expires at the same age as a proof of repository visibility.
-`ResourceReaders.trustedClass` rejects a proof at the age limit, an older proof and a proof with a future request time.
+Hephaestus records the time from the database clock before the request. A failed request does not renew the proof.
+When a delivery retries, it reads the catalog again. The registration ID and proof generation identify the step for each collection.
+If the new list omits a collection, an earlier step that confirmed access cannot prevent the withdrawal.
 
 Pausing the collection or replacing the key withdraws the proof.
 The next successful read can confirm access again.
