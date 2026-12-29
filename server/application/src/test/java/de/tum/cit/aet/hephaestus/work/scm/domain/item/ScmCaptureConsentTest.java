@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -350,9 +349,9 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 List.of(),
                 Clock.systemUTC());
         var service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
-                mock(RepositoryRepository.class),
                 lookup,
                 mock(IssueEvidenceVersion.class),
                 mock(ScmGitTree.class),

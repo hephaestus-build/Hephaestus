@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

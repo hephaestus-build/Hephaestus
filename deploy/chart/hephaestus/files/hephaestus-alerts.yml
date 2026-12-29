@@ -119,7 +119,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Hephaestus in numbers could not release its due half-years; the page keeps showing the last release
+          summary: The Statistics page could not release its due half-years; the page keeps showing the last release
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProductFeedbackMoveRefused
         expr: sum(increase(product_feedback_steps_total{job="hephaestus",step="transition",outcome="refused"}[1h])) > 0
@@ -977,12 +977,12 @@ groups:
         annotations:
           summary: A record that Hephaestus stored of some work is not valid, so no review of that work can read it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewFeedbackUnconfirmed
-        expr: sum(increase(agent_job_composition_stopped_total{job="hephaestus",outcome="unrecorded"}[1h])) > 0
+      - alert: HephaestusReviewFeedbackFailed
+        expr: sum(increase(practice_review_feedback_failed_total{job="hephaestus"}[1h])) > 0
         labels:
           severity: warning
         annotations:
-          summary: A review closed as partial because every attempt ended before it confirmed where its feedback went
+          summary: A review saved its observations but could not write feedback
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSettlementFailing
         expr: sum(increase(agent_review_settlement_failures_total{job="hephaestus"}[10m])) > 0
@@ -1530,15 +1530,15 @@ groups:
         annotations:
           summary: A due copy on the work waits for proof of a write that ended more than six hours ago
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
+      # A thread that Hephaestus tried to resolve, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.
       - alert: HephaestusFeedbackThreadChangeFailing
         expr: >-
           sum by (direction) (
-            increase(practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"}[1d]) > 0
-            or (practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"} > 0
-              unless practice_feedback_thread_changes_total{job="hephaestus",outcome="failed"} offset 1d)
+            increase(practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"}[1d]) > 0
+            or (practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"} > 0
+              unless practice_feedback_thread_changes_total{job="hephaestus",direction="resolve",outcome="failed"} offset 1d)
           ) > 0
         labels:
           severity: warning

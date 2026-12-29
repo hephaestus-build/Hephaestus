@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.OptionalLong;
-import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -146,14 +145,6 @@ public class ProviderEventDispatch {
         return context == null ? OptionalLong.empty() : OptionalLong.of(context.eventId());
     }
 
-    /** The verified subscription route stored with the current delivery. */
-    public static @Nullable String subscriptionRoute() {
-        Context context = CURRENT.get();
-        return context != null && context.stored().details().sender() instanceof ProviderEvent.Subscription sender
-                ? sender.route()
-                : null;
-    }
-
     static boolean isTooLateToRespond() {
         Context context = CURRENT.get();
         return context != null && context.isTooLateToRespond();
@@ -176,12 +167,10 @@ public class ProviderEventDispatch {
         TransactionCallbacks.afterCommit(() -> context.status().erasedByHandler = true);
     }
 
-    /**
-     * Runs {@code handler} for one claimed event, where {@code admission} lets it run. Returns whether the handler
-     * committed the deletion of its own event row.
-     */
-    public boolean dispatch(
-            ProviderEventStore.Claimed claimed, EventHandler handler, BiConsumer<EventSteps, Runnable> admission) {
+    record Outcome(EventHandler handler, boolean handled, boolean erased) {}
+
+    /** Runs the handler for a proved event with its lease fence. */
+    Outcome dispatch(ProviderEventStore.Claimed claimed, EventHandler handler, Event.@Nullable Connection connection) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("An event cannot hold a transaction across handler preparation");
         }
@@ -195,8 +184,9 @@ public class ProviderEventDispatch {
                 new DispatchStatus());
         Context previous = CURRENT.get();
         CURRENT.set(context);
+        boolean handled = false;
         try {
-            admission.accept(context, () -> handle(handler, context, claimed.workspaceId()));
+            handled = handle(handler, context, claimed.workspaceId(), connection);
         } catch (RejectedWriteException refused) {
             // The check below also catches a handler that contained the refusal.
             if (context.status().rejectedWrite == null) throw refused;
@@ -206,18 +196,22 @@ public class ProviderEventDispatch {
         }
         RuntimeException rejected = context.status().rejectedWrite;
         if (rejected != null) throw rejected;
-        return context.status().erasedByHandler;
+        return new Outcome(handler, handled, context.status().erasedByHandler);
     }
 
-    private static void handle(EventHandler handler, Context context, @Nullable Long workspaceId) {
+    private static boolean handle(
+            EventHandler handler, Context context, @Nullable Long workspaceId, Event.@Nullable Connection connection) {
         var event = new Event(
                 context.handler().kind().path(),
                 context.handler().eventType(),
                 workspaceId,
                 context.stored().receivedAt(),
-                context.stored().contentAsText());
-        if (handler.handle(event, context) instanceof EventHandler.Answer.Unreadable failure) {
-            throw PayloadParsingException.reported(failure.failure());
-        }
+                context.stored().contentAsText(),
+                connection);
+        return switch (handler.handle(event, context)) {
+            case EventHandler.Answer.Done() -> true;
+            case EventHandler.Answer.Skipped() -> false;
+            case EventHandler.Answer.Unreadable(var failure) -> throw PayloadParsingException.reported(failure);
+        };
     }
 }

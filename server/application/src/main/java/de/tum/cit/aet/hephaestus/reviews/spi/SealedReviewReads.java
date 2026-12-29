@@ -28,22 +28,6 @@ public interface SealedReviewReads {
     Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId);
 
     /**
-     * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a
-     * review that the person's mentor produces counts: never a scan, a trial, or another person's results. A review whose
-     * item is removed, or that has a result a person erasure froze or deleted by this read's check, returns none. An
-     * erasure that starts after the check is the caller's to refuse: composition reads the rows again under the copy
-     * fence, which an erasure waits for.
-     *
-     * <p>{@code accountId} is the account of the event that the seal wrote; one review can be about several people, and
-     * each reads only their own results. A result that a newer review replaced is still returned: the commit refuses
-     * feedback of a superseded review, and a practice page's support counts current results only.
-     */
-    List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId);
-
-    /** Whether no admitted result of the review is about another person, or about nobody. */
-    boolean onlyAbout(long workspaceId, UUID reviewId, long accountId);
-
-    /**
      * @param practiceName the name that the practice had in the version that made the result; a version from before each
      *     version needed a name gives the practice's slug. Null when the version is unknown.
      * @param versionId the version of the board that the result read

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxException;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -148,10 +149,7 @@ class SandboxWorkspaceManagerTest {
             Files.writeString(directory.resolve("Source.java"), content);
         }
         var archive = manager.createInputArchive(
-                temporary.resolve("receipt-archives"),
-                Map.of(),
-                Map.of(),
-                List.of(new EvidenceDirectory("repos/reviewed/", source)));
+                temporary.resolve("receipt-archives"), Map.of(), Map.of(), Map.of("repos/reviewed/", source));
         try (var raw = new GZIPInputStream(Files.newInputStream(archive.path()))) {
             long tarBytes = raw.transferTo(OutputStream.nullOutputStream());
             assertThat(tarBytes).isEqualTo(archive.tarBytes()).isGreaterThan(8L * 1024 * 1024);
@@ -176,12 +174,12 @@ class SandboxWorkspaceManagerTest {
         var git = Files.createDirectory(source.resolve(".git"));
         var head = Files.writeString(git.resolve("HEAD"), "captured-head");
         Files.writeString(source.resolve("App.java"), "source");
-        var directory = new EvidenceDirectory("inputs/repository/", source);
+        var directories = Map.of("inputs/repository/", source);
         var archive = manager.createInputArchive(
                 temporary.resolve("receipt-archives"),
                 Map.of(),
                 Map.of("inputs/repository/.git/HEAD", head),
-                List.of(directory));
+                directories);
         try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             var names = new ArrayList<String>();
             TarArchiveEntry entry;
@@ -199,27 +197,37 @@ class SandboxWorkspaceManagerTest {
         var source = Files.createDirectory(temporary.resolve("repository"));
         var other = Files.writeString(temporary.resolve("other"), "different");
         Files.writeString(source.resolve("file"), "captured");
-        var directory = new EvidenceDirectory("repo/", source);
+        var directories = Map.of("repo/", source);
         assertThatThrownBy(() -> manager.createInputArchive(
-                        temporary.resolve("receipt-archives"),
-                        Map.of("repo/file", new byte[0]),
-                        Map.of(),
-                        List.of(directory)))
+                        temporary.resolve("receipt-archives"), Map.of("repo/file", new byte[0]), Map.of(), directories))
+                .isInstanceOf(SandboxException.class);
+        assertThatThrownBy(() -> manager.createInputArchive(
+                        temporary.resolve("receipt-archives"), Map.of(), Map.of("repo/file", other), directories))
                 .isInstanceOf(SandboxException.class);
         assertThatThrownBy(() -> manager.createInputArchive(
                         temporary.resolve("receipt-archives"),
                         Map.of(),
-                        Map.of("repo/file", other),
-                        List.of(directory)))
-                .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputArchive(
-                        temporary.resolve("receipt-archives"), Map.of(), Map.of(), List.of(directory, directory)))
-                .isInstanceOf(SandboxException.class);
-        assertThatThrownBy(() -> manager.createInputArchive(
-                        temporary.resolve("receipt-archives"),
-                        Map.of("repo", new byte[0]),
                         Map.of(),
-                        List.of(directory)))
+                        Map.of("repo/", source, "repo/sub/", source)))
+                .isInstanceOf(SandboxException.class);
+        assertThatThrownBy(() -> manager.createInputArchive(
+                        temporary.resolve("receipt-archives"), Map.of("repo", new byte[0]), Map.of(), directories))
+                .isInstanceOf(SandboxException.class);
+    }
+
+    @Test
+    void shouldRejectDuplicateDirectoryTargetsBeforeCreatingTheArchive() {
+        var directory = new EvidenceDirectory("repo/", temporary);
+        try (var inputs = new PreparedJobInputs(Map.of(), List.of(directory, directory), List.of(), null, null)) {
+            assertThatThrownBy(inputs::directoryPaths).isInstanceOf(SandboxException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/repo/", "repo", "repo/../other/", "repo//", "repo/./", "repo\\sub/"})
+    void shouldRejectInvalidDirectoryTargets(String target) {
+        assertThatThrownBy(() -> manager.createInputArchive(
+                        temporary.resolve("receipt-archives"), Map.of(), Map.of(), Map.of(target, temporary)))
                 .isInstanceOf(SandboxException.class);
     }
 
@@ -227,9 +235,9 @@ class SandboxWorkspaceManagerTest {
     void shouldRejectSymlinksAnywhereInACapturedDirectory() throws Exception {
         var source = Files.createDirectory(temporary.resolve("repository"));
         Files.createSymbolicLink(source.resolve("escape"), temporary);
-        var directory = new EvidenceDirectory("repo/", source);
+        var directories = Map.of("repo/", source);
         assertThatThrownBy(() -> manager.createInputArchive(
-                        temporary.resolve("receipt-archives"), Map.of(), Map.of(), List.of(directory)))
+                        temporary.resolve("receipt-archives"), Map.of(), Map.of(), directories))
                 .isInstanceOf(SandboxException.class);
     }
 }

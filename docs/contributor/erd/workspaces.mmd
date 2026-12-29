@@ -46,9 +46,9 @@ erDiagram
 
     Workspace {
         BIGINT id PK
-        VARCHAR(120) account_login "NOT NULL"
+        VARCHAR(120) account_login
         BIGINT organization_id FK,UK
-        VARCHAR(10) account_type "NOT NULL"
+        VARCHAR(10) account_type
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(120) display_name "NOT NULL"
         VARCHAR(64) slug UK "NOT NULL"
@@ -74,6 +74,13 @@ erDiagram
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
         TIMESTAMPTZ deletion_requested_at
+    }
+
+    WorkspaceJoinLink {
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
     }
 
     WorkspaceOnboardingSetting {
@@ -102,6 +109,7 @@ erDiagram
     %% One-to-One relationships
     Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
+    Workspace ||--|| WorkspaceJoinLink : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
     %% One-to-Many relationships

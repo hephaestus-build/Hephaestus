@@ -113,6 +113,6 @@ public class SlackChannelActivation {
                 null,
                 next == ConsentState.FAILED ? "Consent announcement was not confirmed" : null));
         if (next == ConsentState.ACTIVE)
-            eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId()));
+            eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), false));
     }
 }

@@ -4,12 +4,14 @@ import static de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits.STANDARD;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -19,6 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Asked;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.CallRow;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
@@ -34,9 +38,11 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -47,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.BooleanNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Writes with the run held first, then the permission and copy holds, then the journal. */
@@ -60,7 +67,9 @@ class ReviewSteps {
     private final AgentRunAuthority authority;
     private final ReviewPermission permission;
     private final OwnerScope owners;
+    private final Removals removals;
     private final AttemptCopyReceipts receipts;
+    private final PrivateFeedbackCalls privateCalls;
     private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
@@ -72,7 +81,9 @@ class ReviewSteps {
             AgentRunAuthority authority,
             ReviewPermission permission,
             OwnerScope owners,
+            Removals removals,
             AttemptCopyReceipts receipts,
+            PrivateFeedbackCalls privateCalls,
             Practices practices,
             JsonMapper json,
             MeterRegistry meters,
@@ -82,7 +93,9 @@ class ReviewSteps {
         this.authority = authority;
         this.permission = permission;
         this.owners = owners;
+        this.removals = removals;
         this.receipts = receipts;
+        this.privateCalls = privateCalls;
         this.practices = practices;
         this.json = json;
         this.meters = meters;
@@ -104,7 +117,17 @@ class ReviewSteps {
             @Nullable String label,
             @Nullable Model model,
             @Nullable Effort effort,
-            JsonNode asked) {}
+            JsonNode asked) {
+        Begin forReader(UUID reader, JsonNode plan) {
+            // The plan is read from JSONB, which keeps the object keys in a stable order.
+            var bound = new CanonicalDigest()
+                    .add(key)
+                    .add(reader.toString())
+                    .add(plan.toString())
+                    .hex();
+            return new Begin(bound, parent, kind, phase, label, model, effort, asked);
+        }
+    }
 
     record Begun(UUID id, @Nullable Answer answer) {}
 
@@ -121,22 +144,49 @@ class ReviewSteps {
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}
 
     Begun begin(AgentRunFence fence, Begin call) {
+        return begin(fence, call, null);
+    }
+
+    Begun begin(AgentRunFence fence, Begin call, @Nullable UUID reader) {
         var interrupted = new ArrayList<String>(1);
         var begun = held(fence, job -> {
             long workspace = fence.workspaceId();
             var claim = new Claim(job.getId(), fence.runId(), fence.epoch());
+            var plan = readerPlan(job, reader, call.asked());
+            var journalCall = reader == null ? call : call.forReader(reader, Objects.requireNonNull(plan));
+            if (plan != null) {
+                long person = plan.path("person").asLong();
+                requireRecipient(person);
+                if (!privateCalls.holdEarlierResults(workspace, person, plan))
+                    throw refused("The reader's earlier observations are no longer available.");
+                var earlier = ReviewStepContent.earlierFeedback(plan.path("history"));
+                if (!privateCalls.holdEarlierFeedback(workspace, earlier))
+                    throw refused("The reader's earlier feedback is no longer available.");
+            }
             steps.lockJournal(workspace, job.getReviewId());
-            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), call.key())
+            Long privateReader = plan != null && plan.path("place").asString().equals("PAGE")
+                    ? plan.path("person").asLong()
+                    : null;
+            var found = steps.lockByKey(workspace, job.getId(), job.getEvidenceCopyId(), journalCall.key())
                     .orElse(null);
             if (found != null) {
-                var answer = answer(content(found));
+                var stored = content(found);
+                if (!Objects.equals(
+                                stored.path("feedbackReaderId").asString(null),
+                                reader == null ? null : reader.toString())
+                        || !Objects.equals(stored.get("feedbackReader"), plan))
+                    throw refused("Choose a call key for this reader and its input.");
+                var answer = answer(stored);
                 if (answer != null) return new Begun(found.getId(), answer);
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(found.getId(), null);
                 if (State.RUNNING.name().equals(found.getStatus())) interrupted.add(found.getKind());
-            } else if (steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()) {
-                throw refused(FailureReason.LIMIT.name());
             }
+            if (found == null
+                    && (reader == null
+                            ? steps.countCalls(workspace, job.getReviewId()) >= STANDARD.calls()
+                            : steps.countFeedbackCalls(workspace, job.getId(), job.getEvidenceCopyId())
+                                    >= AfterReview.MAX_READERS)) throw refused(FailureReason.LIMIT.name());
             var parent = call.parent();
             if (parent != null
                     && steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
@@ -156,12 +206,48 @@ class ReviewSteps {
             var text = json.createObjectNode();
             if (call.label() != null) text.put("label", ReviewStepContent.masked(call.label()));
             text.set("asked", call.asked());
+            if (reader != null) {
+                text.put("feedbackReaderId", reader.toString());
+                text.set("feedbackReader", plan);
+            }
             UUID id = found == null ? UUID.randomUUID() : found.getId();
-            steps.ask(workspace, claim, job.getEvidenceCopyId(), id, call, json.writeValueAsString(text));
+            steps.ask(
+                    workspace,
+                    claim,
+                    job.getEvidenceCopyId(),
+                    new Asked(id, journalCall, privateReader, reader, json.writeValueAsString(text)));
             return new Begun(id, null);
         });
         interrupted.forEach(kind -> ended(kind, "interrupted", null).increment());
         return begun;
+    }
+
+    private @Nullable JsonNode readerPlan(OpenJob job, @Nullable UUID reader, JsonNode asked) {
+        if (reader == null) return null;
+        var registered = job.getFeedbackReaders();
+        if (registered == null) throw refused("Choose a reader of this review.");
+        var readers = json.readTree(registered);
+        if (!(readers.path(reader.toString()) instanceof ObjectNode plan))
+            throw refused("Choose a reader of this review.");
+        if (!plan.path("place").asString().equals(AfterReview.Place.PAGE.name())
+                || !BooleanNode.TRUE.equals(asked.path("data").path("onWork"))) return plan;
+        var work = AfterReview.readerId(job.getReviewId(), plan.path("person").asLong(), AfterReview.Place.WORK);
+        var workHistory = readers.path(work.toString()).path("history");
+        var history = json.createArrayNode();
+        Stream.concat(plan.path("history").valueStream(), workHistory.valueStream())
+                .distinct()
+                .forEach(history::add);
+        return json.createObjectNode().setAll(plan).set("history", history);
+    }
+
+    private void requireRecipient(AgentRunFence fence, OpenJob job, UUID stepId) {
+        steps.feedbackPerson(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), stepId)
+                .ifPresent(this::requireRecipient);
+    }
+
+    private void requireRecipient(long account) {
+        // The permission hold already shares the copy fence with the admission and pass of an erasure.
+        if (!removals.removedAccounts(Set.of(account)).isEmpty()) throw ended();
     }
 
     private void requirePhase(OpenJob job, @Nullable String phase) {
@@ -181,8 +267,10 @@ class ReviewSteps {
 
     void start(AgentRunFence fence, UUID id) {
         held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
+            requireContent(row);
             if (State.RUNNING.name().equals(row.getStatus()) && row.getStartedAt() == null)
                 steps.started(fence.workspaceId(), new Claim(job.getId(), fence.runId(), fence.epoch()), id);
             return true;
@@ -194,6 +282,7 @@ class ReviewSteps {
     @Nullable
     Answer end(AgentRunFence fence, UUID id, Finish end) {
         var ended = held(fence, job -> {
+            requireRecipient(fence, job, id);
             steps.lockJournal(fence.workspaceId(), job.getReviewId());
             var row = lock(fence, job, id);
             var kind = ReviewStepKind.valueOf(row.getKind());
@@ -272,9 +361,14 @@ class ReviewSteps {
     }
 
     private ObjectNode content(CallRow row) {
+        return (ObjectNode) json.readTree(requireContent(row));
+    }
+
+    private static String requireContent(CallRow row) {
         String stored = row.getContent();
-        if (stored == null) throw ended();
-        return (ObjectNode) json.readTree(stored);
+        if (stored != null) return stored;
+        if (row.getReaderId() != null) throw refused("The earlier observations for this call are no longer available.");
+        throw ended();
     }
 
     private <T> T held(AgentRunFence fence, Function<OpenJob, T> write) {

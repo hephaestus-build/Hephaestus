@@ -562,6 +562,14 @@ public class JobEvidenceFiles {
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");
     }
 
+    /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
+    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
+        return attemptInputs.list(job).stream()
+                .filter(file -> file.path().equals(path))
+                .findFirst()
+                .map(file -> attemptInputs.content(job, file.path(), maxBytes));
+    }
+
     private boolean live(ReviewJob job) {
         return job.getStatus() == ReviewJobStatus.RUNNING
                 && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt());
@@ -751,10 +759,10 @@ public class JobEvidenceFiles {
         return sweep.cleanEndedAttempts();
     }
 
-    /** Gateway archives belong to the same durable receipt and folder lease as the frozen attempt. */
-    public Path archiveDirectory(ReviewJob job) {
+    /** The measurement archive belongs to its frozen folder. A feedback claim stages its program in a new folder. */
+    public Path archiveDirectory(ReviewJob job, boolean feedbackOnly) {
         Path root = directory(jobsRoot, job);
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+        if (!feedbackOnly && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
             throw new UncheckedIOException(new NoSuchFileException(root.toString()));
         return root.resolve(".archives");
     }

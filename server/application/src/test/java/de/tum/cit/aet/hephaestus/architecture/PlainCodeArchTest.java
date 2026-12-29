@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -61,6 +63,22 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
                         + " Another answer than the expected one is a value too"
                         + " (docs/contributor/system-design.mdx § Module borders)")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheProvedConnectionOpaque() {
+        assertThat(Event.Connection.class.getMethods()).isEmpty();
+        var reference = new Event.Connection() {
+            @Override
+            public String toString() {
+                return "private-proof";
+            }
+        };
+        var event = new Event("gitlab", "note", 1L, Instant.EPOCH, "private-content", reference);
+        assertThat(event.connection()).isSameAs(reference);
+        assertThat(new EventAdmission.Answer.Later("private-content").toString())
+                .doesNotContain("private-content");
+        assertThat(event).hasToString("Event[tool=gitlab, name=note, workspaceId=1, receivedAt=1970-01-01T00:00:00Z]");
     }
 
     @Test

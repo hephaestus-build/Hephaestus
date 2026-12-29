@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -117,24 +119,29 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         boolean busy;
 
         Server(Consumer<SyncExecutionHandle> body) {
-            this(body, requests);
+            this(body, requests, null);
         }
 
         Server(Consumer<SyncExecutionHandle> body, SyncRequests admission) {
+            this(body, admission, null);
+        }
+
+        Server(Consumer<SyncExecutionHandle> body, @Nullable Consumer<SyncExecutionHandle> github) {
+            this(body, requests, github);
+        }
+
+        Server(
+                Consumer<SyncExecutionHandle> body,
+                SyncRequests admission,
+                @Nullable Consumer<SyncExecutionHandle> github) {
+            List<IntegrationSyncRunner> runners = new ArrayList<>();
+            runners.add(new Runner(this, IntegrationKind.OUTLINE, body));
+            if (github != null) runners.add(new Runner(this, IntegrationKind.GITHUB, github));
             var executor = new TaskExecutorAdapter(task -> {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            runs = new SyncRuns(
-                    jobs,
-                    rows,
-                    jobRows,
-                    connections,
-                    admission,
-                    transactions,
-                    executor,
-                    List.of(new Runner(this, body)),
-                    meters);
+            runs = new SyncRuns(jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters);
         }
 
         double oldestWaitingSeconds() {
@@ -144,12 +151,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private record Runner(Server server, Consumer<SyncExecutionHandle> body) implements IntegrationSyncRunner {
-        @Override
-        public IntegrationKind kind() {
-            return IntegrationKind.OUTLINE;
-        }
-
+    private record Runner(Server server, IntegrationKind kind, Consumer<SyncExecutionHandle> body)
+            implements IntegrationSyncRunner {
         @Override
         public Optional<String> schedule() {
             return Optional.of("0 0 3 * * *");
@@ -235,6 +238,59 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRunOutlineWhileTwoGitHubJobsHoldTheirPlacesAndTheThirdWaits() {
+        var first = githubRequest(1);
+        var second = githubRequest(2);
+        var third = githubRequest(3);
+        requests.request(first, null);
+        requests.request(second, null);
+
+        // The inline executor enters the second job before the first can return. Take the snapshot inside Outline,
+        // while both GitHub jobs still hold their claims.
+        List<SyncJobStatus> duringOutline = new ArrayList<>();
+        var server = new Server[1];
+        server[0] = new Server(
+                handle -> {
+                    duringOutline.add(statusOf(first));
+                    duringOutline.add(statusOf(second));
+                    duringOutline.add(statusOf(third));
+                },
+                handle -> {
+                    if (duringOutline.isEmpty()) server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+                });
+
+        server[0].runs.request(third, null);
+
+        assertThat(duringOutline).containsExactly(SyncJobStatus.RUNNING, SyncJobStatus.RUNNING, SyncJobStatus.PENDING);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(statusOf(third)).isEqualTo(SyncJobStatus.SUCCEEDED);
+    }
+
+    private SyncJobRequest githubRequest(int index) {
+        String name = "sync-github-" + index;
+        var owner = persistUser(name);
+        var scope = createWorkspace(name, name, name, AccountType.ORG, owner);
+        var github = new Connection(scope.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L + index, null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        github = connectionRepository.saveAndFlush(github);
+        return new SyncJobRequest(
+                scope.getId(),
+                github.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null);
+    }
+
+    private SyncJobStatus statusOf(SyncJobRequest request) {
+        return jobRows.findByConnectionIdAndWorkspaceId(
+                        request.connectionId(), request.workspaceId(), Pageable.unpaged())
+                .getContent()
+                .getFirst()
+                .getStatus();
+    }
+
+    @Test
     void shouldContinueTheJobOfAStoppedServerInTheSameRow() {
         var stopped = new Server[1];
         stopped[0] = new Server(handle -> {
@@ -308,7 +364,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNotTakeAJobWhileItsServerStoresAPage() throws Exception {
         long id = lostJob(0, false);
-        UUID hold = Objects.requireNonNull(onlyJob().getHeldBy());
+        SyncJob original = onlyJob();
+        UUID hold = Objects.requireNonNull(original.getHeldBy());
         var page = HeldTransaction.holdIn(
                 transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
 
@@ -320,7 +377,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         next.runs.tick();
         assertThat(next.reads).containsExactly(FULL);
-        assertThatThrownBy(() -> SyncRunFence.run(id, hold, this::storePage)).isInstanceOf(SyncRunLostException.class);
+        assertThatThrownBy(() -> SyncRunFence.run(original, hold, this::storePage))
+                .isInstanceOf(SyncRunLostException.class);
     }
 
     @Test
@@ -366,9 +424,21 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             SyncJobStatus stored, boolean cancelRequested, int lost, SyncJobStatus expected) throws Exception {
         long id = lostJob(0, cancelRequested);
         jdbc.update("UPDATE sync_job SET held_by = NULL, status = ? WHERE id = ?", stored.name(), id);
+        var admission = spy(requests);
+        var claiming = new CyclicBarrier(2);
+        doAnswer(call -> {
+                    claiming.await(10, TimeUnit.SECONDS);
+                    return call.callRealMethod();
+                })
+                .when(admission)
+                .holdActiveSource(workspace.getId(), connection.getId());
         var servers = List.of(
-                new Server(SyncRunsIntegrationTest::endWhenStopped),
-                new Server(SyncRunsIntegrationTest::endWhenStopped));
+                new Server(SyncRunsIntegrationTest::endWhenStopped, admission),
+                new Server(SyncRunsIntegrationTest::endWhenStopped, admission));
+        var recovering = servers.getFirst();
+        recovering.busy = true;
+        recovering.runs.tick();
+        recovering.busy = false;
         var together = new CyclicBarrier(servers.size());
 
         try (var threads = Executors.newFixedThreadPool(servers.size())) {
@@ -565,7 +635,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
         jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
         assertThatThrownBy(() -> guard.verifyQuiescent(workspace.getId()))
-                .isInstanceOf(WorkspacePurgeBlockedException.class);
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessage(
+                        "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
         jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
 
         assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();

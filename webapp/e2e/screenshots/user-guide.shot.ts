@@ -15,7 +15,7 @@ import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
-import { NOW, WORKSPACE } from "./story.ts";
+import { NOW, story, WORKSPACE } from "./story.ts";
 import { handlers } from "./workspace.ts";
 
 const OUTPUT = path.resolve(import.meta.dirname, "../../../docs/public/img/user");
@@ -52,6 +52,20 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/onboarding`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { name: "Your AI choice" }),
+	},
+	{
+		page: "user-settings",
+		name: "ai",
+		viewport: { ...VIEWPORT, height: 760 },
+		route: `/w/${WORKSPACE}/practices`,
+		role: "MEMBER",
+		// As a reader gets there. An address that opens the section also marks its entry with a focus ring.
+		prepare: async (page) => {
+			await page.getByRole("button", { name: story.people.alex.name }).click();
+			await page.getByRole("menuitem", { name: "Settings" }).click();
+			await page.getByRole("link", { name: "AI", exact: true }).click();
+		},
+		ready: (page) => page.getByRole("switch", { name: "Comments on your work" }),
 	},
 	{
 		page: "integrations",

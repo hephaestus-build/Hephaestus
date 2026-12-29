@@ -121,8 +121,7 @@ public class ReviewAttemptMeasurements {
                             .call(
                                     "review-preparation:" + key.workspaceId() + ":" + key.runId() + ":" + key.attempt(),
                                     Duration.ofSeconds(ReviewAttemptPreparation.timeoutSeconds(
-                                            ReviewAttemptPreparation.measurementModel(
-                                                    job.getConfigSnapshot(), models))),
+                                            ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models))),
                                     () -> prepare(
                                             run,
                                             job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence())),
@@ -141,11 +140,12 @@ public class ReviewAttemptMeasurements {
         try {
             var measurement = new AtomicReference<SandboxGatewaySessions.Session>();
             custody.hold(attempt, () -> {
-                FrozenRunModel model = ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models);
+                FrozenRunModel model = ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models);
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
-                    prepared = preparation.prepare(job.getId(), job, run.fence(), model, stage);
+                    prepared = preparation.prepare(
+                            job.getId(), job, run.fence(), model, stage, held -> results.handOnFeedback(run, held));
                 } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
                     throw restart(run, job, attempt, incomplete);
                 } catch (AttemptFolderBusyException | PessimisticLockingFailureException busy) {
@@ -163,8 +163,9 @@ public class ReviewAttemptMeasurements {
                 try {
                     SandboxSpec spec = prepared.spec();
                     if (spec == null) {
-                        // Nothing is left to measure: the attempt completes without its sandbox.
-                        results.endUnmeasured(job.getId(), run.fence(), prepared.savedResults());
+                        // A handoff already ended this claim. Without one, complete the sealed attempt.
+                        if (runs.isCurrent(run.fence().run(), run.fence().epoch()))
+                            results.endUnmeasured(job.getId(), run.fence());
                         custody.release(attempt);
                         throw new StaleRunException(run.fence());
                     }
@@ -174,7 +175,8 @@ public class ReviewAttemptMeasurements {
                     }
                     try {
                         var input = workspaces.createInputArchive(
-                                evidenceFiles.archiveDirectory(job),
+                                evidenceFiles.archiveDirectory(
+                                        job, ReviewSandboxBinding.feedback(job.getConfigSnapshot())),
                                 spec.inputFiles(),
                                 spec.inputFilesOnDisk(),
                                 spec.inputDirectories());

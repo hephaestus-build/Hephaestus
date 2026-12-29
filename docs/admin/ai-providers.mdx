@@ -373,7 +373,7 @@ Click **Test tool choice** again after the provider changes it.
 
 **Reasoning effort**, under **Advanced** in the model form, sets how hard a reasoning model thinks on each call.
 **Provider default** sends no value. Use it for a model that does not reason, because the provider can reject the value.
-On a **Messages API (Anthropic)** model, a feedback composition and the mentor's answer to a review send no value.
+A feedback call uses the review's pinned model settings.
 A level that the model does not accept fails the call.
 
 ### Temperature in conversations
@@ -430,7 +430,7 @@ For a host on your private list, the test shows no cause. The server log has it.
 ### Answers arrive all at once, or fail after 2 minutes
 
 A proxy between Hephaestus and the model buffers the answer.
-Every model call of a review, a feedback composition or a conversation streams.
+Every model call of a review or a conversation streams.
 The server fails a call whose stream sends nothing for 2 minutes.
 
 1. For nginx, set `proxy_buffering off` on the completions path.

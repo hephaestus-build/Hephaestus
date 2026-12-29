@@ -1,8 +1,9 @@
-import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } from "lucide-react";
+import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
+import { ReviewIcon } from "@/components/icons/concept-icons";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
@@ -86,7 +87,7 @@ const STAGES: readonly StageDef[] = [
 	{
 		key: "reviews",
 		title: "Reviews",
-		icon: WorkflowIcon,
+		icon: ReviewIcon,
 		noun: (count) => (count === 1 ? "review" : "reviews"),
 		perBucket: (bucket) => bucket.reviews,
 		// Every review requested in the range, whether it has finished or not.

@@ -23,7 +23,6 @@ import {
 	type SessionEntry,
 	SessionManager,
 	type SessionMessageEntry,
-	type SettingsManager,
 	shouldCompact,
 } from "@earendil-works/pi-coding-agent";
 
@@ -64,8 +63,8 @@ import {
 	registerRunProvider,
 	type SessionThinkingLevel,
 } from "./pi-provider.ts";
-import { openRunSession } from "./pi-session.ts";
 import { AGENT_DIR, WORKSPACE } from "./sandbox-paths.ts";
+import { type ModelHalt, type ModelUnavailable, runPiTurn } from "./turn-loop.ts";
 
 type PiMessage = SessionMessageEntry["message"];
 type AssistantMessage = Extract<PiMessage, { role: "assistant" }>;
@@ -78,13 +77,6 @@ const CONVERSATION_WORKING_TOKENS = 49_152;
 const PARTIAL_INTERVAL_MS = 250;
 
 const REQUEST_TIMEOUT_MS = 60_000;
-
-/**
- * The codes the worker's LLM proxy starts an error message with when the provider sent nothing for its idle bound,
- * when the provider's breaker refuses calls, or when a call lost its place in the model pool (`LlmProxyService`). The
- * turn then fails without a retry.
- */
-const MODEL_UNAVAILABLE = ["upstream_stalled", "upstream_paused", "capacity_lease_ended"] as const;
 
 /**
  * The most model calls one turn makes, retries included. An answer takes a handful. A turn that keeps calling loops on
@@ -127,7 +119,6 @@ const DOCUMENT_STAGES: Readonly<Record<string, PartialSnapshot["stage"]>> = {
 	issue: WORK_STAGE,
 	results_history: PRACTICE_STAGE,
 	delivered_feedback: PRACTICE_STAGE,
-	prepared_conversation_feedback: PRACTICE_STAGE,
 	practice_profile: PRACTICE_STAGE,
 	practice_catalog: PRACTICE_STAGE,
 	review_attempts: PRACTICE_STAGE,
@@ -854,15 +845,15 @@ const UNSHORTENABLE = /^(?:Nothing to compact|Already compacted)/u;
  * again. A summary that leaves the conversation past the trigger — Pi keeps a recent tool batch whole — ends the turn
  * rather than sending the history the trigger exists to keep out.
  */
-async function compactBeforePrompt(
-	session: AgentSession,
-	settings: SettingsManager,
-	halted: () => boolean,
-): Promise<void> {
-	const { model } = session;
+async function compactBeforePrompt(session: AgentSession, signal: AbortSignal): Promise<void> {
+	const { model, settingsManager } = session;
 	if (
 		model === undefined ||
-		!shouldCompact(contextTokens(session), model.contextWindow, settings.getCompactionSettings())
+		!shouldCompact(
+			contextTokens(session),
+			model.contextWindow,
+			settingsManager.getCompactionSettings(),
+		)
 	) {
 		return;
 	}
@@ -875,7 +866,7 @@ async function compactBeforePrompt(
 		return null;
 	});
 	// A stop cancels the summary; the caller ends the turn stopped.
-	if (halted()) {
+	if (signal.aborted) {
 		return;
 	}
 	if (result === null) {
@@ -928,14 +919,6 @@ const LINK_TOOL_WORDS = [
 		noun: "problem",
 		purpose:
 			"one problem: one located problem of a Not met observation. Use it when you discuss that one problem.",
-	},
-	{
-		name: "show_feedback",
-		label: "Show Feedback",
-		noun: "prepared feedback",
-		purpose:
-			"one prepared piece of feedback listed for this conversation. Use its feedbackId when you raise the " +
-			"prepared point.",
 	},
 ] as const satisfies readonly {
 	name: LinkToolName;
@@ -1278,7 +1261,7 @@ export function breakpointBeforeSituation(payload: unknown): unknown {
  * Only the latest completed turn's `read`, `bash` and `load_context` results stay verbatim. Every result among the
  * first `stored` entries, the ones stored before this turn, that no edit replaced yet becomes a note of what was read
  * and when, so Hephaestus reads current data instead of trusting an old read. Each turn has a new context folder, so a
- * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem`, `show_feedback` and
+ * repository loaded in an earlier turn is not there any more. `link_result`, `link_problem` and
  * `search_conversation` results stay: they record what was shown and found.
  */
 function staleContextResults(
@@ -1446,7 +1429,6 @@ function writesText(message: PartialMessage): boolean {
 }
 
 interface PartialStream {
-	snapshot: () => PartialSnapshot | null;
 	observe: (event: AgentSessionEvent) => void;
 	/** The turn is over: no later event changes the partial answer, and the snapshot not yet sent is dropped. */
 	stop: () => void;
@@ -1548,7 +1530,6 @@ export function partialStream(
 	/** The turn's finished assistant messages; the one Pi writes now follows them in a snapshot. */
 	const written: PartialMessage[] = [];
 	let latest: PartialSnapshot | null = null;
-	let published: PartialSnapshot | null = null;
 	/** The stage of a tool that started in the window not yet sent. */
 	let heldStage: PartialSnapshot["stage"] | null = null;
 	/** `latest` was not sent yet. */
@@ -1569,7 +1550,6 @@ export function partialStream(
 			// No reader keeps it, so it is not sent; the answer itself is stored at the end.
 			return;
 		}
-		published = snapshot;
 		try {
 			await api.partial(encode(text, Date.now()));
 		} catch (error) {
@@ -1639,7 +1619,6 @@ export function partialStream(
 	}
 
 	return {
-		snapshot: () => published,
 		observe(event) {
 			if (event.type === "message_update" && event.message.role === "assistant") {
 				const writing = partialMessage(event.message);
@@ -1678,27 +1657,15 @@ export function partialStream(
  * Why a turn stops: the worker's stop command, a provider the worker's proxy found unavailable, or a turn past its
  * model calls.
  */
-export type HaltReason = StopReason | "stalled" | "calls";
+export type HaltReason = StopReason | ModelHalt["reason"];
 
 export interface TurnState {
 	readonly attempt: number;
 	readonly controller: AbortController;
 	stopReason: HaltReason | null;
 	/** The proxy's code for an unavailable model, for the worker log. */
-	stallDetail: (typeof MODEL_UNAVAILABLE)[number] | null;
+	stallDetail: ModelUnavailable | null;
 	session: AgentSession | null;
-}
-
-/** The proxy's code when a failed model call failed because its model was unavailable, else `null`. */
-function modelUnavailable(event: AgentSessionEvent): (typeof MODEL_UNAVAILABLE)[number] | null {
-	if (event.type !== "message_end" || event.message.role !== "assistant") {
-		return null;
-	}
-	const { stopReason, errorMessage } = event.message;
-	if (stopReason !== "error" || errorMessage === undefined) {
-		return null;
-	}
-	return MODEL_UNAVAILABLE.find((code) => errorMessage.includes(code)) ?? null;
 }
 
 /** What a turn needs besides its API: where Pi keeps its files, and the turn's models. */
@@ -1737,21 +1704,15 @@ export async function runTurn(
 	state: TurnState,
 	options: TurnOptions,
 ): Promise<boolean> {
-	// Once the session exists: its entries, the first `stored` of which the ledger already holds.
-	let appended: { manager: SessionManager; stored: number } | null = null;
+	// Once the session exists: the entries it appended after those the ledger already holds.
+	let appended: (() => SessionEntry[]) | undefined;
 	// Whether the worker took the turn's end: a turn abandoned to a lost lease is the reaper's to end.
 	let ended = false;
 	// An answer cut off before its first word and the request for another, which no later turn reads.
 	const leftOut = new Set<string>();
-	let partials: PartialStream | null = null;
 	// The only write of the turn's entries (ConversationTurnService.end).
 	const end: Ending = async (outcome, reason, detail, failure) => {
-		const turnEntries =
-			appended === null
-				? []
-				: withoutOmitted(appended.manager.getEntries().slice(appended.stored)).filter(
-						(entry) => !leftOut.has(entry.id),
-					);
+		const turnEntries = appended?.().filter((entry) => !leftOut.has(entry.id)) ?? [];
 		const entries = outcome === "FAILED" ? summariesOf(turnEntries) : turnEntries;
 		if (outcome === "FAILED") {
 			// A thrown failure's summary is its kind, which is `detail`, with the worker's status when it answered.
@@ -1764,7 +1725,6 @@ export async function runTurn(
 			entries,
 			reason,
 			detail: detail ?? null,
-			lastPartial: partials?.snapshot() ?? null,
 		};
 		try {
 			await api.end(ending);
@@ -1789,154 +1749,149 @@ export async function runTurn(
 		const entries = asFileEntries(context.entries);
 		const stored = entries.length;
 		const sessionManager = SessionManager.inMemory(options.cwd, { id: context.sessionId }, entries);
-		let calls = 0;
-		let answerOnly = false;
+		const turnEntries = () => withoutOmitted(sessionManager.getEntries().slice(stored));
+		const effort = asReasoningEffort(context.model.reasoningEffort);
 		const keepsTools = model.api === "anthropic-messages";
 		const customTools = turnTools(api, state.controller.signal, options.cwd, context);
-		const turnExtension: ExtensionFactory = (pi) => {
-			pi.on("context", (event) => {
-				answerOnly = calls >= MAX_TURN_MODEL_CALLS - ANSWER_CALLS;
-				const messages = [...event.messages];
-				if (answerOnly) {
-					// Change only this model request. The next turn must inherit neither the limit nor the instruction.
-					messages.push({
-						role: "system",
-						content: ANSWER_NOW,
-						...(keepsTools ? {} : { toolsRemoved: customTools.map(({ name }) => ({ name })) }),
-						timestamp: 0,
+		return await runPiTurn({
+			place: { cwd: options.cwd, agentDir: options.agentDir },
+			describe(callsLeft) {
+				let answerOnly = false;
+				const turnExtension: ExtensionFactory = (pi) => {
+					pi.on("context", (event) => {
+						answerOnly = callsLeft() <= ANSWER_CALLS;
+						const messages = [...event.messages];
+						if (answerOnly) {
+							// Change only this model request. The next turn must inherit neither the limit nor the instruction.
+							messages.push({
+								role: "system",
+								content: ANSWER_NOW,
+								...(keepsTools ? {} : { toolsRemoved: customTools.map(({ name }) => ({ name })) }),
+								timestamp: 0,
+							});
+						}
+						messages.push(situationMessage(context.situation));
+						return { messages };
 					});
-				}
-				messages.push(situationMessage(context.situation));
-				return { messages };
-			});
-			// A provider can still produce a tool call even when the request declares no tools.
-			pi.on("tool_call", () =>
-				answerOnly
-					? { block: true, reason: "Tools are unavailable at the end of this turn." }
-					: undefined,
-			);
-			pi.on("before_provider_request", (event) => {
-				const payload = breakpointBeforeSituation(event.payload) ?? event.payload;
-				return answerOnly && keepsTools ? forbidTools(payload) : payload;
-			});
-			// Pi checks its threshold before each model request inside the turn. A summary there turns what the
-			// turn just read, or an older turn it splits, into a memory beside the answer in progress. The host
-			// compacts before each prompt instead (compactBeforePrompt, Pi's `manual`); overflow still compacts.
-			pi.on("session_before_compact", (event) =>
-				event.reason === "threshold" ? { cancel: true } : undefined,
-			);
-			pi.on("agent_before_settle", (event) =>
-				event.outcome === "completed"
-					? { entries: staleContextResults(sessionManager.getEntries(), stored) }
-					: undefined,
-			);
-		};
-		const { session: agent } = await openRunSession(
-			{ cwd: options.cwd, agentDir: options.agentDir },
-			{
-				modelRuntime,
-				model,
-				thinkingLevel: reasoningSetting(asReasoningEffort(context.model.reasoningEffort))
-					.thinkingLevel,
-				systemPrompt: context.systemPrompt,
-				tools: customTools.map((tool) => tool.name),
-				customTools,
-				extensions: [turnExtension],
-				settings: {
-					compaction: { enabled: true, ...conversationCompaction(model.contextWindow) },
-					// As a practice review repeats (PiRuntimeFactory); the turn's deadline still bounds them.
-					retry: { enabled: true, maxRetries: 5, baseDelayMs: 4000 },
-				},
-				sessionManager,
+					// A provider can still produce a tool call even when the request declares no tools.
+					pi.on("tool_call", () =>
+						answerOnly
+							? { block: true, reason: "Tools are unavailable at the end of this turn." }
+							: undefined,
+					);
+					pi.on("before_provider_request", (event) => {
+						const payload = breakpointBeforeSituation(event.payload) ?? event.payload;
+						return answerOnly && keepsTools ? forbidTools(payload) : payload;
+					});
+					// Pi checks its threshold before each model request inside the turn. A summary there turns what the
+					// turn just read, or an older turn it splits, into a memory beside the answer in progress. The host
+					// compacts before each prompt instead (compactBeforePrompt, Pi's `manual`); overflow still compacts.
+					pi.on("session_before_compact", (event) =>
+						event.reason === "threshold" ? { cancel: true } : undefined,
+					);
+					pi.on("agent_before_settle", (event) =>
+						event.outcome === "completed"
+							? { entries: staleContextResults(sessionManager.getEntries(), stored) }
+							: undefined,
+					);
+				};
+				return {
+					modelRuntime,
+					model,
+					thinkingLevel: reasoningSetting(effort).thinkingLevel,
+					systemPrompt: context.systemPrompt,
+					tools: customTools.map((tool) => tool.name),
+					customTools,
+					extensions: [turnExtension],
+					settings: {
+						compaction: { enabled: true, ...conversationCompaction(model.contextWindow) },
+						// As a practice review repeats (PiRuntimeFactory); the turn's deadline still bounds them.
+						retry: { enabled: true, maxRetries: 5, baseDelayMs: 4000 },
+					},
+					sessionManager,
+				};
 			},
-		);
-		agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
-		state.session = agent;
-		appended = { manager: sessionManager, stored };
-		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
-		const stream = partials;
-		const summaries = summaryThinkingOff(agent);
-		const unsubscribe = agent.subscribe((event) => {
-			summaries.observe(event);
-			stream.observe(event);
-			if (event.type === "message_end" && event.message.role === "assistant") {
-				calls += 1;
-				// Only a turn that goes on to a tool stops here. An answer, a cut answer or a failed call at the limit
-				// ends the turn as it would anyway, with its own reason.
-				if (calls >= MAX_TURN_MODEL_CALLS && event.message.stopReason === "toolUse") {
-					haltTurn(turnId, state, "calls");
-				}
-			}
-			const unavailable = modelUnavailable(event);
-			if (unavailable !== null) {
-				state.stallDetail ??= unavailable;
-				haltTurn(turnId, state, "stalled");
-			}
+			prompt: context.prompt,
+			maxModelCalls: MAX_TURN_MODEL_CALLS,
+			stop: {
+				signal: state.controller.signal,
+				bind(agent) {
+					state.session = agent;
+				},
+				halt(halt) {
+					if (halt.reason === "stalled") {
+						state.stallDetail ??= halt.detail;
+					}
+					haltTurn(turnId, state, halt.reason);
+				},
+			},
+			prepare: compactBeforePrompt,
+			ending(agent) {
+				agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
+				appended = turnEntries;
+				const partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);
+				const summaries = summaryThinkingOff(agent);
+				let askedAgain = false;
+				return {
+					observe(event) {
+						summaries.observe(event);
+						partials.observe(event);
+					},
+					correction() {
+						// A reasoning model can spend the whole output limit on thinking. On a route with an effort, its
+						// answer gets one more call with thinking stopped, as a review's cut-off call gets one steer. A
+						// second cut ends the turn. A route at the provider's default has no effort to lower.
+						const answered = turnEntries();
+						if (effort === undefined || unanswered(answered) !== "output_limit") {
+							return;
+						}
+						log(
+							`turn ${turnId} attempt ${state.attempt}: its answer was cut off before any words; asked again`,
+						);
+						// A cut-off answer's own calls never ran. Later turns read the answer without them
+						// (ConversationContextPathBuilder.keepCutOffAnswer).
+						const cut = answered.findLast(
+							(entry) => entry.type === "message" && entry.message.role === "assistant",
+						);
+						if (cut !== undefined) {
+							leftOut.add(cut.id);
+						}
+						// The session ends with the turn, so neither is restored.
+						agent.agent.state.model = withThinkingStopped(agent.agent.state.model);
+						agent.agent.state.thinkingLevel = LOWEST_THINKING;
+						askedAgain = true;
+						return { customType: CUT_OFF_TYPE, content: CUT_OFF_STEER, display: false };
+					},
+					async finish() {
+						if (askedAgain) {
+							const steers = sessionManager
+								.getEntries()
+								.slice(stored)
+								.filter(
+									(entry) => entry.type === "custom_message" && entry.customType === CUT_OFF_TYPE,
+								);
+							for (const steer of steers) {
+								leftOut.add(steer.id);
+							}
+						}
+						partials.stop();
+						await partials.settled();
+						if (stopped(state)) {
+							await endStopped(state, end);
+							return ended;
+						}
+						const failure = unanswered(turnEntries());
+						if (failure !== null) {
+							await end("FAILED", "ERROR", failure);
+							return ended;
+						}
+						await end("DONE", null);
+						return ended;
+					},
+					close: partials.stop,
+				};
+			},
 		});
-		try {
-			if (!stopped(state)) {
-				await compactBeforePrompt(agent, agent.settingsManager, () => stopped(state));
-			}
-			if (!stopped(state)) {
-				await agent.prompt(context.prompt);
-			}
-			// A tool call that a stop skipped needs nothing here: Pi stores an error result for it. A cut-off answer's
-			// own calls never ran, and later turns read the answer without them
-			// (ConversationContextPathBuilder.keepCutOffAnswer).
-			await agent.waitForIdle();
-			// A reasoning model can spend the whole output limit on thinking. On a route with an effort, its answer then
-			// gets one more call with thinking stopped, as a review's cut-off call gets one steer (pi-runner.ts); a second
-			// cut ends the turn. A route at the provider's default has no effort to lower, so its cut ends the turn.
-			const answered = withoutOmitted(sessionManager.getEntries().slice(stored));
-			if (
-				!stopped(state) &&
-				asReasoningEffort(context.model.reasoningEffort) !== undefined &&
-				calls < MAX_TURN_MODEL_CALLS &&
-				unanswered(answered) === "output_limit"
-			) {
-				log(
-					`turn ${turnId} attempt ${state.attempt}: its answer was cut off before any words; asked again`,
-				);
-				const cut = answered.findLast(
-					(entry) => entry.type === "message" && entry.message.role === "assistant",
-				);
-				if (cut !== undefined) {
-					leftOut.add(cut.id);
-				}
-				// The session ends with the turn, so neither is restored.
-				agent.agent.state.model = withThinkingStopped(agent.agent.state.model);
-				agent.agent.state.thinkingLevel = LOWEST_THINKING;
-				await agent.sendCustomMessage(
-					{ customType: CUT_OFF_TYPE, content: CUT_OFF_STEER, display: false },
-					{ triggerTurn: true },
-				);
-				await agent.waitForIdle();
-				const steers = sessionManager
-					.getEntries()
-					.slice(stored)
-					.filter((entry) => entry.type === "custom_message" && entry.customType === CUT_OFF_TYPE);
-				for (const steer of steers) {
-					leftOut.add(steer.id);
-				}
-			}
-			partials.stop();
-			await partials.settled();
-			if (stopped(state)) {
-				await endStopped(state, end);
-				return ended;
-			}
-			const failure = unanswered(withoutOmitted(sessionManager.getEntries().slice(stored)));
-			if (failure !== null) {
-				await end("FAILED", "ERROR", failure);
-				return ended;
-			}
-			await end("DONE", null);
-			return ended;
-		} finally {
-			partials.stop();
-			unsubscribe();
-			agent.dispose();
-		}
 	} catch (error) {
 		// A stop that a call learned of failed that call too: the turn still ends, as stopped. A lost lease is no stop.
 		if (state.stopReason === "lease" || (isLeaseLost(error) && !stopped(state))) {

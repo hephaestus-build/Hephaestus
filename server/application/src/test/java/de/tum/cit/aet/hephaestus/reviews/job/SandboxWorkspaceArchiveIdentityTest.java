@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -35,20 +34,20 @@ class SandboxWorkspaceArchiveIdentityTest {
     void shouldWriteTheSameBytesForTheSameInputsOnAnotherReplica() throws Exception {
         // Replica A: the inputs in one order, its checkout files written first, at one time.
         Path checkoutA = checkout(temporary.resolve("a"), List.of("src/B.java", "src/A.java", "README.md"), 1_000);
+        var foldersA = new LinkedHashMap<String, Path>();
+        foldersA.put("repos/reviewed/", checkoutA);
+        foldersA.put("repos/base/", checkout(temporary.resolve("base-a"), List.of("BASE.md"), 1_000));
         var archiveA = new SandboxWorkspaceManager()
                 .createInputArchive(
-                        temporary.resolve("spool-a"),
-                        ordered("inputs/z.json", "inputs/a.json"),
-                        Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkoutA)));
+                        temporary.resolve("spool-a"), ordered("inputs/z.json", "inputs/a.json"), Map.of(), foldersA);
         // Replica B: the same inputs in the other order, its checkout written in another order and at another time.
         Path checkoutB = checkout(temporary.resolve("b"), List.of("README.md", "src/A.java", "src/B.java"), 9_000);
+        var foldersB = new LinkedHashMap<String, Path>();
+        foldersB.put("repos/base/", checkout(temporary.resolve("base-b"), List.of("BASE.md"), 9_000));
+        foldersB.put("repos/reviewed/", checkoutB);
         var archiveB = new SandboxWorkspaceManager()
                 .createInputArchive(
-                        temporary.resolve("spool-b"),
-                        ordered("inputs/a.json", "inputs/z.json"),
-                        Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkoutB)));
+                        temporary.resolve("spool-b"), ordered("inputs/a.json", "inputs/z.json"), Map.of(), foldersB);
 
         byte[] bytesA = Files.readAllBytes(archiveA.path());
         byte[] bytesB = Files.readAllBytes(archiveB.path());
@@ -67,7 +66,7 @@ class SandboxWorkspaceArchiveIdentityTest {
                         temporary.resolve("spool"),
                         ordered("inputs/z.json", "inputs/a.json"),
                         Map.of(),
-                        List.of(new EvidenceDirectory("repos/reviewed/", checkout)));
+                        Map.of("repos/reviewed/", checkout));
 
         List<String> names = new ArrayList<>();
         try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {

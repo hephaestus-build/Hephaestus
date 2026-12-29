@@ -66,7 +66,9 @@ class AttemptProvenance {
      */
     Optional<Program> published(ReviewJob job, AgentRunFence fence) {
         var capture = job.getCapture();
-        if (capture == null || !isOf(capture, job, fence)) return Optional.empty();
+        if (capture == null) return Optional.empty();
+        if (ReviewSandboxBinding.feedback(job.getConfigSnapshot())) capture = capture.path(ReviewJob.FEEDBACK_ATTEMPT);
+        if (!isOf(capture, job, fence)) return Optional.empty();
         var program = objectMapper.treeToValue(capture.path("program"), Program.class);
         if (program == null
                 || !programDigest(program).equals(capture.path("programDigest").asString(null)))
@@ -80,7 +82,13 @@ class AttemptProvenance {
     void recordUnmeasured(ReviewJob job, AgentRunFence fence, PreparedJobInputs inputs) {
         var capture = job.getCapture();
         if (capture != null && isOf(capture, job, fence)) return;
-        record(job, fence, inputs, new Program(Map.of(), null, null, List.of(), Map.of()), null);
+        record(
+                job,
+                fence,
+                inputs,
+                inputs.directoryPaths(),
+                new Program(Map.of(), null, null, List.of(), Map.of()),
+                null);
     }
 
     private static boolean isOf(JsonNode capture, ReviewJob job, AgentRunFence fence) {
@@ -101,13 +109,18 @@ class AttemptProvenance {
 
     /** Before any provider call: results without their original input identity cannot be admitted. */
     void record(
-            ReviewJob job, AgentRunFence fence, PreparedJobInputs inputs, Program program, @Nullable Instant started) {
+            ReviewJob job,
+            AgentRunFence fence,
+            PreparedJobInputs inputs,
+            Map<String, Path> directoryPaths,
+            Program program,
+            @Nullable Instant started) {
         UUID jobId = job.getId();
         int attempt = job.getAttempt();
         var inputFiles = program.files();
         var inputPaths = inputs.filesOnDisk();
         var inputDirectories = inputs.directories();
-        String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, inputDirectories, jobId);
+        String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, directoryPaths, jobId);
         JsonNode capture = capture(snapshotMetadata(inputFiles, inputPaths), inputs.automatedReviewReadinessReport());
         var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
         keepAbsent(stamp, job.getCapture());
@@ -137,8 +150,16 @@ class AttemptProvenance {
         }
         stamp.set(JobEvidenceFiles.CHECKOUT_KEYS, objectMapper.valueToTree(checkoutKeys));
         transactionTemplate.executeWithoutResult(status -> {
-            if (jobRepository.updateCapture(jobId, fence.workspaceId(), fence.runId(), attempt, stamp) != 1)
-                throw new ResultAdmissionService.StaleAttemptException();
+            int recorded = ReviewSandboxBinding.feedback(job.getConfigSnapshot())
+                    ? jobRepository.recordDiagnosis(
+                            jobId,
+                            fence.workspaceId(),
+                            attempt,
+                            fence.runId(),
+                            ReviewJob.FEEDBACK_ATTEMPT,
+                            objectMapper.writeValueAsString(stamp))
+                    : jobRepository.updateCapture(jobId, fence.workspaceId(), fence.runId(), attempt, stamp);
+            if (recorded != 1) throw new ResultAdmissionService.StaleAttemptException();
             if (started != null && jobRepository.markExecutionStarted(jobId, fence.runId(), attempt, started) != 1)
                 throw new ResultAdmissionService.StaleAttemptException();
         });

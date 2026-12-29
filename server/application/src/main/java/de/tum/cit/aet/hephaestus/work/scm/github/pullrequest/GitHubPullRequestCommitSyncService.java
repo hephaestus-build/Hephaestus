@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHGitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommit;
 import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -151,7 +152,7 @@ public class GitHubPullRequestCommitSyncService {
             try {
                 whole += read(scopeId, sourceWrites.renewed(grant), name, repository, asked);
                 failedInARow = 0;
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (RuntimeException e) {
                 failedInARow++;
@@ -197,7 +198,7 @@ public class GitHubPullRequestCommitSyncService {
                     Listed list = lists.get(number);
                     if (next != null) cursors.put(number, next);
                     else if (list != null && store(grant, repository, number, list)) whole++;
-                } catch (ConnectionEndedException e) {
+                } catch (ConnectionEndedException | SyncRunLostException e) {
                     throw e;
                 } catch (RuntimeException e) {
                     log.warn(

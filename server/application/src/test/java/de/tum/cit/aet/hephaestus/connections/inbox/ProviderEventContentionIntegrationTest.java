@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -170,8 +169,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
-        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
-            Long workspaceId = IntegrationDispatchScope.current().orElseThrow().workspaceId();
+        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), (deliveryEvent, attempt) -> {
+            Long workspaceId = deliveryEvent.workspaceId();
             Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
             if (realCapture) captureCopy(attempt, target, copy, unique.replace("-", "") + "a".repeat(8));
             else
@@ -670,7 +669,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
                 new ProviderEventMetrics(registry, clock),
-                mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
                 events,

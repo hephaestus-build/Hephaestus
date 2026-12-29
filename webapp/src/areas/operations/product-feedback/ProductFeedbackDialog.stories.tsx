@@ -3,13 +3,13 @@ import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { FEEDBACK_SHORTCUT, useShellShortcut } from "@/lib/keyboard-shortcuts";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { ProductFeedbackButton } from "./ProductFeedbackButton";
 import {
 	type ProductFeedbackComposerView,
 	ProductFeedbackDialog,
@@ -22,7 +22,13 @@ const meta = preview.meta({
 	args: {
 		view: "open",
 		onViewChange: fn(),
-		reportsLink: <a href="/product-feedback">Product feedback you sent</a>,
+		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
+		whoCanHelp: (
+			<p className="text-sm">
+				Look in the <a href="#guide">user guide</a>, or ask in the{" "}
+				<a href="#support">support channel</a>.
+			</p>
+		),
 		pagePath: "/w/$workspaceSlug/practices",
 		sharing: { status: "off" },
 		pending: false,
@@ -49,7 +55,7 @@ async function expectAdminsNamed() {
 	await expect(
 		await screen.findByRole("dialog", { name: "Send feedback" }),
 	).toHaveAccessibleDescription(
-		/Your instance admins can read this report, with your name and email address\./u,
+		/The admins of this server read it, with your name and email address\./u,
 	);
 }
 
@@ -84,7 +90,7 @@ export const Minimized = meta.story({
 	},
 });
 
-/** Close hides the panel and the corner bar; the header button or the shortcut opens the kept draft. */
+/** Close hides the panel and the corner bar; the button or the shortcut opens the kept draft. */
 export const Closes = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog", { name: "Send feedback" }));
@@ -150,20 +156,47 @@ export const Sending = meta.story({
 export const Error = meta.story({
 	args: {
 		error:
-			"We could not confirm receipt. Your draft is still here. Check “Product feedback you sent” before trying again.",
+			"We could not confirm receipt. Your draft is still here. Check “Feedback you sent” before trying again.",
 		onSubmit: fn(async () => false),
 	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		const alert = dialog.getByRole("alert");
-		await expect(alert).toHaveTextContent("Check “Product feedback you sent” before trying again.");
-		await expectSettledVisible(
-			within(alert).getByRole("link", { name: "Product feedback you sent" }),
-		);
+		await expect(alert).toHaveTextContent("Check “Feedback you sent” before trying again.");
+		await expectSettledVisible(within(alert).getByRole("link", { name: "Feedback you sent" }));
 	},
 });
 
 export const NoPage = meta.story({ args: { pagePath: undefined } });
+
+/** What a bug says to the admins, the report carries. */
+export const Bug = meta.story({
+	play: async ({ args }) => {
+		const dialog = within(await screen.findByRole("dialog"));
+		await userEvent.click(dialog.getByRole("radio", { name: "Bug" }));
+		await userEvent.click(dialog.getByRole("textbox", { name: "Your feedback" }));
+		await userEvent.paste("The list jumps when I open it.");
+		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
+		await expect(args.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ kind: "BUG" }));
+	},
+});
+
+/** A report gets no answer, so a question shows who can give one. What the person wrote stays. */
+export const Question = meta.story({
+	play: async () => {
+		const dialog = within(await screen.findByRole("dialog"));
+		await userEvent.click(dialog.getByRole("textbox", { name: "Your feedback" }));
+		await userEvent.paste("How do I pin a practice?");
+		await userEvent.click(dialog.getByRole("radio", { name: "Question" }));
+		await expect(dialog.getByRole("link", { name: "support channel" })).toBeVisible();
+		await expect(dialog.queryByRole("button", { name: "Send" })).toBeNull();
+		await userEvent.click(dialog.getByRole("radio", { name: "Idea" }));
+		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveValue(
+			"How do I pin a practice?",
+		);
+		await userEvent.click(dialog.getByRole("radio", { name: "Question" }));
+	},
+});
 
 /** The first report: Send works at once, and nothing is ticked for the person. */
 export const FirstReport = meta.story({
@@ -221,7 +254,7 @@ export const Narrow = meta.story({
 });
 
 /**
- * The panel as the header wires it: the header button or its shortcut opens it, and the header
+ * The panel on a page: a button or its shortcut opens it, and the
  * button gets focus back on Close. A link on the page stands for the screen the report is about. An
  * accepted send closes the panel, as the composer does.
  */
@@ -239,7 +272,9 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 	return (
 		<>
 			<div className="flex items-center gap-4">
-				<ProductFeedbackButton ref={openerRef} onSendFeedback={openPanel} />
+				<Button ref={openerRef} variant="outline" onClick={openPanel}>
+					Send feedback
+				</Button>
 				<a href="#practice-profile">Practices</a>
 			</div>
 			<ProductFeedbackDialog
@@ -271,7 +306,15 @@ const onAPage = {
 	render: (args: ProductFeedbackDialogProps) => <OnAPage {...args} />,
 };
 
-const opener = () => screen.getByRole("button", { name: "Send feedback about Hephaestus" });
+const opener = () => screen.getByRole("button", { name: "Send feedback" });
+/** A Tab from the text to Send, over the link to the reports that the person sent. */
+async function tabToSend(dialog: HTMLElement) {
+	await userEvent.tab();
+	await expect(within(dialog).getByRole("link")).toHaveFocus();
+	await userEvent.tab();
+	await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
+}
+
 const openTooltip = () => document.querySelector("[data-slot='tooltip-content'][data-open]");
 
 async function openByKeyboard(): Promise<HTMLElement> {
@@ -288,12 +331,14 @@ async function openByKeyboard(): Promise<HTMLElement> {
 /**
  * Escape closes the innermost layer first. The tooltip that keyboard focus opens on Close goes on
  * the first press, and the panel stays. The second press closes the empty panel and returns focus to
- * the header button.
+ * the button.
  */
 export const EscapeClosesInnermostFirst = meta.story({
 	...onAPage,
 	play: async ({ args }) => {
 		const dialog = await openByKeyboard();
+		await userEvent.tab({ shift: true });
+		await userEvent.tab({ shift: true });
 		await userEvent.tab({ shift: true });
 		await expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
 		await waitFor(async () => expect(openTooltip()).toHaveTextContent("Close"));
@@ -312,8 +357,8 @@ export const EscapeClosesInnermostFirst = meta.story({
 
 /**
  * The panel is not modal, so focus is not held in it. It sits in the Tab order right after the
- * header button that opened it: Tab from Send reaches the rest of the page, and Shift+Tab from
- * Minimize reaches the header button. The panel stays open, and the header button or its shortcut
+ * button that opened it: Tab from Send reaches the rest of the page, and Shift+Tab from
+ * Minimize reaches the button. The panel stays open, and the button or its shortcut
  * brings focus back to the text.
  */
 export const TabReachesThePage = meta.story({
@@ -321,8 +366,7 @@ export const TabReachesThePage = meta.story({
 	play: async ({ args }) => {
 		const dialog = await openByKeyboard();
 		const message = within(dialog).getByRole("textbox", { name: "Your feedback" });
-		await userEvent.tab();
-		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
+		await tabToSend(dialog);
 		await userEvent.tab();
 		const page = screen.getByRole("link", { name: "Practices" });
 		await expect(page).toHaveFocus();
@@ -330,7 +374,7 @@ export const TabReachesThePage = meta.story({
 		await userEvent.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
 		await expect(message).toHaveFocus();
 		await userEvent.type(message, "Keep this draft");
-		await userEvent.tab();
+		await tabToSend(dialog);
 		await userEvent.tab();
 		await expect(page).toHaveFocus();
 
@@ -342,6 +386,8 @@ export const TabReachesThePage = meta.story({
 
 		await userEvent.tab({ shift: true });
 		await userEvent.tab({ shift: true });
+		await userEvent.tab({ shift: true });
+		await userEvent.tab({ shift: true });
 		await expect(within(dialog).getByRole("button", { name: "Minimize" })).toHaveFocus();
 		await userEvent.tab({ shift: true });
 		await expect(opener()).toHaveFocus();
@@ -351,10 +397,10 @@ export const TabReachesThePage = meta.story({
 });
 
 /**
- * The shortcut opens the panel from anywhere on the page. Close sends focus to the header button, the
+ * The shortcut opens the panel from anywhere on the page. Close sends focus to the button, the
  * one place that always opens the panel again, and not back to where the shortcut was pressed.
  */
-export const CloseReturnsToTheHeaderButton = meta.story({
+export const CloseReturnsToTheButton = meta.story({
 	...onAPage,
 	play: async () => {
 		const page = screen.getByRole("link", { name: "Practices" });
@@ -395,15 +441,14 @@ export const MinimizeKeepsFocusOnTheDraft = meta.story({
 
 /**
  * Send stays focused while the report is on its way, so a screen reader does not lose its place.
- * The accepted report closes the panel, and focus returns to the header button.
+ * The accepted report closes the panel, and focus returns to the button.
  */
 export const SendKeepsFocus = meta.story({
 	...onAPage,
 	play: async ({ args }) => {
 		const dialog = await openByKeyboard();
 		await userEvent.keyboard("The legend overlaps.");
-		await userEvent.tab();
-		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
+		await tabToSend(dialog);
 		await userEvent.keyboard("{Enter}");
 		await expectPendingKeepsFocus(dialog, "Sending…");
 

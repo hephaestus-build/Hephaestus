@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
@@ -55,16 +57,39 @@ public class ReviewStepQuery {
         return steps.hasKeptAnswer(workspaceId, jobId, copyId);
     }
 
+    public boolean acceptedFeedbackAnswer(AdmissionIdentity attempt, UUID reader, JsonNode answer) {
+        owners.ofWorkspaceJob(attempt.workspaceId());
+        return steps.acceptedFeedbackAnswer(
+                attempt.workspaceId(), attempt.jobId(), reader, json.writeValueAsString(answer));
+    }
+
+    public @Nullable String failedFeedbackReason(AdmissionIdentity attempt, UUID reader) {
+        owners.ofWorkspaceJob(attempt.workspaceId());
+        return steps.failedFeedbackReason(attempt.workspaceId(), attempt.jobId(), reader)
+                .orElse(null);
+    }
+
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
-        return read(workspaceId, reviewId, null, null);
+        return read(workspaceId, reviewId, null, null, null);
     }
 
     public List<ReviewStepView> ofPractices(long workspaceId, UUID reviewId, Set<String> practiceSlugs) {
-        return practiceSlugs.isEmpty() ? List.of() : read(workspaceId, reviewId, null, practiceSlugs);
+        return practiceSlugs.isEmpty() ? List.of() : read(workspaceId, reviewId, null, practiceSlugs, null);
     }
 
     public Optional<ReviewStepView> one(long workspaceId, UUID reviewId, UUID id) {
-        return read(workspaceId, reviewId, id, null).stream().findFirst();
+        return read(workspaceId, reviewId, id, null, null).stream().findFirst();
+    }
+
+    public List<ReviewStepView> feedback(long workspaceId, UUID reviewId, @Nullable UUID id, long reader) {
+        return read(workspaceId, reviewId, id, null, reader);
+    }
+
+    public record CitationCall(UUID callId, @Nullable UUID problemId, int citationIndex, boolean example) {}
+
+    public List<CitationCall> citationCalls(long workspaceId, UUID resultId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.citationCalls(workspaceId, resultId);
     }
 
     /** A place can point to another retained call of this job and copy. */
@@ -137,9 +162,14 @@ public class ReviewStepQuery {
     }
 
     private List<ReviewStepView> read(
-            long workspaceId, UUID reviewId, @Nullable UUID id, @Nullable Set<String> practiceSlugs) {
+            long workspaceId,
+            UUID reviewId,
+            @Nullable UUID id,
+            @Nullable Set<String> practiceSlugs,
+            @Nullable Long reader) {
         owners.ofWorkspaceJob(workspaceId);
-        var all = steps.findSteps(workspaceId, reviewId, id);
+        var workReader = reader == null ? null : AfterReview.readerId(reviewId, reader, AfterReview.Place.WORK);
+        var all = steps.findSteps(workspaceId, reviewId, id, reader, practiceSlugs != null, workReader);
         if (practiceSlugs == null)
             return all.stream()
                     .map(row -> view(row, slugs(row), row.getParentId()))
@@ -204,6 +234,8 @@ public class ReviewStepQuery {
                 costView,
                 row.getRefusedAnswers(),
                 reason == null ? null : FailureReason.valueOf(reason),
-                content == null ? null : json.readTree(content));
+                content == null ? null : json.readTree(content),
+                row.getPrivateCall(),
+                row.getHasContent());
     }
 }

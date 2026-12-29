@@ -68,11 +68,11 @@ public class GitHubPullRequestReviewCommentEventHandler
     protected void handlePayload(Event delivery, GitHubPullRequestReviewCommentEventDTO event, EventSteps attempt) {
         var comment = event.comment();
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
-            waitingEvents.end(GitHubEventResources.reviewComment(comment.id()), attempt);
-        writeOnce(attempt, () -> handleEvent(event));
+            waitingEvents.end(delivery, GitHubEventResources.reviewComment(comment.id()), attempt);
+        writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 
-    private void handleEvent(GitHubPullRequestReviewCommentEventDTO event) {
+    private void handleEvent(Event delivery, GitHubPullRequestReviewCommentEventDTO event) {
         var commentDto = event.comment();
         var prDto = event.pullRequest();
 
@@ -88,7 +88,8 @@ public class GitHubPullRequestReviewCommentEventHandler
                 commentDto.id(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }

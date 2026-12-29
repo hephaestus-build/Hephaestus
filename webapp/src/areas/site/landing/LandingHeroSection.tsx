@@ -61,7 +61,7 @@ export function LandingHeroSection() {
 	const providersId = useId();
 	return (
 		<section aria-labelledby={headingId} className="w-full bg-background text-foreground">
-			<div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+			<div className="mx-auto w-full max-w-6xl px-4 min-[1200px]:px-0 sm:px-6">
 				<div className={styles.stage}>
 					<div>
 						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>

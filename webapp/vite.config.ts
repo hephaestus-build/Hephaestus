@@ -9,6 +9,7 @@ import uiSdk from "@ui-sdk/react/package.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
+import { checkoutMeta } from "./tools/checkout-meta.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
 import { precompress } from "./tools/precompress.ts";
 import { appSourcePlugins } from "./vite.shared.ts";
@@ -56,6 +57,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 	plugins: [
 		tanstackRouter({ autoCodeSplitting: true }),
 		...appSourcePlugins(),
+		checkoutMeta(),
 		bundlePackages(),
 		precompress(),
 		bundleBudget(),

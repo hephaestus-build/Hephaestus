@@ -15,12 +15,11 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
-/** Resolves and reopens the GitHub review thread that an owned line note starts. */
+/** Resolves the GitHub review thread that an owned line note starts. */
 @Component
 @ConditionalOnServerRole
 @OutboundEgressGateway
@@ -57,8 +56,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public ThreadChange resolveThread(
-            MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+    public ThreadChange resolveThread(MessageOwner.ThreadPlace target, MessageOwner.Address copy, String actor) {
         long workspaceId = target.workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
@@ -84,35 +82,32 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                         "Another account than the current one wrote the note");
             // GitHub names a bot as the resolver too. A resolve that names nobody can be a person's: it stays.
             Object resolver = found.get("resolvedBy") instanceof Map<?, ?> account ? account.get("databaseId") : null;
-            boolean resolvedByOther = resolver == null ? !resolved : !actor.equals(String.valueOf(resolver));
+            boolean resolvedByOther = resolver != null && !actor.equals(String.valueOf(resolver));
             if (current && resolvedByOther)
                 return ThreadChange.of(
                         copy.copyId(),
                         ThreadChange.Outcome.TAKEN,
                         "The current account is not known to have resolved the thread");
-            if (current == resolved) return ThreadChange.done(copy.copyId());
-            if (resolved && repliedByOther(found))
+            if (current) return ThreadChange.done(copy.copyId());
+            if (repliedByOther(found))
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.REPLIED, "A person replied after the owned note");
-            if (!egressGuard.deliveryAllowed(
-                    resolved ? "github.resolve-feedback-thread" : "github.reopen-feedback-thread"))
+            if (!egressGuard.deliveryAllowed("github.resolve-feedback-thread"))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
-            String field = resolved ? "resolveReviewThread" : "unresolveReviewThread";
             var write = new GraphQlWrite(egressGuard);
             var request = gitHub.ofWorkspace(workspaceId)
                     .graphQl(GRAPHQL_TIMEOUT, write)
                     .document(
-                            resolved
-                                    ? "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"
-                                    : "mutation ReopenFeedbackThread($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
+                            "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
                     .variable("id", thread);
             var written = write.send(request);
             if (written == null || !written.getErrors().isEmpty())
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider did not confirm the thread state");
-            String id = written.field(field + ".thread.id").getValue();
-            Boolean state = written.field(field + ".thread.isResolved").getValue();
-            return thread.equals(id) && Objects.equals(state, resolved)
+            String id = written.field("resolveReviewThread.thread.id").getValue();
+            Boolean state =
+                    written.field("resolveReviewThread.thread.isResolved").getValue();
+            return thread.equals(id) && Boolean.TRUE.equals(state)
                     ? ThreadChange.done(copy.copyId())
                     : ThreadChange.of(
                             copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider did not confirm the thread state");

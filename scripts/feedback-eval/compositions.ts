@@ -1,7 +1,7 @@
 /**
  * The labelled composition set: cases of the review on the work, each with the decisions we expect, a reference
  * composition and labelled alternatives. `docs/contributor/composition-label-rubric.mdx` owns the codes and the
- * measures. `CompositionEvalTest` renders each case through main's composer and writes the files this module reads.
+ * measures. The feedback workflow evaluator writes the run files this module reads.
  */
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020.js";
 
@@ -47,7 +47,21 @@ export interface CompositionCase {
 	id: string;
 	provider: "github" | "gitlab";
 	theme: string;
-	results: { id: string; practice: string; problems: { id: string }[] }[];
+	files: Record<string, string>;
+	alreadySaid: { body: string; deliveredAt: string }[];
+	results: {
+		id: string;
+		practice: string;
+		summary: string;
+		explanation: string;
+		problems: {
+			id: string;
+			summary: string;
+			explanation: string;
+			severity: string;
+			citations: { path: string; startLine: number; endLine: number; anchorable?: boolean }[];
+		}[];
+	}[];
 	expected: Record<string, Disposition>;
 	/** Results whose raise or withhold choice waits for the practice owner: outside the raise measures. */
 	unsettled?: string[];
@@ -59,7 +73,7 @@ export interface CompositionSet {
 	version: 1;
 	cases: CompositionCase[];
 }
-/** `CompositionEvalTest`'s check of every labelled composition with main's acceptance check. */
+/** Archived acceptance checks of the labelled compositions. */
 export interface GateFile {
 	version: 1;
 	checks: { caseId: string; compositionId: string; accepted: boolean; errors: string[] }[];
@@ -90,6 +104,7 @@ export interface RunFile {
 		servedModels?: string[];
 		/** The model calls that the endpoint answered. With 0, no model answered the case. */
 		answers?: number;
+		requests?: number;
 		accepted: boolean;
 		firstAccepted?: boolean | null;
 		failure?: string | null;

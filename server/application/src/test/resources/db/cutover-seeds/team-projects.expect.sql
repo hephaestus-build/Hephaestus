@@ -26,9 +26,9 @@ BEGIN
         IS DISTINCT FROM ARRAY['16/PERSONAL/BOARD_REVIEWS_OFF/MENTOR'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the reviews of the members and only those';
     END IF;
-    IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome, feedback_producer_reason) ORDER BY id)
+    IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome) ORDER BY id)
         FROM review_job WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE'] THEN
+        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the jobs of the members, or their codes have the earlier names';
     END IF;
     IF (SELECT array_agg(right(id::text, 2) ORDER BY id) FROM result WHERE workspace_id = 979800)

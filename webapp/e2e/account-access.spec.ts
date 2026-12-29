@@ -65,6 +65,12 @@ async function atEachWidth(page: Page, check: () => Promise<void>) {
 	}
 }
 
+/** They end each of these pages. */
+function legalLinks(page: Page) {
+	const links = page.getByRole("navigation", { name: "Legal" }).getByRole("link");
+	return ["Privacy", "Imprint", "Accessibility"].map((name) => links.filter({ hasText: name }));
+}
+
 function consentControls(page: Page) {
 	const main = page.getByRole("main");
 	return {
@@ -74,7 +80,6 @@ function consentControls(page: Page) {
 		no: main.getByRole("radio", { name: "No, keep my data out of research" }),
 		save: main.getByRole("button", { name: "Save and continue" }),
 		signOut: main.getByRole("button", { name: "Sign out" }),
-		legal: main.getByRole("navigation", { name: "Legal" }).getByRole("link"),
 	};
 }
 
@@ -116,7 +121,7 @@ test.describe("terms and consent", () => {
 
 	test("a person reads, answers no to research, and saves after a failure", async ({ page }) => {
 		await firstSignIn(page, { researchOrganization: LONG_ORGANIZATION });
-		const { terms, details, yes, no, save, signOut, legal } = consentControls(page);
+		const { terms, details, yes, no, save, signOut } = consentControls(page);
 		const facts = page.getByRole("main").getByRole("link", { name: /^privacy notice/u });
 
 		await test.step("the order before an answer", async () => {
@@ -128,8 +133,7 @@ test.describe("terms and consent", () => {
 					details,
 					yes,
 					signOut,
-					legal.first(),
-					legal.last(),
+					...legalLinks(page),
 				]);
 			});
 		});
@@ -156,8 +160,7 @@ test.describe("terms and consent", () => {
 					no,
 					save,
 					signOut,
-					legal.first(),
-					legal.last(),
+					...legalLinks(page),
 				]),
 			);
 		});
@@ -303,11 +306,13 @@ test.describe("passkey check", () => {
 		await page.route(`${E2E_API_URL}/user/passkeys`, async (route) =>
 			fails && route.request().method() === "GET" ? problem(route, 400) : route.fallback(),
 		);
-		await page.goto("/verify-passkey?returnTo=%2Fsettings");
+		await page.goto("/verify-passkey?returnTo=%2Fproduct-feedback");
 		await test.step("a failed read", async () => {
 			const retry = main.getByRole("button", { name: "Retry" });
 			await expect(retry).toBeVisible();
-			await atEachWidth(page, async () => expectTabOrder(page, [retry, notNow]));
+			await atEachWidth(page, async () =>
+				expectTabOrder(page, [retry, notNow, ...legalLinks(page)]),
+			);
 			await tabTo(page, retry);
 			fails = false;
 			await page.keyboard.press("Enter");
@@ -315,20 +320,24 @@ test.describe("passkey check", () => {
 		});
 		await test.step("adding a passkey", async () => {
 			const add = main.getByRole("button", { name: "Add passkey" });
-			await atEachWidth(page, async () => expectTabOrder(page, [add, notNow]));
+			await atEachWidth(page, async () => expectTabOrder(page, [add, notNow, ...legalLinks(page)]));
 			await tabTo(page, add);
 			await page.keyboard.press("Enter");
 		});
 		const confirm = main.getByRole("button", { name: "Confirm with passkey" });
 		await expect(confirm).toBeFocused();
 		const help = main.getByText("Cannot use your passkey?");
-		await atEachWidth(page, async () => expectTabOrder(page, [confirm, notNow, help]));
+		await atEachWidth(page, async () =>
+			expectTabOrder(page, [confirm, notNow, help, ...legalLinks(page)]),
+		);
 
 		await test.step("the way out for a lost passkey opens from the keyboard", async () => {
 			await tabTo(page, help);
 			await page.keyboard.press("Enter");
 			const settings = main.getByRole("link", { name: "Open passkey settings" });
-			await atEachWidth(page, async () => expectTabOrder(page, [confirm, notNow, help, settings]));
+			await atEachWidth(page, async () =>
+				expectTabOrder(page, [confirm, notNow, help, settings, ...legalLinks(page)]),
+			);
 		});
 		await test.step("a refused check keeps focus on the button that repeats it", async () => {
 			await device.failVerification(true);
@@ -342,7 +351,7 @@ test.describe("passkey check", () => {
 		await test.step("the check passes and focuses the page it was asked for", async () => {
 			await device.failVerification(false);
 			await page.keyboard.press("Enter");
-			await expect(page).toHaveURL((url) => url.pathname === "/settings");
+			await expect(page).toHaveURL((url) => url.pathname === "/product-feedback");
 			await expect(main).toBeFocused();
 		});
 	});
@@ -426,7 +435,9 @@ test.describe("MCP client", () => {
 			await expect(allow).toBeVisible();
 			await expect(main).toBeFocused();
 		});
-		await atEachWidth(page, async () => expectTabOrder(page, [...permissions, allow, deny]));
+		await atEachWidth(page, async () =>
+			expectTabOrder(page, [...permissions, allow, deny, ...legalLinks(page)]),
+		);
 
 		await test.step("a sign-in check closes on Escape and gives focus back", async () => {
 			await context.route(
@@ -493,20 +504,25 @@ test.describe("MCP client", () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			const add = main.getByRole("button", { name: "Add a passkey" });
 			await expect(add).toBeVisible();
-			await atEachWidth(page, async () => expectTabOrder(page, [...permissions, add, deny]));
+			await atEachWidth(page, async () =>
+				expectTabOrder(page, [...permissions, add, deny, ...legalLinks(page)]),
+			);
 			await tabTo(page, add);
 			await page.keyboard.press("Enter");
-			await expect(page).toHaveURL((url) => url.pathname === "/settings");
-			await expect(main).toBeFocused();
-			const register = main.getByRole("button", { name: "Register passkey" });
-			await tabTo(page, register);
+			await expect(page).toHaveURL((url) => url.pathname === "/settings/security");
+			await tabTo(page, page.getByRole("button", { name: "Add passkey" }));
 			await page.keyboard.press("Enter");
-			await expect(main.getByRole("button", { name: "Verify passkey" })).toBeVisible();
+			const name = page.getByRole("dialog", { name: "Add a passkey" }).getByLabel("Passkey name");
+			await expect(name).toBeFocused();
+			await page.keyboard.press("Enter");
+			await expect(page.getByRole("button", { name: "Verify passkey" })).toBeVisible();
 		});
 		await test.step("a refused check keeps focus on the button that repeats it", async () => {
 			await page.goto(`/mcp/authorize?request=${REQUEST}`);
 			await expect(allow).toBeVisible();
-			await atEachWidth(page, async () => expectTabOrder(page, [...permissions, allow, deny]));
+			await atEachWidth(page, async () =>
+				expectTabOrder(page, [...permissions, allow, deny, ...legalLinks(page)]),
+			);
 			await device.failVerification(true);
 			await tabTo(page, allow);
 			await page.keyboard.press("Enter");
@@ -551,7 +567,7 @@ test.describe("editor pairing", () => {
 		await test.step("the order before a code is picked", async () => {
 			await atEachWidth(page, async () => {
 				await expect(approve).toBeDisabled();
-				await expectTabOrder(page, [choices.first(), approve, decline]);
+				await expectTabOrder(page, [choices.first(), approve, decline, ...legalLinks(page)]);
 			});
 		});
 		await tabTo(page, choices.first());
@@ -560,7 +576,9 @@ test.describe("editor pairing", () => {
 			await page.keyboard.press("ArrowDown");
 		}
 		await expect(shown).toBeChecked();
-		await atEachWidth(page, async () => expectTabOrder(page, [shown, approve, decline]));
+		await atEachWidth(page, async () =>
+			expectTabOrder(page, [shown, approve, decline, ...legalLinks(page)]),
+		);
 
 		await test.step("a limit refuses the answer and leaves focus on it", async () => {
 			await page.route(

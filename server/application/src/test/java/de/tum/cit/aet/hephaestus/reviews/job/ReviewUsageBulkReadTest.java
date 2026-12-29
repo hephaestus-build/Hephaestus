@@ -115,20 +115,20 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
         var other = attempt(early, 2, 1, 10, 5, 0, BigDecimal.ONE, UsagePricingState.PRICED);
         when(modelUsage.reviewUsage(WORKSPACE, Set.of(review)))
                 .thenReturn(called(review, List.of(other, first)).toList());
-        var composition = UUID.randomUUID();
+        var runId = UUID.randomUUID();
         when(runtime.currentRuns(eq(WORKSPACE), any()))
-                .thenReturn(List.of(new ReviewRuntimeRepository.RunOfJob(review, late, composition)));
-        when(runs.facts(WORKSPACE, List.of(composition)))
+                .thenReturn(List.of(new ReviewRuntimeRepository.RunOfJob(review, late, runId)));
+        when(runs.facts(WORKSPACE, List.of(runId)))
                 .thenReturn(Map.of(
-                        composition,
+                        runId,
                         new AgentRunFacts(
-                                composition,
-                                AgentRunKind.REVIEW_COMPOSE,
+                                runId,
+                                AgentRunKind.REVIEW,
                                 AgentRunBand.BATCH,
                                 "review:" + review,
                                 AgentRunState.LEASED,
-                                2,
-                                0,
+                                ReviewRunKind.epoch(1),
+                                1,
                                 Instant.EPOCH,
                                 null,
                                 null,

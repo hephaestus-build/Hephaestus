@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.Optional;
@@ -36,7 +36,7 @@ public class EmailRateLimiter {
         return refused.isPresent() ? refused : consume("email:total", properties.total());
     }
 
-    private Optional<Duration> consume(String key, Limit limit) {
+    private Optional<Duration> consume(String key, BucketLimit limit) {
         var probe = buckets.tryConsume(
                 key,
                 limit.bucketConfiguration(),

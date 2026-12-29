@@ -33,6 +33,7 @@ class RecoveryWorkspaceSteps {
 
     /** @return the count of stopped GitLab projects that recovery could not stop again, for an operator to stop by hand */
     int reapply(List<Replay> replays, Instant restorePoint) {
+        memberships.forgetJoinLinks();
         int skippedStops = 0;
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");

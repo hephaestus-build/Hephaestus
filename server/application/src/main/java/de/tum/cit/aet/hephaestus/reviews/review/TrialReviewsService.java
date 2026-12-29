@@ -37,8 +37,7 @@ class TrialReviewsService implements TrialReviews {
     public Optional<Trial> find(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isSavedTrial()
-                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf())
-                                && saved.available(workspaceId, reviewId)))
+                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()) && saved.available(row)))
                 .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
                 .filter(row -> Objects.equals(row.getRequestedById(), accountId)
                         || access.permits(workspaceId, row.getItemId(), accountId))
@@ -54,7 +53,8 @@ class TrialReviewsService implements TrialReviews {
                         review.getStopReason(),
                         review.getCreatedAt(),
                         review.getCompletedAt(),
-                        review.getReport()));
+                        review.getReport(),
+                        review.getReport() != null && saved.withholdsLiveCopy(review)));
     }
 
     @Override

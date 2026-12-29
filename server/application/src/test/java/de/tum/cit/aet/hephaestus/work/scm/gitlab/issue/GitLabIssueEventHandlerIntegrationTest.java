@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -74,6 +75,9 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("integration")
 @DisplayName("GitLab Issue Message Handler")
 class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -945,7 +949,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                         routeAdmissionReads,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

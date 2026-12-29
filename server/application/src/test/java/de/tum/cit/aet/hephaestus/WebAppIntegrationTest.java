@@ -86,6 +86,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                                     containsString("<script type=\"application/json\" id=\"hephaestus-config\">"),
                                     containsString("\"serverUrl\":\"https://hephaestus.build/api\""),
                                     containsString("\"version\":\"0.0.0-development\""),
+                                    containsString("\"startedAt\":\"20"),
                                     containsString("\"xsrfCookieName\":\"__Host-XSRF-TOKEN\""))));
         }
         mvc().perform(head("/w/acme"))

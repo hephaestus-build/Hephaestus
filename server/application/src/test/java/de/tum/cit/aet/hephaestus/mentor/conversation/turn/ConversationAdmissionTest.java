@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;

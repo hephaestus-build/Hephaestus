@@ -65,7 +65,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
@@ -158,7 +158,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     private PlatformTransactionManager transactions;
 
     @Mock
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Mock
     private Workspaces workspaces;
@@ -437,7 +437,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                     .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", "ASE", false, WorkspaceFacts.State.ACTIVE)));
             when(app.conversationUrl("ase")).thenReturn("");
         }
-        if (kind == EffectKind.ANSWER) when(linkHosts.forWorkspace(7L)).thenReturn(Set.of());
+        if (kind == EffectKind.ANSWER) when(linkHosts.of(7L)).thenReturn(Set.of());
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
@@ -1415,7 +1415,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void names(String workspace) {
-        when(linkHosts.forWorkspace(7L)).thenReturn(Set.of("github.com"));
+        when(linkHosts.of(7L)).thenReturn(Set.of("github.com"));
         when(workspaces.find(7L))
                 .thenReturn(Optional.of(new WorkspaceFacts(7L, "ase", workspace, false, WorkspaceFacts.State.ACTIVE)));
     }

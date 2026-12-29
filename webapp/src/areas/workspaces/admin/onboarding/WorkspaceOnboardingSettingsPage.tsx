@@ -190,8 +190,8 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 							<FieldContent>
 								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
 								<FieldDescription>
-									Members see the setup page once. They can finish it later from Your AI choice in
-									Your settings. Each member answers once for all their workspaces, so members who
+									Members see the setup page once. They can finish it later in their settings, under
+									AI and Account. Each member answers once for all their workspaces, so members who
 									answered elsewhere are only asked to connect required accounts. Practice reviews
 									do not wait for an answer.
 								</FieldDescription>

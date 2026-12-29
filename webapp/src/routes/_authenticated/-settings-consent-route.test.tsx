@@ -10,7 +10,7 @@ import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings", "/consent"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy", "/consent"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -30,8 +30,8 @@ describe("account settings and a notice that falls due again", () => {
 		// then reports; the page has to learn that from a refetch rather than from a navigation.
 		let current: typeof consent = consent;
 		server.use(http.get("*/user/consent", () => HttpResponse.json(current)));
-		const { router, queryClient } = renderRouteAtWithRouter("/settings");
-		await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
+		const { router, queryClient } = renderRouteAtWithRouter("/settings/privacy");
+		await screen.findByRole("region", { name: "Privacy" }, ROUTE_RENDER_WAIT);
 
 		current = { ...consent, completed: false, researchOrganization: "Another lab" };
 		await queryClient.invalidateQueries({ queryKey: getConsentStatusQueryKey({}) });
@@ -39,22 +39,22 @@ describe("account settings and a notice that falls due again", () => {
 		// The parent guard only runs on navigation, so without the route's own effect the reader is
 		// left on a page whose controls have gone and whose writes the server has started refusing.
 		await waitFor(() => expect(router.state.location.pathname).toBe("/consent"));
-		expect(router.state.location.search).toMatchObject({ returnTo: "/settings" });
+		expect(router.state.location.search).toMatchObject({ returnTo: "/settings/privacy" });
 	});
 	it("preserves workspace context and the section when fresh consent returns to settings", async () => {
 		let current: typeof consent = consent;
 		server.use(http.get("*/user/consent", () => HttpResponse.json(current)));
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/settings?chromeWorkspace=beta#research",
+			"/settings/privacy?chromeWorkspace=beta#research",
 		);
-		await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("region", { name: "Privacy" }, ROUTE_RENDER_WAIT);
 
 		current = { ...consent, completed: false, researchOrganization: "Another lab" };
 		await queryClient.invalidateQueries({ queryKey: getConsentStatusQueryKey({}) });
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/consent"));
 		expect(router.state.location.search).toMatchObject({
-			returnTo: "/settings?chromeWorkspace=beta#research",
+			returnTo: "/settings/privacy?chromeWorkspace=beta#research",
 		});
 	});
 });
@@ -81,7 +81,7 @@ describe("research choice in account settings", () => {
 			saved = body;
 			await response.promise;
 		});
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/privacy");
 
 		const withdraw = await screen.findByRole(
 			"switch",
@@ -117,14 +117,15 @@ describe("research choice in account settings", () => {
 				HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
 			),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/privacy");
 
-		await screen.findByText(
-			"We could not load your practice feedback and time zone settings.",
-			{},
-			ROUTE_RENDER_WAIT,
+		await userEvent.click(
+			await screen.findByRole(
+				"switch",
+				{ name: "Allow research use of my data" },
+				ROUTE_RENDER_WAIT,
+			),
 		);
-		await userEvent.click(screen.getByRole("switch", { name: "Allow research use of my data" }));
 
 		await waitFor(() =>
 			expect(saved).toStrictEqual({
@@ -152,7 +153,7 @@ describe("research choice in account settings", () => {
 				return HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 });
 			}),
 		);
-		renderRouteAtWithRouter("/settings");
+		renderRouteAtWithRouter("/settings/privacy");
 
 		await userEvent.click(
 			await screen.findByRole(

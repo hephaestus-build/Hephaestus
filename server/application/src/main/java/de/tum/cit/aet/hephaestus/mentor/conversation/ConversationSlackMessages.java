@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.Collection;
@@ -29,7 +29,7 @@ public class ConversationSlackMessages {
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationEntryViews views;
-    private final ConversationClaims claims;
+    private final ConversationFeedback feedback;
     private final Removals removals;
 
     /**
@@ -188,7 +188,7 @@ public class ConversationSlackMessages {
         if (succeeded.stream().anyMatch(call -> call.tool().equals(ConversationPiEntries.LinkKind.FEEDBACK.tool))) {
             var answers = entries.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                     workspaceId, turnId, ConversationEntry.Kind.ANSWER);
-            claims.shareForReply(
+            feedback.shareForReply(
                     workspaceId,
                     ConversationPiEntries.shownFeedback(turnId, answers, succeeded)
                             .keySet());

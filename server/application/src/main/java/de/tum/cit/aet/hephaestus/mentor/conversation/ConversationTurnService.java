@@ -97,26 +97,21 @@ public class ConversationTurnService {
     /**
      * An ended attempt, read under the turn's lock after the proxy's fence closed.
      *
-     * @param feedbackCalled the feedback the attempt called {@code show_feedback} for, in its entries or its last
-     *     partial answer
      * @param contextLost whether the end stored no words because a source that the attempt read was erased. A turn that
      *     then ends {@code FAILED} holds that cause, whatever its holder reported.
      */
-    public record EndedTurn(ConversationTurn turn, long accountId, Set<UUID> feedbackCalled, boolean contextLost) {}
+    public record EndedTurn(ConversationTurn turn, long accountId, boolean contextLost) {}
 
     /**
      * How an attempt ends.
      *
      * @param outcome {@code DONE}, {@code FAILED} or {@code STOPPED}
      * @param appended every Pi entry the attempt appended, in order; none when the worker ends it
-     * @param lastPartial the partial answer the attempt sent last, which readers may have seen; {@code null} before the
-     *     first
      * @param error what the developer reads about a failed turn
      */
     public record Ending(
             ConversationTurn.Status outcome,
             List<JsonNode> appended,
-            @Nullable JsonNode lastPartial,
             @Nullable String error) {}
 
     /**
@@ -300,7 +295,6 @@ public class ConversationTurnService {
                 .orElse(false);
         List<JsonNode> stored = writable ? kept : List.of();
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);
-        Set<UUID> feedbackCalled = ConversationPiEntries.feedbackCalled(appended, ending.lastPartial());
         boolean contextLost = append(
                 turn,
                 turn.getSurface() == ConversationTurn.Surface.SYSTEM && outcome != ConversationTurn.Status.DONE
@@ -315,26 +309,22 @@ public class ConversationTurnService {
         turns.flush();
         runs.ended(workspaceId, runId, epoch, turn.getStatus());
         changed(turn, true);
-        return new EndedTurn(turn, accountId(turn), feedbackCalled, contextLost);
+        return new EndedTurn(turn, accountId(turn), contextLost);
     }
 
     /**
      * Ends the attempt for the server, after its run's holder did not: a stopped turn whose holder did not end it in its
-     * grace, or a turn past its deadline. It stores no entries, because only the holder has them; the partial answer
-     * readers saw last settles the feedback it called. The caller locked the turn and ends its run.
+     * grace, or a turn past its deadline. It stores no entries, because only the holder has them. The caller locked the
+     * turn and ends its run.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public EndedTurn endWithoutHolder(
-            ConversationTurn locked,
-            ConversationTurn.Status outcome,
-            @Nullable String error,
-            @Nullable JsonNode lastPartial) {
+            ConversationTurn locked, ConversationTurn.Status outcome, @Nullable String error) {
         Instant endedAt = clock.instant();
         locked.end(outcome, error, endedAt);
         turns.flush();
         changed(locked, true);
-        return new EndedTurn(
-                locked, accountId(locked), ConversationPiEntries.feedbackCalled(List.of(), lastPartial), false);
+        return new EndedTurn(locked, accountId(locked), false);
     }
 
     /**

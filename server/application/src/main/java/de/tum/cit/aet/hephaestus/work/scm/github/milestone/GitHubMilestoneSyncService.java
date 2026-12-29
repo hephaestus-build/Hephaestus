@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestoneConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -225,7 +226,7 @@ public class GitHubMilestoneSyncService {
 
             complete = syncCompletedNormally;
             pagesProcessed = pageCount;
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {

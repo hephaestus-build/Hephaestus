@@ -13,6 +13,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { cn } from "cn";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -95,6 +96,9 @@ const drawerContentVariants = cva("", {
 				// A URL change can remove a level without an exit. Cap the last sample at the mounted depth.
 				"[--offset:calc(var(--peek)*min(var(--drawer-stack,0),var(--levels-above,var(--drawer-stack,0))))] data-[side=left]:[transform:translateX(var(--offset))] data-[side=right]:[transform:translateX(calc(-1*var(--offset)))]",
 			],
+			// The app's navigation on a phone: flush with the edge, and the page beside it stays in sight.
+			navigation:
+				"data-[side=left]:w-[min(18rem,calc(100vw-3.5rem))] data-[side=right]:w-[min(18rem,calc(100vw-3.5rem))] sm:my-0 sm:rounded-none sm:border-0 data-[side=left]:sm:ml-0 data-[side=left]:sm:h-dvh data-[side=right]:sm:mr-0 data-[side=right]:sm:h-dvh",
 			panel:
 				"data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:w-[28rem] data-[side=right]:sm:w-[28rem]",
 		},
@@ -203,7 +207,8 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 			role={named ? "region" : undefined}
 			aria-labelledby={named ? titleId : undefined}
 			className={cn(
-				"min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			// A form disables every control while it submits, and then nothing in here is focusable —

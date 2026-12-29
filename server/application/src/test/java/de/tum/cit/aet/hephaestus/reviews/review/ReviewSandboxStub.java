@@ -88,6 +88,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     private final HttpClient http =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+    private volatile @Nullable String words;
+
     final List<Call> calls = new CopyOnWriteArrayList<>();
     private final Map<String, Claim> claims = new ConcurrentHashMap<>();
     private final Set<String> measured = ConcurrentHashMap.newKeySet();
@@ -97,6 +99,15 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** How much of the work the captured version's folder index says that it holds, by review. */
     private final Map<String, String> extents = new ConcurrentHashMap<>();
 
+    private record MeasuringClaim(String base, Map<String, String> headers) {}
+
+    private volatile boolean checkHandoff;
+    private volatile @Nullable MeasuringClaim measuringClaim;
+
+    void checkHandoff() {
+        checkHandoff = true;
+    }
+
     private volatile Runnable beforeStart = () -> {};
     /** Where the next measurement loses its server. */
     private enum Loss {
@@ -104,6 +115,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         BEFORE_SEAL,
         /** The sandbox stops after its first staged result, without ending its run, as a crashed replica leaves it. */
         AFTER_FIRST_STAGE,
+        AFTER_FEEDBACK,
         /** The runner reaches its work limit with practices still open and hands the run on. */
         AFTER_FIRST_STAGE_AT_DEADLINE
     }
@@ -125,6 +137,23 @@ final class ReviewSandboxStub implements SandboxClaims {
     final List<Judged> judged = new CopyOnWriteArrayList<>();
     /** The lines of the board version that each judgement cites; empty for the first element's. */
     private volatile List<String> boardLines = List.of();
+
+    private record Comment(String text, @Nullable Consumer<String> afterSaved) {}
+
+    private final Map<UUID, Comment> comments = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<Long, String>> privateCards = new ConcurrentHashMap<>();
+
+    void writeCards(UUID review, Map<Long, String> cards) {
+        privateCards.put(review, Map.copyOf(cards));
+    }
+
+    void writeComment(UUID review, String text, @Nullable Consumer<String> afterSaved) {
+        comments.put(review, new Comment(text, afterSaved));
+    }
+
+    void clearComment(UUID review) {
+        comments.remove(review);
+    }
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
@@ -155,6 +184,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     void prepare(Runnable betweenCaptureAndStart) {
+        checkHandoff = false;
+        measuringClaim = null;
         title = null;
         programsFail = false;
         calls.clear();
@@ -168,6 +199,7 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     /** Forgets the sandboxes and judgements of earlier tests, whose rows the workspace fixture has deleted. */
     void resetScan() {
+        words = null;
         claims.clear();
         measured.clear();
         served.clear();
@@ -175,6 +207,11 @@ final class ReviewSandboxStub implements SandboxClaims {
         judged.clear();
         files = null;
         repository = slug -> Judgement.met();
+    }
+
+    /** The sandbox meets each practice and cites the line {@code quoted}. */
+    void quote(String quoted) {
+        words = quoted;
     }
 
     /**
@@ -258,8 +295,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     /**
-     * Pulls the due run of each sandbox, as its driver does, and measures its review once. The composition that follows
-     * runs on the composer's own kind, which its own test drives; this sandbox pulls no more.
+     * Pulls the due run of each sandbox and measures its review and writes its feedback, as the driver does.
      */
     void drive() throws IOException, InterruptedException {
         drive(null);
@@ -322,7 +358,8 @@ final class ReviewSandboxStub implements SandboxClaims {
             }
             if (lost != null) {
                 measured.remove(claim.name());
-                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE) afterLostAttempt.accept(runId);
+                if (lost != Loss.AFTER_FIRST_STAGE_AT_DEADLINE && lost != Loss.AFTER_FEEDBACK)
+                    afterLostAttempt.accept(runId);
             } else if (files != null) measured.remove(claim.name());
         }
     }
@@ -332,10 +369,13 @@ final class ReviewSandboxStub implements SandboxClaims {
             throws IOException, InterruptedException {
         var workspace = untar(send(base + "/runtime/workspace", token, null).body());
         JsonNode input = mapper.readTree(workspace.get("review.json"));
+        if (checkHandoff)
+            checkHandoff(base, token, input.path("feedback").path("measuring").asBoolean());
         String reviewId =
                 JWT.decode(credential).getClaim("subject_key").asString().substring("review:".length());
         served.put(name, reviewId);
-        JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
+        var manifestBytes = workspace.get(SandboxLayout.MANIFEST_PATH);
+        JsonNode manifest = manifestBytes == null ? mapper.createObjectNode() : mapper.readTree(manifestBytes);
         for (var source : manifest.path("sources")) {
             var extent = source.path("state").path("extent");
             if (extent.isString()) extents.put(reviewId, extent.asString());
@@ -386,7 +426,8 @@ final class ReviewSandboxStub implements SandboxClaims {
                 put(callBase + "/" + parent, token, mapper.createObjectNode().putNull("answer"));
             }
             ObjectNode fixture;
-            if (scan == null) fixture = judge(manifest, workspace);
+            if (words != null) fixture = quoting(manifest, workspace, Objects.requireNonNull(words));
+            else if (scan == null) fixture = judge(manifest, workspace);
             else {
                 String path = input.path("item").path("path").asString(null);
                 judged.add(new Judged(slug, path == null ? "" : path));
@@ -419,8 +460,99 @@ final class ReviewSandboxStub implements SandboxClaims {
             handOn(base, token, "SERVER_UNAVAILABLE");
             return Loss.BEFORE_SEAL;
         }
+        if (!input.path("feedback").path("measuring").asBoolean()
+                && feedback(
+                        proxy,
+                        base,
+                        token,
+                        UUID.fromString(reviewId),
+                        input.path("feedback").path("enabled").asBoolean())) return Loss.AFTER_FEEDBACK;
         post(base + "/review/end", token, mapper.createObjectNode());
         return null;
+    }
+
+    private void checkHandoff(String base, Map<String, String> headers, boolean measuring)
+            throws IOException, InterruptedException {
+        if (measuring) {
+            measuringClaim = new MeasuringClaim(base, headers);
+            return;
+        }
+        var previous = Objects.requireNonNull(measuringClaim);
+        if (!previous.base().equals(base)) throw new IllegalStateException("Feedback moved to another run.");
+        var old = new LinkedHashMap<>(headers);
+        old.put("Authorization", previous.headers().get("Authorization"));
+        for (String route : List.of("/runtime/workspace", "/review/feedback/readers")) {
+            int status = send(base + route, old, null).statusCode();
+            calls.add(new Call("retired" + route, status, ""));
+        }
+    }
+
+    private boolean feedback(String proxy, String base, Map<String, String> token, UUID reviewId, boolean enabled)
+            throws IOException, InterruptedException {
+        var route = base + "/review/feedback";
+        var submission = mapper.createObjectNode();
+        var pieces = submission.putArray("pieces");
+        var comment = comments.get(reviewId);
+        var cards = privateCards.getOrDefault(reviewId, Map.of());
+        if (enabled) {
+            var response = send(route + "/readers", token, null);
+            if (response.statusCode() == 409) throw new RunEnded(route);
+            if (response.statusCode() != 200)
+                throw new IllegalStateException(route + " readers answered " + response.statusCode());
+            for (var reader : mapper.readTree(response.body())) {
+                String id = reader.path("id").asString();
+                var answer = mapper.createObjectNode();
+                String card = reader.path("place").asString().equals("PAGE")
+                        ? cards.get(Long.parseLong(reader.path("person").asString()))
+                        : null;
+                if (card != null) {
+                    var result = reader.path("results").path(0);
+                    answer.putArray("cards")
+                            .addObject()
+                            .put("practice", result.path("practice").path("key").asString())
+                            .put("title", "Explain the change")
+                            .put("text", card)
+                            .putArray("results")
+                            .add(result.path("id").asString());
+                } else if (comment != null && reader.path("place").asString().equals("WORK")) {
+                    answer.put("text", comment.text());
+                    answer.putArray("results")
+                            .add(reader.path("results").path(0).path("id").asString());
+                    answer.putArray("notes");
+                } else answer.put("nothing", true);
+                var piece = mapper.createObjectNode().put("reader", id);
+                piece.set("answer", answer);
+                String calls = base + "/review/calls";
+                var offer = mapper.createObjectNode()
+                        .put("key", callDigest("feedback:" + id))
+                        .put("kind", "AGENT")
+                        .put("model", "strong")
+                        .put("reader", id);
+                offer.putObject("asked").put("prompt", "Write feedback.").putArray("parts");
+                var started = mapper.readTree(post(calls, token, offer));
+                String callId = started.path("id").asString();
+                if (!started.has("answer")) {
+                    put(calls + "/" + callId + "/start", token, mapper.createObjectNode());
+                    if (card != null) {
+                        var session = new HashMap<>(token);
+                        session.put("X-Agent-Step", callId);
+                        complete(proxy, session, "feedback");
+                    }
+                    post(route + "/check", token, piece);
+                    var end = mapper.createObjectNode();
+                    end.set("answer", answer);
+                    put(calls + "/" + callId, token, end);
+                }
+                pieces.add(piece);
+            }
+        }
+        put(route, token, submission);
+        if (!pieces.isEmpty() && comment != null && comment.afterSaved() != null) {
+            comments.put(reviewId, new Comment(comment.text(), null));
+            comment.afterSaved().accept(Objects.requireNonNull(token.get("X-Agent-Run")));
+            return true;
+        }
+        return false;
     }
 
     private static String callDigest(String value) {
@@ -443,6 +575,27 @@ final class ReviewSandboxStub implements SandboxClaims {
                 .put("stream", true);
         completion.putArray("messages").addObject().put("role", "user").put("content", "Review " + slug);
         post(proxy + "/chat/completions", headers, completion);
+    }
+
+    /** Met, with a citation of the first captured line that holds the words, whatever kind of work it is. */
+    private ObjectNode quoting(JsonNode manifest, Map<String, byte[]> workspace, String quoted) {
+        for (var text : manifest.path("citableTexts")) {
+            String staged = text.path("stagedPath").asString();
+            var lines = List.of(
+                    new String(Objects.requireNonNull(workspace.get(staged)), StandardCharsets.UTF_8).split("\n"));
+            int line = lines.indexOf(quoted);
+            if (line < 0) continue;
+            var candidate = candidate("The work names its decision", "The cited words name the decision.");
+            cite(
+                    candidate,
+                    text.path("source").asString(),
+                    staged,
+                    text.path("path").asString(),
+                    line + 1,
+                    quoted);
+            return candidate;
+        }
+        throw new IllegalStateException("The capture has no line: " + quoted + " in " + manifest);
     }
 
     private ObjectNode judge(JsonNode manifest, Map<String, byte[]> workspace) {

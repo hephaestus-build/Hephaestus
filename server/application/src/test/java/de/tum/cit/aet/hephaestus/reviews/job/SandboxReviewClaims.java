@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -140,7 +140,8 @@ public final class SandboxReviewClaims {
                 transactions,
                 context.getBean(ObjectMapper.class),
                 new SimpleMeterRegistry(),
-                context.getBean(ReviewJobTelemetry.class));
+                context.getBean(ReviewJobTelemetry.class),
+                mock(ReviewFeedbackHandoff.class));
         transactions.executeWithoutResult(status ->
                 results.waitForAvailability(jobs.findById(jobId).orElseThrow(), fence, "PROVIDER_UNAVAILABLE"));
     }

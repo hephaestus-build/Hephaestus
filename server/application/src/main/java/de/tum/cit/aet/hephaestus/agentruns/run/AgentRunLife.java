@@ -163,13 +163,6 @@ record AgentRunLife(
                 queued(attempt + 1, time.now().plus(delay), deadlineBoundsEveryClaim() ? deadline : null, null, null));
     }
 
-    /** A new run takes over from a run whose lease expired. The lost claim spends an attempt. */
-    Optional<AgentRunLife> replace(int claim, Time time) {
-        return leaseLost(claim, time)
-                ? Optional.of(ended(attempt + 1, AgentRunStopReason.CANCELLED))
-                : Optional.empty();
-    }
-
     /**
      * The reaper ends a run that lost its lease or passed its deadline, or that waited too long for its claim. Only a
      * lost claim spends an attempt.
@@ -255,12 +248,7 @@ record AgentRunLife(
     }
 
     private @Nullable Instant deadlineAfterRequeue() {
-        return deadlineBoundsEveryClaim() || compositionKeepsDeadline() ? deadline : null;
-    }
-
-    /** A composition keeps its deadline when its holder puts it back, but not when the reaper takes it back. */
-    private boolean compositionKeepsDeadline() {
-        return kind == AgentRunKind.REVIEW_COMPOSE;
+        return deadlineBoundsEveryClaim() ? deadline : null;
     }
 
     private AgentRunLife queued(

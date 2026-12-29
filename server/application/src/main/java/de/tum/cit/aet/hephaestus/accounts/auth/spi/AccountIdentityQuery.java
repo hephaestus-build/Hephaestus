@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,12 @@ import org.jspecify.annotations.Nullable;
  * from display names or upstream claims copied into the session token.
  */
 public interface AccountIdentityQuery {
+    /**
+     * One server URL per active link of this provider type, oldest first, including duplicates.
+     * Excludes team links and links without a server URL. A link needs no synced actor.
+     */
+    List<String> linkedServers(long accountId, IdentityProviderType type);
+
     /** Enabled federated identities, oldest link first; empty for a missing or unlinked account. */
     List<IdentityView> activeLinksForAccount(Long accountId);
 

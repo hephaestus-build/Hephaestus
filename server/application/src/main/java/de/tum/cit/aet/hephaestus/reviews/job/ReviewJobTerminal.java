@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -42,16 +41,10 @@ public class ReviewJobTerminal {
         return end(jobId, fence, status, at, error);
     }
 
-    /**
-     * Ends the attempt that reached its deadline. After the commit, the mentor releases what the review kept for its
-     * composition. False when the attempt no longer owns the job.
-     */
+    /** Ends an attempt that reached its deadline. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean timedOut(UUID jobId, AgentRunFence fence) {
-        if (end(jobId, fence, ReviewJobStatus.TIMED_OUT, Instant.now(), "The review reached its deadline.") == 0)
-            return false;
-        events.publishEvent(new CompositionAttemptEnded(fence.workspaceId(), jobId));
-        return true;
+        return end(jobId, fence, ReviewJobStatus.TIMED_OUT, Instant.now(), "The review reached its deadline.") > 0;
     }
 
     /** Ends the attempt refused for {@code outcome}, with its run. 0 when the attempt no longer owns the job. */
@@ -95,27 +88,5 @@ public class ReviewJobTerminal {
             case CANCELLED -> AgentRunStopReason.CANCELLED;
             case QUEUED, RUNNING -> throw new IllegalArgumentException("An unfinished review cannot end its run");
         };
-    }
-
-    /**
-     * Ends the composition attempt and settles its open model calls. If closing could not record every decision,
-     * settlement keeps the admitted results and closes the review as composition-unconfirmed. Otherwise the job
-     * completes.
-     * After the commit, the mentor releases what the review kept for its composition.
-     *
-     * @return false when the attempt no longer owns the job
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean completeComposed(UUID jobId, AgentRunFence fence) {
-        var job = jobs.findById(jobId);
-        ReviewJobStatus status = job.filter(ReviewJob::compositionUnrecorded).isPresent()
-                ? ReviewJobStatus.FAILED
-                : ReviewJobStatus.COMPLETED;
-        if (end(jobId, fence, status, Instant.now(), null) == 0) return false;
-        ReviewJob completed = jobs.findById(jobId).orElseThrow();
-        if (status == ReviewJobStatus.COMPLETED) completed.setProcessingStatus(ProcessingStatus.PENDING);
-        jobs.saveAndFlush(completed);
-        events.publishEvent(new CompositionAttemptEnded(completed.getWorkspaceId(), completed.getId()));
-        return true;
     }
 }

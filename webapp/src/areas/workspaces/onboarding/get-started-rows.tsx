@@ -16,7 +16,7 @@ import type {
 	GetStartedNext,
 	GetStartedSetupRow,
 	GetStartedState,
-} from "./GetStarted";
+} from "./GetStartedList";
 
 /** The reader's facts that Get started is built from. Each comes from the server. */
 export interface GetStartedFacts {
@@ -40,8 +40,6 @@ export interface GetStartedFacts {
 export interface GetStartedLinks {
 	/** The page where the reader makes their AI choice and connects accounts. */
 	setup: ReactElement;
-	/** The page where the reader asks for a review, where reviews run only on request. */
-	requestReview: ReactElement;
 	/** The example of feedback; absent where the workspace reviews no practices. */
 	example?: ReactElement;
 	conversation: ReactElement;
@@ -65,7 +63,7 @@ export function getStartedRows(
 		...accountRows(facts, links.setup),
 		...integrationRows(facts, links.adminIntegration),
 		...workspaceSetupRow(facts, links.adminSetup),
-		...reviewRow(facts, links),
+		...reviewRow(facts),
 	];
 	const example: GetStartedLearnRow[] =
 		facts.review === undefined || links.example === undefined
@@ -93,7 +91,7 @@ export function getStartedRows(
 }
 
 /**
- * The one way on that Get started offers: the first setup step that the reader can take now. While
+ * The step to take first: the first setup step that the reader can take now. While
  * setup is still open and no step is theirs to take, such as while the first review waits for their
  * own work, the example of feedback. Nothing once setup is done.
  */
@@ -102,15 +100,13 @@ function nextStep(
 	example: readonly GetStartedLearnRow[],
 ): GetStartedNext | undefined {
 	for (const row of setup) {
-		if (row.status !== "done" && row.continueTo !== undefined) {
-			return { rowId: row.id, about: row.title, render: row.continueTo };
+		if (row.status !== "done" && row.ready === true) {
+			return { rowId: row.id, about: row.title };
 		}
 	}
 	const open = setup.some((row) => row.status !== "done");
 	const [first] = example;
-	return open && first !== undefined
-		? { rowId: first.id, about: first.title, render: first.render }
-		: undefined;
+	return open && first !== undefined ? { rowId: first.id, about: first.title } : undefined;
 }
 
 const AI_CHOICE_TITLE = "Choose which AI may answer your questions";
@@ -135,7 +131,7 @@ function aiChoiceRow(
 					status: "to-do",
 					summary: "Hephaestus answers your questions only with the AI that you allow.",
 					action: <InlineLink render={setupLink}>Choose your AI</InlineLink>,
-					continueTo: setupLink,
+					ready: true,
 				}
 			: {
 					id: "ai-choice",
@@ -161,7 +157,7 @@ function accountRows(
 					status: "to-do",
 					summary: `${workspaceName} uses this account to know which work is yours.`,
 					action: <InlineLink render={setupLink}>Connect {link.displayName}</InlineLink>,
-					continueTo: setupLink,
+					ready: true,
 				};
 	});
 }
@@ -197,7 +193,7 @@ function integrationRows(
 						{removed ? "Open member onboarding" : `Open ${link.displayName}`}
 					</InlineLink>
 				),
-				continueTo: fix,
+				ready: true,
 			};
 		});
 }
@@ -216,7 +212,7 @@ function workspaceSetupRow(
 			title: "Set up the workspace",
 			...workSourceSetup(sources?.find((source) => source.active) ?? sources?.[0]),
 			action: <InlineLink render={adminSetup}>Open the setup summary</InlineLink>,
-			continueTo: adminSetup,
+			ready: true,
 		},
 	];
 }
@@ -228,10 +224,7 @@ const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
 	unknown: "Your latest review is at the top of your Practices page.",
 };
 
-function reviewRow(
-	{ review, onboarding, isAdmin }: GetStartedFacts,
-	links: GetStartedLinks,
-): GetStartedSetupRow[] {
+function reviewRow({ review, onboarding, isAdmin }: GetStartedFacts): GetStartedSetupRow[] {
 	if (review === undefined) {
 		return [];
 	}
@@ -266,31 +259,25 @@ function reviewRow(
 			notes: content.notes,
 			// A step that waits for one above it has no way on of its own: the step above has it.
 			action: status === "cannot-start" ? undefined : content.action,
-			continueTo: reviewContinue(status, blocker, isAdmin === true, links),
+			ready: isReviewReady(status, blocker, isAdmin === true),
 		},
 	];
 }
 
 /**
- * Where the review step leads. A review that waits for the reader's request leads to the page where
- * they ask; a setup gap that the reader administers leads to the setup summary. Otherwise the
- * reader's own work starts the review, or it is under way.
+ * The reader can ask for the review, or close the setup gap that they administer. Otherwise their own
+ * work starts the review, or it is under way.
  */
-function reviewContinue(
+function isReviewReady(
 	status: GetStartedSetupRow["status"],
 	blocker: GetStartedReview["blocker"],
 	isAdmin: boolean,
-	links: GetStartedLinks,
-): ReactElement | undefined {
-	if (status !== "to-do") {
-		return undefined;
-	}
-	if (blocker === "ON_REQUEST_ONLY") {
-		return links.requestReview;
-	}
-	return isAdmin && (blocker === "NO_PRACTICE" || blocker === "NO_MODEL")
-		? links.adminSetup
-		: undefined;
+): boolean {
+	return (
+		status === "to-do" &&
+		(blocker === "ON_REQUEST_ONLY" ||
+			(isAdmin && (blocker === "NO_PRACTICE" || blocker === "NO_MODEL")))
+	);
 }
 
 export interface GetStartedInputs {
@@ -313,7 +300,7 @@ export interface GetStartedInputs {
  * Get started from the member onboarding read, the overview and, for an admin, the workspace's setup.
  * It never reads the feedback cards, because reading them delivers them. A failed read says so in the
  * card, with a retry. The workspace's setup is one step of many, so its failed read leaves the other
- * rows. The app shell decides whether the button shows at all.
+ * rows. The app shell decides whether the card shows at all.
  */
 export function getStartedState({
 	onboarding,
