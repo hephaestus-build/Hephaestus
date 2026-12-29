@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages.Listing;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Listing;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import java.util.HashSet;
@@ -27,7 +27,7 @@ import org.springframework.transaction.TransactionException;
 @Slf4j
 public class GitHubLabelSyncService {
     private final RepositoryRepository repositoryRepository;
-    private final GitHubRepositoryPages pages;
+    private final GitHubReads pages;
     private final GitHubLabelProcessor labelProcessor;
     private final SourceWrites sourceWrites;
     private final LabelRepository labelRepository;
@@ -36,7 +36,7 @@ public class GitHubLabelSyncService {
     public int syncLabelsForRepository(Long scopeId, Long repositoryId) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) return 0;
-        var listing = pages.list(
+        var listing = pages.completeRepositoryList(
                         scopeId, repository, "GetRepositoryLabels", "labels", new Page(100, false), GHLabel.class)
                 .orElse(null);
         if (listing == null) return 0;
@@ -65,7 +65,7 @@ public class GitHubLabelSyncService {
                 syncedNames.add(label.getName());
             }
         }
-        boolean complete = listing.complete() && synced == listing.nodes().size();
+        boolean complete = synced == listing.nodes().size();
         int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames, context) : 0;
         log.info(
                 "Synced labels: repoId={}, count={}, removed={}, complete={}", repositoryId, synced, removed, complete);

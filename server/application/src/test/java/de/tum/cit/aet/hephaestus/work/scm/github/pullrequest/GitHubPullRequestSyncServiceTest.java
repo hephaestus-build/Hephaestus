@@ -156,7 +156,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 pullRequestRepository,
                 graphQlClientProvider,
                 pullRequestProcessor,
-                new GitHubClosingIssueClient(reads, graphQlSyncHelper),
+                new GitHubClosingIssueClient(reads),
                 reviewSyncService,
                 reviewCommentSyncService,
                 issueCommentProcessor,

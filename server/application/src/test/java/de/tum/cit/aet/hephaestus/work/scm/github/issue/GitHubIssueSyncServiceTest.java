@@ -93,7 +93,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
             return issue;
         });
         var comments = mock(GitHubIssueCommentProcessor.class);
-        var tail = new GitHubIssueCommentSyncService(comments, classifier, coordinator, repositories, writes, reads);
+        var tail = new GitHubIssueCommentSyncService(comments, repositories, writes, reads);
         var sync = new GitHubIssueSyncService(
                 repositories,
                 reads,

@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
@@ -188,13 +187,16 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         var properties = context.getBean(GitHubSyncProperties.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var reads = new GitHubReads(
-                context.getBean(RepositorySources.class), content, context.getBean(GitHubGraphQlConfig.class));
+                context.getBean(RepositorySources.class),
+                content,
+                context.getBean(GitHubGraphQlConfig.class),
+                coordinator);
         sync = new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
                 clients,
                 context.getBean(GitHubPullRequestProcessor.class),
-                new GitHubClosingIssueClient(reads, coordinator),
+                new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 context.getBean(GitHubIssueCommentProcessor.class),
@@ -527,7 +529,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     private final GitHubContent content = mock(GitHubContent.class);
 
     private GitHubLabelSyncService labelSync() {
-        var pages = new GitHubRepositoryPages(
+        var pages = new GitHubReads(
                 context.getBean(RepositorySources.class),
                 content,
                 context.getBean(GitHubGraphQlConfig.class),

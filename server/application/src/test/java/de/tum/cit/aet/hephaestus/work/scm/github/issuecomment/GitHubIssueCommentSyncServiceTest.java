@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,12 +19,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,12 +52,6 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     private GitHubIssueCommentProcessor commentProcessor;
 
     @Mock
-    private GitHubExceptionClassifier exceptionClassifier;
-
-    @Mock
-    private GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-
-    @Mock
     private RepositoryRepository repositoryRepository;
 
     private GitHubIssueCommentSyncService service;
@@ -71,16 +64,11 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(exceptionClassifier.classifyWithDetails(any()))
-                .thenReturn(ClassificationResult.of(Category.UNKNOWN, "test error"));
-        lenient()
                 .when(repositoryRepository.findByIdWithOrganization(REPO_ID))
                 .thenReturn(Optional.of(createRepository()));
 
         service = new GitHubIssueCommentSyncService(
                 commentProcessor,
-                exceptionClassifier,
-                graphQlSyncHelper,
                 repositoryRepository,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 GitHubRepositoryPagesFixture.reads(content));
@@ -107,6 +95,31 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Repository no longer exists during comment sync");
         verifyNoInteractions(content);
+    }
+
+    @Test
+    void shouldStopAfterTwoCommentRequestsWhenTheCursorReturnsToTheStart() {
+        var issue = new Issue();
+        issue.setNumber(NUMBER);
+        issue.setRepository(createRepository());
+        var cursors = new ArrayList<String>();
+        when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+        when(content.read(any(), eq("GetIssueComments"), any(), any())).thenAnswer(call -> {
+            GitHubContent.Arguments args = call.getArgument(2);
+            cursors.add(args.text().get("after"));
+            return new GitHubContent.Data(
+                    """
+                    {"repository":{"issue":{"comments":{"nodes":[{"id":"IC_%1$d","fullDatabaseId":"%1$d","body":"tail",
+                    "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],"totalCount":3,
+                    "pageInfo":{"hasNextPage":true,"endCursor":"%2$s"}}}}}
+                    """.formatted(1000 + cursors.size(), cursors.size() == 1 ? "second" : "first"), List.of());
+        });
+
+        var result = service.syncIssueComments(GitHubRepositoryPagesFixture.grant(SCOPE_ID), issue, "first");
+
+        assertThat(cursors).containsExactly("first", "second");
+        assertThat(result).isEqualTo(SyncResult.completedWithWarnings(2));
+        verify(commentProcessor, times(2)).process(any(), eq(NUMBER), any());
     }
 
     @Nested

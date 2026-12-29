@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common.listing;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -7,22 +9,43 @@ import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failure;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Reason;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 
 /** A Work reader chooses the field and the type. The grant of that page also fences its write. */
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class GitHubReads {
     private final RepositorySources sources;
     private final GitHubContent content;
     private final GitHubGraphQlConfig model;
+    private final GitHubGraphQlSyncCoordinator coordinator;
 
     public Optional<Grant> find(long workspaceId) {
         return sources.source(workspaceId, RepositorySources.Use.REQUEST)
@@ -44,10 +67,7 @@ public class GitHubReads {
         return new SourceGrant(grant.connection().workspaceId(), ConnectionFencingToken.from(grant));
     }
 
-    public record Read<T>(
-            @Nullable T value,
-            @Nullable ClassificationResult failure,
-            @Nullable String gap) {}
+    public record Read<T>(@Nullable T value, @Nullable ClassificationResult failure) {}
 
     public <T> Read<T> read(
             Grant grant,
@@ -60,26 +80,188 @@ public class GitHubReads {
         var answer = content.read(grant, document, args, waiter);
         long workspace = grant.connection().workspaceId();
         if (answer instanceof GitHubContent.Failed failed)
-            return new Read<>(null, GitHubRepositoryPages.classify(workspace, failed.reason()), null);
+            return new Read<>(null, classify(workspace, failed.reason()));
         var data = (GitHubContent.Data) answer;
         // Like Spring's toEntity, keep a non-null parent when only a child could not be read.
         for (var gap : data.unanswered()) {
             if (field.equals(gap.path()) || field.startsWith(gap.path() + "."))
-                return new Read<>(null, GitHubRepositoryPages.classify(workspace, gap.reason()), gap.path());
+                return new Read<>(null, classify(workspace, gap.reason()));
         }
         var root = model.mapper().readTree(data.text());
         // A list that replaces stored links needs a complete answer, including its children.
         for (String list : completeLists) {
             for (var gap : data.unanswered()) {
                 if (gap.path().equals(list) || gap.path().startsWith(list + "."))
-                    return new Read<>(null, GitHubRepositoryPages.classify(workspace, gap.reason()), gap.path());
+                    return new Read<>(null, classify(workspace, gap.reason()));
             }
             var connection = root.at("/" + list.replace('.', '/'));
             if (connection.isObject() && !connection.at("/pageInfo/hasNextPage").isBoolean())
-                return new Read<>(null, GitHubRepositoryPages.classify(workspace, GitHubContent.Failure.INVALID), list);
+                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID));
         }
         var node = root.at("/" + field.replace('.', '/'));
         T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, type);
-        return new Read<>(value, null, null);
+        return new Read<>(value, null);
+    }
+
+    public enum Coverage {
+        REQUIRE_COMPLETE,
+        KEEP_PARTIAL
+    }
+
+    public record Listing<T>(
+            SourceGrant grant,
+            List<T> nodes,
+            boolean complete,
+            boolean rateLimited,
+            Instant observedAt,
+            @Nullable ClassificationResult missingField) {}
+
+    /** A repository list can remove rows. Require its owner and an explicit end before any write. */
+    public <T> Optional<Listing<T>> completeRepositoryList(
+            long workspaceId, Repository repository, String document, String field, Page size, Class<T> type) {
+        var path =
+                GitHubRepositoryNameParser.parse(repository.getNameWithOwner()).orElse(null);
+        if (path == null || repository.getNativeId() == null) return Optional.empty();
+        var args = new Arguments(Map.of("owner", path.owner(), "name", path.name()), Map.of(), size);
+        var result = collect(
+                begin(workspaceId),
+                document,
+                args,
+                Waiter.SYNC,
+                "repository." + field,
+                type,
+                Coverage.REQUIRE_COMPLETE,
+                repository.getNativeId());
+        return result.complete() ? Optional.of(result) : Optional.empty();
+    }
+
+    /** Fetch the list outside the write transaction. The caller chooses whether it can store a prefix. */
+    public <T> Listing<T> collect(
+            Grant grant,
+            String document,
+            Arguments args,
+            Waiter waiter,
+            String field,
+            Class<T> type,
+            Coverage coverage,
+            @Nullable Long repositoryNativeId) {
+        boolean strict = coverage == Coverage.REQUIRE_COMPLETE;
+        var variables = new HashMap<>(args.text());
+        var cursors = new HashSet<String>();
+        if (variables.containsKey("after")) cursors.add(variables.get("after"));
+        var nodes = new ArrayList<T>();
+        int total = -1;
+        int attempt = 0;
+        boolean complete = false;
+        boolean limited = false;
+        ClassificationResult missingField = null;
+        long workspace = grant.connection().workspaceId();
+        Instant observedAt = Instant.now();
+        for (int page = 1; page < MAX_PAGINATION_PAGES; page++) {
+            if (Thread.currentThread().isInterrupted()) break;
+            var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
+            var answer = content.read(grant, document, request, waiter);
+            if (answer instanceof GitHubContent.Failed failed) {
+                var reason = classify(workspace, failed.reason());
+                if (retry(reason, attempt++, field, workspace, strict, waiter)) continue;
+                limited = reason.category() == Category.RATE_LIMITED;
+                break;
+            }
+            var data = (GitHubContent.Data) answer;
+            try {
+                var root = model.mapper().readTree(data.text());
+                var list = root.at("/" + field.replace('.', '/'));
+                // Spring reports a field error to the enclosing read only when the field has no value.
+                // Never replay a page merely because one of its children could not be read.
+                if (list.isNull() || list.isMissingNode()) {
+                    for (var gap : data.unanswered()) {
+                        String path = gap.path();
+                        if (!field.equals(path) && !field.startsWith(path + ".") && !path.startsWith(field + "."))
+                            continue;
+                        missingField = classify(workspace, gap.reason());
+                        if (!strict
+                                && missingField.category() == Category.NOT_FOUND
+                                && field.lastIndexOf('.') == path.length()) complete = true;
+                        break;
+                    }
+                    break;
+                }
+                if (strict && !data.unanswered().isEmpty()) break;
+                if (repositoryNativeId != null) {
+                    var id = root.at("/repository/databaseId");
+                    if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() != repositoryNativeId) break;
+                }
+                var items = list.path("nodes");
+                if (!items.isArray()) break;
+                if (total < 0) total = list.path("totalCount").asInt(-1);
+                var decoded = new ArrayList<T>();
+                for (var item : items) {
+                    if (!item.isObject()) break;
+                    decoded.add(model.mapper().treeToValue(item, type));
+                }
+                if (decoded.size() != items.size()) {
+                    invalid(field, workspace);
+                    break;
+                }
+                nodes.addAll(decoded);
+                var info = list.path("pageInfo");
+                var more = info.path("hasNextPage");
+                if (strict && !more.isBoolean()) break;
+                if (!more.isBoolean() || !more.booleanValue() || (!strict && items.isEmpty())) {
+                    complete = true;
+                    break;
+                }
+                var next = info.path("endCursor");
+                if (!next.isString() || next.stringValue().isBlank() || !cursors.add(next.stringValue())) break;
+                variables.put("after", next.stringValue());
+                attempt = 0;
+            } catch (JacksonException exception) {
+                invalid(field, workspace);
+                break;
+            }
+        }
+        if (total >= 0)
+            GraphQlConnectionOverflowDetector.checkPaginated(field, nodes.size(), total, !complete, document);
+        if (!complete) log.warn("Incomplete GitHub list: field={}, workspaceId={}", field, workspace);
+        return new Listing<>(
+                writeGrant(grant),
+                strict && !complete ? List.of() : nodes,
+                complete,
+                limited,
+                observedAt,
+                missingField);
+    }
+
+    private boolean retry(
+            ClassificationResult reason, int attempt, String field, long workspace, boolean strict, Waiter waiter) {
+        if (strict && reason.category() == Category.RATE_LIMITED) {
+            if (waiter == Waiter.SYNC)
+                coordinator.handleFinalGraphQlFailure(reason, field, "workspaceId", workspace, log);
+            return false;
+        }
+        return coordinator.handleGraphQlClassification(
+                new GraphQlClassificationContext(reason, attempt, 3, field, "workspaceId", workspace, log));
+    }
+
+    private void invalid(String field, long workspace) {
+        coordinator.handleFinalGraphQlFailure(
+                ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item"), field, "workspaceId", workspace, log);
+    }
+
+    /** The existing sync loop still takes exceptions for a stop and classifications for a failed page. */
+    private static ClassificationResult classify(long workspaceId, Reason reason) {
+        return switch (reason) {
+            case GitHubContent.Missing missing -> throw new InstallationNotFoundException(missing.installationId());
+            case GitHubContent.Refused refused ->
+                throw new InstallationRefusedException(refused.installationId(), null);
+            case GitHubContent.Wait wait -> ClassificationResult.rateLimited(wait.until(), "GitHub limit");
+            case GitHubContent.Denied denied -> {
+                var category = denied.credential() ? Category.AUTH_ERROR : Category.FORBIDDEN;
+                yield ClassificationResult.of(category, category.name());
+            }
+            case Failure.ENDED -> throw new ConnectionEndedException(workspaceId);
+            case Failure.INVALID -> ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub answer");
+            case Failure other -> ClassificationResult.of(Category.valueOf(other.name()), other.name());
+        };
     }
 }

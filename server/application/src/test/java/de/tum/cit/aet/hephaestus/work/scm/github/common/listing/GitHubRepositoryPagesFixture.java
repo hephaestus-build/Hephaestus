@@ -32,10 +32,14 @@ public final class GitHubRepositoryPagesFixture {
         lenient()
                 .when(sources.source(anyLong(), eq(RepositorySources.Use.REQUEST)))
                 .thenAnswer(call -> Optional.of(new Source(grant(call.getArgument(0, Long.class)))));
-        return new GitHubReads(sources, content, new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()));
+        return new GitHubReads(
+                sources,
+                content,
+                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
+                mock(GitHubGraphQlSyncCoordinator.class));
     }
 
-    public static GitHubRepositoryPages over(ApplicationContext context, HttpGraphQlClient client) {
+    public static GitHubReads over(ApplicationContext context, HttpGraphQlClient client) {
         var model = context.getBean(GitHubGraphQlConfig.class);
         var sources = mock(RepositorySources.class);
         when(sources.source(anyLong(), eq(RepositorySources.Use.REQUEST)))
@@ -43,7 +47,7 @@ public final class GitHubRepositoryPagesFixture {
                         new Connection(call.getArgument(0, Long.class), 1L, IntegrationKind.GITHUB.path(), null),
                         0L,
                         0L))));
-        return new GitHubRepositoryPages(
+        return new GitHubReads(
                 sources,
                 GitHubCallsFixture.content(model, client),
                 model,

@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -252,7 +254,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var repositories = context.getBean(RepositoryRepository.class);
         var reads = GitHubRepositoryPagesFixture.reads(content);
-        var closingIssues = new GitHubClosingIssueClient(reads, coordinator);
+        var closingIssues = new GitHubClosingIssueClient(reads);
         var reviews = transactional(
                 GitHubPullRequestReviewSyncService.class,
                 new GitHubPullRequestReviewSyncService(
@@ -277,8 +279,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
                         context.getBean(GitHubIssueCommentProcessor.class),
-                        classifier,
-                        coordinator,
                         repositories,
                         SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                         reads));
@@ -361,6 +361,25 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(
                         IntStream.rangeClosed(101, 151).boxed().toList());
         assertThat(askedInTransaction).containsExactly(false);
+    }
+
+    @Test
+    void shouldRetryTheOuterPullPageWhenTheClosingFieldIsNullAfterATransientError() {
+        var pulls = stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
+        var gap = new GitHubContent.Gap("node.closingIssuesReferences", GitHubContent.Failure.RETRYABLE);
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                .thenReturn(new GitHubContent.Data("""
+                        {"node":{"closingIssuesReferences":null}}
+                        """, List.of(gap)), new GitHubContent.Data("""
+                        {"node":{"closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}
+                        """, List.of()));
+
+        var result =
+                sync.syncForRepository(workspaceId, repositoryId, null, null).result();
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        verify(pulls, times(2)).execute();
+        verify(content, times(2)).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
     }
 
     @Test
@@ -1114,7 +1133,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubPage("GetRepositoryPullRequests", pullRequest());
     }
 
-    private void stubPage(String document, GHPullRequest pullRequest) {
+    private RequestSpec stubPage(String document, GHPullRequest pullRequest) {
         var connection = new GHPullRequestConnection();
         connection.setNodes(List.of(pullRequest));
         connection.setTotalCount(1);
@@ -1124,6 +1143,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(spec.variable(anyString(), any())).thenReturn(spec);
         var response = valid("repository.pullRequests", GHPullRequestConnection.class, connection);
         when(spec.execute()).thenReturn(Mono.just(response));
+        return spec;
     }
 
     /** The connection of the workspace, which a review pins and compares before it reads the repository. */

@@ -399,7 +399,9 @@ public class GitHubPullRequestSyncService {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
-                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+                ClassificationResult classification = e instanceof GitHubClosingIssueClient.UnreadableReferences missing
+                        ? missing.failure
+                        : exceptionClassifier.classifyWithDetails(e);
                 Category category = classification.category();
 
                 switch (category) {

@@ -272,7 +272,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
             return Optional.of(new Connection.Grant(
                     identity, connection.lifecycleGeneration(), connection.credentialGeneration()));
         });
-        return new GitHubReads(sources, content, model);
+        return new GitHubReads(sources, content, model, mock(GitHubGraphQlSyncCoordinator.class));
     }
 
     /** The two ways in which GitHub refuses a GraphQL call for a limit. */

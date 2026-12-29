@@ -641,7 +641,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                new GitHubReads(sources, request, model));
+                new GitHubReads(sources, request, model, mock(GitHubGraphQlSyncCoordinator.class)));
     }
 
     private GitHubContent requestAnsweredWith(GHPullRequest pullRequest) {

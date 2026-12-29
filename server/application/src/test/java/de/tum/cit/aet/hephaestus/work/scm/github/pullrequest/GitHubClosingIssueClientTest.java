@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
@@ -26,9 +32,6 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
 
     @Mock
     private GitHubContent content;
-
-    @Mock
-    private GitHubGraphQlSyncCoordinator coordinator;
 
     private GitHubContent.Data references(int from, int to, boolean more, String cursor) {
         String nodes = IntStream.rangeClosed(from, to)
@@ -65,6 +68,31 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(pullRequest.getClosingIssuesReferences().getNodes()).hasSize(50);
         assertThat(pullRequest.getClosingIssuesReferences().getPageInfo().getHasNextPage())
+                .isTrue();
+    }
+
+    @Test
+    void shouldRefuseAPartialClosingPageWithoutRetryingTheChildError() {
+        var pull = pullRequest();
+        var page = references(51, 51, false, "end");
+        var gap =
+                new GitHubContent.Gap("node.closingIssuesReferences.nodes[0].number", GitHubContent.Failure.RETRYABLE);
+        when(content.read(any(), any(), any(), any())).thenReturn(new GitHubContent.Data(page.text(), List.of(gap)));
+        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
+        var reads = new GitHubReads(
+                mock(RepositorySources.class),
+                content,
+                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
+                coordinator);
+        var client = new GitHubClosingIssueClient(reads);
+
+        assertThatThrownBy(() -> client.completeReferences(
+                        () -> GitHubRepositoryPagesFixture.grant(42L), GitHubContent.Waiter.SYNC, pull))
+                .isInstanceOf(IllegalStateException.class);
+        verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
+        verifyNoInteractions(coordinator);
+        assertThat(pull.getClosingIssuesReferences().getNodes()).hasSize(50);
+        assertThat(pull.getClosingIssuesReferences().getPageInfo().getHasNextPage())
                 .isTrue();
     }
 
@@ -107,7 +135,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     }
 
     private GitHubClosingIssueClient closingIssues() {
-        return new GitHubClosingIssueClient(GitHubRepositoryPagesFixture.reads(content), coordinator);
+        return new GitHubClosingIssueClient(GitHubRepositoryPagesFixture.reads(content));
     }
 
     private static GHPullRequest pullRequest() {

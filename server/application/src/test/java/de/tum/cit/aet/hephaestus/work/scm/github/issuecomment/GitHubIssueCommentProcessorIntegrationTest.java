@@ -30,8 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
@@ -950,12 +948,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1);
         });
         var service = new GitHubIssueCommentSyncService(
-                processor,
-                applicationContext.getBean(GitHubExceptionClassifier.class),
-                applicationContext.getBean(GitHubGraphQlSyncCoordinator.class),
-                repositoryRepository,
-                SourceWritesFixture.over(transactionTemplate),
-                reads);
+                processor, repositoryRepository, SourceWritesFixture.over(transactionTemplate), reads);
 
         Integer count = transactionTemplate.execute(status -> service.syncIssueComments(
                         GitHubRepositoryPagesFixture.grant(testWorkspace.getId()), detachedIssue, "embedded-page")

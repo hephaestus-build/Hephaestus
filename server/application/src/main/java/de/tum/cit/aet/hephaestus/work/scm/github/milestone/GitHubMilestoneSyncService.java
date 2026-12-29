@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPages.Listing;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Listing;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class GitHubMilestoneSyncService {
     private final RepositoryRepository repositoryRepository;
-    private final GitHubRepositoryPages pages;
+    private final GitHubReads pages;
     private final GitHubMilestoneProcessor milestoneProcessor;
     private final SourceWrites sourceWrites;
     private final MilestoneRepository milestoneRepository;
@@ -29,7 +29,7 @@ public class GitHubMilestoneSyncService {
     public int syncMilestonesForRepository(Long scopeId, Long repositoryId) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) return 0;
-        var listing = pages.list(
+        var listing = pages.completeRepositoryList(
                         scopeId,
                         repository,
                         "GetRepositoryMilestones",
@@ -61,7 +61,7 @@ public class GitHubMilestoneSyncService {
                 synced++;
             }
         }
-        if (!listing.complete() || synced != listing.nodes().size()) return synced;
+        if (synced != listing.nodes().size()) return synced;
 
         int removed = 0;
         for (var existing : milestoneRepository.findAllByRepository_Id(repositoryId)) {

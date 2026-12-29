@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,16 +19,19 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefused
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Coverage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class GitHubRepositoryPagesTest extends BaseUnitTest {
@@ -37,13 +40,13 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     private final AtomicInteger selections = new AtomicInteger();
     private final ArrayDeque<GitHubContent.Answer> answers = new ArrayDeque<>();
 
-    private GitHubRepositoryPages.Listing<GHLabel> read() {
+    private Optional<GitHubReads.Listing<GHLabel>> read() {
         var sources = mock(RepositorySources.class);
         when(sources.source(42L, RepositorySources.Use.REQUEST)).thenAnswer(call -> {
             assertThat(selections.incrementAndGet()).isOne();
             return Optional.of(new RepositorySources.Source(grant));
         });
-        var pages = new GitHubRepositoryPages(
+        var pages = new GitHubReads(
                 sources,
                 (selected, document, arguments, waiter) -> {
                     assertThat(selected).isSameAs(grant);
@@ -56,8 +59,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setNameWithOwner("org/repo");
         repo.setNativeId(1234L);
-        return pages.list(42L, repo, "GetRepositoryLabels", "labels", new GitHubContent.Page(100, false), GHLabel.class)
-                .orElseThrow();
+        return pages.completeRepositoryList(
+                42L, repo, "GetRepositoryLabels", "labels", new GitHubContent.Page(100, false), GHLabel.class);
     }
 
     @ParameterizedTest
@@ -70,7 +73,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
             return Optional.of(new RepositorySources.Source(grant));
         });
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
-        var pages = new GitHubRepositoryPages(
+        var pages = new GitHubReads(
                 sources,
                 (selected, document, arguments, waiter) -> {
                     times.add(Instant.now());
@@ -86,10 +89,12 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setNameWithOwner("org/repo");
         repo.setNativeId(1234L);
-        var listing = pages.list(42L, repo, "Read", field, new GitHubContent.Page(100, false), GHLabel.class);
+        var listing = pages.completeRepositoryList(
+                42L, repo, "Read", field, new GitHubContent.Page(100, false), GHLabel.class);
         assertThat(times).hasSize(3);
         assertThat(listing).isEmpty();
-        verify(coordinator).handleFinalGraphQlFailure(any(), eq(field), eq("repositoryId"), isNull(), any());
+        verify(coordinator)
+                .handleFinalGraphQlFailure(any(), eq("repository." + field), eq("workspaceId"), eq(42L), any());
     }
 
     @Test
@@ -100,7 +105,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
             times.add(Instant.now());
             return Optional.of(new RepositorySources.Source(grant));
         });
-        var pages = new GitHubRepositoryPages(
+        var pages = new GitHubReads(
                 sources,
                 (selected, document, arguments, waiter) -> {
                     times.add(Instant.now());
@@ -111,7 +116,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setNameWithOwner("org/repo");
         repo.setNativeId(1234L);
-        var listing = pages.list(42L, repo, "Read", "labels", new GitHubContent.Page(100, false), GHLabel.class);
+        var listing = pages.completeRepositoryList(
+                42L, repo, "Read", "labels", new GitHubContent.Page(100, false), GHLabel.class);
         assertThat(listing.orElseThrow().observedAt()).isBetween(times.remove(), times.remove());
     }
 
@@ -121,7 +127,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         when(sources.source(42L, RepositorySources.Use.REQUEST))
                 .thenReturn(Optional.of(new RepositorySources.Source(grant)));
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
-        var pages = new GitHubRepositoryPages(
+        var pages = new GitHubReads(
                 sources,
                 (g, n, a, w) -> new GitHubContent.Data("{", List.of()),
                 new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
@@ -129,9 +135,77 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setNameWithOwner("org/repo");
         repo.setNativeId(1234L);
-        assertThat(pages.list(42L, repo, "Read", "labels", new GitHubContent.Page(100, false), GHLabel.class))
+        assertThat(pages.completeRepositoryList(
+                        42L, repo, "Read", "labels", new GitHubContent.Page(100, false), GHLabel.class))
                 .isEmpty();
-        verify(coordinator).handleFinalGraphQlFailure(any(), eq("labels"), eq("repositoryId"), isNull(), any());
+        verify(coordinator)
+                .handleFinalGraphQlFailure(any(), eq("repository.labels"), eq("workspaceId"), eq(42L), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Coverage.class)
+    void shouldRepeatOnlyTheFailedRequestAtTheSameCursor(Coverage coverage) {
+        var content = mock(GitHubContent.class);
+        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
+        var pages = new GitHubReads(
+                mock(RepositorySources.class),
+                content,
+                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
+                coordinator);
+        var args = new GitHubContent.Arguments(Map.of("after", "next"), Map.of(), null);
+        when(content.read(grant, "Read", args, GitHubContent.Waiter.SYNC))
+                .thenReturn(
+                        new GitHubContent.Failed(GitHubContent.Failure.RETRYABLE),
+                        page(1234L, "{\"hasNextPage\":false}"));
+        when(coordinator.handleGraphQlClassification(any())).thenReturn(true);
+
+        var result = pages.collect(
+                grant, "Read", args, GitHubContent.Waiter.SYNC, "repository.labels", GHLabel.class, coverage, 1234L);
+
+        assertThat(result.complete()).isTrue();
+        verify(content, times(2)).read(grant, "Read", args, GitHubContent.Waiter.SYNC);
+        verify(coordinator).handleGraphQlClassification(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Coverage.class)
+    void shouldKeepOnlyAnAllowedPrefixWithoutRepeatingTheFailedRequest(Coverage coverage) {
+        var requests = new ArrayDeque<String>();
+        var pages = GitHubRepositoryPagesFixture.reads((source, document, arguments, waiter) -> {
+            assertThat(source).isSameAs(grant);
+            requests.add(arguments.text().get("after"));
+            if (requests.size() == 1) return new GitHubContent.Data("""
+                    {"owner":{"items":{"nodes":[{"name":"first"}],"pageInfo":{"hasNextPage":true,"endCursor":"second"}}}}
+                    """, List.of());
+            return new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE);
+        });
+        var args = new GitHubContent.Arguments(Map.of("after", "first"), Map.of(), null);
+        var result = pages.collect(
+                grant, "Read", args, GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class, coverage, null);
+
+        assertThat(requests).containsExactly("first", "second");
+        assertThat(result.complete()).isFalse();
+        assertThat(result.nodes()).hasSize(coverage == Coverage.KEEP_PARTIAL ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Coverage.class)
+    void shouldRequireAnExplicitChoiceForAnUnansweredChild(Coverage coverage) {
+        var requests = new AtomicInteger();
+        var pages = GitHubRepositoryPagesFixture.reads((source, document, arguments, waiter) -> {
+            requests.incrementAndGet();
+            return new GitHubContent.Data(
+                    """
+                    {"owner":{"items":{"nodes":[{"name":"shown"}],"pageInfo":{"hasNextPage":false}}}}
+                    """, List.of(new GitHubContent.Gap("owner.items.nodes[0].color", GitHubContent.Failure.FORBIDDEN)));
+        });
+        var args = new GitHubContent.Arguments(Map.of(), Map.of(), null);
+        var result = pages.collect(
+                grant, "Read", args, GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class, coverage, null);
+
+        assertThat(requests.get()).isOne();
+        assertThat(result.complete()).isEqualTo(coverage == Coverage.KEEP_PARTIAL);
+        assertThat(result.nodes()).hasSize(coverage == Coverage.KEEP_PARTIAL ? 1 : 0);
     }
 
     private static GitHubContent.Data page(long id, String info) {
@@ -159,7 +233,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
                     default -> last;
                 });
 
-        assertThat(read().complete()).isEqualTo(end.equals("complete"));
+        assertThat(read().isPresent()).isEqualTo(end.equals("complete"));
         assertThat(answers).isEmpty();
     }
 
