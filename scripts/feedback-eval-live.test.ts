@@ -48,6 +48,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 			answer = { nothing: true };
 		} else if (body.includes("retry-reminder")) {
 			assert.match(body, /finishWelcomeRetry.*finishReminder/u);
+			assert.match(body, /onWork.*Record the final failure in finishWelcomeRetry/u);
 			answer = {
 				cards: [
 					{
@@ -74,19 +75,29 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 		});
 	});
 
-	const result = await feedbackProof({
-		url: "https://model.example.invalid/v1/chat/completions",
-		key: "fixture-key",
-		model: {
-			id: "fixture-alias",
-			reasoningEffort: "MEDIUM",
-			maxOutputTokens: 200,
-			endpointSha256: "fixture",
+	const result = await feedbackProof(
+		{
+			url: "https://model.example.invalid/v1/chat/completions",
+			key: "fixture-key",
+			model: {
+				id: "fixture-alias",
+				reasoningEffort: "MEDIUM",
+				maxOutputTokens: 200,
+				endpointSha256: "fixture",
+			},
+			calls: 6,
 		},
-		calls: 6,
-	});
+		10,
+	);
 
-	assert.equal(requests.length, 10);
+	assert.equal(requests.length, 30);
+	assert.equal(requests.filter((body) => body.includes("retry-reminder")).length, 11);
+	assert.equal(
+		requests.filter(
+			(body) => body.includes("retry-notification") && !body.includes("retry-reminder"),
+		).length,
+		1,
+	);
 	assert.deepEqual(
 		result.cases.map((row) => row.readers.map((reader) => reader.status)),
 		[
@@ -106,4 +117,27 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 	}
 	assert.equal(result.cases.at(-1)?.providerFailed, true);
 	assert.ok(Object.values(result.privacy).every(Boolean));
+	assert.deepEqual(
+		result.pageSamples?.cases.map(
+			({ case: name, cards, withCards, nothingToSay, failed, attempts }) => ({
+				name,
+				cards,
+				withCards,
+				nothingToSay,
+				failed,
+				replies: attempts.filter(({ modelCalls }) => modelCalls?.[0]?.output !== undefined).length,
+			}),
+		),
+		[
+			{ name: "nothing-to-say", cards: 0, withCards: 0, nothingToSay: 10, failed: 0, replies: 10 },
+			{
+				name: "work-and-page-with-a-place",
+				cards: 10,
+				withCards: 10,
+				nothingToSay: 0,
+				failed: 0,
+				replies: 10,
+			},
+		],
+	);
 });

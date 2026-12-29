@@ -46,7 +46,7 @@ const options = connection(
 	panel.callsPerCase,
 );
 if (values.set === "proof") {
-	const proof = await feedbackProof(options);
+	const proof = await feedbackProof(options, 10);
 	save("feedback-proof.json", proof);
 	const expected = [
 		["WRITTEN"],

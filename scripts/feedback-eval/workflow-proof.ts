@@ -1,4 +1,5 @@
 import type { Reader } from "../../docker/agents/practice-scripts/host/contract.ts";
+import { isJsonObject } from "../../docker/agents/practice-scripts/lib/core/json.ts";
 import { type connection, writeSyntheticFeedback } from "./live.ts";
 
 const retry = {
@@ -57,7 +58,42 @@ function earlier(value: ReturnType<typeof finding>, work: string, at: string) {
 
 const allow = async () => undefined;
 
-export async function feedbackProof(options: ReturnType<typeof connection>) {
+type SyntheticOptions = Parameters<typeof writeSyntheticFeedback>[1];
+
+async function samplePage(
+	name: string,
+	readers: readonly Reader[],
+	page: Reader,
+	options: SyntheticOptions,
+	count: number,
+) {
+	const attempts = [];
+	for (let sample = 1; sample <= count; sample += 1) {
+		const result = await writeSyntheticFeedback(readers, { ...options, calls: 1 }, allow);
+		const reader = result.readers.find(({ id }) => id === page.id);
+		if (reader === undefined) {
+			throw new Error(`The sample did not return ${page.id}.`);
+		}
+		const { answer } = reader;
+		attempts.push({
+			sample,
+			...reader,
+			cards: isJsonObject(answer) && Array.isArray(answer.cards) ? answer.cards.length : 0,
+			requestedModel: options.model.id,
+			providerFailed: result.providerFailed,
+		});
+	}
+	return {
+		case: name,
+		cards: attempts.reduce((total, attempt) => total + attempt.cards, 0),
+		withCards: attempts.filter(({ status }) => status === "WRITTEN").length,
+		nothingToSay: attempts.filter(({ status }) => status === "NOTHING_TO_SAY").length,
+		failed: attempts.filter(({ status }) => status === "FAILED").length,
+		attempts,
+	};
+}
+
+export async function feedbackProof(options: ReturnType<typeof connection>, samples = 0) {
 	const traced = { ...options, recordInputs: true };
 	const work: Reader = {
 		id: "work",
@@ -301,6 +337,29 @@ export async function feedbackProof(options: ReturnType<typeof connection>) {
 	const workText = JSON.stringify(byReader[0]?.answer ?? null);
 	const firstText = JSON.stringify(byReader[1]?.answer ?? null);
 	const secondText = JSON.stringify(byReader[2]?.answer ?? null);
+	let pageSamples;
+	if (samples > 0) {
+		const workAnswer = rows.find((row) => row.case === "work-and-page-with-a-place")?.readers[0]
+			?.answer;
+		const replayWork =
+			workAnswer === undefined || workAnswer === null
+				? undefined
+				: { reader: placedWork.id, answer: workAnswer };
+		const positiveReaders = replayWork === undefined ? [placedPage] : [placedWork, placedPage];
+		pageSamples = {
+			workAnswer: workAnswer ?? null,
+			cases: [
+				await samplePage("nothing-to-say", [nothingOnPage], nothingOnPage, traced, samples),
+				await samplePage(
+					"work-and-page-with-a-place",
+					positiveReaders,
+					placedPage,
+					{ ...traced, replayWork },
+					samples,
+				),
+			],
+		};
+	}
 	return {
 		cases: rows.map((row) => ({
 			...row,
@@ -313,5 +372,6 @@ export async function feedbackProof(options: ReturnType<typeof connection>) {
 			firstPageHasMarigold: /\bmarigold\b/iu.test(firstText),
 			secondPageHasViolet: /\bviolet\b/iu.test(secondText),
 		},
+		pageSamples,
 	};
 }

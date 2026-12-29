@@ -12,6 +12,7 @@ import type {
 	Server,
 } from "../../docker/agents/practice-scripts/host/contract.ts";
 import { runReview } from "../../docker/agents/practice-scripts/host/review.ts";
+import type { Json } from "../../docker/agents/practice-scripts/lib/workflow.ts";
 
 const resources = new URL("../../server/application/src/main/resources/", import.meta.url);
 const resource = (file: string) => readFileSync(new URL(file, resources), "utf8");
@@ -60,7 +61,11 @@ export function connection(reasoningEffort: string, maxOutputTokens: number, cal
 
 export async function writeSyntheticFeedback(
 	readers: readonly Reader[],
-	options: Omit<ReturnType<typeof connection>, "key"> & { key?: string; recordInputs?: boolean },
+	options: Omit<ReturnType<typeof connection>, "key"> & {
+		key?: string;
+		recordInputs?: boolean;
+		replayWork?: { reader: string; answer: Json };
+	},
 	check: Server["checkFeedback"],
 	failReader?: string,
 ) {
@@ -81,7 +86,11 @@ export async function writeSyntheticFeedback(
 	>();
 	const refusals: string[] = [];
 	const server: Server = {
-		begin: async (call) => ({ id: call.reader ?? "" }),
+		begin: async (call) => {
+			const id = call.reader ?? "";
+			const replay = options.replayWork;
+			return replay?.reader === id ? { id, answer: { value: replay.answer, tokens: 0 } } : { id };
+		},
 		start: async () => undefined,
 		end: async (_id, end) =>
 			"answer" in end ? { value: end.answer, tokens: end.tokens ?? 0 } : undefined,
