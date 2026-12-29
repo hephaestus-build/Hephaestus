@@ -63,7 +63,7 @@ function History({
 	const total = (key: "arrived" | "finished" | "failed" | "other") =>
 		pace.reduce((n, p) => p[key] + n, 0);
 	const failed = total("failed");
-	const cancelled = total("other");
+	const canceled = total("other");
 
 	const stalled = growingSince != null && pace.slice(-2).every((hour) => hour.finished === 0);
 	const max = Math.max(1, ...pace.flatMap((h) => [h.arrived, h.finished, h.failed]));
@@ -73,7 +73,7 @@ function History({
 	const levels = initial == null ? [] : [initial, ...pace.map((hour) => hour.open)];
 	const peak = Math.max(1, ...levels);
 	const series =
-		total("arrived") + total("finished") + failed + cancelled > 0
+		total("arrived") + total("finished") + failed + canceled > 0
 			? [
 					{
 						label: "Requested",
@@ -176,7 +176,7 @@ function History({
 														<dd>{h.open.toLocaleString()}</dd>
 														{h.other > 0 && (
 															<>
-																<dt className="text-left">Cancelled</dt>
+																<dt className="text-left">Canceled</dt>
 																<dd>{formatNumber(h.other)}</dd>
 															</>
 														)}
@@ -225,10 +225,10 @@ function History({
 						<span>Now</span>
 					</div>
 				</div>
-				{cancelled > 0 && (
+				{canceled > 0 && (
 					<dl className="mt-3 flex gap-2 border-t pt-3 text-xs">
-						<dt>Cancelled</dt>
-						<dd>{formatNumber(cancelled)}</dd>
+						<dt>Canceled</dt>
+						<dd>{formatNumber(canceled)}</dd>
 					</dl>
 				)}
 			</CardContent>
@@ -339,7 +339,7 @@ export function ReviewFlowChart({
 		const text = pace
 			.map(
 				(p) =>
-					`${clock(p.start)}: ${p.arrived} requested, ${p.finished} finished, ${p.failed} failed, ${p.other} cancelled, ${p.open} open`,
+					`${clock(p.start)}: ${p.arrived} requested, ${p.finished} finished, ${p.failed} failed, ${p.other} canceled, ${p.open} open`,
 			)
 			.join(". ");
 		return (
