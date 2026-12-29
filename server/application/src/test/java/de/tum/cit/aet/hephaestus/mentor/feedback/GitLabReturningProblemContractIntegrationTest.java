@@ -637,7 +637,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     }
 
     private void writeFeedback(Claimed review) {
-        var identity = review.identity();
+        var identity = review.identity().feedback();
         var reader = feedbackWriter.readers(identity, () -> {}).stream()
                 .filter(next -> next.place() == AfterReview.Place.WORK)
                 .findFirst()

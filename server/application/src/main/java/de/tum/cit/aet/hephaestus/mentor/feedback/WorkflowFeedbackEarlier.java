@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,9 @@ class WorkflowFeedbackEarlier {
         var shown = results.findByWorkspaceIdAndIdIn(workspace, asked.keySet()).stream()
                 .filter(row ->
                         row.getItemId() != currentItem && row.isAdmissibleProof() && allowed.containsKey(row.getId()))
+                .sorted(Comparator.comparing(Result::getRecordedAt)
+                        .thenComparing(Result::getId)
+                        .reversed())
                 .toList();
         return words(workspace, shown, row -> Objects.requireNonNull(asked.get(row.getId())));
     }
