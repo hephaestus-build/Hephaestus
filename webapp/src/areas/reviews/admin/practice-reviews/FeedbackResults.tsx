@@ -28,7 +28,7 @@ import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { developerLabel } from "./review-format";
 import { feedbackLevel } from "./review-levels";
-import { FeedbackPerson } from "./ReviewPerson";
+import { ReviewPerson } from "./ReviewPerson";
 import { useTracked } from "./use-tracked";
 
 /** A filtered empty state has to carry the way out of itself. */
@@ -164,7 +164,7 @@ export function FeedbackRow({ feedback }: FeedbackRowProps) {
 				</span>
 			</TableCell>
 			<TableCell className="align-top whitespace-normal">
-				<FeedbackPerson person={feedback.person} />
+				<ReviewPerson person={feedback.person} />
 			</TableCell>
 			<TableCell className="align-top whitespace-normal">
 				<span className="flex min-w-0 flex-col items-start gap-1">

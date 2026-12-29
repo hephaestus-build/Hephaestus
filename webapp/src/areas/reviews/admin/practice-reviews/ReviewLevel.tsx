@@ -66,6 +66,7 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
+import { accountName } from "@/lib/account-name";
 import { durationBetween, durationText } from "@/lib/dates";
 import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
@@ -236,8 +237,7 @@ export function ReviewLevel({
 			</>
 		);
 	}
-	// A review whose content is not shown here is not cancelled here either: the server answers it as unknown.
-	const cancellable = isActiveReview(review.status) && review.contentState === "SHOWN";
+	const cancellable = isActiveReview(review.status);
 	return (
 		<>
 			{header}
@@ -536,6 +536,9 @@ function ReviewWhat({
 					<span className="block" title={origin.description}>
 						{origin.label}
 					</span>
+					{review.requestedBy !== null && (
+						<span className="block text-muted-foreground">{accountName(review.requestedBy)}</span>
+					)}
 					{event !== null && (
 						<span className="block text-muted-foreground">
 							{eventLabel(event.name)} · <ReviewDayTime at={event.occurredAt} /> ·{" "}

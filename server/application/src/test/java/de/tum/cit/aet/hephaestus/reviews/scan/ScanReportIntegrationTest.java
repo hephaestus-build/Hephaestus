@@ -104,7 +104,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -112,7 +111,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -128,7 +126,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
@@ -159,9 +156,6 @@ import tools.jackson.databind.node.ObjectNode;
 class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ScanReportTestData data;
-
-    @Autowired
-    RepositoryToMonitorRepository monitors;
 
     @Autowired
     ReviewIntegrationData members;
@@ -385,105 +379,18 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    enum NotPublic {
-        PRIVATE,
-        INTERNAL
-    }
-
-    /**
-     * ADR 0125 decision 7: the scan export covers only repositories that are public on the provider. The scan finished
-     * while its repository was public; the repository is private or internal when the export is asked for, so the
-     * export refuses and names why. An internal repository is seen by some people only ({@code
-     * Repository#isPublicOnProvider}).
-     */
-    @ParameterizedTest
-    @EnumSource(NotPublic.class)
-    void shouldRefuseTheSarifExportOfARepositoryThatIsNotPublicOnTheProvider(NotPublic visibility) {
+    @Test
+    void shouldRefuseTheSarifExportToAnAdminWhoIsNotConfirmedToReadTheRepository() {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
-                + scan.getId() + "/report";
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .as("the report tells the export button that the repository is public")
-                .isEqualTo("PUBLIC");
-        jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
+        String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
+                + scan.getId() + "/report/sarif";
+        jdbc.sql("UPDATE repository SET visibility='PRIVATE', is_private=true"
                         + " WHERE name_with_owner='course-org/scanned'")
-                .param("visibility", visibility.name())
-                .param("private", visibility == NotPublic.PRIVATE)
                 .update();
 
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .isEqualTo("NOT_PUBLIC");
-        ownerGet(root + "/sarif")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("The export covers public repositories only.");
-    }
-
-    /**
-     * ADR 0093 decision 13 and ADR 0125 decision 7: a repository counts as public only while a sync confirms it. Its
-     * stored visibility is still public, but its last confirmation is older than the maximum age, so the export refuses
-     * and says that it is not confirmed, not that the repository is private.
-     */
-    @Test
-    void shouldRefuseTheSarifExportWhileNoRecentSyncConfirmedTheRepositoryPublic() {
-        scenario = data.scenarioWithSource("course-org/scanned");
-        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
-                + scan.getId() + "/report";
-        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
-                        + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
-                .update();
-
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .isEqualTo("UNCONFIRMED");
-        ownerGet(root + "/sarif")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("Hephaestus has not confirmed recently that this repository is public. The export covers"
-                        + " public repositories only.");
-    }
-
-    /**
-     * A rename on the provider keeps the confirmation of the same repository. The repository moved to a path that another
-     * monitor of the workspace still holds, so its own monitor keeps the old name; the check follows the provider-stable id.
-     */
-    @Test
-    void shouldExportARenamedRepositoryWhoseOwnMonitorConfirmedItPublic() {
-        scenario = data.scenarioWithSource("course-org/scanned");
-        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
-                + scan.getId() + "/report";
-        jdbc.sql(
-                        "UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
-                .update();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                scenario.owner().workspace(),
-                "course-org/renamed",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
-
-        assertThat(scanJson(root)
-                        .path("availability")
-                        .path("repositoryVisibility")
-                        .asString())
-                .isEqualTo("PUBLIC");
-        ownerGet(root + "/sarif").expectStatus().isOk();
+        ownerGet(sarif).expectStatus().isForbidden().expectBody(Void.class);
     }
 
     private WebTestClient.ResponseSpec ownerGet(String uri) {

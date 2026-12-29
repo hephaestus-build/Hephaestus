@@ -120,8 +120,8 @@ The figures count whole days in UTC.
 **Today** starts at 00:00 UTC, which can differ from the day on your clock.
 
 Review counts match the rows in **All reviews** for the selected filters.
-The result figures count results from live reviews, including results that an admin marked incorrect.
-They exclude board reviews and Calibration tests.
+The result figures count results from operational reviews, including results that an admin marked incorrect.
+Personal reviews count in the review and feedback totals. Their results stay out of the practice rows and outcome counts.
 The correction count shows how many of those results have a current mark.
 
 Feedback and timing include a single review.
@@ -368,7 +368,8 @@ The next review decides what to say on the work.
 
 The web app cannot remove an older mark from a personal observation. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
 
-A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
+The details of a piece of feedback show the developer's answer, rating and note under **Answer**.
+An answer from before this version does not show there, also when the developer changes it.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
 ### When you cannot mark the observation
@@ -444,6 +445,7 @@ Hephaestus uses nothing personal of the person who asked, such as their goal, hi
 
 No admin page shows the content of a board review.
 Under **Reviews → All reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
+The details of the review also name the person who asked for it.
 
 To ask Hephaestus about the feedback, ask a question in your own conversation. Nothing from the board is attached.
 

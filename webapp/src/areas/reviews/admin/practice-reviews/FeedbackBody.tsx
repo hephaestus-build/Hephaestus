@@ -3,7 +3,6 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	LazyMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
@@ -32,14 +31,14 @@ export interface FeedbackBodyProps {
 export function FeedbackBody({ feedback, className }: FeedbackBodyProps) {
 	const { body } = feedback;
 	const FeedbackMarkdown = useLazyComponent(feedbackMarkdown);
-	const withheld = adminWithheldText(feedback.destination);
 
-	// Private-destination text must stay hidden even if the caller supplies it.
-	if (withheld) {
+	if (feedback.destination === "CONVERSATION") {
 		return (
 			<Card flush className={className}>
-				<CardContent className="space-y-2 py-4">
-					<p className="text-muted-foreground">{withheld.detail}</p>
+				<CardContent className="py-4">
+					<p className="text-muted-foreground">
+						Hephaestus raises this in a conversation with the developer.
+					</p>
 				</CardContent>
 			</Card>
 		);

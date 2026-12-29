@@ -181,12 +181,19 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .jsonPath("$.totalElements")
                     .isEqualTo(0);
         }
-        jdbc.update(
-                "UPDATE agent_run SET created_at='2026-03-10T12:15:00Z' WHERE workspace_id=? AND kind='TURN'",
-                target.getId());
+    }
+
+    @Test
+    void groupsMentoringRunsByTheirUtcHour() {
+        var owner = persistUser("hourly-owner");
+        var target = createWorkspace("hourly-target", "Target", "hourly-target", AccountType.ORG, owner);
+        jdbc.update("""
+                INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, created_at)
+                VALUES (gen_random_uuid(), ?, 'TURN', 'INTERACTIVE', 'conversation:past', '2026-03-10T12:15:00Z')
+                """, target.getId());
         client.get()
                 .uri(
-                        "/workspaces/turn-target/overview/mentoring?hourly=true&from=2026-03-10T00:00:00Z&to=2026-03-11T00:00:00Z")
+                        "/workspaces/hourly-target/overview/mentoring?hourly=true&from=2026-03-10T00:00:00Z&to=2026-03-11T00:00:00Z")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
                 .exchange()
                 .expectStatus()
@@ -195,7 +202,7 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .jsonPath("$.days[0].day")
                 .isEqualTo("2026-03-10T12:00:00Z")
                 .jsonPath("$.days[0].amount")
-                .isEqualTo(2);
+                .isEqualTo(1);
     }
 
     @Test

@@ -17,28 +17,6 @@ export const Default = meta.story({
 		await expect(canvas.getByText("19")).toBeVisible();
 	},
 });
-export const WithheldCounts = meta.story({
-	args: { state: { status: "ready", workspaces: [active, { status: "ACTIVE" }] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("At least 12")).toBeVisible();
-	},
-});
-/** A visible zero and a withheld count do not add up to a known total. */
-export const NoVisibleMembers = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			workspaces: [
-				{ status: "ACTIVE", memberCount: 0 },
-				{ status: "SUSPENDED", memberCount: null },
-			],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Withheld")).toBeVisible();
-	},
-});
 export const Empty = meta.story({
 	args: { state: { status: "ready", workspaces: [] } },
 	play: async ({ canvas }) => {

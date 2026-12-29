@@ -191,14 +191,15 @@ export const ReleaseRefusedTooFewParticipants = meta.story({
 				status: 422,
 				title: "We could not export the dataset",
 				detail:
-					"After every filter, it would have fewer than 20 participants. A research dataset needs at least 20 participants, so nothing was exported.",
+					"After every filter, it has 14 of 20 participants that a research dataset needs, so nothing was exported.",
+				people: 14,
 				minPeople: 20,
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not export the dataset")).toBeVisible();
-		await expect(canvas.getByText(/needs at least 20 participants/u)).toBeVisible();
+		await expect(canvas.getByText(/14 of 20 participants/u)).toBeVisible();
 		await expect(canvas.queryByText(/Check open datasets before you export again/u)).toBeNull();
 	},
 });

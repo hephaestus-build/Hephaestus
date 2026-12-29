@@ -115,7 +115,7 @@ public class FeedbackListReadQuery {
 
     private Facts facts(long workspaceId, List<Feedback> feedback) {
         var ids = feedback.stream().map(Feedback::getId).toList();
-        var copyFacts = copies.copyCounts(workspaceId, ids).stream()
+        var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
                 .collect(Collectors.groupingBy(
                         FeedbackCopyRepository.CopyCount::feedbackId,
                         Collectors.collectingAndThen(Collectors.toList(), FeedbackListReadQuery::copyFacts)));
@@ -130,7 +130,7 @@ public class FeedbackListReadQuery {
                 references.developers(
                         workspaceId,
                         feedback.stream()
-                                .filter(FeedbackListReadQuery::named)
+                                .filter(FeedbackListReadQuery::staffRead)
                                 .map(Feedback::getDeveloperId)
                                 .distinct()
                                 .toList()),
@@ -139,11 +139,9 @@ public class FeedbackListReadQuery {
                 visibility.withdrawnAt(workspaceId, ids).keySet());
     }
 
-    /**
-     * Only feedback on the work names its developer, as the work itself does. No other staff read names a person (ADR 0125).
-     */
-    private static boolean named(Feedback row) {
-        return row.getDestination() == FeedbackDestination.ON_WORK;
+    /** Staff read every word that Hephaestus wrote, except those of a conversation. */
+    static boolean staffRead(Feedback row) {
+        return row.getDestination() != FeedbackDestination.CONVERSATION;
     }
 
     private static CopyFacts copyFacts(List<FeedbackCopyRepository.CopyCount> rows) {
@@ -164,24 +162,24 @@ public class FeedbackListReadQuery {
         var id = row.getId();
         var selected = Objects.requireNonNull(facts.basis().get(id));
         var copies = facts.copies().getOrDefault(id, NO_COPIES);
-        boolean privateDestination = row.getDestination() != FeedbackDestination.ON_WORK;
-        boolean allowed = !privateDestination && selected.readable();
-        String body = allowed ? row.getBody() : null;
+        boolean allowed = staffRead(row) && selected.readable();
+        boolean folded = StaffStopReasons.folded(row.getStopReason());
+        String body = allowed && !folded ? row.getBody() : null;
         return new ReviewFeedbackDTO(
                 id,
                 row.getReviewId(),
                 row.getItemId() == null ? null : facts.items().get(row.getItemId()),
-                named(row) ? facts.developers().get(row.getDeveloperId()) : null,
+                staffRead(row) ? facts.developers().get(row.getDeveloperId()) : null,
                 row.getDestination(),
                 row.getState(),
-                row.getStopReason(),
+                StaffStopReasons.shown(row.getStopReason()),
                 location,
                 row.getReplacesId(),
                 row.getCreatedAt(),
                 row.getDeliveredAt(),
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
-                privateDestination || (!allowed && (row.getBody() != null || copies.bodyPresent())),
+                !allowed && !folded && (row.getBody() != null || copies.bodyPresent()),
                 selected.results().stream().anyMatch(ResultFacts::migratedHistory),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::resultId)

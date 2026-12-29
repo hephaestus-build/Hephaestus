@@ -5,9 +5,9 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type {
 	FeedbackBasis,
-	FeedbackResponse,
 	FeedbackCopy,
 	FeedbackDecision,
+	FeedbackResponse,
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
@@ -45,6 +45,12 @@ import {
 	copyStateDef,
 	isPartialPackage,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
+import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
+import { isEmptyFeedbackResponse } from "@/components/practice-vocabulary/feedback-response";
+import {
+	FEEDBACK_USEFULNESS_DEFS,
+	UNKNOWN_USEFULNESS_DEF,
+} from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -85,18 +91,12 @@ import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
-import { FeedbackPerson } from "./ReviewPerson";
-
-import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
-import { isEmptyFeedbackResponse } from "@/components/practice-vocabulary/feedback-response";
-import { FEEDBACK_USEFULNESS_DEFS } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-
-type FeedbackRecord = ReviewFeedbackDetail & { response?: FeedbackResponse | null };
+import { ReviewPerson } from "./ReviewPerson";
 
 export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	feedback: PanelState<{ feedback: FeedbackRecord }>;
+	feedback: PanelState<{ feedback: ReviewFeedbackDetail }>;
 	renderEvidence?: (resultId: string) => ReactNode;
 	/**
 	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
@@ -118,9 +118,9 @@ function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
 
 /**
  * Who the feedback is for and where it goes, in the words of its row on the Feedback list. Never
- * its text: "What it says" shows that once, and the text can be private to the developer or hidden.
+ * its text: "What it says" shows that once.
  */
-function feedbackTitle(feedback: FeedbackRecord): string {
+function feedbackTitle(feedback: ReviewFeedbackDetail): string {
 	const where = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label;
 	return feedback.person === null
 		? `Feedback · ${where}`
@@ -224,7 +224,7 @@ export function FeedbackLevel({
 							<FeedbackBody feedback={record} />
 						)}
 					</SheetSection>
-					{record.response && !isEmptyFeedbackResponse(record.response) && (
+					{record.response !== null && !isEmptyFeedbackResponse(record.response) && (
 						<FeedbackAnswer feedback={record} response={record.response} />
 					)}
 					{record.deliveredAt && record.basis.length > 0 && (
@@ -269,10 +269,10 @@ export function FeedbackLevel({
 	);
 }
 
-function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
+function FeedbackWhat({ feedback }: { feedback: ReviewFeedbackDetail }) {
 	const workspaceSlug = useParams({ strict: false, select: (params) => params.workspaceSlug });
 	const name = feedback.person?.providerLogin ?? feedback.person?.displayName;
-	const person = <FeedbackPerson person={feedback.person} />;
+	const person = <ReviewPerson person={feedback.person} />;
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="For">
@@ -470,7 +470,7 @@ function LastError({ error }: { error: string }) {
 	);
 }
 
-function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
+function feedbackHistory(feedback: ReviewFeedbackDetail): SheetEvent[] {
 	const events: SheetEvent[] = [
 		{ key: "composed", at: feedback.createdAt, title: "Composed" },
 		...feedback.decisions.map(decisionEvent),
@@ -522,7 +522,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 
 function copyEvent(
 	copy: FeedbackCopy,
-	feedbackStopReason: FeedbackRecord["stopReason"],
+	feedbackStopReason: ReviewFeedbackDetail["stopReason"],
 ): SheetEvent | undefined {
 	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
 	const anchor = copyAnchor(copy);
@@ -595,7 +595,7 @@ function copyEvent(
 	}
 }
 
-function sendEvent(feedback: FeedbackRecord, send: FeedbackSend): SheetEvent | undefined {
+function sendEvent(feedback: ReviewFeedbackDetail, send: FeedbackSend): SheetEvent | undefined {
 	const words = sendWords(feedback, send);
 	return (
 		words && {
@@ -630,7 +630,7 @@ function attemptsLabel(count: number): string {
 	return count === 1 ? "1 attempt" : `${count} attempts`;
 }
 
-function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
+function feedbackTechnical(feedback: ReviewFeedbackDetail): TechnicalFact[] {
 	const facts: TechnicalFact[] = [
 		{ label: "Feedback ID", value: <code>{feedback.id}</code>, copy: feedback.id },
 		{ label: "Review ID", value: <code>{feedback.reviewId}</code>, copy: feedback.reviewId },
@@ -680,14 +680,14 @@ function FeedbackAnswer({
 	feedback,
 	response,
 }: {
-	feedback: FeedbackRecord;
+	feedback: ReviewFeedbackDetail;
 	response: FeedbackResponse;
 }) {
 	return (
 		<Section title="Answer" level={3} size="sm">
 			<div data-agent-hidden className="space-y-2 text-sm">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<FeedbackPerson person={feedback.person} />
+					<ReviewPerson person={feedback.person} />
 					{hasText(response.resolution) && (
 						<span className="font-medium">
 							{definitionFor(FEEDBACK_RESOLUTION_DEFS, response.resolution).label}
@@ -706,7 +706,7 @@ function FeedbackAnswer({
 				)}
 				{hasText(response.usefulness) && (
 					<p className="font-medium">
-						{definitionFor(FEEDBACK_USEFULNESS_DEFS, response.usefulness).label}{" "}
+						{definitionFor(FEEDBACK_USEFULNESS_DEFS, response.usefulness, UNKNOWN_USEFULNESS_DEF).label}
 					</p>
 				)}
 			</div>

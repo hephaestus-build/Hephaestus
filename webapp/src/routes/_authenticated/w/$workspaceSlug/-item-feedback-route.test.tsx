@@ -22,6 +22,7 @@ const ratedReview: ProfileReview = {
 			...detailFeedback,
 			response: {
 				usefulness: "HELPFUL",
+				adminsMayRead: true,
 				createdAt: daysBefore(1),
 			},
 		},
@@ -93,7 +94,6 @@ describe("the page a comment on the work links to", () => {
 		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
 		// The page takes its reviews and the feedback under them from the route, with the controls.
-		screen.getByText(/Only you see your answers and notes/u);
 		screen.getByRole("group", { name: /^Your response to the feedback/u });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
 	});
@@ -119,7 +119,6 @@ describe("the page a comment on the work links to", () => {
 		);
 		renderRouteAt("/w/acme/feedback/1902");
 		await screen.findByText(heading, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText(/Only you see your answers and notes/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 	});
 
@@ -163,7 +162,7 @@ describe("the page a comment on the work links to", () => {
 		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
 		expect(field.hasAttribute("required")).toBe(false);
 		expect(field.getAttribute("aria-required")).not.toBe("true");
-		expect(screen.queryByRole("textbox", { description: /admin/iu })).toBeNull();
+		screen.getByRole("textbox", { description: "Your workspace admins can read this." });
 		await userEvent.type(field, "The loader never ran on this path.");
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
@@ -174,6 +173,7 @@ describe("the page a comment on the work links to", () => {
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
 			comment: "The loader never ran on this path.",
+			adminsMayRead: true,
 		});
 		await waitFor(() => {
 			expect(reads.length).toBeGreaterThan(1);
@@ -199,7 +199,11 @@ describe("the page a comment on the work links to", () => {
 		await waitFor(() => {
 			expect(written).toHaveLength(1);
 		});
-		expect(written[0]).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
+		expect(written[0]).toStrictEqual({
+			usefulness: "HELPFUL",
+			resolution: "DISAGREE",
+			adminsMayRead: true,
+		});
 	});
 
 	it("keeps the note that did not save, and sends it on the next try", async () => {
@@ -238,8 +242,8 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Save disagreement" }));
 		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 		expect(written).toStrictEqual([
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
 		]);
 	});
 
