@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSavedObservations;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
@@ -57,10 +59,10 @@ import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -147,6 +149,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -256,6 +259,34 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnOversizedRetainedChangeEvenWhenItsManifestIsSmall() {
+        var job = runningJob("oversized-retained-change");
+        var server = new Server(temporary.resolve("a"), job);
+        var path = "context/change.json";
+        var small = "{}".getBytes(StandardCharsets.UTF_8);
+        try (var captured = server.capture(job, Map.of(), Map.of(path, small), null, () -> {})) {
+            var recorded = record(job, captured, null);
+            var manifest = EvidenceSnapshotFixtures.snapshot(mapper);
+            var source = EvidenceSnapshotFixtures.availableSource(manifest, "scm.pull-request.core", null);
+            EvidenceSnapshotFixtures.file(manifest, source, path, ProvenanceDigest.sha256Hex(small))
+                    .put("bytes", small.length);
+            recorded.setCapture(manifest);
+            assertThat(server.reads.pinnedChange(recorded)).contains("{}");
+
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.update("""
+                UPDATE review_attempt_input SET content=decode(repeat('00', ?), 'hex')
+                WHERE workspace_id=? AND job_id=? AND path=?
+                """, 32 * 1024 * 1024 + 1, job.getWorkspaceId(), job.getId(), path))
+                    .isOne();
+
+            assertThatThrownBy(() -> server.reads.pinnedChange(recorded))
+                    .as("an oversized retained file is unavailable to the bounded read")
+                    .isInstanceOf(CheckoutUnverifiedException.class);
+        }
+    }
+
+    @Test
     void shouldBuildAMissingFolderBeforeStagingTakesItsLocksAndNotBeforeASeal() throws Exception {
         var job = runningJob("evidence-admission-rebuild");
         var a = new Server(temporary.resolve("a"), job);
@@ -266,7 +297,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
             // Reading an answer builds the missing folder before the transaction that verifies the request.
             var staging = new Replica("answer", recorded);
-            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> {
+            assertThatThrownBy(() -> staging.answers.readAnswer(identity, _ -> () -> {
                         throw new StaleAttemptException();
                     }))
                     .isInstanceOf(StaleAttemptException.class);
@@ -510,6 +541,16 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
                 .contains(later)
                 .doesNotContain(original);
+        writer.setAiChoice(AiChoice.NO_AI);
+        writer.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(writer);
+        assertThat(second.receipts.writerRefusesAi(current.getId(), current.getWorkspaceId(), current.getAttempt()))
+                .isFalse();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> assertThat(
+                                context.getBean(ReviewSavedObservations.class).writerRefusesAi(current))
+                        .isTrue());
+
         var admission = admission(second.receipts);
         admission.seal(
                 new AdmissionIdentity(
@@ -521,12 +562,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         current.getAttempt()));
         assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
                 .contains(original, later);
-        assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
-                .isFalse();
-
-        writer.setAiChoice(AiChoice.NO_AI);
-        writer.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(writer);
         assertThat(admission.writerRefusesAi(current.getWorkspaceId(), current.getReviewId()))
                 .isTrue();
     }
@@ -706,6 +741,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         final List<String> builds = new ArrayList<>();
         final Server server;
         final ResultAdmissionService admission;
+        final AnswerAdmission answers;
 
         Replica(String name, ReviewJob job) {
             server = new Server(
@@ -715,6 +751,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         checkouts.copy(workspaceId, key, target, verified);
                     });
             admission = admission(server.receipts);
+            answers = new AnswerAdmission(
+                    jobs,
+                    context.getBean(ReviewJobAssignments.class),
+                    server.receipts,
+                    mapper,
+                    transactions,
+                    context.getBean(ReviewWriteGuard.class),
+                    context.getBean(ReviewCompletion.class),
+                    admission);
         }
     }
 
@@ -1021,10 +1066,10 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 record(job, captured, null);
                 var input = new SandboxWorkspaceManager()
                         .createInputArchive(
-                                server.files.archiveDirectory(job),
+                                server.files.archiveDirectory(job, false),
                                 Map.of(),
                                 captured.filesOnDisk(),
-                                captured.directories());
+                                captured.directoryPaths());
                 archive = input.path();
                 assertThat(archive).startsWith(server.folder(job));
                 var session = sessions.register(job.getId(), input);
@@ -1202,7 +1247,6 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     private ResultAdmissionService admission(AttemptCopyReceipts receipts) {
         return new ResultAdmissionService(
                 jobs,
-                context.getBean(AdmittedResultQuery.class),
                 context.getBean(ReviewJobAssignments.class),
                 receipts,
                 mapper,
@@ -1299,6 +1343,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     namedJdbc,
                     mapper,
                     recordedWork,
+                    context.getBeanProvider(PrivateFeedbackCalls.class),
                     new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                     new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
@@ -1321,7 +1366,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     evidenceReceipts,
                     captures,
                     inputs);
-            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
+            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
                     captures,

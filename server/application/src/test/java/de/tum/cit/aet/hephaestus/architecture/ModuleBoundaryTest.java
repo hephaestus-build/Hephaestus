@@ -47,7 +47,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .and()
                     .haveSimpleNameNotEndingWith("Test")
                     .should()
-                    .implement(JavaClass.Predicates.resideInAPackage("..spi.."))
+                    .implement(JavaClass.Predicates.resideInAnyPackage("..spi..", "..workspaces.contract.."))
                     .because("Workspace adapters bridge workspace context to source control via SPIs");
             rule.check(classes);
         }

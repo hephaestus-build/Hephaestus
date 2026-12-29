@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.chat.ChatCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -108,9 +109,9 @@ class ReviewAnswersTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 0, job.getRunId());
         var assignment = RuntimeReviewTestData.assignment(5L, null);
-        var admission = mock(ResultAdmissionService.class);
+        var admission = mock(AnswerAdmission.class);
         doAnswer(call -> {
-                    BiFunction<ReviewJob, ReviewAssignmentSnapshot, ResultAdmissionService.PracticeEnd> check =
+                    BiFunction<ReviewJob, ReviewAssignmentSnapshot, AnswerAdmission.PracticeEnd> check =
                             call.getArgument(4);
                     var _ = check.apply(job, assignment);
                     return null;
@@ -122,6 +123,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 catalogs,
                 json,
                 admission,
+                mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
                 mock(Validator.class),
@@ -429,6 +431,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 installed,
                 catalogs,
                 json,
+                mock(AnswerAdmission.class),
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),

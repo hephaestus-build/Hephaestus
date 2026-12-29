@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from "react";
 
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -67,6 +68,7 @@ export function EmailUnsubscribePage({ back, state }: EmailUnsubscribePageProps)
 					</CardFooter>
 				)}
 			</Card>
+			<LegalLinks />
 		</div>
 	);
 }

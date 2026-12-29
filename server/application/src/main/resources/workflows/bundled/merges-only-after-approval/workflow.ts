@@ -9,7 +9,7 @@ export const meta = {
 type Decision = NonNullable<
 	Awaited<ReturnType<WorkViews["scm.pull_request"]["reviews"]>>
 >["decisions"][number];
-const decisive = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED", "UNAPPROVED"]);
+const decisive = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
 function standing(decisions: Decision[], mergeTime: number) {
 	const eligible = decisions
@@ -19,7 +19,7 @@ function standing(decisions: Decision[], mergeTime: number) {
 	const together = Map.groupBy(eligible, ({ time }) => time);
 	let approval: Decision | undefined;
 	let request: Decision | undefined;
-	let withdrawn: Decision | undefined;
+
 	const uncertain = eligible.filter(
 		({ decision, time }) =>
 			!Number.isFinite(time) ||
@@ -40,11 +40,6 @@ function standing(decisions: Decision[], mergeTime: number) {
 			case "CHANGES_REQUESTED": {
 				approval = undefined;
 				request = decision;
-				break;
-			}
-			case "UNAPPROVED": {
-				withdrawn = approval === undefined ? withdrawn : decision;
-				approval = undefined;
 				break;
 			}
 			default: {
@@ -68,13 +63,12 @@ function standing(decisions: Decision[], mergeTime: number) {
 		request: mayLift ? undefined : request,
 		mayBlock: mayBlock || (mayLift && request !== undefined),
 		unknown: approvalUnknown || mayLift,
-		withdrawn,
 	};
 }
 
 async function check(): Promise<Result> {
 	const pr = work.as("scm.pull_request");
-	const { state, mergedAt, merged_by, author, author_id, pr_url } = pr.record;
+	const { state, mergedAt, merged_by, author, author_id } = pr.record;
 	if (state !== "MERGED") {
 		return {
 			outcome: "DOES_NOT_APPLY",
@@ -98,19 +92,12 @@ async function check(): Promise<Result> {
 	}
 
 	const merge = [pr.evidence("merged_at"), pr.evidence("merged_by")];
-	const gitlab = /\/-\/merge_requests\/\d+(?:[/?#]|$)/u.test(pr_url);
-	const decisions = reviews.decisions
-		.filter(
-			(decision) =>
-				!decision.bot &&
-				decision.author !== author &&
-				(author_id === undefined || decision.authorId !== author_id),
-		)
-		.map((decision) =>
-			gitlab && decision.state === "DISMISSED"
-				? { ...decision, state: "APPROVED", dismissed: true }
-				: decision,
-		);
+	const decisions = reviews.decisions.filter(
+		(decision) =>
+			!decision.bot &&
+			decision.author !== author &&
+			(author_id === undefined || decision.authorId !== author_id),
+	);
 	const people = Map.groupBy(
 		decisions.filter((decision) => (decision.author ?? "") !== ""),
 		(decision) => decision.author,
@@ -168,15 +155,14 @@ async function check(): Promise<Result> {
 			evidence: merge,
 		};
 	}
-	const withdrawal = states.find((value) => value.withdrawn !== undefined)?.withdrawn;
 	return {
 		outcome: "NOT_MET",
 		reason: "The change merged without another person’s approval.",
 		problems: [
 			{
-				evidence: withdrawal === undefined ? merge : [withdrawal.evidence, ...merge],
+				evidence: merge,
 				what: "No approval by another person stood at the merge.",
-				severity: withdrawal === undefined ? "MINOR" : "MAJOR",
+				severity: "MINOR",
 				missing: "An approval by another person before the merge.",
 			},
 		],

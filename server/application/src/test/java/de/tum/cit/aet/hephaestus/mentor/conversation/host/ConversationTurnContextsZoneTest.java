@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -75,7 +74,6 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
                 conversations,
                 documents,
                 mock(AssessmentPort.class),
-                mock(ConversationClaims.class),
                 new JsonMapper(),
                 Clock.systemUTC(),
                 mock(TurnContextLoads.class),

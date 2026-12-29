@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,9 +108,10 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     @Test
     void shouldFreezeTheSameModelAndPriceThatAReviewFrozeItself() {
         assignmentResolves();
-        when(admission.admit(assignment)).thenReturn(new AdmittedLlmModel(RESOLVED, REF, PRICE));
+        when(admission.admitIfAvailable(assignment))
+                .thenReturn(Optional.of(new AdmittedLlmModel(RESOLVED, REF, PRICE)));
 
-        var frozen = models.freeze(ROUTE);
+        var frozen = models.freeze(ROUTE).orElseThrow();
 
         JsonNode before =
                 mapper.valueToTree(ConfigSnapshot.from(assignment, resolver).withPriceSnapshot(PRICE));
@@ -233,8 +234,8 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     void shouldRefuseToFreezeAnAssignmentThatIsGone() {
         when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> models.freeze(ROUTE)).isInstanceOf(LlmModelUnavailableException.class);
-        verify(admission, never()).admit(assignment);
+        assertThat(models.freeze(ROUTE)).isEmpty();
+        verify(admission, never()).admitIfAvailable(assignment);
     }
 
     @Test

@@ -17,9 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -149,68 +147,12 @@ public final class SlackConversationPosts {
         }
     }
 
-    /**
-     * Hephaestus's reply in Slack ({@link #reply}).
-     *
-     * @param shown each result, problem and piece of feedback the reply shows, with the quote that shows it
-     * @param withheld whether the reply leaves out a source that the reader can no longer read
-     */
-    record Reply(String text, List<Shown> shown, boolean withheld) {
-
-        /** @param start where the quote begins in the reply's text */
-        record Shown(ConversationLinkDTO.Kind kind, UUID id, String quote, int start) {}
-
-        /**
-         * @param whole the feedback whose every quote Slack shows
-         * @param partly the feedback of which Slack shows some words but not all
-         */
-        record Seen(List<UUID> whole, List<UUID> partly) {
-            static final Seen NOTHING = new Seen(List.of(), List.of());
-        }
-
-        /**
-         * What {@code shownText}, the part of the reply Slack shows, shows of each piece of feedback. A piece is shown
-         * when each of its quotes is whole there. A piece of which Slack shows some words but not all is partly shown:
-         * a quote cut inside, or one of two quotes cut off. Its receipt would hold words that Slack never showed.
-         */
-        Seen shownIn(String shownText) {
-            Map<UUID, List<Visible>> quotes = new LinkedHashMap<>();
-            for (Shown link : shown) {
-                if (link.kind() == ConversationLinkDTO.Kind.FEEDBACK) {
-                    quotes.computeIfAbsent(link.id(), id -> new ArrayList<>()).add(visible(link, shownText));
-                }
-            }
-            List<UUID> whole = new ArrayList<>();
-            List<UUID> partly = new ArrayList<>();
-            quotes.forEach((id, seen) -> {
-                if (seen.stream().allMatch(Visible.WHOLE::equals)) whole.add(id);
-                else if (!seen.stream().allMatch(Visible.NONE::equals)) partly.add(id);
-            });
-            return new Seen(whole, partly);
-        }
-
-        private enum Visible {
-            WHOLE,
-            PART,
-            NONE,
-        }
-
-        /**
-         * How much of one quote {@code shownText} shows. When Slack shows the start of the reply, a cut after the quote
-         * marker and before the quote's end shows part of its words.
-         */
-        private Visible visible(Shown link, String shownText) {
-            if (shownText.contains(link.quote())) return Visible.WHOLE;
-            int marker = link.start() + QUOTE_MARKER.length();
-            return text.startsWith(shownText) && shownText.length() > marker ? Visible.PART : Visible.NONE;
-        }
-    }
+    /** A Slack reply and whether it leaves out a source that the reader can no longer read. */
+    record Reply(String text, boolean withheld) {}
 
     /** Each of Hephaestus's messages as the app shows it: its text, then what it showed, quoted. */
     static Reply reply(List<ConversationEntryDTO> messages, Set<String> linkHosts) {
         StringBuilder raw = new StringBuilder();
-        List<ConversationLinkDTO> links = new ArrayList<>();
-        List<String> quotes = new ArrayList<>();
         boolean withheld = false;
         for (ConversationEntryDTO message : messages) {
             paragraph(raw, message.text());
@@ -221,29 +163,11 @@ public final class SlackConversationPosts {
                     withheld = true;
                     continue;
                 }
-                String quote = quote(text);
-                paragraph(raw, quote);
-                links.add(link);
-                quotes.add(quote);
+                paragraph(raw, quote(text));
             }
         }
         // The link rule reads the reply as Slack does: as one text, since parts can join into one block.
-        String text = ModelLinks.neutralize(raw.toString(), linkHosts);
-        List<Reply.Shown> shown = new ArrayList<>();
-        int from = 0;
-        for (int index = 0; index < links.size(); index++) {
-            ConversationLinkDTO link = links.get(index);
-            String quote = ModelLinks.neutralize(quotes.get(index), linkHosts);
-            int start = text.indexOf(quote, from);
-            if (start < 0) {
-                // The rule changed the quote in its context, so this reply never counts it as shown.
-                shown.add(new Reply.Shown(link.kind(), link.id(), quotes.get(index), text.length()));
-                continue;
-            }
-            shown.add(new Reply.Shown(link.kind(), link.id(), quote, start));
-            from = start + quote.length();
-        }
-        return new Reply(text, shown, withheld);
+        return new Reply(ModelLinks.neutralize(raw.toString(), linkHosts), withheld);
     }
 
     private static void paragraph(StringBuilder text, String part) {

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Qualification checks the runtime's input contract.
+import { reviewInputSchema } from "../docker/agents/practice-scripts/host/input.ts";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Qualification uses the native review fixture.
 import { stageSecurityReview } from "../server/application/src/test/resources/agent/sandbox-security-fixtures.ts";
 import { asRecord } from "./lib/json.ts";
@@ -37,14 +39,14 @@ void test("qualification stages the compiled review kind and captured manifest",
 		stageSecurityReview(workspace, runtime, undefined, "owned-marker");
 		const artifact = await readFile(path.join(workspace, ".runtime/review-kind.js"), "utf8");
 		assert.equal(artifact.trim(), "export const artifact = 'packaged';");
-		const review = asRecord(
+		const review = reviewInputSchema.parse(
 			JSON.parse(await readFile(path.join(workspace, "review.json"), "utf8")),
-			"review",
 		);
 		assert.deepEqual(review.people, []);
 		assert.equal(review.budget, null);
-		assert.ok(Array.isArray(review.practices));
-		assert.deepEqual(asRecord(review.practices[0], "practice").people, []);
+		assert.equal(review.feedback.enabled, true);
+		assert.equal(review.feedback.measuring, true);
+		assert.deepEqual(review.practices[0]?.people, []);
 		const capture = asRecord(
 			JSON.parse(await readFile(path.join(workspace, "INDEX.json"), "utf8")),
 			"capture",

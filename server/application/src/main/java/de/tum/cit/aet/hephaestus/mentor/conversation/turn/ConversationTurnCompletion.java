@@ -3,15 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyOutcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyReceipt;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -24,33 +20,22 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
-/**
- * Ends a turn's attempts: records the cost of each attempt's ended model calls when it ends or its lease expires, and
- * settles the conversational feedback Hephaestus's answer showed
- * ({@code docs/contributor/unified-pi-runtime.mdx} § Delivery of shown feedback).
- */
+/** Ends a conversation turn and records its usage. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -67,14 +52,6 @@ public class ConversationTurnCompletion {
     public static final String ACCESS_CHANGED =
             "Something changed while Hephaestus replied, so it stopped. Ask again to see if it can answer now.";
 
-    static final String NOT_SHOWN = "Hephaestus's answer did not show the feedback.";
-    static final String CUT_OFF = "Hephaestus's answer stopped or failed after it showed the feedback.";
-    static final String LEASE_LOST = "Hephaestus's answer was lost while it showed the feedback.";
-    static final String SILENCED = "Silent Mode kept Hephaestus's answer from Slack.";
-    static final String SLACK_UNCERTAIN = "Slack did not confirm what Hephaestus's answer showed.";
-    static final String UNVERIFIABLE = "Hephaestus could not check whether its answer showed the feedback.";
-    static final String SLACK_PARTLY = "Slack showed only part of what Hephaestus's answer showed of the feedback.";
-
     /**
      * The {@code detail} of an ended turn that its sandbox did not report a kind of failure for. Every series of the
      * completed counter carries the tag, so its values stay the sandbox's closed failure details and this one.
@@ -89,12 +66,9 @@ public class ConversationTurnCompletion {
     }
 
     private final ConversationTurnService turns;
-    private final ConversationClaims conversationClaims;
-    private final ConversationReceiptAnswers answers;
     private final RunModelUsage usage;
     private final MeterRegistry meters;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
 
     /**
      * Sends the host's newest partial answer to readers; no row stores it.
@@ -121,21 +95,16 @@ public class ConversationTurnCompletion {
      *     kinds and classes, never a host's, a provider's or an exception's text.
      * @param lastFailedCall the attempt's last model call that failed, as the server's LLM proxy saw it; {@code null}
      *     when none did
-     * @param lastPartial the partial answer this server sent last, which readers may have seen; {@code null} before
-     *     the first
      */
     public record Ending(
             ConversationTurn.Status outcome,
             List<JsonNode> entries,
             @Nullable String error,
             @Nullable String cause,
-            @Nullable ModelCallFailure lastFailedCall,
-            @Nullable JsonNode lastPartial) {}
+            @Nullable ModelCallFailure lastFailedCall) {}
 
     /**
-     * Ends the attempt, bills it, and records and logs why a failed attempt failed. With the end, it records the
-     * receipts the feedback the attempt claimed is due, except for a Slack answer that ended {@code DONE}: what Slack
-     * shows settles that one.
+     * Ends the attempt, bills it, and records and logs why a failed attempt failed.
      */
     @Transactional
     public ConversationTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
@@ -145,8 +114,7 @@ public class ConversationTurnCompletion {
                         turnId,
                         epoch,
                         runId,
-                        new ConversationTurnService.Ending(
-                                ending.outcome(), ending.entries(), ending.lastPartial(), ending.error())),
+                        new ConversationTurnService.Ending(ending.outcome(), ending.entries(), ending.error())),
                 epoch,
                 ending);
     }
@@ -158,10 +126,7 @@ public class ConversationTurnCompletion {
     @Transactional(propagation = Propagation.MANDATORY)
     public ConversationTurn endWithoutHolder(ConversationTurn locked, Ending ending) {
         int attempt = locked.getAttempt();
-        return finished(
-                turns.endWithoutHolder(locked, ending.outcome(), ending.error(), ending.lastPartial()),
-                attempt,
-                ending);
+        return finished(turns.endWithoutHolder(locked, ending.outcome(), ending.error()), attempt, ending);
     }
 
     private ConversationTurn finished(ConversationTurnService.EndedTurn ended, int attempt, Ending ending) {
@@ -198,16 +163,6 @@ public class ConversationTurnCompletion {
                     lastFailedCall == null ? "none" : lastFailedCall.describe()));
         }
         bill(workspaceId, turnId, attempt);
-        if (turn.getSurface() != ConversationTurn.Surface.SLACK || turn.getStatus() != ConversationTurn.Status.DONE) {
-            // The app shows what a DONE answer showed; a stopped or failed answer may have shown what it called.
-            receiptsDue(
-                    turn,
-                    turn.getStatus() == ConversationTurn.Status.DONE ? null : Set.of(),
-                    ended.feedbackCalled(),
-                    ConversationCopyOutcome.FAILED,
-                    CUT_OFF,
-                    NOT_SHOWN);
-        }
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM)
             completed(
                     switch (turn.getStatus()) {
@@ -224,61 +179,19 @@ public class ConversationTurnCompletion {
         return turn;
     }
 
-    /**
-     * Records, in the caller's transaction, the receipts of the feedback a Slack answer claimed by what reached the
-     * developer: the feedback whose words Slack shows is delivered, feedback Slack shows only in part stays
-     * unconfirmed, and any other was not shown.
-     *
-     * @param shownInSlack the feedback whose every word the Slack reply shows
-     * @param partlyShownInSlack the feedback of which the Slack reply shows some words but not all
-     */
-    @Transactional
-    public void recordDelivery(
-            long workspaceId, UUID turnId, Collection<UUID> shownInSlack, Collection<UUID> partlyShownInSlack) {
-        receiptsDue(
-                turns.require(workspaceId, turnId),
-                Set.copyOf(shownInSlack),
-                Set.copyOf(partlyShownInSlack),
-                ConversationCopyOutcome.FAILED,
-                SLACK_PARTLY,
-                NOT_SHOWN);
-    }
-
-    /** Leaves the feedback a Slack answer claimed unconfirmed when Slack cannot tell what the answer showed. */
-    @Transactional
-    public void recordUncertain(long workspaceId, UUID turnId) {
-        receiptsDue(
-                turns.require(workspaceId, turnId),
-                Set.of(),
-                Set.of(),
-                ConversationCopyOutcome.UNCONFIRMED,
-                SLACK_UNCERTAIN,
-                NOT_SHOWN);
-    }
-
     private enum SilenceReason {
         SILENT_MODE
     }
 
-    /** Records no shown feedback when Silent Mode keeps the complete Slack reply inside the instance. */
     @Transactional
     public void recordSilenced(long workspaceId, UUID turnId) {
         if (evaluation != null)
             evaluation.record(new EvaluationObservations.Silence(workspaceId, turnId, SilenceReason.SILENT_MODE));
-        receiptsDue(
-                turns.require(workspaceId, turnId),
-                Set.of(),
-                Set.of(),
-                ConversationCopyOutcome.FAILED,
-                SLACK_PARTLY,
-                SILENCED);
     }
 
     /**
      * Bills an attempt whose run lost its holder ({@link ConversationTurnService#takeBack(ConversationTurn, boolean)}) or that was
-     * taken back. With it, the
-     * feedback it claimed is due an unconfirmed receipt: its host may have shown the words, and the next attempt's
-     * brief does not list it.
+     * taken back.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void billLostAttempt(ConversationTurnService.LostAttempt lost) {
@@ -289,16 +202,6 @@ public class ConversationTurnCompletion {
         ConversationTurn turn = lost.turn();
         long workspaceId = turn.getWorkspaceId();
         UUID turnId = turn.getId();
-        events.publishEvent(new ConversationReceiptsDue(
-                workspaceId,
-                turnId,
-                lost.startedAt(),
-                lost.lostAt(),
-                Set.of(),
-                Set.of(),
-                ConversationCopyOutcome.UNCONFIRMED,
-                LEASE_LOST,
-                NOT_SHOWN));
         bill(workspaceId, turnId, lost.attempt());
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM
                 && turn.getStatus() == ConversationTurn.Status.QUEUED) {
@@ -308,8 +211,7 @@ public class ConversationTurnCompletion {
     }
 
     /**
-     * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). A turn that is gone
-     * by now has no claim to settle: the deletion unlinks every copy from it. If usage rows still name the turn, their
+     * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). If usage rows still name the turn, their
      * cost is recorded, but not the turn's surface or status. A person's erasure detaches those rows from the turn
      * ({@code AgentPersonDataCatalog}), so after it nothing is recorded.
      */
@@ -330,132 +232,6 @@ public class ConversationTurnCompletion {
                         "detail",
                         detail == null ? NO_DETAIL : detail)
                 .increment();
-    }
-
-    /** Records, in the outcome's transaction, the receipts the claims of the turn's last attempt are due. */
-    private void receiptsDue(
-            ConversationTurn turn,
-            @Nullable Set<UUID> shown,
-            Set<UUID> unconfirmed,
-            ConversationCopyOutcome otherwise,
-            String unconfirmedReason,
-            String failedReason) {
-        Instant attemptStart = turn.getStartedAt();
-        if (attemptStart == null) {
-            return;
-        }
-        events.publishEvent(new ConversationReceiptsDue(
-                turn.getWorkspaceId(),
-                turn.getId(),
-                attemptStart,
-                // The database clock at this statement: after the turn's lock, which a claim of the attempt shares, or
-                // after the turn ended, every claim of the attempt committed before it. The transaction's start can
-                // precede a claim.
-                turns.databaseClock(),
-                shown,
-                unconfirmed,
-                otherwise,
-                unconfirmedReason,
-                failedReason));
-    }
-
-    /**
-     * Records a receipt for each conversation copy that the attempt claimed and that has none. A delivered copy names
-     * the message whose {@code show_feedback} call showed it. The answer is read as the person each claim is for, whom
-     * the claimed feedback stores. A claim whose answer can no longer be read or checked is recorded unconfirmed. A
-     * receipt is stored once, so a repeat settles only what is left. A store that refuses a receipt for good leaves its
-     * copy claimed, which the feedback shows as unconfirmed; any other failure is thrown, so the publication registry
-     * runs this again.
-     */
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void settle(ConversationReceiptsDue due) {
-        long workspaceId = due.workspaceId();
-        UUID turnId = due.turnId();
-        var claims =
-                conversationClaims.unsettledConversationClaims(workspaceId, turnId, due.attemptStart(), due.until());
-        if (claims.isEmpty()) {
-            return;
-        }
-        Instant now = turns.databaseClock();
-        RuntimeException retry = null;
-        var byPerson = claims.stream()
-                .collect(Collectors.groupingBy(
-                        ConversationClaims.Unsettled::personAccountId, LinkedHashMap::new, Collectors.toList()));
-        for (var person : byPerson.entrySet()) {
-            var shownIn = answers.shownIn(workspaceId, person.getKey(), turnId);
-            for (var unsettled : person.getValue()) {
-                ConversationCopyWriteFence claim = unsettled.fence();
-                ConversationCopyReceipt receipt =
-                        shownIn.map(shown -> receipt(due, claim, shown, now)).orElseGet(() -> unverified(turnId, now));
-                RuntimeException failure = record(workspaceId, claim, receipt);
-                if (failure != null) retry = failure;
-            }
-        }
-        if (retry != null) {
-            throw retry;
-        }
-    }
-
-    private static ConversationCopyReceipt receipt(
-            ConversationReceiptsDue due, ConversationCopyWriteFence claim, Map<UUID, UUID> shownIn, Instant now) {
-        boolean shownByAnswer = shownIn.containsKey(claim.feedbackId());
-        // The end recorded the feedback as shown, but the answer no longer shows it, for example after a redaction
-        // before this settlement: what the person saw can no longer be checked, which is not "not shown".
-        if (!shownByAnswer && due.recordedShown(claim.feedbackId())) return unverified(due.turnId(), now);
-        ConversationCopyOutcome settled = due.outcome(claim.feedbackId(), shownByAnswer);
-        return new ConversationCopyReceipt(
-                due.turnId(),
-                settled == ConversationCopyOutcome.DELIVERED ? shownIn.get(claim.feedbackId()) : null,
-                settled,
-                now,
-                switch (settled) {
-                    case DELIVERED -> null;
-                    case UNCONFIRMED -> due.unconfirmedReason();
-                    case FAILED -> due.failedReason();
-                });
-    }
-
-    private static ConversationCopyReceipt unverified(UUID turnId, Instant now) {
-        return new ConversationCopyReceipt(turnId, null, ConversationCopyOutcome.UNCONFIRMED, now, UNVERIFIABLE);
-    }
-
-    /**
-     * Records the receipt, or returns the failure to try again. A refused delivered receipt means that the answer
-     * changed since it was read, for example by a redaction, so the claim is recorded unconfirmed instead.
-     */
-    private @Nullable RuntimeException record(
-            long workspaceId, ConversationCopyWriteFence claim, ConversationCopyReceipt receipt) {
-        try {
-            conversationClaims.recordConversationReceipt(workspaceId, claim, receipt);
-            return null;
-        } catch (ResponseStatusException | IllegalArgumentException refused) {
-            boolean delivered = receipt.outcome() == ConversationCopyOutcome.DELIVERED;
-            // The status or the class: the refusal's text can quote the feedback. A refused delivered receipt is
-            // recorded unconfirmed next. Any other refusal leaves the claim unsettled, and every cleanup of its
-            // feedback refuses it until an operator acts (person-data-requests.mdx, "The erasure refuses the preview").
-            log.warn(
-                    delivered
-                            ? "Conversation copy receipt refused, recording it unconfirmed: workspaceId={}, turnId={},"
-                                    + " feedbackId={}, outcome={}, refusal={}"
-                            : "Conversation copy receipt refused for good, the claim stays unsettled: workspaceId={},"
-                                    + " turnId={}, feedbackId={}, outcome={}, refusal={}",
-                    workspaceId,
-                    claim.conversationTurnId(),
-                    claim.feedbackId(),
-                    receipt.outcome(),
-                    refused instanceof ResponseStatusException status
-                            ? status.getStatusCode()
-                            : refused.getClass().getSimpleName());
-            return delivered ? record(workspaceId, claim, unverified(claim.conversationTurnId(), receipt.at())) : null;
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Conversation copy receipt could not be stored; it is tried again: workspaceId={}, turnId={},"
-                            + " failure={}",
-                    workspaceId,
-                    claim.conversationTurnId(),
-                    failure.getClass().getSimpleName());
-            return failure;
-        }
     }
 
     /**

@@ -33,14 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({
-    "agent_run",
-    "review_job",
-    "review_composition_basis",
-    "composer_transcript_part",
-    "llm_usage_event",
-    "instance_llm_settings"
-})
+@PersonDataStores({"agent_run", "review_job", "llm_usage_event", "instance_llm_settings"})
 public class AgentPersonDataCatalog implements PersonDataCatalog {
     private static final String SUBJECT_JOBS = """
         SELECT j.id FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)
@@ -101,16 +94,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new JobDataStore(
-                        "review_composition_basis",
-                        "review_composition_basis",
-                        "t.job_id IN (" + SELECTED_JOBS + ")",
-                        "job_id,workspace_id,admission_attempt,admission_digest,basis_digest,basis_version,copy_id,expires_at",
-                        "job_id,workspace_id",
-                        "",
-                        -82),
                 new PersonalAnswerStore(),
-                new ComposerTranscriptStore(),
                 new AgentJobStore(),
                 new LedgerStore(
                         "llm_usage_event",
@@ -186,46 +170,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
 
     /** One job exactly as the frozen selection names it: its id together with its own workspace. */
     private record JobKey(UUID id, long workspaceId) {}
-
-    /**
-     * The transcripts of the selected jobs' runs: the job's run, which after a handoff is the composition run that wrote
-     * the answers, and the measuring run that handed it on. A served answer can name the developer and quote their
-     * work, but only while its claim holds the run; the rest are digests. So export has no rows: what an answer drew on
-     * is exported from its own store, and the answer is transient and derived. Erasure deletes the rows before the job
-     * store forgets the runs, and also deletes the rows that a still-running claim adds after the preview.
-     */
-    private final class ComposerTranscriptStore extends LiveJdbcPersonDataStore {
-        ComposerTranscriptStore() {
-            super(
-                    jdbc,
-                    mapper,
-                    "composer_transcript_part",
-                    "composer_transcript_part",
-                    // The subquery reads nothing of the part, so PostgreSQL can select the jobs once for all parts.
-                    "(t.run_id,t.workspace_id) IN (SELECT run.id,j.workspace_id FROM review_job j"
-                            + " CROSS JOIN LATERAL (VALUES (j.run_id),(j.handed_off_run_id)) run(id)"
-                            + " WHERE run.id IS NOT NULL AND j.id IN (" + SELECTED_JOBS + "))",
-                    "id",
-                    "id,workspace_id",
-                    "",
-                    -81);
-        }
-
-        @Override
-        public PersonDataSelection select(PersonScope scope) {
-            return selectUsing(jobParameters(scope));
-        }
-
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            return eraseIncludingCurrentMatches(selection, jobParameters(frozenScope));
-        }
-
-        @Override
-        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-            return List.of();
-        }
-    }
 
     private final class AgentJobStore extends JobDataStore {
         AgentJobStore() {

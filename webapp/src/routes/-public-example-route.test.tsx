@@ -48,7 +48,7 @@ it("keeps the account menu when a signed-in visitor opens the example", async ()
 	renderRouteAt("/example", queryClient);
 
 	await screen.findByText(/A made-up pull request in a made-up web shop/u);
-	expect(screen.getByRole("button", { name: /^Account,/u }).getAttribute("aria-haspopup")).toBe(
+	expect(screen.getByRole("button", { name: /^The Octocat/u }).getAttribute("aria-haspopup")).toBe(
 		"menu",
 	);
 	expect(screen.queryByText("Sign in")).toBeNull();

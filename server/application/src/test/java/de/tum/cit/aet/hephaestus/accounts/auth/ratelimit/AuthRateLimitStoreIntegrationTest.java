@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.FilterChain;
@@ -45,7 +47,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
         // The test profile turns the filter off; this test turns it on with a small budget for client approval.
         var properties = new AuthRateLimitProperties(
                 true,
-                new AuthRateLimitProperties.Limit(2, Duration.ofHours(1)),
+                new BucketLimit(2, Duration.ofHours(1)),
                 configured.refresh(),
                 configured.clientSession(),
                 configured.deleteUser(),

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;

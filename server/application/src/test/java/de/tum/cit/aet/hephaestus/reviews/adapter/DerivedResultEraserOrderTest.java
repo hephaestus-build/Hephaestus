@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
@@ -35,6 +36,7 @@ class DerivedResultEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
+    private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
     private final ScanReportService reports = mock(ScanReportService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
@@ -42,7 +44,7 @@ class DerivedResultEraserOrderTest {
     private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser =
-            new DerivedResultEraser(rows, termination, copies, erasure, reports, results, context, items);
+            new DerivedResultEraser(rows, calls, termination, copies, erasure, reports, results, context, items);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
@@ -54,10 +56,11 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, reports, results, erasure, rows);
+        var order = inOrder(context, reports, results, calls, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
+        order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
@@ -69,7 +72,8 @@ class DerivedResultEraserOrderTest {
         var ended = review("COMPLETE");
         var resumed = review("PARTIAL");
         var work = ErasedWork.DOCUMENTS;
-        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null)).thenReturn(List.of(open, ended, resumed));
+        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
+                .thenReturn(List.of(open, ended, resumed));
         when(rows.reviewsWithOpenJob(WORKSPACE, new UUID[] {ended.getId(), resumed.getId()}))
                 .thenReturn(List.of(resumed.getId()));
 
@@ -77,7 +81,7 @@ class DerivedResultEraserOrderTest {
 
         var order = inOrder(context, rows, termination, copies);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null);
+        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(termination).stopResumed(WORKSPACE, resumed.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
@@ -87,7 +91,7 @@ class DerivedResultEraserOrderTest {
 
     @Test
     void shouldResolveSourcesOnceInsideTheFenceAndKeepThePersonForBothSelections() {
-        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L);
+        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
         var indexed = new ItemIndexService.Source("chat.thread", 32L);
         var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
         when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(indexed, 41L));
@@ -97,7 +101,7 @@ class DerivedResultEraserOrderTest {
         var order = inOrder(context, items, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(items).idsOfSources(WORKSPACE, sources);
-        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L, null);
         order.verify(rows).resultIds(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
         verifyNoMoreInteractions(items);
     }

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.adapter;
 
 import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import org.springframework.stereotype.Component;
 
 /**

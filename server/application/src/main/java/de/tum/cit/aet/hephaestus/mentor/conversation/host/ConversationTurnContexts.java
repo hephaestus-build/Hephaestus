@@ -17,9 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStor
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.ContextFolderPaths;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnEvidence;
 import de.tum.cit.aet.hephaestus.mentor.memory.GoalForAnswer;
-import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -59,7 +57,6 @@ public class ConversationTurnContexts {
     private final ConversationService conversations;
     private final WorkspaceContextBuilder contextBuilder;
     private final AssessmentPort assessments;
-    private final ConversationClaims feedback;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final TurnContextLoads folder;
@@ -73,7 +70,6 @@ public class ConversationTurnContexts {
             ConversationService conversations,
             WorkspaceContextBuilder contextBuilder,
             AssessmentPort assessments,
-            ConversationClaims feedback,
             ObjectMapper mapper,
             Clock clock,
             TurnContextLoads folder,
@@ -85,7 +81,6 @@ public class ConversationTurnContexts {
         this.conversations = conversations;
         this.contextBuilder = contextBuilder;
         this.assessments = assessments;
-        this.feedback = feedback;
         this.mapper = mapper;
         this.clock = clock;
         this.folder = folder;
@@ -113,6 +108,8 @@ public class ConversationTurnContexts {
             @Nullable Integer contextWindow,
             @Nullable Integer maxOutputTokens,
             @Nullable String reasoningEffort) {}
+
+    private static final String CONTEXT_START = "Start with `read INDEX.md`: it lists what this turn can read.";
 
     /** Hephaestus's system prompt: the conversation's instructions and the feedback writing guide, the same for every turn. */
     static final String SYSTEM_PROMPT =
@@ -175,9 +172,9 @@ public class ConversationTurnContexts {
             situation = withOlderTalks(path, situations.render(turn, zone, goal, sources))
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
-                    + ConversationTurnEvidence.receipt(mapper, built);
+                    + CONTEXT_START;
         } else {
-            situation = withOlderTalks(path, situations.restricted(turn, zone)) + "\n" + ConversationTurnEvidence.START;
+            situation = withOlderTalks(path, situations.restricted(turn, zone)) + "\n" + CONTEXT_START;
         }
         var effort = admitted.reasoningEffort();
         var context = new Context(
@@ -369,19 +366,6 @@ public class ConversationTurnContexts {
         if (!hasFullAccess(turn)) return false;
         return assessments
                 .observationOfProblem(turn.workspaceId(), turn.accountId(), problemId)
-                .isPresent();
-    }
-
-    /**
-     * Claims the conversation copy of the feedback for the turn's attempt, so its words may be shown now. A repeat in
-     * the same attempt keeps the claim it holds.
-     *
-     * @return whether the attempt holds the claim
-     */
-    public boolean showFeedback(TurnAttempt turn, UUID feedbackId) {
-        if (!hasFullAccess(turn)) return false;
-        return feedback.claimConversationCopy(
-                        turn.workspaceId(), turn.accountId(), feedbackId, turn.turnId(), turn.attempt())
                 .isPresent();
     }
 

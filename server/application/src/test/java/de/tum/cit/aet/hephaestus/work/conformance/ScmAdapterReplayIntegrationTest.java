@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProces
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -84,7 +83,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
-import tools.jackson.databind.ObjectMapper;
 
 /** The same milestone through each code host's inbox and listing, including what the core saw between deliveries. */
 class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
@@ -120,9 +118,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private ObjectMapper mapper;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -284,14 +279,13 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .getId());
                 WebhookSet held = hooks(id);
                 var route = context.getBean(GitLabWebhookSecretToken.class)
-                        .issue(new GitLabWebhookRoute(
+                        .issue(GitLabProofFixture.route(
                                 id,
                                 workspace.getId(),
                                 gitLabInstance.defaultServerUrl(),
                                 42L,
                                 Objects.requireNonNull(held.registration()),
-                                held.single().map(Hook::id).orElseThrow(),
-                                null));
+                                held.single().map(Hook::id).orElseThrow()));
                 signed = post.uri(ApiWebTestClient.root(
                                 context,
                                 GitLabWebhookSignatureVerifier.PATH_PREFIX + id + "/" + route.keyId() + "/"
@@ -319,21 +313,12 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);
                 var handler = resolver.dispatch(event.subject()).orElseThrow();
-                // The route fixture supplies GitLab's project confirmation without a live provider call.
-                delivery.dispatch(claimed, handler, (attempt, handle) -> {
-                    if (kind == IntegrationKind.GITLAB) {
-                        new GitLabRouteTestFixtures.Deliveries(
-                                        connections,
-                                        context.getBean(ConnectionSettings.class),
-                                        context.getBean(GitLabProjectAdmission.class),
-                                        mapper,
-                                        transactions,
-                                        gitLabInstance.defaultServerUrl())
-                                .handle(workspace, repository, request.body(), handle);
-                    } else {
-                        handle.run();
-                    }
-                });
+                var proof = context.getBeansOfType(ProviderEventProof.class).values().stream()
+                        .filter(candidate -> candidate.owns(event.subject()))
+                        .findFirst()
+                        .orElse(null);
+                var reference = proof == null ? null : proof.prove(claimed.workspaceId(), event);
+                StoredEventHandling.dispatch(delivery, claimed, handler, reference);
                 assertThat(inbox.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
             }
             observe(step, new Admission(status, pending.size()));

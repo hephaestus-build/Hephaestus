@@ -77,9 +77,9 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -144,7 +144,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Autowired
-    private ModelLinkHosts linkHosts;
+    private LinkHosts linkHosts;
 
     @Autowired
     private Workspaces summaries;

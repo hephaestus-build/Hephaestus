@@ -31,8 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
@@ -40,12 +38,14 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewFeedbackController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -318,6 +318,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
+            // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).
+            WorkspaceJoinController.class,
             WorkspaceCreationController.class,
             GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
@@ -331,7 +333,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // proves a run of another workspace is no route on every run endpoint.
             AgentNextController.class,
             AgentRunController.class,
-            CompositionController.class,
+            ReviewFeedbackController.class,
             ReviewSandboxController.class,
             ReviewStepController.class,
             ReviewAnswersController.class,
@@ -350,13 +352,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
             LlmProxyController.class,
-            ResultAdmissionController.class,
             // Anonymous public pages of a workspace. Each read needs the instance switch on, and one query must
             // find the slug opted in and ACTIVE; every read then binds that workspace's id.
             // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never
             // see each other's rows.
             PublicActivityController.class,
-            // Hephaestus in numbers: instance totals that passed the disclosure rules of ADR 0153, read from the global
+            // The Statistics page: instance totals that passed the disclosure rules of ADR 0153, read from the global
             // usage_release table. PublicUsageControllerIntegrationTest proves the switch and the withdrawals.
             PublicUsageController.class);
 

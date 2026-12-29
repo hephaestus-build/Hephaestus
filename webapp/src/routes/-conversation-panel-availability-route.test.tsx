@@ -14,6 +14,9 @@ import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
+/** Where the sidebar starts open, with its search button. */
+const WIDE_WINDOW = "(min-width: 1024px)";
+
 beforeAll(async () => {
 	await loadRouteCode(
 		"/w/acme/people",
@@ -543,11 +546,11 @@ it.each([
 	"focuses the composer on opening the panel only with a $pointer pointer, and on Reply in thread with any",
 	async ({ pointer, composerFocused }) => {
 		const media = window.matchMedia.bind(window);
-		using _pointerMedia = vi
-			.spyOn(window, "matchMedia")
-			.mockImplementation((text) =>
-				Object.assign(media(text), { matches: text === `(pointer: ${pointer})` }),
-			);
+		using _pointerMedia = vi.spyOn(window, "matchMedia").mockImplementation((text) =>
+			Object.assign(media(text), {
+				matches: [`(pointer: ${pointer})`, WIDE_WINDOW].includes(text),
+			}),
+		);
 		const user = userEvent.setup();
 		const { acme } = mockConversationPanel(conversationReady());
 		const answer = acme.add({
@@ -668,11 +671,11 @@ it.each([
 	"reopens the thread the developer replied in without raising a touch keyboard, after $closing",
 	async ({ close }) => {
 		const media = window.matchMedia.bind(window);
-		using _pointerMedia = vi
-			.spyOn(window, "matchMedia")
-			.mockImplementation((text) =>
-				Object.assign(media(text), { matches: text === "(pointer: coarse)" }),
-			);
+		using _pointerMedia = vi.spyOn(window, "matchMedia").mockImplementation((text) =>
+			Object.assign(media(text), {
+				matches: ["(pointer: coarse)", WIDE_WINDOW].includes(text),
+			}),
+		);
 		const user = userEvent.setup();
 		const { acme } = mockConversationPanel(conversationReady());
 		const answer = acme.add({

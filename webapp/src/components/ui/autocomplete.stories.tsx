@@ -133,7 +133,10 @@ export const Default = meta.story({
 		await userEvent.keyboard("{ArrowDown}{ArrowDown}");
 		const option = screen.getByRole("option", { name: "release/2026.2" });
 		await expect(input).toHaveAttribute("aria-activedescendant", option.id);
-		await expect(getComputedStyle(option).outlineStyle).toBe("solid");
+		const other = screen.getByRole("option", { name: "release/2026.1" });
+		await expect(getComputedStyle(option).backgroundColor).not.toBe(
+			getComputedStyle(other).backgroundColor,
+		);
 		await userEvent.keyboard("{Enter}");
 		await expect(input).toHaveValue("release/2026.2");
 		await expect(input).toHaveFocus();

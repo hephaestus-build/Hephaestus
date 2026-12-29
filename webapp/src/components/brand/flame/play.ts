@@ -51,7 +51,7 @@ export interface Play {
 	step: (seconds: number) => Reaction;
 }
 
-/** Seconds without a move until the flame stops watching the pointer and looks round by itself. */
+/** Seconds without a move until the body turns back to the reader. The eyes stay on the pointer. */
 const BORED = 6;
 /** Seconds without a move until the eyes grow heavy. */
 const DROWSY = 40;
@@ -102,7 +102,7 @@ export function createPlay(): Play {
 	let stroke = 0;
 	let heat = 0;
 	let presence = 0;
-	let glance = { x: 0, y: 0, next: 0 };
+	let watching = 0;
 	let burst = 0;
 	/** When each short act began. */
 	const acts = { hello: -9, flare: -9, giggle: -9, phew: -9, gust: -9 };
@@ -233,20 +233,18 @@ export function createPlay(): Play {
 				(pointer.over && idle < BORED) || pressed ? 1 : 0,
 				1 - Math.exp(-seconds * 16),
 			);
-			if (clock > glance.next) {
-				// Alone, the flame looks round now and then.
-				const seed = Math.floor(clock * 10);
-				glance = {
-					x: (hash(seed) - 0.5) * 1.2,
-					y: (hash(seed + 5) - 0.4) * 0.8,
-					next: clock + 2.5 + 3 * hash(seed + 9),
-				};
-			}
-			const toward = { x: Math.tanh(pointer.x * 5.6), y: Math.tanh(pointer.y * 5.2) };
-			const idleLook = idle > BORED * 1.5 && Number.isFinite(pointer.seen) ? 0.6 * range : 0;
-			const look = idleLook > 0 ? glance : toward;
+			// The eyes follow the pointer anywhere on the page. The body answers only a near one.
+			const isOnPage = Number.isFinite(pointer.seen);
+			watching = mix(watching, isOnPage ? 1 : 0, 1 - Math.exp(-seconds * (isOnPage ? 14 : 5)));
+			const distance = Math.hypot(pointer.x, pointer.y);
+			const reach = distance === 0 ? 0 : Math.tanh(distance * 5.6) / distance;
+			const look = { x: pointer.x * reach, y: pointer.y * reach };
 
-			turn = mix(turn, 11 * toward.x * presence, 1 - Math.exp(-seconds * 8));
+			turn = mix(
+				turn,
+				11 * look.x * Math.max(presence, 0.5 * watching),
+				1 - Math.exp(-seconds * 8),
+			);
 			let open = 1;
 			let squint = 0;
 			let warmth = 0;
@@ -265,7 +263,7 @@ export function createPlay(): Play {
 				leanGoal = 1.55 * pull + 0.016 * drift(clock * 7, 12) * charge;
 				stretchGoal += 0.012 * drift(clock * 5, 23) * charge;
 			} else if (pointer.over && idle < BORED) {
-				stretchGoal = 1.035 + 0.055 * Math.max(0, toward.y) * presence;
+				stretchGoal = 1.035 + 0.055 * Math.max(0, look.y) * presence;
 				open *= 1.1;
 				warmth += 0.1;
 				embers += 0.035;
@@ -342,7 +340,7 @@ export function createPlay(): Play {
 			}
 			const reaction: Reaction = {
 				look,
-				attention: Math.max(presence, idleLook),
+				attention: Math.max(presence, watching),
 				open,
 				squint,
 				warmth,

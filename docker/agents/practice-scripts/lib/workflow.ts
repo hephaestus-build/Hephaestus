@@ -4,6 +4,8 @@
  */
 import type { z } from "zod";
 
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+import type { SOURCES } from "../kits/contract.gen.ts";
 import type { Result } from "./result.ts";
 import type { WorkViews } from "./work.ts";
 
@@ -16,21 +18,7 @@ export type Json =
 	| { readonly [key: string]: Json };
 
 /** A source that a practice can declare, such as "scm.pull-request.diff". */
-export const SOURCES = [
-	"scm.pull-request.core",
-	"scm.pull-request.checks",
-	"scm.pull-request.diff",
-	"scm.pull-request.comments",
-	"scm.repository.tree",
-	"scm.issue.core",
-	"scm.issue.comments",
-	"docs.document.core",
-	"slack.conversation.thread",
-	"scm.linked-work-items",
-	"scm.review-threads",
-	"scm.general-review-comments",
-	"design.work.elements",
-] as const;
+export { SOURCES } from "../kits/contract.gen.ts";
 export type Source = (typeof SOURCES)[number];
 
 export type ModelChoice = "quick" | "strong";
@@ -79,6 +67,19 @@ export type Workflow = (input: {
 	args?: Json;
 }) => Promise<Result | readonly Result[]>;
 
+export interface FeedbackReader {
+	readonly id: string;
+	readonly person: string;
+	readonly place: "WORK" | "PAGE";
+}
+
+/** The host supplies the reader's data to the agent and keeps its answer. */
+export type FeedbackWorkflow = (input: { readers: readonly FeedbackReader[] }) => Promise<void>;
+
+export interface ReaderOptions {
+	reader: string;
+}
+
 /** Captured work that fits one agent. The host adds its text to the prompt, so the host knows what an agent got. */
 export interface Part {
 	readonly title: string;
@@ -109,6 +110,7 @@ export type Check<T> = (answer: T) => string | undefined;
 
 /** One agent with its own context. It throws when the agent does not answer: a failure is never an empty answer. */
 export interface Agent {
+	(prompt: string, options: ReaderOptions & { schema: z.ZodType }): Promise<null>;
 	(prompt: string, options?: AgentOptions): Promise<string>;
 	<S extends z.ZodType>(
 		prompt: string,

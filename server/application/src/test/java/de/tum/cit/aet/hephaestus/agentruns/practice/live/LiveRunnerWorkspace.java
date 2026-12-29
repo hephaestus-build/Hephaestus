@@ -320,6 +320,13 @@ final class LiveRunnerWorkspace {
                             .put("required", source.need() != ReadNeed.OPTIONAL));
         });
         input.set("review", workflowFile("review.ts"));
+        input.putObject("feedback")
+                .put("enabled", true)
+                .put("measuring", true)
+                .put("code", "export default () => undefined;")
+                .put("style", "Feedback style")
+                .put("work", "Feedback on the work")
+                .put("page", "Feedback on the Practice profile");
         input.putObject("workflows").set("default", workflowFile("default.ts"));
         input.putObject("limits")
                 .put("agentsAtOnce", 1)

@@ -303,26 +303,23 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldCompareTheStoredBaseAndLineNotesWithTheShippedPractice() {
-        var original = catalog.effectiveCatalog().practices().stream()
-                .filter(offer -> offer.shipped() != null)
-                .findFirst()
-                .orElseThrow();
+        var original = catalog.practice("asks-answerable-questions");
         var shipped = Objects.requireNonNull(original.shipped());
         var definition = shipped.definition();
+        var workflow = shipped.workflow();
         var otherLineNotes = DefinitionTestFixtures.withLineNotes(definition, !definition.lineNotes());
+        var other = new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes, workflow);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
         row.setKind(shipped.kind());
-        row.setDefinition(mapper.valueToTree(
-                new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes).content()));
-        row.setBase(
-                mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes)));
+        row.setDefinition(mapper.valueToTree(other.content()));
+        row.setBase(mapper.valueToTree(other));
         row = entries.saveAndFlush(row);
 
         var wording = catalog.practice(original.slug());
         assertThat(wording.state()).isEqualTo(CatalogEntryState.UPDATE_WAITING);
         assertThat(wording.changeKind()).isEqualTo(CatalogChangeKind.WORDING);
 
-        row.setBase(mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), definition)));
+        row.setBase(mapper.valueToTree(shipped));
         entries.saveAndFlush(row);
 
         assertThat(catalog.practice(original.slug()).state()).isEqualTo(CatalogEntryState.EDITED_HERE);

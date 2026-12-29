@@ -14,7 +14,7 @@ import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 export const Route = createFileRoute("/")({
 	head: pageHead("An open-source AI mentor for learning through real project work"),
 	staticData: { surface: "bleed" },
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, location, search: { settings, sendFeedback } }) => {
 		const user = await resolveCurrentUser(context.queryClient);
 		if (!user) {
 			return;
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/")({
 		if (await consentIsPending(context.queryClient)) {
 			throw redirect({
 				to: "/consent",
-				search: { returnTo: "/" },
-				mask: { to: "/" },
+				search: { returnTo: location.href },
+				mask: { to: location.pathname, search: location.search, hash: location.hash },
 			});
 		}
 		// A failed workspace query must not render the no-workspace state.
@@ -33,7 +33,13 @@ export const Route = createFileRoute("/")({
 		});
 		const workspaceSlug = defaultWorkspace(workspaces)?.workspaceSlug;
 		if (hasText(workspaceSlug)) {
-			throw redirect({ to: "/w/$workspaceSlug", params: { workspaceSlug }, replace: true });
+			throw redirect({
+				to: "/w/$workspaceSlug",
+				params: { workspaceSlug },
+				// A link can ask for the settings or the feedback form.
+				search: { settings, sendFeedback },
+				replace: true,
+			});
 		}
 	},
 	component: IndexPage,

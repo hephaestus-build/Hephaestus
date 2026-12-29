@@ -2,7 +2,7 @@ scope-one-reviewable-change 0 review-ready-work 0 scm.pull_request 851b2896dffec
 describe-what-and-why 0 review-ready-work 1 scm.pull_request e55a5ad285d7989c7be711d8c8110460eff549f361b830f637794e03bb21505f
 states-how-to-verify-the-change 0 review-ready-work 2 scm.pull_request 13954f19a2b46d609f1cb81355d32810edfa20d120578cbc8a58fa179d4229e4
 ready-and-traceable-handoff 0 review-ready-work 3 scm.pull_request 13d9e0a24d591d71d58d95f21cfa1872db35ba474a5b00104c4977be90f41e33
-commit-subjects-explain-each-change 0 review-ready-work 4 scm.pull_request a7a521b3065cbf280fc49690d10212b68955b1348dacac25b763ba623877fa97
+commit-subjects-explain-each-change 0 review-ready-work 4 scm.pull_request 47f9db56b0a0d7c0b02ef07274a42aa8c76aa211c80bb99183e6a6f8b79e3a4c
 honours-linked-issue-acceptance-criteria 0 review-ready-work 5 scm.pull_request f41da228a7fa08a59308f69f4bffb69ddf8c184562746e9a31cf86b2e6cde145
 engaging-with-inline-review-comments 1 acting-on-review-feedback 0 scm.pull_request 8e4c2f3a26fc6b4f7cd4d7e2826e4171e9ea478227ad1e4729e9ff73d7488740
 merged-past-unresolved-review-threads 1 acting-on-review-feedback 1 scm.pull_request e4208e45c2d33ef95385f91dbe81169ec22a930ff3ab79eada9cabe5b85e896b
@@ -29,7 +29,7 @@ records-significant-decisions-with-rationale 8 decisions-and-documentation 0 scm
 documents-public-api-and-behaviour-changes 8 decisions-and-documentation 1 scm.pull_request 7e581b11b679932c0c33f20911977346c230e9616ee142ae32345918a400a121
 change-keeps-linked-docs-consistent 8 decisions-and-documentation 2 scm.pull_request 4a620f4dfe483b1e70dea2fb29d805445a0c0ab07c1821d9fa3e922109037325
 published-decisions-name-the-alternatives 8 decisions-and-documentation 3 docs.document 6ce518e61a0c2e921776e8ea6e57dbabb4e92925516995f6405a142df130dd9a
-commits-are-atomic-and-cohesive 9 delivery-and-version-control-discipline 0 scm.pull_request f7b984a489a40fd203f3bfc1865131c78fede6b39bff8376d4839eb00c4c1d67
+commits-are-atomic-and-cohesive 9 delivery-and-version-control-discipline 0 scm.pull_request 0ab41ae4da67edafb8c2ef2b3b934eff334b90116a1464295a6ed9465729992e
 excludes-generated-and-build-artifacts 9 delivery-and-version-control-discipline 1 scm.pull_request c79a73ccd58452ef4fc34dd3a206c6b8c44a2412161974911018ebc448f9de02
 breaks-large-work-into-trackable-subtasks 10 issue-traceability-and-lifecycle 0 scm.issue 262176ccce1b9b5fe730979023d6c15dc53b3d124c3c24c8b82ec09d8ba00d5e
 triages-the-issue-with-labels-and-ownership 10 issue-traceability-and-lifecycle 1 scm.issue fcfa3fe88c4f20064f2f597d5f11a224525aeb3c8accd75ff671c6a2dd0342c1

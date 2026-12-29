@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -36,18 +35,12 @@ record ConfigAuditActor(
      * we failed to resolve. Production subjects are always numeric ({@code HephaestusJwtIssuer} writes
      * {@code String.valueOf(accountId)}), so the unresolved case is not reachable there.
      *
-     * <p>Elevation is resolved for the entry's <em>own</em> workspace, so an instance-scoped change
-     * (a null {@code workspaceId}) is never tagged by an elevation earned in some workspace earlier
-     * in the same request. Unauthenticated work is SYSTEM and never elevated: elevation describes an
-     * account reaching a tenant, and a background job reaches none.
-     *
-     * @param workspaceId the workspace the audited entry belongs to, or null for an instance-wide one
+     * <p>Unauthenticated work is SYSTEM and never elevated. Elevation describes an account reaching a workspace.
      */
-    static ConfigAuditActor fromSecurityContext(@Nullable Long workspaceId) {
+    static ConfigAuditActor fromSecurityContext(boolean elevated) {
         if (!CurrentAccount.isAuthenticated()) {
             return new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, false, null);
         }
-        boolean elevated = WorkspaceElevationContext.isElevated(workspaceId);
         Long accountId = CurrentAccount.idOrNull();
         UUID grantId = McpCallGrant.current().map(McpCallGrant::grantId).orElse(null);
         return new ConfigAuditActor(ConfigAuditActorKind.USER, accountId, null, elevated, grantId);

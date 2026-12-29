@@ -35,9 +35,6 @@ export function voiceAlerts(text: string): string[] {
 	);
 }
 
-/** The one family that the user-facing voice spells out: "can't" is misread as "can". */
-export const negativeContractions = contractions.filter(({ from }) => /n['’]t$/iu.test(from));
-
 /** The first column owns each term. The other columns describe it, not new names. */
 export function technicalNames(markdown: string): string[] {
 	return [...markdown.matchAll(/^\|\s*\*\*(?<term>[^*]+)\*\*\s*\|/gmu)].map((match) =>
@@ -75,10 +72,10 @@ function patterns(entries: { from: string; to: string }[]) {
 }
 const replacements = {
 	strict: patterns([...substitutions, ...contractions]),
-	voice: patterns([...substitutions, ...negativeContractions]),
+	voice: patterns(substitutions),
 };
 
-/** `strict` spells out every contraction. `voice` allows the positive ones ("you're", "we'll"). */
+/** `strict` spells out every contraction. `voice`, the product voice, allows them. */
 export function wordAlerts(
 	text: string,
 	profile: keyof typeof replacements = "strict",

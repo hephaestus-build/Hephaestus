@@ -32,6 +32,15 @@ function entry(over: Partial<ConfigAuditEntryView>): ConfigAuditEntryView {
 }
 
 describe("label mapping", () => {
+	it("distinguishes invitation links from provider tokens", () => {
+		const link = entry({
+			entityType: "WORKSPACE_TOKEN",
+			action: "DELETED",
+			oldValue: '{"expiresAt":"2026-07-10T10:00:00Z"}',
+		});
+		expect(subjectLabel(link).label).toBe("Invitation link");
+		expect(subjectLabel(entry({ entityType: "WORKSPACE_TOKEN" })).label).toBe("Access token");
+	});
 	it("maps known types and actions to human labels", () => {
 		expect(entityTypeLabel("AGENT_CONFIG")).toBe("AI configuration");
 		expect(entityTypeLabel("PRACTICE_DEFINITION")).toBe("Practice");

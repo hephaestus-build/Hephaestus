@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -63,7 +64,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
@@ -138,7 +139,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
@@ -204,7 +204,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -214,9 +213,9 @@ import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
@@ -442,7 +441,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     PracticeRepository practices;
 
     @Autowired
-    FeedbackStoreService feedbackStore;
+    WorkflowFeedbackStore feedbackStore;
 
     @Autowired
     FeedbackPublicationContext publication;
@@ -1014,7 +1013,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long developer = Objects.requireNonNull(pending.developerId());
         UUID id = FeedbackIds.onWork(workspaceId, reviewId, developer);
         UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
-        feedbackStore.prepareAll(
+        feedbackStore.write(
                 workspaceId,
                 reviewId,
                 List.of(new FeedbackDraft(
@@ -1857,8 +1856,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var earlier = decision(restaged, merged.approval().getNativeId());
         assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString())
-                .isEqualTo(type == IdentityProviderType.GITLAB ? "DISMISSED" : "APPROVED");
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
         assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         var reapproved = decision(restaged, reapproval.getNativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
@@ -5904,8 +5902,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(
-                    status -> TestEventAttempt.handle(context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> handleIn(
+                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
         }
 
         payload.putObject("project")
@@ -5935,7 +5933,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl());
+                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBeanProvider(ProviderEventProof.class)
+                        .orderedStream()
+                        .toList());
         return () -> route.handle(
                 workspace,
                 repository,

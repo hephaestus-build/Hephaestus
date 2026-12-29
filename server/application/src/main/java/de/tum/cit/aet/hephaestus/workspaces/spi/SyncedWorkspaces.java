@@ -17,12 +17,6 @@ public interface SyncedWorkspaces {
     List<SyncedWorkspace> teams();
 
     /**
-     * The one team workspace whose source account has this login, ignoring case. Fails if several have it. A login
-     * alone does not name the tool: accounts of two tools can share one.
-     */
-    Optional<Long> idByAccountLogin(String accountLogin);
-
-    /**
      * @param accountLogin the login of the source account
      * @param active whether the workspace has the status ACTIVE
      */
@@ -30,7 +24,7 @@ public interface SyncedWorkspaces {
             long id,
             String slug,
             String displayName,
-            String accountLogin,
+            @Nullable String accountLogin,
             @Nullable Long organizationId,
             boolean active,
             boolean personal) {}

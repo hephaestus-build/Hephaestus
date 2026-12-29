@@ -18,22 +18,17 @@ async function discard(response: Response): Promise<void> {
 	await response.body?.cancel().catch(() => undefined);
 }
 
+/** The text of the file, or `null` where the server says that there is none. */
 async function tryFetch(url: string, signal?: AbortSignal): Promise<string | null> {
-	let response: Response;
-	try {
-		// oxlint-disable-next-line no-restricted-globals -- Static markdown the deployment drops into the SPA's own origin, not server data: no operation for it exists in `openapi.yaml`, or could.
-		response = await fetch(url, { signal, cache: "no-cache" });
-	} catch (error) {
-		// Preserve abort semantics so the caller can distinguish teardown from
-		// a network failure; everything else is "candidate missing, keep cascading".
-		if (error instanceof DOMException && error.name === "AbortError") {
-			throw error;
-		}
-		return null;
-	}
+	// oxlint-disable-next-line no-restricted-globals -- Static markdown the deployment drops into the SPA's own origin, not server data: no operation for it exists in `openapi.yaml`, or could.
+	const response = await fetch(url, { signal, cache: "no-cache" });
 	if (!response.ok) {
 		await discard(response);
-		return null;
+		if (response.status === 404) {
+			return null;
+		}
+		// Any other answer says nothing about the file, so the page must not claim that it is missing.
+		throw new Error(`Unable to read ${url}: HTTP ${response.status}`);
 	}
 	// Defeat SPA fallbacks that served /index.html with a 200. The server answers a
 	// missing legal file with a 404, but the client-side guard protects a reverse proxy

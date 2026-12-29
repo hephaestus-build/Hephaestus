@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
@@ -24,6 +25,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final WorkspaceActorSelector actors;
     private final IdentityProviderLookup providers;
     private final WorkspaceLocks workspaceLocks;
+    private final SyncRunWriteCheck writeCheck;
 
     @Override
     public int reconcileRepository(long workspaceId, long repositoryId) {
@@ -68,14 +70,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             long last) {
         var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
         if (source == Source.REPLY_REVIEW) {
+            writeCheck.checkWithConnection();
             repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.INVALID_ISSUE) {
+            writeCheck.checkWithConnection();
             repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.MERGED_WORK) {
+            writeCheck.checkWithConnection();
             repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
             return 0;
         }
@@ -87,6 +92,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         // them.
         if (!workspaceLocks.holdActive(workspaceId)
                 || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
+        writeCheck.checkWithConnection();
         return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
     }
 

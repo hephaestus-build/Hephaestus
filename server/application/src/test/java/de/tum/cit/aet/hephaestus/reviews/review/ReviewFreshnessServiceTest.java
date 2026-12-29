@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -41,9 +40,6 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
     private ResultFreshness freshness;
 
     @Mock
-    private ResultRepository results;
-
-    @Mock
     private ProductItemQuery work;
 
     private ReviewFreshnessService service;
@@ -52,8 +48,11 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
     void aReviewWithOnePractice() {
         var id = PRACTICE.reviewId();
         when(reviews.findByIdAndWorkspaceId(id, WORKSPACE))
-                .thenReturn(Optional.of(
-                        Review.builder().id(id).workspaceId(WORKSPACE).build()));
+                .thenReturn(Optional.of(Review.builder()
+                        .id(id)
+                        .workspaceId(WORKSPACE)
+                        .itemKind(ITEM.kind().value())
+                        .build()));
         when(practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(WORKSPACE, id))
                 .thenReturn(List.of(ReviewPractice.builder()
                         .reviewId(id)
@@ -62,7 +61,7 @@ class ReviewFreshnessServiceTest extends BaseUnitTest {
                         .build()));
         when(work.find(WORKSPACE, 3)).thenReturn(Optional.of(ITEM));
         service = new ReviewFreshnessService(
-                reviews, practices, JsonMapper.builder().build(), freshness, results, work);
+                reviews, practices, JsonMapper.builder().build(), freshness, work);
     }
 
     @Test

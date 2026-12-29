@@ -37,7 +37,7 @@ class UsageReleaseService {
         // Tells the operator when to save a copy of the released rows; it counts only after the commit, so it is a
         // prompt, not a proof that a copy is complete.
         this.releases = Counter.builder(OperationsMetrics.USAGE_RELEASES)
-                .description("Half-years of Hephaestus in numbers released and committed")
+                .description("Half-years of the Statistics page released and committed")
                 .register(meters);
     }
 
@@ -63,7 +63,7 @@ class UsageReleaseService {
 
     private static Counter outcome(MeterRegistry meters, String outcome) {
         return Counter.builder(OperationsMetrics.USAGE_RELEASE_RUNS)
-                .description("Runs of the release of Hephaestus in numbers, by outcome")
+                .description("Runs of the release of the Statistics page, by outcome")
                 .tag("outcome", outcome)
                 .register(meters);
     }

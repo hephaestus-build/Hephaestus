@@ -318,6 +318,8 @@ export interface SweepReport {
 export interface SweptRoute {
 	url: string;
 	heading: string;
+	/** The level of the heading, where the page is a dialog over the shell. */
+	level?: number;
 	/**
 	 * Sweeps the page's controls in this many tests, each over one share of them in page order, on a
 	 * page of its own. A page with many controls then fits one test's time limit on a loaded runner.
@@ -373,7 +375,7 @@ async function actOnRemounted(
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
  */
 export async function sweepRoute(
-	{ url: path, heading, parts = 1, mustReach = [], seed }: SweptRoute,
+	{ url: path, heading, level = 1, parts = 1, mustReach = [], seed }: SweptRoute,
 	signal: AbortSignal,
 	share = 0,
 ): Promise<SweepReport> {
@@ -393,7 +395,7 @@ export async function sweepRoute(
 	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
-	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
 	signal.throwIfAborted();
 
 	// The bridge waits for the page to take each change, so React commits as in a browser, not at the
@@ -585,7 +587,7 @@ interface ConsequentialButtons {
  * tells an assistant what the button does, so that it hands the button to the person.
  */
 export async function consequentialButtonsOn(
-	{ url: path, heading, seed }: SweptRoute,
+	{ url: path, heading, level = 1, seed }: SweptRoute,
 	signal: AbortSignal,
 ): Promise<ConsequentialButtons> {
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -593,7 +595,7 @@ export async function consequentialButtonsOn(
 	try {
 		seed?.();
 		const { queryClient, router } = renderRouteAtWithRouter(path);
-		await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
 		await settleWhole(queryClient, router, signal);
 		const buttons = [...document.querySelectorAll<HTMLElement>(CONSEQUENTIAL_BUTTONS)].filter(
 			(button) => button.closest(NOT_CONSEQUENTIAL_HERE) === null,
@@ -624,7 +626,7 @@ export interface RouteRead extends Omit<SweepReport, "writes" | "reached"> {
  * other-person sweep (ADR 0170 § Confirmation) searches it for another person's text.
  */
 export async function readRoute(
-	{ url: path, heading, seed }: SweptRoute,
+	{ url: path, heading, level = 1, seed }: SweptRoute,
 	signal: AbortSignal,
 	prepare?: () => Promise<void>,
 ): Promise<RouteRead> {
@@ -633,7 +635,7 @@ export async function readRoute(
 	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
-	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
 	signal.throwIfAborted();
 	await prepare?.();
 	signal.throwIfAborted();

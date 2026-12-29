@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabProjectEventDTO.EVENT_PROJECT_DESTROY;
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.number;
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.text;
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation.number;
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation.text;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
+import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.AdmittedRoute;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation.AdmittedRoute;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -39,7 +39,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import tools.jackson.databind.JsonNode;
 
 /**
- * The write side of a route {@link GitLabEventInterceptor} admitted: it holds the admitted connection for a handler's
+ * The write side of a route {@link GitLabEventPreparation} admitted: it holds the admitted connection for a handler's
  * write transaction ({@link #holdActive}), decides whether the admitted workspace may handle work on a stored
  * repository ({@link #admitRepository}), and stores and monitors the project a delivery names once GitLab reports it
  * inside the connected group ({@link #admitProject}).
@@ -54,7 +54,7 @@ public class GitLabRouteWrites {
     private static final Logger log = LoggerFactory.getLogger(GitLabRouteWrites.class);
 
     private final GitLabRouteHold routeHold;
-    private final WebhookDeliveryAuthority hookAuthority;
+    private final EventConnections eventConnections;
 
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceRepositoryMonitors monitors;
@@ -69,7 +69,7 @@ public class GitLabRouteWrites {
 
     public GitLabRouteWrites(
             GitLabRouteHold routeHold,
-            WebhookDeliveryAuthority hookAuthority,
+            EventConnections eventConnections,
             RepositoryRepository repositoryRepository,
             WorkspaceRepositoryMonitors monitors,
             GitLabRepositoryMonitors repositoryMonitors,
@@ -81,7 +81,7 @@ public class GitLabRouteWrites {
             RepositoryObservationStore observations,
             UnusedRepositories unusedRepositories) {
         this.routeHold = routeHold;
-        this.hookAuthority = hookAuthority;
+        this.eventConnections = eventConnections;
 
         this.repositoryRepository = repositoryRepository;
         this.monitors = monitors;
@@ -104,7 +104,7 @@ public class GitLabRouteWrites {
      *     has another path now, or when the workspace is suspended
      */
     public boolean holdActive(AdmittedRoute route) {
-        return holdActive(route, GitLabEventInterceptor.currentRead());
+        return holdActive(route, GitLabEventPreparation.currentRead());
     }
 
     /**
@@ -114,9 +114,7 @@ public class GitLabRouteWrites {
      * skipped, and the next sync reads that work.
      */
     boolean holdActive(AdmittedRoute route, GitLabProjectAdmission.@Nullable ConnectionRead read) {
-        // The mismatch check waits for the connection and holds it, so the authority is read from what is stored then.
-        boolean active = routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId()) == null
-                && hookAuthority.holds(route.workspaceId(), route.connectionId(), route.proof());
+        boolean active = eventConnections.holds(route.proof());
         if (!active) {
             log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", route.connectionId());
             return false;
@@ -147,7 +145,7 @@ public class GitLabRouteWrites {
                     repository.getId());
             return false;
         }
-        GitLabProjectAdmission.ProjectRead project = GitLabEventInterceptor.currentProject();
+        GitLabProjectAdmission.ProjectRead project = GitLabEventPreparation.currentProject();
         return project != null
                 && project.repositoryId() == repository.getId()
                 && projectAdmission.hold(project)

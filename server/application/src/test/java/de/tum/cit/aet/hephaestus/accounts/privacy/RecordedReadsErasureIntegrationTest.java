@@ -474,7 +474,6 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                                 ConversationLedgerFixtures.toolResult(
                                         ConversationLedgerFixtures.piId(), "read-1", "read", "Words", false),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "An answer.")),
-                        null,
                         null));
         answered.put(question, turn);
     }

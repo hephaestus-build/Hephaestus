@@ -35,9 +35,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -389,20 +389,17 @@ public class MergeReadinessContentSource implements ContentSource {
         }
         node.put("latestReviewsStatus", reviewsCut || notReadWhole ? "TRUNCATED" : "COMPLETE");
 
+        var posted = deliveredComments.findForPullRequest(workspaceId, pr.getId(), ScmItemEvents.PULL_REQUEST);
         List<IssueComment> notes = new ArrayList<>();
-        boolean notesUnread = scan(
-                workspaceId,
-                pr.getId(),
-                page -> commentRepository.findRecentByIssueIdWithAuthor(pr.getId(), page),
-                IssueComment::getNativeId,
-                false,
-                (note, own) -> {
-                    // An erased comment keeps its row and no body.
-                    if (!own && note.getBody() != null && !note.getBody().isBlank()) {
-                        notes.add(note);
-                    }
-                    return notes.size() <= MAX_NOTES;
-                });
+        boolean notesUnread = scan(page -> commentRepository.findRecentByIssueIdWithAuthor(pr.getId(), page), note -> {
+            // An erased comment keeps its row and no body.
+            if (!posted.general().contains(note.getNativeId())
+                    && note.getBody() != null
+                    && !note.getBody().isBlank()) {
+                notes.add(note);
+            }
+            return notes.size() <= MAX_NOTES;
+        });
         boolean notesCut = notesUnread || notes.size() > MAX_NOTES;
         ArrayNode noteArray = node.putArray("generalNotes");
         // Newest first from the query; listed oldest first.
@@ -421,19 +418,14 @@ public class MergeReadinessContentSource implements ContentSource {
         // A thread's rows arrive together; one holding only Hephaestus's own comments is never kept.
         Map<PullRequestReviewThread, List<PullRequestReviewComment>> others = new LinkedHashMap<>();
         Set<PullRequestReviewThread> repliedTo = new HashSet<>();
-        boolean threadsUnread = scan(
-                workspaceId,
-                pr.getId(),
-                page -> queryRepository.findThreadCommentsUnresolvedFirst(pr.getId(), page),
-                PullRequestReviewComment::getNativeId,
-                true,
-                (comment, own) -> {
+        boolean threadsUnread =
+                scan(page -> queryRepository.findThreadCommentsUnresolvedFirst(pr.getId(), page), comment -> {
                     PullRequestReviewThread thread = comment.getThread();
                     if (thread == null) {
                         return true;
                     }
-                    if (own) {
-                        repliedTo.add(thread);
+                    if (posted.inline().contains(comment.getNativeId())) {
+                        if (posted.inlineFeedback().contains(comment.getNativeId())) repliedTo.add(thread);
                         return true;
                     }
                     if (!others.containsKey(thread) && others.size() == MAX_THREADS) {
@@ -604,25 +596,16 @@ public class MergeReadinessContentSource implements ContentSource {
     }
 
     /**
-     * Reads stored comments a page at a time, asking the delivery ledger about each page's refs only, until
-     * {@code visitor} — given each row and whether Hephaestus posted it — returns false or {@link #SCAN_BUDGET}
-     * rows are read.
+     * Reads stored comments a page at a time until {@code visitor} returns false or the scan reaches
+     * {@link #SCAN_BUDGET} rows.
      *
      * @return whether the budget ran out with rows possibly unread — the caller then cannot claim a complete list
      */
-    private <T> boolean scan(
-            long workspaceId,
-            long pullRequestId,
-            Function<Pageable, List<T>> page,
-            Function<T, Long> nativeId,
-            boolean inline,
-            BiPredicate<T, Boolean> visitor) {
+    private static <T> boolean scan(Function<Pageable, List<T>> page, Predicate<T> visitor) {
         for (int read = 0; read < SCAN_BUDGET; read += SCAN_PAGE) {
             List<T> rows = page.apply(PageRequest.of(read / SCAN_PAGE, SCAN_PAGE));
-            var receipts = deliveredComments.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
-            var posted = inline ? receipts.inline() : receipts.general();
             for (T row : rows) {
-                if (!visitor.test(row, posted.contains(nativeId.apply(row)))) {
+                if (!visitor.test(row)) {
                     return false;
                 }
             }

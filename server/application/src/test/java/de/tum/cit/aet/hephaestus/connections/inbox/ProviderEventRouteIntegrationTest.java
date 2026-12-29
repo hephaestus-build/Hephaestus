@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -56,8 +59,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         return server(List.of(), handlers);
     }
 
-    private InboxServer server(List<ProviderEventInterceptor> interceptors, EventHandler... handlers) {
-        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
+    private InboxServer server(List<ProviderEventProof> proofs, EventHandler... handlers) {
+        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), proofs, handlers);
     }
 
     private long accept(InboxServer server, String subject) {
@@ -86,6 +89,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("DONE");
             verify(added).handle(any(), any());
+            verifyNoInteractions(writer.publisher);
             verify(existing, never()).handle(any(), any());
         }
     }
@@ -210,9 +214,38 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReportOnlyCompletedWorkspaceEventsEvenWhenTheReaderFails() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("event-notice"));
+        var existing = handler("installation");
+        String subject = "github.?.?.installation";
+        try (var server = server(existing)) {
+            long id = accept(server, workspace.getId(), subject);
+            var expected = new Event.Processed(workspace.getId(), "github", "installation.installation");
+            doAnswer(call -> {
+                        assertThat(jdbc.queryForObject(
+                                        "SELECT state FROM provider_event WHERE id = ?", String.class, id))
+                                .isEqualTo("DONE");
+                        throw new IllegalStateException("reader failed");
+                    })
+                    .when(server.publisher)
+                    .publishEvent(expected);
+            server.consumer.handle(StoredEventHandling.claim(server.store, server.resolver, Duration.ofMinutes(2))
+                    .orElseThrow());
+
+            when(existing.handle(any(), any())).thenReturn(new EventHandler.Answer.Skipped());
+            long skipped = accept(server, workspace.getId(), subject);
+            assertThat(server.runOnce()).isTrue();
+            verify(server.publisher).publishEvent(expected);
+            assertThat(jdbc.queryForList(
+                            "SELECT state FROM provider_event WHERE id IN (?, ?)", String.class, id, skipped))
+                    .containsExactly("DONE", "DONE");
+        }
+    }
+
+    @Test
     void recordsRefusedAdmissionAsASkip() {
         var existing = handler("installation");
-        var admission = mock(ProviderEventInterceptor.class);
+        var admission = mock(ProviderEventProof.class);
         when(admission.owns("github.?.?.installation")).thenReturn(true);
         try (var server = server(List.of(admission), existing)) {
             long id = accept(server, "github.?.?.installation");

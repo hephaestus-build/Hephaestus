@@ -5,33 +5,15 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
-import { boardRecordSchema } from "./board/records.ts";
-import { threadRecordSchema } from "./chat/records.ts";
-import { documentRecordSchema } from "./docs/records.ts";
-import {
-	fileRecordSchema,
-	issueRecordSchema,
-	pullRequestRecordSchema,
-	pullRequestChecksRecordSchema,
-	repositoryRecordSchema,
-} from "./scm/records.ts";
+import { records } from "./contract.gen.ts";
+import { pullRequestChecksRecordSchema } from "./scm/records.ts";
 
 const CONTRACTS = path.join(
 	import.meta.dirname,
-	"../../../../server/application/src/main/resources/contracts/items",
+	"../../../../server/application/src/main/resources",
 );
 
-const PAIRS = [
-	["chat.thread.schema.json", threadRecordSchema],
-	["docs.document.schema.json", documentRecordSchema],
-	["scm/pull_request.schema.json", pullRequestRecordSchema],
-	["scm/pull_request_review.schema.json", pullRequestRecordSchema],
-	["scm/issue.schema.json", issueRecordSchema],
-	["../source-use/3.4.0/pull-request-checks.schema.json", pullRequestChecksRecordSchema],
-	["scm/repository.schema.json", repositoryRecordSchema],
-	["scm/file.schema.json", fileRecordSchema],
-	["design/board.schema.json", boardRecordSchema],
-] as const;
+const pullRequestRecordSchema = records["scm.pull_request"].schema;
 
 const schemaKeywords = new Set([
 	"type",
@@ -122,7 +104,13 @@ void test("a pull request record dated at capture parses beside a retained recor
 	assert.equal(untimed.success, false);
 });
 
-for (const [file, schema] of PAIRS) {
+for (const { resource: file, schema } of [
+	...Object.values(records),
+	{
+		resource: "contracts/source-use/3.4.0/pull-request-checks.schema.json",
+		schema: pullRequestChecksRecordSchema,
+	},
+]) {
 	void test(`the kit preserves the server's nested types, enums and required fields for ${file}`, () => {
 		const contract: unknown = JSON.parse(readFileSync(path.join(CONTRACTS, file), "utf8"));
 		assert.deepEqual(

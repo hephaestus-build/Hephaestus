@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties.Limit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.time.Duration;
@@ -65,11 +65,11 @@ class AuthRateLimitPropertiesTest extends BaseUnitTest {
                         ConfigurationPropertySources.from(sources), new PropertySourcesPlaceholdersResolver(sources))
                 .bindOrCreate("hephaestus.auth.rate-limit", Bindable.of(AuthRateLimitProperties.class));
         assertThat(properties.enabled()).isTrue();
-        assertThat(properties.oauthAuthorization()).isEqualTo(new Limit(20, Duration.ofMinutes(1)));
-        assertThat(properties.deleteUser()).isEqualTo(new Limit(3, Duration.ofHours(1)));
-        assertThat(properties.export()).isEqualTo(new Limit(10, Duration.ofHours(1)));
-        assertThat(properties.browserReports()).isEqualTo(new Limit(30, Duration.ofMinutes(1)));
-        assertThat(properties.gitlabTokenValidation()).isEqualTo(new Limit(30, Duration.ofMinutes(10)));
+        assertThat(properties.oauthAuthorization()).isEqualTo(new BucketLimit(20, Duration.ofMinutes(1)));
+        assertThat(properties.deleteUser()).isEqualTo(new BucketLimit(3, Duration.ofHours(1)));
+        assertThat(properties.export()).isEqualTo(new BucketLimit(10, Duration.ofHours(1)));
+        assertThat(properties.browserReports()).isEqualTo(new BucketLimit(30, Duration.ofMinutes(1)));
+        assertThat(properties.gitlabTokenValidation()).isEqualTo(new BucketLimit(30, Duration.ofMinutes(10)));
     }
 
     @Configuration(proxyBeanMethods = false)

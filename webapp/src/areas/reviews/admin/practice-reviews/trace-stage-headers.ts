@@ -1,11 +1,11 @@
 import {
-	BotIcon,
 	ListChecksIcon,
 	type LucideIcon,
 	MessageSquareTextIcon,
 	TargetIcon,
 	ZapIcon,
 } from "lucide-react";
+import { AgentIcon } from "@/components/icons/concept-icons";
 
 import { type RailStage, TRACE_STAGE_LABELS } from "./lineage-story";
 import type { TraceBottleneck } from "./trace-bottleneck";
@@ -21,7 +21,7 @@ export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; 
 	},
 	review: {
 		label: TRACE_STAGE_LABELS.review,
-		icon: BotIcon,
+		icon: AgentIcon,
 		holds: "how it ran, with queue and run times",
 	},
 	results: {

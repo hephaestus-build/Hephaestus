@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { GET_STARTED_ID } from "@/lib/get-started-id";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 
@@ -17,7 +18,7 @@ import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-sta
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
-import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
+import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStartedList";
 import { GetStartedPageSection } from "@/areas/workspaces/onboarding/GetStartedPageSection";
 import {
 	type OnboardingAction,
@@ -98,7 +99,7 @@ function OnboardingRoute() {
 		...updateAiChoiceMutation(),
 		onSuccess: (data, variables) => {
 			updateCache(data, variables);
-			// The answer is the account's: User settings and every other workspace's setup page read it.
+			// The answer is the account's: the settings and every other workspace's setup page read it.
 			void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
 			// This workspace's entry was just set from the response; the others refetch when next shown.
 			void queryClient.invalidateQueries({
@@ -196,21 +197,20 @@ function OnboardingRoute() {
 
 /**
  * The rest of Get started on this page: the first review, for an admin the workspace's setup, and the
- * ways to learn, from the same model as the corner. The AI choice and the accounts are this page's own form above, so their rows are not
- * repeated here. A reader who hid the corner shows it again here.
+ * ways to learn, from the same model as the card in the sidebar. The AI choice and the accounts are this
+ * page's own form above, so their rows are not repeated here. A reader who hid the card shows it again here.
  */
 function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; hidden: boolean }) {
 	const { show } = useGetStartedHidden(workspaceSlug);
 	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
-	const asked = useLocation({ select: (location) => location.hash === "get-started" });
+	const asked = useLocation({ select: (location) => location.hash === GET_STARTED_ID });
 	const rest: GetStartedState =
 		state.status === "ready"
 			? {
 					...state,
 					setup: state.setup.filter(
-						(row) => row.id === "workspace-setup" || row.id === "first-review",
+						(row) => row.id !== "ai-choice" && !row.id.startsWith("account:"),
 					),
-					next: undefined,
 				}
 			: state;
 	return <GetStartedPageSection asked={asked} state={rest} hidden={hidden} onShow={show} />;

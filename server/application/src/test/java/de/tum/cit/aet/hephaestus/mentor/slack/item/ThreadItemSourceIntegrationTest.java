@@ -39,8 +39,11 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventOffered;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewedItemListener;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -54,7 +57,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -69,7 +71,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -480,6 +481,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private SlackThreadEventScheduler scheduler;
 
     @Autowired
+    private ReviewedItemListener reviewedItems;
+
+    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -518,7 +522,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     workspaceId,
                     threadId);
         }
-        SlackThreadEventScheduler listener = AopTestUtils.getUltimateTargetObject(scheduler);
+        ReviewedItemListener listener = AopTestUtils.getUltimateTargetObject(reviewedItems);
         listener.onReviewCompleted(new ReviewCompleted(review.getId(), workspaceId));
         String watermark = jdbc.queryForObject(
                 "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",

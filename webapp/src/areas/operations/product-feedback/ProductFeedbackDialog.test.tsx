@@ -12,7 +12,8 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeed
 	const props = {
 		view: "open" as const,
 		onViewChange: vi.fn(),
-		reportsLink: <a href="/product-feedback">Product feedback you sent</a>,
+		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
+		whoCanHelp: "Ask the maintainers of this workspace.",
 		pagePath,
 		sharing: { status: "off" } as const,
 		pending: false,
@@ -44,13 +45,13 @@ const DESTINATIONS = {
 
 describe("product feedback dialog", () => {
 	it.each(Object.entries(DESTINATIONS))(
-		"says before Send that instance admins can read the report: %s",
-		(_status, [sharing, destination]) => {
+		"says before Send who reads the report, and one press away where else it goes: %s",
+		async (_status, [sharing, destination]) => {
 			renderDialog({ sharing });
-			const admins =
-				/Your instance admins can read this report, with your name and email address\./u;
+			const admins = /The admins of this server read it, with your name and email address\./u;
 			screen.getByRole("dialog", { name: "Send feedback", description: admins });
-			screen.getByRole("dialog", { name: "Send feedback", description: destination });
+			await userEvent.click(screen.getByRole("button", { name: "What happens to it" }));
+			expect(screen.getByText(destination)).not.toBeNull();
 		},
 	);
 
@@ -82,6 +83,7 @@ describe("product feedback dialog", () => {
 					pending={false}
 					onSubmit={vi.fn(async () => true)}
 					reportsLink={null}
+					whoCanHelp={null}
 				/>
 			</>,
 		);
@@ -137,6 +139,30 @@ describe("product feedback dialog", () => {
 		rerender(<ProductFeedbackDialog {...props} view="closed" />);
 		rerender(<ProductFeedbackDialog {...props} view="open" />);
 		expect(message()).toHaveProperty("value", "");
+	});
+
+	it.each(["minimized", "closed"] as const)(
+		"starts at the form again after a question left the panel %s",
+		async (view) => {
+			const user = userEvent.setup();
+			const { props, rerender } = renderDialog();
+			await user.click(screen.getByRole("radio", { name: "Question" }));
+			expect(screen.queryByRole("textbox")).toBeNull();
+			rerender(<ProductFeedbackDialog {...props} view={view} />);
+			rerender(<ProductFeedbackDialog {...props} view="open" />);
+			expect(message()).not.toBeNull();
+		},
+	);
+
+	it("still refuses a blank report after a look at Question", async () => {
+		const user = userEvent.setup();
+		const { props } = renderDialog();
+		await user.type(message(), "   ");
+		await user.click(screen.getByRole("radio", { name: "Question" }));
+		await user.click(screen.getByRole("radio", { name: "Bug" }));
+		await user.click(send());
+		await screen.findByText("Write your feedback before sending.");
+		expect(props.onSubmit).not.toHaveBeenCalled();
 	});
 
 	it("explains an empty submission, focuses the message, and clears the error while writing", async () => {

@@ -9,7 +9,7 @@ import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** How Hephaestus's own thread changes end, by direction and outcome. */
+/** How Hephaestus's own thread changes end, by outcome. */
 @Component
 @ConditionalOnServerRole
 public class FeedbackThreadMeters {
@@ -18,10 +18,8 @@ public class FeedbackThreadMeters {
     /** Registers every series at zero, so {@code increase()} sees the first change of each outcome after a start. */
     public FeedbackThreadMeters(MeterRegistry registry) {
         this.registry = registry;
-        for (boolean resolved : new boolean[] {true, false}) {
-            counter(resolved, null);
-            for (FeedbackThreadStopReason reason : FeedbackThreadStopReason.values()) counter(resolved, reason);
-        }
+        counter(null);
+        for (FeedbackThreadStopReason reason : FeedbackThreadStopReason.values()) counter(reason);
         for (IntegrationKind provider : new IntegrationKind[] {IntegrationKind.GITHUB, IntegrationKind.GITLAB})
             registry.counter(
                     FeedbackMetrics.FEEDBACK_THREAD_ACTOR_MISMATCH,
@@ -39,15 +37,15 @@ public class FeedbackThreadMeters {
     }
 
     /** One change that ended: confirmed when {@code stopped} is null. */
-    void record(boolean resolved, @Nullable FeedbackThreadStopReason stopped) {
-        counter(resolved, stopped).increment();
+    void record(@Nullable FeedbackThreadStopReason stopped) {
+        counter(stopped).increment();
     }
 
-    private Counter counter(boolean resolved, @Nullable FeedbackThreadStopReason stopped) {
+    private Counter counter(@Nullable FeedbackThreadStopReason stopped) {
         return registry.counter(
                 FeedbackMetrics.FEEDBACK_THREAD_CHANGES,
                 "direction",
-                resolved ? "resolve" : "reopen",
+                "resolve",
                 "outcome",
                 stopped == null ? "done" : stopped.name().toLowerCase(Locale.ROOT));
     }

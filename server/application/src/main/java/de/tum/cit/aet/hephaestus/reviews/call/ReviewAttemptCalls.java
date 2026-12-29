@@ -17,7 +17,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -29,10 +30,12 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSavedObservations;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.util.Optional;
@@ -68,6 +71,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     private final ReviewJobLifecycleService lifecycle;
     private final AttemptCopyReceipts receipts;
     private final ReviewRunKind reviewRuns;
+    private final ReviewSavedObservations observations;
     private final ReviewStepCalls stepCalls;
     private final TransactionTemplate transactions;
     private final TransactionTemplate sends;
@@ -81,6 +85,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             ReviewJobLifecycleService lifecycle,
             AttemptCopyReceipts receipts,
             ReviewRunKind reviewRuns,
+            ReviewSavedObservations observations,
             ReviewStepCalls stepCalls,
             PlatformTransactionManager manager) {
         this.jobs = jobs;
@@ -91,6 +96,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
         this.lifecycle = lifecycle;
         this.receipts = receipts;
         this.reviewRuns = reviewRuns;
+        this.observations = observations;
         this.stepCalls = stepCalls;
         this.transactions = new TransactionTemplate(manager);
         this.sends = new TransactionTemplate(manager);
@@ -106,7 +112,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     public Claim claim(ProxyAttempt caller) {
         var job = jobs.findCall(caller.id(), caller.workspaceId()).orElse(null);
         if (job == null) return new Missing();
-        if (ReviewJob.withoutModel(job.configSnapshot())
+        var config = ReviewSandboxBinding.activeModelConfig(job.configSnapshot());
+        if (config == null
                 || !job.runId().equals(caller.runId())
                 || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
             return new Ended();
@@ -117,7 +124,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                         ReviewRunKind.attempt(caller.epoch()),
                         caller.runId(),
                         job.workspaceId()),
-                job.configSnapshot());
+                config);
     }
 
     /** A review's composition is batch work; any other call takes the band of the review's origin. */
@@ -170,7 +177,7 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     }
 
     private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {
-        return !ReviewJob.withoutModel(job.configSnapshot())
+        return ReviewSandboxBinding.activeModelConfig(job.configSnapshot()) != null
                 && routes.kindOf(job.workspaceId(), model)
                         .filter(models::contains)
                         .isPresent();
@@ -236,16 +243,28 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     }
 
     /**
-     * Puts the job back for an attempt that captures again. Each return spends a retry, so a check that refused every
-     * capture would end the review at its retry limit. A call that another one's refusal ended changes nothing.
+     * A measuring claim tries a fresh capture and spends a retry. A feedback claim keeps its saved observations
+     * and ends without another model. A call that another refusal already ended changes nothing.
      */
     @Override
     public void inputsOutdated(CallAttempt attempt) {
         UUID run = attempt.runId();
         if (run == null) return;
         var fence = new AgentRunFence(run, attempt.workspaceId(), ReviewRunKind.epoch(attempt.number()));
-        transactions.executeWithoutResult(
-                status -> reviewRuns.requeue(attempt.id(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null));
+        var job = job(attempt)
+                .filter(found -> found.isHeldBy(run, attempt.number()))
+                .orElse(null);
+        if (job == null) return;
+        try {
+            transactions.executeWithoutResult(status -> {
+                if (ReviewSandboxBinding.feedback(job.configSnapshot()))
+                    observations.finish(
+                            new AdmissionIdentity(attempt.id(), attempt.workspaceId(), attempt.number(), run), fence);
+                else reviewRuns.requeue(attempt.id(), fence, AgentRuns.Charge.SPEND, Duration.ZERO, null);
+            });
+        } catch (StaleRunException | ResultAdmissionService.StaleAttemptException ended) {
+            // The run ended while this refusal was being recorded.
+        }
     }
 
     /**

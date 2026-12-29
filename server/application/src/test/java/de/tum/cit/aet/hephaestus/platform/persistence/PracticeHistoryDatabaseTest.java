@@ -369,13 +369,8 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveCompositionDecisionAndResponseHistory(String context) throws Exception {
+    void shouldPreserveFeedbackDecisionAndResponseHistory(String context) throws Exception {
         var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT admission_attempt || '|' || admission_digest || '|' || basis_digest FROM"
-                                + " review_composition_basis WHERE job_id='00000000-0000-0000-0000-000000992111'"))
-                .containsExactly("0|" + "a".repeat(64) + "|" + "b".repeat(64));
         assertThat(column(
                         database,
                         "SELECT action || '|' || actor_account_id || '|' || note FROM feedback_decision"

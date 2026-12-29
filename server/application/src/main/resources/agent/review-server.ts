@@ -12,7 +12,7 @@ import {
 	AwayError,
 	type Server,
 } from "./work/practice-scripts/host/contract.ts";
-import { answered, begun, evidence } from "./work/practice-scripts/host/input.ts";
+import { answered, begun, evidence, readers } from "./work/practice-scripts/host/input.ts";
 
 export const AWAY_MS = 120_000;
 
@@ -32,7 +32,7 @@ export function reviewServer(
 	const base = `${gateway.url}/internal/agent/runs/${encodeURIComponent(assignment.runId)}/review`;
 	const redact = reviewRedactor(gateway.headers);
 
-	async function request(method: "POST" | "PUT", route: string, value?: object) {
+	async function request(method: "GET" | "POST" | "PUT", route: string, value?: object) {
 		const away = AbortSignal.timeout(AWAY_MS);
 		const patience = AbortSignal.any([signal, away]);
 		const body = value === undefined ? undefined : redact(JSON.stringify(value));
@@ -86,7 +86,7 @@ export function reviewServer(
 			}
 		}
 	}
-	async function write(method: "POST" | "PUT", route: string, value?: object) {
+	async function accepted(method: "GET" | "POST" | "PUT", route: string, value?: object) {
 		const result = await request(method, route, value);
 		if (result.status === 422) {
 			throw new Error(result.detail ?? "The review server refused the value");
@@ -100,14 +100,14 @@ export function reviewServer(
 			return begun.parse(response.data);
 		},
 		start: async (id) => {
-			await write("PUT", `calls/${encodeURIComponent(id)}/start`);
+			await accepted("PUT", `calls/${encodeURIComponent(id)}/start`);
 		},
 		end: async (id, end) => {
-			const data = await write("PUT", `calls/${encodeURIComponent(id)}`, end);
+			const data = await accepted("PUT", `calls/${encodeURIComponent(id)}`, end);
 			return "answer" in end ? answered.parse(data) : undefined;
 		},
 		log: async (id, lines) => {
-			await write("PUT", `calls/${encodeURIComponent(id)}/log`, lines);
+			await accepted("PUT", `calls/${encodeURIComponent(id)}/log`, lines);
 		},
 		evidence: async (call, values) => {
 			const response = await request("POST", "evidence", { call, values });
@@ -118,10 +118,20 @@ export function reviewServer(
 			return places;
 		},
 		save: async (practice, end) => {
-			await write("PUT", `results/${encodeURIComponent(practice)}`, end);
+			await accepted("PUT", `results/${encodeURIComponent(practice)}`, end);
+		},
+		readers: async () => readers.parse(await accepted("GET", "feedback/readers")),
+		checkFeedback: async (reader, answer) => {
+			const result = await request("POST", "feedback/check", { reader, answer });
+			return result.status === 422
+				? (result.detail ?? "The server refused the feedback.")
+				: undefined;
+		},
+		feedback: async (end) => {
+			await accepted("PUT", "feedback", end);
 		},
 		finish: async () => {
-			await write("POST", "end");
+			await accepted("POST", "end");
 		},
 	};
 }

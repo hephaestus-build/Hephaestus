@@ -183,10 +183,14 @@ public class AttemptInputs {
      * @throws CheckoutUnverifiedException when the file was deleted since it was listed, as by an erasure
      */
     public byte[] content(ReviewJob job, String path) {
-        byte[] content = rows.findContent(job.getWorkspaceId(), job.getId(), path);
+        return content(job, path, Long.MAX_VALUE);
+    }
+
+    byte[] content(ReviewJob job, String path, long maxBytes) {
+        byte[] content = rows.findContent(job.getWorkspaceId(), job.getId(), path, maxBytes);
         if (content == null)
             throw new CheckoutUnverifiedException(
-                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "A recorded file is no longer recorded");
+                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "A recorded file is unavailable");
         return content;
     }
 

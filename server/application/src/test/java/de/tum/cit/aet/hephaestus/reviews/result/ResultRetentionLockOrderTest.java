@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Duration;
@@ -36,6 +37,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
     void shouldLockTheCandidatesForUpdateBeforeChoosingTheSetThatItDeletes() {
         var reviews = mock(ReviewRepository.class);
         var results = mock(ResultRepository.class);
+        var privateCalls = mock(PrivateFeedbackCalls.class);
         UUID candidate = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         var result = mock(Result.class);
@@ -50,6 +52,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
                 reviews,
                 results,
                 mock(FeedbackErasure.class),
+                privateCalls,
                 mock(ScanReportService.class),
                 mock(ScanReportRepository.class),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
@@ -59,9 +62,10 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
 
         service.purgeWorkspace(WORKSPACE, Instant.now());
 
-        var order = inOrder(results);
+        var order = inOrder(results, privateCalls);
         order.verify(results).lockInIdOrder(eq(WORKSPACE), any());
         order.verify(results).withoutFeedbackBasis(eq(WORKSPACE), any());
+        order.verify(privateCalls).clearEarlierResults(WORKSPACE, List.of(candidate));
         order.verify(results).deleteWithoutFeedbackBasis(eq(WORKSPACE), any());
     }
 }

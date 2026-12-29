@@ -16,11 +16,7 @@ export const meta = {
 
 async function check(practice: Practice, person: Person | null) {
 	const pr = work.as("scm.pull_request");
-	const [discussion, reviews, commits] = await Promise.all([
-		pr.comments(),
-		pr.reviews(),
-		pr.commits(),
-	]);
+	const [{ discussion, reviews }, commits] = await Promise.all([pr.discussion(), pr.commits()]);
 	const data = { change: pr.record, discussion, reviews, commits };
 	return agent(
 		`${judge(practice, person)}

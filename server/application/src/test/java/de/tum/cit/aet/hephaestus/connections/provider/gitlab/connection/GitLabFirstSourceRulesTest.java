@@ -3,15 +3,20 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 class GitLabFirstSourceRulesTest extends BaseUnitTest {
@@ -21,10 +26,25 @@ class GitLabFirstSourceRulesTest extends BaseUnitTest {
     private ConfiguredGitLabInstance instance;
 
     @Mock
-    private CurrentAccountUsers accounts;
+    private AccountIdentityQuery accounts;
 
     @InjectMocks
     private GitLabFirstSourceRules rules;
+
+    @AfterEach
+    void clearContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldRefuseWhenNoAccountIsAuthenticated() {
+        when(instance.require(SERVER)).thenReturn(SERVER);
+        assertThatThrownBy(() -> rules.requireLinkedPerson(SERVER))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verifyNoInteractions(accounts);
+    }
 
     /** The token goes to the server that the operator configured, however the request writes its address. */
     @Test
@@ -43,10 +63,11 @@ class GitLabFirstSourceRulesTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnAccountWithoutExactlyOneLinkOnTheServer() {
         when(instance.require(SERVER)).thenReturn(SERVER);
-        when(accounts.providerLinks("GITLAB"))
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext("42", new String[0], "token"));
+        when(accounts.linkedServers(42L, IdentityProviderType.GITLAB))
                 .thenReturn(List.of("https://gitlab.com"))
                 .thenReturn(List.of(SERVER, SERVER))
-                .thenReturn(List.of(SERVER));
+                .thenReturn(List.of("https://gitlab.com", "https://GITLAB.example.com:443/"));
 
         for (int links = 0; links < 2; links++) {
             assertThatThrownBy(() -> rules.requireLinkedPerson(SERVER))

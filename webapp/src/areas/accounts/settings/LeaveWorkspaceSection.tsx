@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
-import { Section } from "@/components/patterns/page/Section";
 import { Alert, AlertTitle, AlertAction } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -14,8 +13,10 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { ItemGroup, Item, ItemTitle, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SETTINGS } from "@/lib/commands/settings-pages";
+
+import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";
 
 export interface LeavableWorkspace {
 	slug: string;
@@ -45,33 +46,39 @@ export function LeaveWorkspaceSection({
 	const [confirming, setConfirming] = useState<LeavableWorkspace>();
 	const leaving = confirming !== undefined && leavingSlug === confirming.slug;
 
-	let body;
-	if (state.status === "error") {
-		body = (
-			<Alert variant="destructive">
-				<AlertTitle>We could not load your workspaces.</AlertTitle>
-				<AlertAction>
-					<Button variant="outline" size="sm" pending={state.pending} onClick={state.onRetry}>
-						{state.pending ? "Retrying…" : "Retry"}
-					</Button>
-				</AlertAction>
-			</Alert>
-		);
-	} else if (state.status === "loading") {
-		body = <Skeleton className="h-16 w-full" />;
-	} else if (state.workspaces.length === 0) {
-		body = <p className="text-sm text-muted-foreground">You are not a member of a workspace.</p>;
-	} else {
-		body = (
-			<ItemGroup variant="outline">
-				{state.workspaces.map((workspace) => (
-					<Item key={workspace.slug} role="listitem" variant="row">
-						<ItemContent>
-							<ItemTitle>{workspace.name}</ItemTitle>
-						</ItemContent>
-						<ItemActions>
+	return (
+		<>
+			<SettingsGroup
+				id="workspaces"
+				title={SETTINGS.workspaces.label}
+				busy={state.status === "loading"}
+				list={state.status === "ready" && state.workspaces.length > 0}
+				notice={
+					state.status === "error" && (
+						<Alert variant="destructive">
+							<AlertTitle>We could not load your workspaces.</AlertTitle>
+							<AlertAction>
+								<Button variant="outline" size="sm" pending={state.pending} onClick={state.onRetry}>
+									{state.pending ? "Retrying…" : "Retry"}
+								</Button>
+							</AlertAction>
+						</Alert>
+					)
+				}
+			>
+				{state.status === "loading" && (
+					<SettingsRow label={<Skeleton className="h-4 w-32" />}>
+						<Skeleton className="h-8 w-16" />
+					</SettingsRow>
+				)}
+				{state.status === "ready" && state.workspaces.length === 0 && (
+					<SettingsEmpty>You are not a member of a workspace.</SettingsEmpty>
+				)}
+				{state.status === "ready" &&
+					state.workspaces.map((workspace) => (
+						<SettingsRow key={workspace.slug} role="listitem" label={workspace.name}>
 							<Button
-								variant="destructive-outline"
+								variant="outline"
 								size="sm"
 								aria-label={`Leave ${workspace.name}`}
 								data-agent-confirm={`Removes you from ${workspace.name} after you confirm.`}
@@ -80,22 +87,9 @@ export function LeaveWorkspaceSection({
 							>
 								Leave
 							</Button>
-						</ItemActions>
-					</Item>
-				))}
-			</ItemGroup>
-		);
-	}
-
-	return (
-		<Section
-			title="Workspaces"
-			size="lg"
-			aria-busy={state.status === "loading"}
-			description="If you leave, you lose access and stop receiving practice feedback from that workspace. To rejoin, ask a workspace admin. Syncing with GitHub or GitLab will not add you back."
-		>
-			{body}
-
+						</SettingsRow>
+					))}
+			</SettingsGroup>
 			<AlertDialog
 				open={confirming !== undefined}
 				onOpenChange={(open) => {
@@ -111,7 +105,8 @@ export function LeaveWorkspaceSection({
 						<AlertDialogTitle>Leave {confirming?.name}?</AlertDialogTitle>
 						<AlertDialogDescription>
 							You lose access to the workspace and stop getting its practice feedback. Your history
-							there stays recorded. To come back, ask a workspace admin to add you back.
+							there stays recorded. To come back, ask a workspace admin. Syncing with GitHub or
+							GitLab will not add you back.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{leaveError !== undefined && (
@@ -139,6 +134,6 @@ export function LeaveWorkspaceSection({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-		</Section>
+		</>
 	);
 }

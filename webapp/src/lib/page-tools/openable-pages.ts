@@ -7,7 +7,8 @@ import type { PageToOpen } from "./browser-tools";
 
 /** A page of this workspace, or the person's own settings. Never another workspace or the instance. */
 function inScope(link: LinkOptions, workspaceSlug: string | undefined): boolean {
-	if (link.to === "/settings") {
+	// The settings open over the page that the person is on.
+	if (link.to === ".") {
 		return true;
 	}
 	const params: unknown = link.params;

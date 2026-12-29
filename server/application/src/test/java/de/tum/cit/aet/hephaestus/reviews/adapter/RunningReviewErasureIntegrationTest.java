@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -262,6 +263,19 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         else assertThat(refused.get()).isNull();
     }
 
+    @Test
+    void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
+        var review = reviewOfOldThread();
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C-OLD'",
+                workspace);
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        storeResult(review, refused, () -> {});
+        assertThat(refused.get()).isNull();
+        assertThat(results(review)).isZero();
+        assertThat(member(review)).isEqualTo(tuple("WITHHELD", "READINESS_REFUSED"));
+    }
+
     private ReviewAdmissionData.Pending reviewOfOldThread() {
         new SlackThreadTestSupport(jdbc).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
         long id = sql.sql("INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
@@ -324,10 +338,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         long stranger = Objects.requireNonNull(data.member(workspace).getId());
-        erase(ErasedWork.THREADS.about(stranger), () -> {});
+        erase(ErasedWork.THREADS.about(stranger, null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
-        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId())), () -> {});
+        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", true));
     }
 
@@ -376,7 +390,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @ParameterizedTest
     @CsvSource({"QUEUED, DONE, CANCELLED", "RUNNING, DONE, CANCELLED", "COMPLETED, PENDING, COMPLETED"})
-    void shouldStopTheResumedCompositionOfAnEndedReview(String job, String processing, String endedJob) {
+    void shouldStopAnUnsettledJobOfAnEndedReview(String job, String processing, String endedJob) {
         var resumed = running("scm.pull_request");
         keepCopies(resumed);
         // A feedback repair queues the settled job of an ended review again. The review keeps its status, and the job
@@ -396,7 +410,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         erase(ErasedWork.CODE, () -> {});
 
-        // A composition that ended before the erasure still settles, and that clears its copies.
+        // A job that ended before the erasure still settles and clears its copies.
         if (processing.equals("PENDING")) settle();
         assertThat(copies(resumed)).isZero();
         assertThat(state(resumed)).isEqualTo(tuple("PARTIAL", true));
@@ -688,22 +702,15 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         sql.sql("UPDATE review_job SET output='{\"rawOutput\":\"a quote\"}'::jsonb WHERE id=:id")
                 .param("id", pending.jobId())
                 .update();
-        sql.sql("INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,basis_version,basis_digest,"
-                        + "copy_id,expires_at,copies,tools,payload) VALUES(:job,:ws,1,2,:digest,:copy,"
-                        + "now()+interval '1 day','[]'::jsonb,'[]'::jsonb,'{\"files\":{\"work\":\"a quote\"}}'::jsonb)")
-                .param("job", pending.jobId())
-                .param("ws", workspace)
-                .param("digest", "b".repeat(64))
-                .param("copy", UUID.randomUUID())
-                .update();
+        ReviewStepFixtures.store(workspace, pending.jobId(), UUID.randomUUID());
     }
 
     private int copies(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT (SELECT COUNT(*) FROM review_job WHERE id=:id AND output IS NOT NULL)"
-                        + " + (SELECT COUNT(*) FROM review_composition_basis WHERE job_id=:id)")
-                .param("id", pending.jobId())
-                .query(Integer.class)
-                .single();
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
+                        SELECT (SELECT COUNT(*) FROM review_job WHERE workspace_id=? AND id=? AND output IS NOT NULL)
+                             + (SELECT COUNT(*) FROM review_step WHERE workspace_id=? AND job_id=? AND content IS NOT NULL)
+                        """, Integer.class, workspace, pending.jobId(), workspace, pending.jobId()));
     }
 
     private Tuple member(ReviewAdmissionData.Pending pending) {

@@ -14,6 +14,7 @@ import {
 	recordAccountDeleted,
 } from "@/runtime/auth/account-deleted-notice";
 import { authClient } from "@/runtime/auth/auth-client";
+import { deferred } from "@/test/async";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -114,6 +115,33 @@ describe("contextual sign-in", () => {
 		within(dialog).getByRole("button", { name: "Continue with GitHub" });
 	});
 
+	it("moves focus to the first provider when the providers arrive after the window opened", async () => {
+		const providers = deferred();
+		server.use(
+			http.get("*/identity-providers", async () => {
+				await providers.promise;
+				return HttpResponse.json([
+					{
+						registrationId: "github",
+						displayName: "GitHub",
+						providerType: "GITHUB",
+						use: "SIGN_IN",
+					},
+				]);
+			}),
+		);
+		renderRouteAtWithRouter("/about?login=true");
+		const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(document.activeElement?.textContent).toBe("Loading sign-in options…"),
+		);
+
+		providers.resolve();
+
+		const first = await within(dialog).findByRole("button", { name: "Continue with GitHub" });
+		await waitFor(() => expect(document.activeElement).toBe(first));
+	});
+
 	it("renders a standalone login for a shared URL without a background page", async () => {
 		renderRouteAtWithRouter("/login?returnTo=%2Fabout");
 		await screen.findByRole("button", { name: "Continue with GitHub" }, ROUTE_RENDER_WAIT);
@@ -137,7 +165,7 @@ describe("contextual sign-in", () => {
 		renderRouteAtWithRouter("/login");
 		const notice = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(notice.textContent).toContain("Your account is deleted");
-		expect(notice.textContent).toContain("nobody can sign in to this account again");
+		expect(notice.textContent).toContain("Nobody can sign in to this account again");
 		// A fresh render models the reload.
 		cleanup();
 		renderRouteAtWithRouter("/login");
@@ -147,7 +175,7 @@ describe("contextual sign-in", () => {
 
 	it.each([
 		["account-erasure-pending", "Your deletion request was accepted"],
-		["account-erasure-needs-admin", "Your deletion request needs an administrator"],
+		["account-erasure-needs-admin", "Your deletion request needs an instance admin"],
 	] as const)("shows the %s notice after sign-out", async (state, title) => {
 		recordAccountDeleted(String(currentUser.id), state);
 		renderRouteAtWithRouter("/login");

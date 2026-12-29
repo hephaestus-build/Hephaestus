@@ -301,7 +301,6 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(compaction(kept), searchResult(secret.question())),
-                        null,
                         null)));
         CompletableFuture<Void> deletion = CompletableFuture.runAsync(
                 () -> entries.deleteMessage(workspace.getId(), secret.question().getId()));
@@ -333,7 +332,7 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(piEntry), null));
         return ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId())
                 .getLast();
     }

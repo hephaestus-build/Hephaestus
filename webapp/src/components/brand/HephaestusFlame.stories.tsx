@@ -16,10 +16,9 @@ const range = (min: number, max: number, step = 0.05) => ({
 const meta = preview.meta({
 	component: HephaestusFlame,
 	parameters: { layout: "centered" },
-	args: { className: "w-80", paused: false, interactive: false },
+	args: { className: "w-80", interactive: false },
 	argTypes: {
 		mood: { control: "inline-radio", options: Object.keys(MOODS) },
-		paused: { control: "boolean" },
 		interactive: { control: "boolean" },
 		gaze: { control: "object" },
 		eyeOpenness: range(0, 1.4),
@@ -46,11 +45,11 @@ async function expectStillPicture({ canvasElement, canvas }: StoryContext<Hephae
 	await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
 }
 
-/** The calm mood. The living flame replaces the still picture when the page is idle. */
+/** The living flame replaces the still picture, moves for a moment and rests. Point at it to wake it. */
 export const Default = meta.story({ play: expectStillPicture });
 
-/** The movement stops at the current frame. */
-export const Paused = meta.story({ args: { paused: true } });
+/** Faces the text on its left, as on the About page. */
+export const Mirrored = meta.story({ args: { mirrored: true }, play: expectStillPicture });
 
 export const DarkBackground = meta.story({
 	render: (args) => (
@@ -83,7 +82,7 @@ export const Sleepy = meta.story({ args: { mood: "sleepy" }, play: expectStillPi
 /** Slide the wink through zero to close the other eye. */
 export const Wink = meta.story({ args: { wink: 1, tilt: 0.32 }, play: expectStillPicture });
 
-/** Change mood while the flame moves. The gaze leads and the body follows.
+/** Point at the flame and change the mood. The gaze leads and the body follows.
  * A slider overrides one part of the mood. Reset it to follow the mood again.
  */
 export const Transitions = meta.story({
@@ -91,7 +90,7 @@ export const Transitions = meta.story({
 	play: expectStillPicture,
 });
 
-/** Adjust one expression from the resting pose. Pause to set each value immediately. */
+/** Adjust one expression from the resting pose. While the flame rests, it takes each value at once. */
 export const Expression = meta.story({
 	args: { ...MOODS.calm, yaw: 0, pitch: 9.5, className: "w-96" },
 	parameters: { controls: { exclude: ["mood"] } },
@@ -138,7 +137,7 @@ export const Interactive = meta.story({
 
 export const InteractiveDark = meta.story({ ...Interactive.input, globals: { theme: "dark" } });
 
-/** Watch the tips shed small flames. Pause to inspect the shape with the yaw and pitch controls. */
+/** Point at the flame and watch the tips shed small flames. When it rests, inspect the shape with the yaw and pitch controls. */
 export const RisingFlames = meta.story({
 	args: { embers: 0.8, yaw: -18, pitch: 6, className: "w-96 max-w-[68vw]" },
 	globals: { theme: "dark" },

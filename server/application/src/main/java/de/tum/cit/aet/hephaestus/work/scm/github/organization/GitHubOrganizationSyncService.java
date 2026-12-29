@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -186,7 +187,7 @@ public class GitHubOrganizationSyncService {
                     synced.rosterComplete());
 
             return synced;
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
@@ -201,7 +202,8 @@ public class GitHubOrganizationSyncService {
      * @param rosterComplete whether GitHub listed every member, so that a person it omits is no member any more
      * @param listedUserIds the stored people whom GitHub listed
      */
-    public record SyncedOrganization(Organization organization, boolean rosterComplete, Set<Long> listedUserIds) {}
+    public record SyncedOrganization(
+            Organization organization, boolean rosterComplete, Set<Long> listedUserIds, SourceGrant grant) {}
 
     /**
      * Synchronizes organization memberships from the GraphQL response with full pagination.
@@ -229,7 +231,7 @@ public class GitHubOrganizationSyncService {
                     "No members found for organization: orgId={}, organizationId={}",
                     organization.getNativeId(),
                     organization.getId());
-            return new SyncedOrganization(organization, false, Set.of());
+            return new SyncedOrganization(organization, false, Set.of(), grant);
         }
 
         // Collect all members with pagination, using a Set to track seen user IDs for deduplication
@@ -425,7 +427,7 @@ public class GitHubOrganizationSyncService {
                     pageCount + 1);
         }
 
-        return new SyncedOrganization(organization, rosterComplete, syncedUserIds);
+        return new SyncedOrganization(organization, rosterComplete, syncedUserIds, grant);
     }
 
     /**

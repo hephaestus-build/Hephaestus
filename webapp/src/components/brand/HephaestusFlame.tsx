@@ -16,28 +16,32 @@ export interface HephaestusFlameProps extends Partial<FlameControls> {
 	/** How far the camera looks down on the flame, in degrees, from -15 to 45. */
 	pitch?: number;
 	/**
-	 * Lets the reader play with the living flame. The eyes lead the turn toward the pointer.
+	 * Lets the reader play with the living flame. The eyes follow the pointer anywhere on the page.
 	 * A press squashes the body. Drag to bend it and release to lift a small flame. It takes no focus
 	 * and tells nothing, so a page that sets it loses nothing for a reader without a pointer.
 	 */
 	interactive?: boolean;
-	/** Holds the movement. The page that shows the flame owns the button for it (WCAG 2.2.2). */
-	paused?: boolean;
-	/**
-	 * Says whether the flame can move: `true` when the living flame has taken the place of the still
-	 * picture, `false` when the picture is back. `paused` does not change it.
-	 */
-	onMovingChange?: (canMove: boolean) => void;
+	/** Turns the figure round, so that it looks at what stands to its left. Set it once. */
+	mirrored?: boolean;
 	/** The width of the figure. Its height follows. */
 	className?: string;
 }
+
+/** Movement that starts by itself and has no button to stop it ends within five seconds (WCAG 2.2.2). */
+const OPENING = 4500;
+/** Time for the small flame of a tap to rise after the pointer left. */
+const AFTERGLOW = 2500;
+/** Time for the eyes and the fire to settle after the pointer moved elsewhere on the page. */
+const WATCHING = 2500;
 
 /**
  * Hephaestus, large and alive: a calm flame that rises. It belongs only where Hephaestus speaks or is
  * introduced. Everywhere else, `HephaestusMark` stands for it.
  *
  * The still picture shows at once. When the page is idle and the flame is on the screen, the living one
- * takes its place. The picture stays with reduced motion and on a machine that cannot draw the flame.
+ * takes its place. It moves for a moment, then rests, and moves again while a pointer or a finger is on it.
+ * An interactive one also moves while the pointer moves anywhere on the page.
+ * The picture stays with reduced motion and on a machine that cannot draw the flame.
  * The still picture shows the front, so `yaw` and `pitch` change only the living flame.
  */
 export function HephaestusFlame({
@@ -45,23 +49,32 @@ export function HephaestusFlame({
 	yaw = FRONT_VIEW.yaw,
 	pitch = FRONT_VIEW.pitch,
 	interactive = false,
-	paused = false,
-	onMovingChange,
+	mirrored = false,
 	className,
 	...overrides
 }: HephaestusFlameProps) {
 	const host = useRef<HTMLDivElement>(null);
 	const flame = useRef<LivingFlame>(undefined);
 	const [moves, setMoves] = useState(false);
+	const isPointedAt = useRef(false);
+	const rest = useRef<number>(undefined);
 	const controls = controlsOf(mood, overrides);
+	const move = (duration: number) => {
+		window.clearTimeout(rest.current);
+		flame.current?.hold(false);
+		if (!isPointedAt.current) {
+			rest.current = window.setTimeout(() => flame.current?.hold(true), duration);
+		}
+	};
 	const show = useEffectEvent((next: LivingFlame | undefined) => {
 		flame.current = next;
-		next?.hold(paused);
 		next?.setControls(controls);
 		next?.setView({ yaw, pitch });
 		next?.setInteractive(interactive);
 		setMoves(next !== undefined);
-		onMovingChange?.(next !== undefined);
+		if (next !== undefined) {
+			move(OPENING);
+		}
 	});
 
 	useEffect(
@@ -70,16 +83,15 @@ export function HephaestusFlame({
 				? undefined
 				: replaceStill(host.current, {
 						className: styles.picture,
+						mirrored,
 						onChange: (next) => show(next),
 					}),
-		[],
+		[mirrored],
 	);
 
-	useEffect(() => {
-		flame.current?.hold(paused);
-	}, [paused]);
+	useEffect(() => () => window.clearTimeout(rest.current), []);
 
-	// A paused frame can be halfway through a reaction. Turning the camera
+	// A resting frame can be halfway through a reaction. Turning the camera
 	// must not reset that expression to its target.
 	const {
 		gaze: { x, y },
@@ -118,11 +130,36 @@ export function HephaestusFlame({
 		flame.current?.setInteractive(interactive);
 	}, [interactive]);
 
+	const watch = useEffectEvent(() => move(WATCHING));
+	useEffect(() => {
+		if (!interactive) {
+			return;
+		}
+		const follow = () => watch();
+		window.addEventListener("pointermove", follow, { passive: true });
+		return () => window.removeEventListener("pointermove", follow);
+	}, [interactive]);
+
 	return (
 		<div
 			ref={host}
 			aria-hidden="true"
-			className={cn("relative aspect-square", interactive && "select-none", className)}
+			className={cn(
+				"relative aspect-square",
+				interactive && "select-none",
+				mirrored && "-scale-x-100",
+				className,
+			)}
+			onPointerEnter={() => {
+				isPointedAt.current = true;
+				move(OPENING);
+			}}
+			// A drag that crosses the edge stays with the flame until the release.
+			onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+			onPointerLeave={() => {
+				isPointedAt.current = false;
+				move(AFTERGLOW);
+			}}
 		>
 			<img
 				className={cn(styles.picture, moves && "invisible")}

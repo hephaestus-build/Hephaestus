@@ -8,7 +8,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
-import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
+import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStartedList";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
 import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -19,7 +19,7 @@ import { useWorkProvider } from "@/lib/work-provider-context";
 /**
  * Get started for the reader in one workspace, from the member onboarding read, where practices are
  * on the Practice profile's overview, and for an admin the workspace's setup: the one model that the
- * sidebar button, the narrow entry and the Get started page show. `here` is the address the reader is
+ * card in the sidebar, the entry in Help and the Get started page show. `here` is the address the reader is
  * on, which the AI choice page and the example lead back to. It never reads the feedback cards,
  * because reading them delivers them.
  */
@@ -85,9 +85,6 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 					params={{ workspaceSlug }}
 					search={{ returnTo: here }}
 				/>
-			),
-			requestReview: (
-				<Link to="/w/$workspaceSlug/work" params={{ workspaceSlug }} search={{ view: "yours" }} />
 			),
 			example: practicesEnabled ? (
 				<Link

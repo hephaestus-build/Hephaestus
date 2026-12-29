@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { problemType } from "@/lib/problem-detail";
 
-import { expect, loginAsDevAdmin, test } from "./fixtures";
+import { accountRow, expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_API_URL, E2E_BASE_URL } from "./urls";
 
 const statusSchema = z.object({
@@ -63,6 +63,13 @@ async function submitFromSettings(
 	);
 }
 
+async function addPasskey(page: Page, name: string) {
+	await page.getByRole("button", { name: "Add passkey", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Add a passkey" });
+	await dialog.getByLabel("Passkey name", { exact: true }).fill(name);
+	await submitFromSettings(page, "", "Add passkey", 200, dialog);
+}
+
 // Use a new account: personal protection must not change the shared E2E administrator's session.
 test("real user verification grants admin access and recovery requires re-enrollment", async ({
 	page,
@@ -86,13 +93,12 @@ test("real user verification grants admin access and recovery requires re-enroll
 	});
 	try {
 		await loginAsDevAdmin(page, username);
-		await page.goto("/settings");
+		await page.goto("/settings/security");
 		const initial = await passkeyStatus(context);
 		expect(initial.verified).toBe(false);
 		expect(initial.credentials).toHaveLength(0);
 
-		await page.getByLabel("Passkey name", { exact: true }).fill("Browser proof key");
-		await submitFromSettings(page, "", "Register passkey");
+		await addPasskey(page, "Browser proof key");
 		const enrolled = await passkeyStatus(context);
 		expect(enrolled).toMatchObject({ protectionEnabled: true, verified: false });
 		expect(enrolled.credentials).toHaveLength(1);
@@ -135,11 +141,13 @@ test("real user verification grants admin access and recovery requires re-enroll
 		const { codes } = z.object({ codes: z.tuple([z.string()]).rest(z.string()) }).parse(codesBody);
 		const [recoveryCode] = codes;
 
-		await page.getByRole("button", { name: /^Account/u }).click();
+		// Behind the settings, nothing of the app is in reach.
+		await page.goto("/product-feedback");
+		await accountRow(page, username).click();
 		await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 		await expect(page).toHaveURL((url) => url.pathname === "/");
 		await loginAsDevAdmin(page, username);
-		await page.goto("/settings");
+		await page.goto("/settings/security");
 		const newSession = await passkeyStatus(context);
 		expect(newSession).toMatchObject({ protectionEnabled: true, verified: false });
 		expect(newSession.credentials).toHaveLength(1);
@@ -149,7 +157,7 @@ test("real user verification grants admin access and recovery requires re-enroll
 		expect(verifiedAgain.verified).toBe(true);
 		await expectAdminAccess(context, true);
 
-		await page.getByText("Recover passkeys", { exact: true }).click();
+		await page.getByRole("button", { name: "Recover passkeys", exact: true }).click();
 		await page.getByLabel("Recovery code", { exact: true }).fill(recoveryCode);
 		await page.getByRole("button", { name: "Start recovery", exact: true }).click();
 		await expect(page.getByRole("alertdialog", { name: "Start passkey recovery?" })).toBeVisible();
@@ -170,8 +178,7 @@ test("real user verification grants admin access and recovery requires re-enroll
 		});
 		expect(replay.status()).toBe(400);
 
-		await page.getByLabel("Passkey name", { exact: true }).fill("Replacement browser key");
-		await submitFromSettings(page, "", "Register passkey");
+		await addPasskey(page, "Replacement browser key");
 		const replacementStatus = await passkeyStatus(context);
 		expect(replacementStatus.verified).toBe(false);
 		await expectAdminAccess(context, false);

@@ -1,33 +1,40 @@
 import {
 	ArrowRightLeft,
+	BookOpen,
 	BookUser,
 	CircleDollarSign,
-	Compass,
 	FolderGit2,
 	Handshake,
 	Inbox,
+	Info,
 	Keyboard,
 	KeyRound,
 	ListChecks,
+	ListRestart,
 	type LucideIcon,
+	Megaphone,
 	MessageSquarePlus,
 	Monitor,
-	Milestone,
 	Moon,
 	Network,
 	PanelLeft,
+	PersonStanding,
 	Plus,
+	Scale,
 	ScanEye,
 	ScrollText,
-	ShieldCheck,
-	ListRestart,
 	Sun,
-	Workflow,
 } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { GitHubIcon } from "@/components/icons/brand";
+import {
+	MentoringIcon,
+	PracticeIcon,
+	PrivacyIcon,
+	ReviewIcon,
+} from "@/components/icons/concept-icons";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
 	Command as CommandRoot,
@@ -62,17 +69,17 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"create-practice": Plus,
 	members: BookUser,
 	"team-setup": Network,
-	"all-reviews": Workflow,
-	"review-observations": Workflow,
-	"review-problems": Workflow,
+	"all-reviews": ReviewIcon,
+	"review-observations": ReviewIcon,
+	"review-problems": ReviewIcon,
 	"review-settings": ScanEye,
-	"mentoring-plans": Milestone,
+	"mentoring-plans": MentoringIcon,
 	"workspace-ai-usage": CircleDollarSign,
 	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,
 	"github-installations": GitHubIcon,
 	"instance-failed-events": Inbox,
-	"person-data": ShieldCheck,
+	"person-data": PrivacyIcon,
 	"instance-ai-usage": CircleDollarSign,
 	"login-providers": KeyRound,
 	"instance-audit-log": ScrollText,
@@ -80,6 +87,14 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"toggle-sidebar": PanelLeft,
 	"send-product-feedback": MessageSquarePlus,
 	"keyboard-shortcuts": Keyboard,
+	"user-guide": BookOpen,
+	"admin-guide": BookOpen,
+	"whats-new": Megaphone,
+	accessibility: PersonStanding,
+	privacy: PrivacyIcon,
+	imprint: Scale,
+	about: Info,
+	"get-started": ListChecks,
 	"theme-light": Sun,
 	"theme-dark": Moon,
 	"theme-system": Monitor,
@@ -87,7 +102,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 
 /** The icon of the page that lists the records of each heading. */
 const DATA_PAGE_ICONS: Record<DataPageGroup, LucideIcon> = {
-	Practices: Compass,
+	Practices: PracticeIcon,
 	"Practice settings": ListChecks,
 	Repositories: FolderGit2,
 	Members: BookUser,
@@ -361,7 +376,7 @@ function PaletteSearch({
 	const nothingMatches =
 		unloaded.length === 0
 			? "No results"
-			: `We could not load ${andList.format(unloaded)}. Try again.`;
+			: `Hephaestus could not load ${andList.format(unloaded)}. Try again.`;
 
 	return (
 		<CommandRoot

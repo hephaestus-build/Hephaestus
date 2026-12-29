@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { LegalContentState } from "@/areas/site/LegalPage";
-import type { LegalPageId } from "@/areas/site/lib/legal";
+import type { LegalContentState, LegalPageId } from "@/areas/site/lib/legal";
 import { resolveLegalContent } from "@/areas/site/lib/resolve-legal-content";
+import { docUrl } from "@/lib/docs-url";
 
 /** Once per page and session: a remount reads the cache and never repeats the warning. */
 const warnedDisclaimer = new Set<LegalPageId>();
@@ -18,7 +18,7 @@ export function useLegalContent(page: LegalPageId): LegalContentState {
 				warnedDisclaimer.add(page);
 				// oxlint-disable-next-line no-console -- Remediation addressed to whoever deployed the instance, once per page; the reader's half of this is the disclaimer banner.
 				console.warn(
-					`[legal] Disclaimer fallback served for page=${page}. Mount /legal-overrides/. See docs/admin/legal-pages.`,
+					`[legal] Disclaimer fallback served for page=${page}. Mount /legal-overrides/. See ${docUrl("legalPages")}.`,
 				);
 			}
 			return content;
@@ -27,7 +27,13 @@ export function useLegalContent(page: LegalPageId): LegalContentState {
 		retry: false,
 	});
 	if (query.isError) {
-		return { status: "error" };
+		return {
+			status: "error",
+			onRetry: () => {
+				query.refetch().catch(() => undefined);
+			},
+			pending: query.isFetching,
+		};
 	}
 	return query.isPending ? { status: "loading" } : { status: "ready", content: query.data };
 }

@@ -1,11 +1,16 @@
 import { useId } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { SectionIndex, SectionIndexBody, SectionIndexLink } from "./section-index";
+import {
+	SectionIndex,
+	SectionIndexBody,
+	SectionIndexCurrent,
+	SectionIndexLink,
+} from "./section-index";
 
 const meta = preview.meta({
 	component: SectionIndex,
-	subcomponents: { SectionIndexLink, SectionIndexBody },
+	subcomponents: { SectionIndexLink, SectionIndexBody, SectionIndexCurrent },
 	parameters: { layout: "fullscreen" },
 });
 

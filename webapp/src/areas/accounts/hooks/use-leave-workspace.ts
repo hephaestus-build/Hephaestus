@@ -12,8 +12,12 @@ import type { LeaveWorkspaceSectionProps } from "@/areas/accounts/settings/Leave
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
-/** The reader's workspaces and leaving one, for the Workspaces section of User settings. */
-export function useLeaveWorkspace(): LeaveWorkspaceSectionProps {
+/** The reader's workspaces and leaving one, for the Workspaces section of the settings. */
+export function useLeaveWorkspace({
+	onLeft,
+}: {
+	onLeft: (workspaceSlug: string) => void;
+}): LeaveWorkspaceSectionProps {
 	const queryClient = useQueryClient();
 	const workspaces = useQuery(listWorkspacesOptions());
 	const leave = useMutation({
@@ -23,6 +27,7 @@ export function useLeaveWorkspace(): LeaveWorkspaceSectionProps {
 				workspaces.data?.find((workspace) => workspace.workspaceSlug === workspaceSlug)
 					?.displayName ?? workspaceSlug;
 			toast.success(`You left ${name}`);
+			onLeft(workspaceSlug);
 			queryClient.setQueryData(listWorkspacesQueryKey(), (listed?: ListWorkspacesResponse) =>
 				listed?.filter((workspace) => workspace.workspaceSlug !== workspaceSlug),
 			);
