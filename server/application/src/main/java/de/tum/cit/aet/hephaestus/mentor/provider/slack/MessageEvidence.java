@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -16,11 +17,9 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -37,6 +36,7 @@ public class MessageEvidence implements EvidenceReader {
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
     private final ObjectMapper json;
+    private final ThreadReferences references;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -58,11 +58,14 @@ public class MessageEvidence implements EvidenceReader {
                 || thread == null
                 || thread.getWorkspaceId() != ws
                 || !team.teamId().equals(thread.getSlackTeamId())
-                || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(a -> a == request.reader())
                 || !projection.permitsReader(ws, request.reader(), team.teamId())) return UNAVAILABLE;
         String channel = thread.getSlackChannelId();
         String ts = thread.getSlackThreadTs();
         if (!messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)
+                || !(references
+                                .references(ws, request.reader(), List.of(request.item()))
+                                .get(request.item().itemId())
+                        instanceof ProviderReference.Visible source)
                 || projection.threadReadability(ws, channel, ts) != ThreadProjection.ThreadReadability.READABLE)
             return UNAVAILABLE;
         var payload = projection.threadPayload(ws, channel, ts);
@@ -73,11 +76,7 @@ public class MessageEvidence implements EvidenceReader {
         if (!match.matches()) return citation.quoteOnly();
         int at = Integer.parseInt(match.group(1));
         var all = payload.path("messages");
-        var origin = ProviderReference.Origin.connection(
-                team.ref().connectionId(), team.ref().kind(), null);
-        var name = thread.getSlackChannelName();
-        var place = ref(origin, channel, "channel", name == null || name.length() > 128 ? null : plain(name), null);
-        var source = ref(origin, id.toString(), ThreadEvents.THREAD.value(), null, place.asPlace());
+        var origin = source.origin();
         var turns = new ArrayList<EvidencePieceDTO.Turn>();
         int selected = -1;
         for (int i = Math.max(0, at - 2); i < Math.min(all.size(), at + 3); i++) {
@@ -98,8 +97,7 @@ public class MessageEvidence implements EvidenceReader {
             String label = row.path("authorName").asString("");
             var person =
                     origin.person(author, null, label.isBlank() || label.length() > 128 ? null : plain(label), null);
-            turns.add(new EvidencePieceDTO.Turn(
-                    ref(origin, channel + "/" + stamp, "message", null, place.asPlace()), person, plain(text), sent));
+            turns.add(new EvidencePieceDTO.Turn(message(source, stamp), person, plain(text), sent));
         }
         if (selected < 0) return UNAVAILABLE;
         return new EvidencePieceDTO.Message(
@@ -112,26 +110,20 @@ public class MessageEvidence implements EvidenceReader {
                 selected);
     }
 
-    private static ProviderReference.Visible ref(
-            ProviderReference.Origin origin,
-            String id,
-            String kind,
-            @Nullable String name,
-            ProviderReference.@Nullable Place place) {
-        String noun = kind.equals(ThreadEvents.THREAD.value()) ? "thread" : kind;
+    private static ProviderReference.Visible message(ProviderReference.Visible source, String stamp) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
-                id,
-                kind,
-                origin,
-                new ProviderReference.Noun(noun, noun + "s"),
-                null,
-                name,
+                source.id() + "/" + stamp,
+                "message",
+                source.origin(),
+                new ProviderReference.Noun("message", "messages"),
                 null,
                 null,
                 null,
                 null,
                 null,
-                place);
+                null,
+                null,
+                source.asPlace());
     }
 }

@@ -6,10 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +39,9 @@ class MessageEvidenceTest {
     private final SlackMessageRepository messages = mock();
     private final SlackThreadProjector projection = mock();
     private final JsonMapper json = new JsonMapper();
-    private final MessageEvidence evidence = new MessageEvidence(teams, threads, messages, projection, json);
+    private final ThreadReferences references = mock();
+    private final MessageEvidence evidence =
+            new MessageEvidence(teams, threads, messages, projection, json, references);
     private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
@@ -72,7 +77,8 @@ class MessageEvidenceTest {
         when(thread.getSlackChannelId()).thenReturn("C");
         when(thread.getSlackThreadTs()).thenReturn("1");
         when(thread.getLastTs()).thenReturn("6");
-        when(thread.getParticipantAccountIds()).thenReturn(new long[] {7});
+        when(references.references(1, 7, List.of(item)))
+                .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(true);
         when(projection.threadReadability(1, "C", "1")).thenReturn(ThreadReadability.READABLE);
         when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(true);
@@ -99,9 +105,10 @@ class MessageEvidenceTest {
 
     @Test
     void shouldWithholdWhenReaderLeavesOrOptsOut() {
-        when(thread.getParticipantAccountIds()).thenReturn(new long[] {9});
+        when(references.references(1, 7, List.of(item))).thenReturn(Map.of());
         assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
-        when(thread.getParticipantAccountIds()).thenReturn(new long[] {7});
+        when(references.references(1, 7, List.of(item)))
+                .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(false);
         assertThat(evidence.read(request)).isEqualTo(EvidencePieceDTO.UNAVAILABLE);
     }

@@ -294,7 +294,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("subject") String subject);
 
     record Passage(
-            long collection,
+            String collection,
             @Nullable String name,
             @Nullable String title,
             @Nullable String hash,
@@ -304,7 +304,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** A team link cannot establish a collection grant. Only a current proof for the whole workspace can. */
     @NativeQuery("""
-        SELECT c.id,c.name,d.title,d.content_hash,d.created_by_subject,d.archived_at IS NOT NULL,
+        SELECT c.collection_id,c.name,d.title,d.content_hash,d.created_by_subject,d.archived_at IS NOT NULL,
             CASE WHEN octet_length(d.body_markdown)<=131072 THEN d.body_markdown END
         FROM outline_document d JOIN outline_collection c ON c.workspace_id=d.workspace_id
           AND c.connection_id=d.connection_id AND c.collection_id=d.collection_id

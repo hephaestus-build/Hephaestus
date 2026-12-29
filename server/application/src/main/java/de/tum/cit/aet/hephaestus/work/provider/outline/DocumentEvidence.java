@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.provider.outline;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.item.DocumentReferences;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePieceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -21,10 +21,12 @@ import lombok.RequiredArgsConstructor;
 import org.commonmark.node.Heading;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class DocumentEvidence implements EvidenceReader {
     private static final Parser MARKDOWN =
@@ -33,6 +35,7 @@ class DocumentEvidence implements EvidenceReader {
     private final OutlineDocumentPermission permission;
     private final OutlineDocumentRepository documents;
     private final PublicRepositoryVisibility freshness;
+    private final DocumentReferences references;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -54,9 +57,18 @@ class DocumentEvidence implements EvidenceReader {
                 .orElse(null);
         if (server == null || server.workspaceId() != ws || !server.active() || server.serverUrl() == null)
             return UNAVAILABLE;
+        if (!(references
+                                .references(ws, request.reader(), List.of(request.item()))
+                                .get(request.item().itemId())
+                        instanceof ProviderReference.Visible reference)
+                || !reference.origin().sourceKey().equals(Long.toString(server.connectionId()))) return UNAVAILABLE;
         var doc =
                 documents.findPassage(ws, id, server, freshness.maxAgeSeconds()).orElse(null);
-        if (doc == null || doc.hash() == null) return UNAVAILABLE;
+        if (doc == null
+                || doc.hash() == null
+                || doc.collection().isBlank()
+                || doc.collection().length() > 256
+                || !doc.collection().equals(plain(doc.collection()))) return UNAVAILABLE;
         var version = DocumentEvents.version(doc.title(), doc.hash(), doc.archived(), doc.author());
         if (!version.value().equals(request.version()))
             return new EvidencePieceDTO.Quote(
@@ -72,34 +84,20 @@ class DocumentEvidence implements EvidenceReader {
         String quote = plain(citation.quote());
         if (passage.length() > 4096 || !passage.contains(quote) || passage.indexOf(quote) != passage.lastIndexOf(quote))
             return citation.quoteOnly();
-        var origin =
-                ProviderReference.Origin.connection(server.connectionId(), IntegrationKind.OUTLINE, server.serverUrl());
-        var place = new ProviderReference.Visible(
-                "AVAILABLE",
-                Long.toString(doc.collection()),
-                "collection",
-                origin,
-                new ProviderReference.Noun("collection", "collections"),
-                null,
-                doc.name() == null ? null : plain(doc.name()),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+        var origin = reference.origin();
+        var place = origin.collection(doc.collection(), doc.name() == null ? null : plain(doc.name()), false);
         var source = new ProviderReference.Visible(
                 "AVAILABLE",
-                id.toString(),
-                DocumentEvents.DOCUMENT.value(),
+                reference.id(),
+                reference.kind(),
                 origin,
-                new ProviderReference.Noun("document", "documents"),
+                reference.noun(),
                 null,
                 doc.title() == null ? null : plain(doc.title()),
                 null,
                 null,
                 null,
-                null,
+                reference.state(),
                 null,
                 place.asPlace());
         return new EvidencePieceDTO.Passage(

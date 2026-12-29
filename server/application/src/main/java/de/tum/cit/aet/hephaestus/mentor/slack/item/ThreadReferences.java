@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class ThreadReferences implements ItemReferenceSource {
+public class ThreadReferences implements ItemReferenceSource {
     private final SlackThreadRepository threads;
     private final MessageTeams connections;
     private final WorkReferences words;

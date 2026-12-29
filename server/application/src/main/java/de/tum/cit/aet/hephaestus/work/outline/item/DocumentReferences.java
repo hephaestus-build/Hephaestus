@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class DocumentReferences implements ItemReferenceSource {
+public class DocumentReferences implements ItemReferenceSource {
     private final OutlineDocumentRepository documents;
     private final DocumentServers servers;
     private final AccountIdentityQuery accounts;
