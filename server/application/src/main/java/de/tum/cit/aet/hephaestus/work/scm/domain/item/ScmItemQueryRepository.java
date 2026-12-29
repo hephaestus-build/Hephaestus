@@ -73,7 +73,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN identity_provider_view provider ON provider.id=r.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
           AND parent.kind='scm.repository' AND parent.source_id=r.id AND parent.removed_at IS NULL
+          AND parent.connection_id=i.connection_id
         WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
+          AND i.connection_id=:connectionId AND i.source_tool=:providerType
           AND provider.type=:providerType AND provider.server_url=:serverUrl
           AND r.name_with_owner=:repositoryName AND work.number=:number
           AND EXISTS (SELECT 1 FROM repository_to_monitor monitor
@@ -84,7 +86,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         LIMIT 2
         """, nativeQuery = true)
     List<AddressRow> atAddress(
-            long workspaceId, String providerType, String serverUrl, String repositoryName, String kind, int number);
+            long workspaceId,
+            long connectionId,
+            String providerType,
+            String serverUrl,
+            String repositoryName,
+            String kind,
+            int number);
 
     interface AddressRow {
         long getId();

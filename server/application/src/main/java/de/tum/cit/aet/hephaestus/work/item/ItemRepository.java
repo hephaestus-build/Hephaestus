@@ -41,10 +41,11 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     }
 
     @Query(value = """
-                    SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
-                    AND ((i.kind NOT LIKE 'scm.%' AND i.connection_id IS NULL) OR EXISTS (
-                        SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id))
-                    """, nativeQuery = true)
+            SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+            AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
+                 OR (i.kind LIKE 'scm.%' AND EXISTS (
+                     SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id)))
+            """, nativeQuery = true)
     Optional<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
@@ -147,7 +148,10 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     int remove(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("at") Instant at);
 
     @Modifying
-    @Query(
-            "UPDATE Item i SET i.removedAt = NULL WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NOT NULL")
+    // A restore may revive an import only on the connection that owns it. Legacy orphans have none.
+    @Query(value = """
+            UPDATE item SET removed_at=NULL WHERE workspace_id=:workspaceId AND id=:itemId AND removed_at IS NOT NULL
+              AND (connection_id IS NOT NULL OR (kind NOT LIKE 'scm.%' AND kind<>'docs.document'))
+            """, nativeQuery = true)
     int restore(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 }
