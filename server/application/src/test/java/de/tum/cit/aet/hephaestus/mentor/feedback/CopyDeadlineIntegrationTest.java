@@ -34,7 +34,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
     @Test
     void shouldShowTheHeadCheckCauseWhenTheSendRunsOutOfAttempts() {
-        String detail = "Hephaestus could not check the head of the pull or merge request.";
+        String detail = "Hephaestus could not check the latest commit for this work.";
         prepare(true);
         assertThat(newestExpiry()).isAfter(Instant.now());
         var result = admittedResult();

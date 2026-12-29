@@ -374,7 +374,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 capture,
                 occasionEvidence,
                 itemTransactions,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                ScmLabelFixtures.labels());
         return new Pipeline(
                 service,
                 new ScmSourceFingerprints(service, capture, itemTransactions),

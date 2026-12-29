@@ -52,7 +52,8 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
                 mock(ScmWorkCapture.class),
                 mock(ScmRetainedOccasionEvidence.class),
                 new ScmItemTransactions(),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                ScmLabelFixtures.labels());
         var snapshot = service.pin(ref, null);
         assertThat(snapshot.state()).containsEntry("defaultBranch", branch);
         assertThat(snapshot.version().value()).isEqualTo("a".repeat(40));

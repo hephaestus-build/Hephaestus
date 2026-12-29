@@ -49,8 +49,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final Repository repository = new Repository();
-    private final Evidence evidence =
-            new EvidenceAdapter(items, issues, pullRequests, reviews, repositories, providers);
+    private final Evidence evidence = new EvidenceAdapter(
+            items, issues, pullRequests, reviews, repositories, providers, ScmLabelFixtures.manifests());
 
     @BeforeEach
     void monitorTheRepository() {
