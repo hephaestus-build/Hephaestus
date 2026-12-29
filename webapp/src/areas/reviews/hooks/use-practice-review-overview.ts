@@ -39,11 +39,12 @@ export function usePracticeReviewOverview(
 	workspaceSlug: string,
 	from: Date | undefined,
 	liveOnly?: true,
+	bucket?: "DAY",
 ): ReviewOverviewState {
 	const query = useQuery({
 		...getReviewOverviewOptions({
 			path: { workspaceSlug },
-			query: { ...rangeQuery(from), liveOnly },
+			query: { ...rangeQuery(from), liveOnly, bucket },
 		}),
 		placeholderData: keepSameSubject({ workspaceSlug }),
 		refetchInterval: ({ state: { data } }) =>
@@ -120,6 +121,7 @@ export function usePreviousReviewPeriod(
 	from: Date | undefined,
 	range: ReviewRange,
 	liveOnly?: true,
+	bucket?: "DAY",
 ): PreviousReviewPeriodState {
 	const { days } = REVIEW_RANGE_DEFS[range];
 	const query = useQuery({
@@ -130,6 +132,7 @@ export function usePreviousReviewPeriod(
 				from: from === undefined ? undefined : new Date(from.getTime() - days * UTC_DAY_MS),
 				to: from,
 				liveOnly,
+				bucket,
 			},
 		}),
 		enabled: from !== undefined,

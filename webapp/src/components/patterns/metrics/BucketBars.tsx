@@ -48,12 +48,56 @@ export interface BucketBarsProps {
 	fill: string;
 	/** The aligned preceding counts, when both windows have comparable buckets. */
 	previous?: readonly (number | null)[];
+	/** What an earlier count is, where it is not the same position in the period before. */
+	previousLabel?: string;
+	/** False where a figure beside the chart already gives the only count. */
+	showPeak?: boolean;
 	showAxis?: boolean;
 	/** Inspect a date by keyboard or touch without setting a page filter. */
 	inspectable?: boolean;
 	formatValue?: (value: number) => string;
 	selected?: number;
 	onSelect?: (start: number) => void;
+}
+
+/** The one number on the bars, which gives them their scale. */
+function PeakLabel({
+	at,
+	top,
+	intervals,
+	value,
+}: {
+	/** Absent when every count is zero. */
+	at: number | undefined;
+	top: number;
+	intervals: number;
+	value: string;
+}) {
+	return (
+		at !== undefined && (
+			<span
+				data-slot="peak-label"
+				className="pointer-events-none absolute top-(--peak-top) left-(--peak-left) translate-x-(--peak-offset) text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
+				style={{
+					"--peak-top": `calc((100% - var(--spacing) * 4) * ${top})`,
+					"--peak-left": "calc(var(--peak-position) * 100%)",
+					"--peak-position": String((at + 0.5) / intervals),
+					"--peak-offset":
+						"clamp(-100cqw * var(--peak-position), -50%, 100cqw * (1 - var(--peak-position)) - 100%)",
+				}}
+			>
+				{value}
+			</span>
+		)
+	);
+}
+
+/** A span that ends before today, a custom range, names its last day instead of "Today". */
+function lastDayLabel(span: DateSpan | undefined, nowMs: number) {
+	const today = new Date(nowMs).setUTCHours(0, 0, 0, 0);
+	return span !== undefined && span.to.getTime() <= today
+		? formatUtcShortDay(new Date(span.to.getTime() - 1))
+		: "Today";
 }
 
 /**
@@ -69,6 +113,8 @@ export function BucketBars({
 	name,
 	fill,
 	previous,
+	previousLabel = "Previous period",
+	showPeak,
 	scaleMax,
 	large = false,
 	showAxis = true,
@@ -96,13 +142,7 @@ export function BucketBars({
 	const detail = rows[shown];
 	const earlier = previous?.[shown];
 	const first = rows.at(0);
-	const today = new Date(nowMs).setUTCHours(0, 0, 0, 0);
-	// A span that ends before today, a custom range, names its last day instead of "Today".
-	let lastDay = "Today";
-	if (span !== undefined && span.to.getTime() <= today) {
-		const end = new Date(span.to.getTime() - 1);
-		lastDay = formatUtcShortDay(end);
-	}
+	const lastDay = lastDayLabel(span, nowMs);
 	const description = (row: BucketBarsProps["rows"][number]) =>
 		[
 			`${name} · ${utcBucketLabel(new Date(row.start), bucket, span)}`,
@@ -187,7 +227,7 @@ export function BucketBars({
 									data-slot="previous-count"
 									className={cn(
 										"absolute bottom-(--bar-height) left-0 h-px w-full bg-muted-foreground/70 ring-1 ring-background/70",
-										start !== selected && "max-sm:hidden",
+										start !== selected && !inspectable && "max-sm:hidden",
 									)}
 									style={{ "--bar-height": height(prior) }}
 								/>
@@ -196,21 +236,12 @@ export function BucketBars({
 					</div>
 				);
 			})}
-			{peakAt !== undefined && peak > 0 && (
-				<span
-					data-slot="peak-label"
-					className="pointer-events-none absolute top-(--peak-top) left-(--peak-left) translate-x-(--peak-offset) text-xs font-medium whitespace-nowrap text-foreground tabular-nums"
-					style={{
-						"--peak-top": `calc((100% - var(--spacing) * 4) * ${1 - peak / scale})`,
-						"--peak-left": "calc(var(--peak-position) * 100%)",
-						"--peak-position": String((peakAt + 0.5) / rows.length),
-						"--peak-offset":
-							"clamp(-100cqw * var(--peak-position), -50%, 100cqw * (1 - var(--peak-position)) - 100%)",
-					}}
-				>
-					{formatValue(peak)}
-				</span>
-			)}
+			<PeakLabel
+				at={showPeak === false ? undefined : peakAt}
+				top={1 - peak / scale}
+				intervals={rows.length}
+				value={formatValue(peak)}
+			/>
 			{detail !== undefined && (
 				<div
 					className="pointer-events-none absolute bottom-full left-(--tooltip-left) z-10 grid w-max max-w-[min(18rem,100%)] -translate-x-1/2 gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg"
@@ -226,7 +257,9 @@ export function BucketBars({
 					</span>
 					{detail.detail}
 					{earlier != null && (
-						<span className="text-muted-foreground">Previous period: {formatValue(earlier)}</span>
+						<span className="text-muted-foreground">
+							{previousLabel}: {formatValue(earlier)}
+						</span>
 					)}
 				</div>
 			)}

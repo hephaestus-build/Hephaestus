@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStageDelay;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -26,6 +28,13 @@ record ReviewFlow(
         List<ReviewFlowDTO.Hold> holds,
         List<Running> preview,
         List<ReviewRepository.QueueGroup> distribution) {
+    private static final Duration STALL_WINDOW = Duration.ofHours(2);
+
+    static boolean stalled(long waiting, @Nullable Instant oldest, Instant now, Predicate<Instant> finishedSince) {
+        var start = now.minus(STALL_WINDOW);
+        return waiting > 0 && oldest != null && !oldest.isAfter(start) && !finishedSince.test(start);
+    }
+
     static ReviewFlow read(ReviewRepository repo, long ws, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
         var traffic = repo.traffic(ws, start, now);
@@ -160,6 +169,7 @@ record ReviewFlow(
             long waiting,
             long running,
             long held,
+            Predicate<Instant> finishedSince,
             Map<UUID, ReviewQueueItemDTO> items) {
         var active = preview.stream()
                 .filter(r -> items.containsKey(r.getJob()))
@@ -182,8 +192,7 @@ record ReviewFlow(
         Verdict verdict;
         Long estimate = null;
         if (!holds.isEmpty() || held > 0) verdict = Verdict.BLOCKED;
-        else if (waiting > 0 && finished == 0 && oldest != null && !oldest.isAfter(now.minusSeconds(7200)))
-            verdict = Verdict.STALLED;
+        else if (finished == 0 && stalled(waiting, oldest, now, finishedSince)) verdict = Verdict.STALLED;
         else if (waiting > 0 && growing != null && !growing.isAfter(prior.start())) verdict = Verdict.FALLING_BEHIND;
         else if (waiting > 0 && draining) {
             verdict = Verdict.RECOVERING;

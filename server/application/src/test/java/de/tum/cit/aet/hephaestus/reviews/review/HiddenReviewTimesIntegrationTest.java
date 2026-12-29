@@ -355,6 +355,15 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(stall.get("evidence").get("waiting").asLong()).isOne();
         assertThat(stall.get("evidence").get("oldestWaitSeconds").isNull()).isTrue();
         assertThat(outside.toString()).doesNotContain(queued.getId().toString(), "reviewId", "item", "person");
+
+        // A board review finished in the earlier of the two hours. Only the verdict may change.
+        jdbc.sql("UPDATE review SET completed_at = :at WHERE workspace_id = :ws AND id = :id")
+                .param("at", Timestamp.from(Instant.now().minus(90, ChronoUnit.MINUTES)))
+                .param("ws", ws)
+                .param("id", ofBoard.getReviewId())
+                .update();
+        assertThat(call("get_review_health", Map.of()).toString())
+                .doesNotContain("QUEUE_STALLED", ofBoard.getReviewId().toString());
     }
 
     private static JsonNode stall(JsonNode health) {

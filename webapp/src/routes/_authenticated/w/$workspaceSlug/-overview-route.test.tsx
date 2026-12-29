@@ -1,14 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { addDays } from "date-fns";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
 	busyReviewQueue,
+	practiceReviewOverview,
 	reviewDetailQueued,
 	reviewQueueHead,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import { reviewRangeStart } from "@/lib/review-range";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -19,7 +22,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 import { reviewHandlers } from "./admin/practices/reviews/-reviews-server";
 
 beforeAll(
-	async () => loadRouteCode("/w/acme/overview", "/w/acme/practices"),
+	async () => loadRouteCode("/w/acme/overview", "/w/acme/overview/activity", "/w/acme/practices"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -34,27 +37,30 @@ beforeEach(() => {
 	);
 });
 
-it("refuses a member before requesting any admin overview reads", async () => {
-	const read = vi.fn(() => new HttpResponse(null, { status: 403 }));
-	server.use(
-		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
-		http.get("*/workspaces/acme/overview", read),
-		http.get("*/workspaces/acme/practices/reviews/overview", read),
-		http.get("*/workspaces/acme/practices/reviews/tab-counts", read),
-		http.get("*/workspaces/acme/practices/reviews/queue", read),
-		http.get("*/workspaces/acme/llm/usage/period", read),
-		http.get("*/workspaces/acme/llm/usage", read),
-		http.get("*/workspaces/acme/overview/mentoring", read),
-		http.get("*/workspaces/acme/practice-trials/comparisons/active", read),
-		http.get("*/workspaces/acme/connections/catalog", read),
-	);
-	const { router } = renderRouteAtWithRouter("/w/acme/overview");
-	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/work"),
-		ROUTE_RENDER_WAIT,
-	);
-	expect(read).not.toHaveBeenCalled();
-});
+it.each(["/w/acme/overview", "/w/acme/overview/activity"])(
+	"refuses a member before requesting any admin reads at %s",
+	async (path) => {
+		const read = vi.fn(() => new HttpResponse(null, { status: 403 }));
+		server.use(
+			http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+			http.get("*/workspaces/acme/overview", read),
+			http.get("*/workspaces/acme/practices/reviews/overview", read),
+			http.get("*/workspaces/acme/practices/reviews/tab-counts", read),
+			http.get("*/workspaces/acme/practices/reviews/queue", read),
+			http.get("*/workspaces/acme/llm/usage/period", read),
+			http.get("*/workspaces/acme/llm/usage", read),
+			http.get("*/workspaces/acme/overview/mentoring", read),
+			http.get("*/workspaces/acme/practice-trials/comparisons/active", read),
+			http.get("*/workspaces/acme/connections/catalog", read),
+		);
+		const { router } = renderRouteAtWithRouter(path);
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(read).not.toHaveBeenCalled();
+	},
+);
 
 it("keeps a known connection fault when another read fails", async () => {
 	const models = vi.fn(() => new HttpResponse(null, { status: 503 }));
@@ -86,7 +92,7 @@ it("keeps a known connection fault when another read fails", async () => {
 	renderRouteAtWithRouter("/w/acme/overview");
 	const link = await screen.findByText("Open GitHub", undefined, ROUTE_RENDER_WAIT);
 	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
-	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
+	expect(screen.getByText("Feedback outside Hephaestus is paused.")).not.toBeNull();
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
 
 	expect(screen.getByRole("heading", { name: "Now" })).not.toBeNull();
@@ -134,28 +140,32 @@ it("returns to the selected Overview range when an admin closes a queue review",
 	}, ROUTE_RENDER_WAIT);
 });
 
-it("shows past feedback after confirming that current practices only record results", async () => {
+it("lists the practices in use in their own order, also without a result", async () => {
+	const [first, ...others] = workspacePractices.filter(({ state }) => state === "ACTIVE");
+	const ordered = [
+		...others,
+		{ ...first, slug: "unused", currentVersion: { name: "Not yet used" } },
+	];
 	const practiceRead = deferred();
 	server.use(
 		http.get("*/workspaces/acme/practices", async () => {
 			await practiceRead.promise;
-			return HttpResponse.json(
-				workspacePractices.slice(0, 1).map((practice) => ({
-					...practice,
-					kind: "docs.document",
-				})),
-			);
+			return HttpResponse.json(ordered);
 		}),
 		...reviewHandlers(),
 	);
 	try {
 		renderRouteAtWithRouter("/w/acme/overview");
-		await screen.findByRole("list", { name: "Reviews by kind of work" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("list", { name: "Feedback by delivery" })).toBeNull();
+		await screen.findByRole("status", { name: "Loading practices…" }, ROUTE_RENDER_WAIT);
 	} finally {
 		practiceRead.resolve();
 	}
-	await screen.findByRole("list", { name: "Feedback by delivery" }, ROUTE_RENDER_WAIT);
+	const list = await screen.findByRole("list", { name: "Practices" }, ROUTE_RENDER_WAIT);
+	const rows = within(list)
+		.getAllByRole<HTMLAnchorElement>("link")
+		.map(({ href }) => new URL(href).searchParams.get("practiceSlug"));
+	expect(rows.slice(0, ordered.length)).toStrictEqual(ordered.map(({ slug }) => slug));
+	expect(within(list).getByText("Not yet used")).not.toBeNull();
 });
 
 it("reads the same period for turns and spend and shows test counts without loading saved work", async () => {
@@ -207,17 +217,18 @@ it("reads the same period for turns and spend and shows test counts without load
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	await screen.findByText("Lee Park", undefined, ROUTE_RENDER_WAIT);
-	await screen.findByText("No usage recorded.", undefined, ROUTE_RENDER_WAIT);
+	await screen.findAllByText("1 mentoring run", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("AI spend", undefined, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(reads.has("usage-true")).toBe(true), ROUTE_RENDER_WAIT);
 	expect(reads.get("usage-false")).toBe(reviewRangeStart(startedAt.getTime(), "7d").toISOString());
 	expect(turns).toContain(reads.get("usage-false"));
 	expect(turns).toContain(reads.get("usage-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
-	await screen.findByText("Calibration, 0 of 1", undefined, ROUTE_RENDER_WAIT);
+	await screen.findAllByText("1 Calibration test", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
 });
 
-it("opens deliveries in the selected period without fetching problems or comments", async () => {
+it("opens delivered and withheld feedback in the selected period without fetching problems or comments", async () => {
 	const reads: URLSearchParams[] = [];
 	const tabs = vi.fn(() => HttpResponse.json({}));
 	const comments = vi.fn(() => HttpResponse.json({ content: [] }));
@@ -231,20 +242,107 @@ it("opens deliveries in the selected period without fetching problems or comment
 		http.get("*/workspaces/acme/practices/reviews/tab-counts", tabs),
 		...reviewHandlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	const provider = await screen.findByRole<HTMLAnchorElement>(
+	renderRouteAtWithRouter("/w/acme/overview/activity?range=7d");
+	const [provider] = await screen.findAllByRole<HTMLAnchorElement>(
 		"link",
-		{ name: "1 GitHub delivered" },
+		{ name: /^1 on GitHub/u },
 		ROUTE_RENDER_WAIT,
 	);
-	const query = new URL(provider.href).searchParams;
+	const query = new URL(String(provider?.href)).searchParams;
 	expect(tabs).not.toHaveBeenCalled();
 	expect(query.get("location")).toBe("GITHUB");
 	expect(query.get("state")).toBe("DELIVERED");
 	expect(query.get("utcDates")).toBe("true");
-	expect(reads.some((read) => read.get("state") === "DELIVERED")).toBe(true);
+	const held = await screen.findAllByRole<HTMLAnchorElement>("link", {
+		name: /^1 withheld on GitHub/u,
+	});
+	for (const link of held) {
+		const target = new URL(link.href).searchParams;
+		expect(target.get("state")).toBe("WITHHELD");
+		expect(target.get("location")).toBe("GITHUB");
+		expect(target.get("from")).toBe(query.get("from"));
+	}
+	expect(reads.map((read) => read.get("state"))).toStrictEqual(
+		expect.arrayContaining(["DELIVERED", "WITHHELD"]),
+	);
 	for (const read of reads) {
 		expect(read.get("from")?.slice(0, 10)).toBe(query.get("from"));
 	}
 	expect(comments).not.toHaveBeenCalled();
+});
+
+it("retries missing timing without losing the activity chart", async () => {
+	const timing = vi.fn(() => new HttpResponse(null, { status: 503 }));
+	server.use(http.get("*/workspaces/acme/practices/reviews/timing", timing), ...reviewHandlers());
+	renderRouteAtWithRouter("/w/acme/overview/activity?range=90d");
+	await screen.findByText("We could not load review timing", undefined, ROUTE_RENDER_WAIT);
+	expect(document.getElementById("results")).not.toBeNull();
+	const count = timing.mock.calls.length;
+	await userEvent.click(screen.getByRole("button", { name: /Retry.*review timing/iu }));
+	await waitFor(() => expect(timing.mock.calls.length).toBeGreaterThan(count));
+});
+
+/** The selected days of the review list's reads. */
+function reviewReads() {
+	const reads: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			reads.push(["from", "to"].map((key) => query.get(key)?.slice(0, 10)).join("/"));
+			return HttpResponse.json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 });
+		}),
+		...reviewHandlers(),
+	);
+	return reads;
+}
+
+const lastDay = practiceReviewOverview.buckets.at(-1)?.start ?? new Date(Number.NaN);
+const dayAfter = (date: Date, days: number) => toUtcDayParam(addDays(date, days));
+
+it("opens a card's day on the Activity page and returns to the same range", async () => {
+	const reads = reviewReads();
+	const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+	const day = dayAfter(lastDay, -2);
+	const { router } = renderRouteAtWithRouter(
+		`/w/acme/overview/activity?range=30d&from=${day}#reviews`,
+	);
+	await screen.findByRole("button", { name: "Clear selection" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(scroll.mock.contexts).toContain(document.getElementById("reviews")));
+	scroll.mockRestore();
+	await waitFor(() => expect(reads).toContain(`${day}/${dayAfter(lastDay, -1)}`));
+	await userEvent.click(screen.getByRole("button", { name: "Later" }));
+	await waitFor(() =>
+		expect(router.state.location.search).toMatchObject({
+			from: dayAfter(lastDay, -1),
+			to: dayAfter(lastDay, -1),
+		}),
+	);
+	await userEvent.click(screen.getByRole("link", { name: "Back to Overview" }));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/overview"));
+	expect(router.state.location.search).toStrictEqual({ range: "30d" });
+});
+
+it("selects the last day for today and ignores a day that is no date", async () => {
+	const reads = reviewReads();
+	const { router } = renderRouteAtWithRouter(
+		"/w/acme/overview/activity?range=today&from=yesterday",
+	);
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Clear selection" }, ROUTE_RENDER_WAIT),
+	);
+	expect(reads[0]).toBe(`${dayAfter(lastDay, 0)}/${dayAfter(lastDay, 1)}`);
+	await waitFor(() => expect(router.state.location.search).toStrictEqual({ range: "7d" }));
+	expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+});
+
+it("keeps the reviews when AI usage cannot be read", async () => {
+	server.use(
+		http.get("*/workspaces/acme/llm/usage/period", () => new HttpResponse(null, { status: 503 })),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter("/w/acme/overview");
+	const cards = await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+	expect(cards).not.toBeNull();
+	await screen.findByText("We could not load AI usage", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("heading", { name: "Mentoring" })).not.toBeNull();
 });

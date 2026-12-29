@@ -58,7 +58,9 @@ export function WorkspaceBudgetSnapshot({
 						{title}
 					</InlineLink>
 				</h3>
-				<span className="text-xs text-muted-foreground">{formatMonthLabel(report.month)}</span>
+				<span className="text-xs text-muted-foreground">
+					Spent in {formatMonthLabel(report.month)}
+				</span>
 			</div>
 			<div className="grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
 				{pursesOf(report).map((purse) => {

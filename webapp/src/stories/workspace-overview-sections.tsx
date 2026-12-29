@@ -1,13 +1,13 @@
-import { WorkspaceBudgetSnapshot } from "@/areas/ai-models/admin/usage/WorkspaceBudgetSnapshot";
+import { WorkspaceBudgetLines } from "@/areas/ai-models/admin/usage/WorkspaceBudgetLines";
 import { loads } from "@/areas/reviews/admin/overview/review-flow-fixtures";
-import { WorkspaceNow } from "@/areas/reviews/admin/overview/WorkspaceNow";
+import { WorkspaceActivitySummary } from "@/areas/reviews/admin/overview/WorkspaceActivitySummary";
 import {
 	InProgress,
 	Idle,
 	Held,
 	Delayed,
 } from "@/areas/reviews/admin/overview/WorkspaceNow.stories";
-import { WorkspaceReviewActivity } from "@/areas/reviews/admin/overview/WorkspaceReviewActivity";
+import { WorkspaceNowLine } from "@/areas/reviews/admin/overview/WorkspaceNowLine";
 import type { ReviewRange } from "@/lib/review-range";
 import { Stateful } from "@/stories/stateful";
 import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
@@ -29,33 +29,29 @@ export function reviewSections(phase: Phase) {
 	const active = current.mentoring.status === "ready" ? current.mentoring.activity.active : [];
 
 	return {
-		now: <WorkspaceNow {...current} queue={queue} workspaceSlug="orbit" />,
+		now: <WorkspaceNowLine {...current} queue={queue} workspaceSlug="orbit" />,
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
-					const { overview, activity, timing, usage, scope, locations, withheldLocations } =
-						activityPeriod(phase, range);
-					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
+					const { overview, activity, usage, scope } = activityPeriod(phase, range);
 					return (
-						<WorkspaceReviewActivity
+						<WorkspaceActivitySummary
 							workspaceSlug="orbit"
+							state={{
+								status: "ready",
+								period: { overview, activity: { ...activity, active }, usage },
+								previous: range === "all" ? undefined : activityPeriod(phase, range, true),
+								range,
+								scope: range === "all" ? { liveOnly: true } : scope,
+							}}
 							range={range}
 							onRangeChange={setRange}
-							locations={locations}
-							withheldLocations={withheldLocations}
-							scope={range === "all" ? { liveOnly: true } : scope}
-							previous={
-								before
-									? { status: "ready", period: { overview: before.overview } }
-									: { status: "none" }
-							}
-							previousActivity={before?.activity}
-							previousUsage={before?.usage}
-							overview={{ status: "ready", overview, stale: false }}
-							mentoring={{ status: "ready", activity: { ...activity, active } }}
-							usage={{ status: "ready", usage }}
-							budget={<WorkspaceBudgetSnapshot workspaceSlug="orbit" view={budget} />}
-							timing={{ status: "ready", timing, stale: false }}
+							practices={overview.practices.map(({ practiceSlug, practiceName }) => ({
+								slug: practiceSlug,
+								name: practiceName,
+							}))}
+							activityLink={(part) => <a href={`#${part}`} />}
+							budget={<WorkspaceBudgetLines workspaceSlug="orbit" range={range} view={budget} />}
 						/>
 					);
 				}}

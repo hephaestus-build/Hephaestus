@@ -750,7 +750,7 @@ const emptyConversation: Conversation = {
 function courseWorkspaceHandlers(role: WorkspaceMembership["role"], canAdminister: boolean) {
 	return focusedCourses.flatMap((course, index) => {
 		const coursePath = `*/workspaces/${course.slug}`;
-		const { provider } = course.work[0].item;
+		const provider = course.slug === "seminar" ? "OUTLINE" : "FIGMA";
 		const reviewed = new Set(
 			course.practices.map(({ workspacePracticeSlug }) => workspacePracticeSlug),
 		);
@@ -771,6 +771,44 @@ function courseWorkspaceHandlers(role: WorkspaceMembership["role"], canAdministe
 				}),
 			),
 			http.get(`${coursePath}/members/me`, () => HttpResponse.json(membership(role))),
+			http.get(`${coursePath}/setup`, () =>
+				HttpResponse.json(
+					canAdminister
+						? {
+								open: false,
+								sources: [
+									{
+										provider,
+										active: true,
+										failed: false,
+										selected: true,
+										usable: true,
+										ready: true,
+									},
+								],
+							}
+						: {},
+				),
+			),
+			http.get(`${coursePath}/work-options`, () =>
+				HttpResponse.json(
+					provider === "OUTLINE"
+						? thesisWorkOptions
+						: ({
+								kinds: [
+									{
+										kind: course.work[0].item.kind,
+										provider,
+										name: { one: "board", many: "boards" },
+										part: { one: "section", many: "sections" },
+										roles: [],
+										onWork: [],
+										events: [],
+									},
+								],
+							} satisfies WorkOptions),
+				),
+			),
 			http.get(`${coursePath}/onboarding/me`, () =>
 				HttpResponse.json({ ...onboarding, workspaceName: course.name }),
 			),

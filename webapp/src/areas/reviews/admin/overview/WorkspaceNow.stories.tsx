@@ -36,7 +36,7 @@ const meta = preview.meta({
 /** All three reads must succeed before the workspace can appear idle. */
 export const Idle = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No work running or waiting.")).toBeVisible();
+		await expect(canvas.getByText("No reviews running or queued")).toBeVisible();
 		await expect(canvas.queryByRole("list")).toBeNull();
 		await expect(canvas.queryByText("Last 6 hours")).toBeNull();
 	},
@@ -198,7 +198,7 @@ export const ManyRunning = meta.story({
 		await expect(stages.getByText("58")).toBeVisible();
 		const selection = canvas.getByRole("button", { name: "5 of 67, longest runs first" });
 		await userEvent.click(selection);
-		const order = within(await screen.findByRole("dialog", { name: "How we choose these rows" }));
+		const order = within(await screen.findByRole("dialog", { name: "How the queue is sorted" }));
 		await expectSettledVisible(order.getByRole("link", { name: /Longest wait · #1436/u }));
 		await expect(order.getByRole("link", { name: /Next up · #1431/u })).toHaveAttribute(
 			"href",
@@ -211,7 +211,7 @@ export const ManyRunning = meta.story({
 export const RepeatedTimeouts = meta.story({
 	args: { queue: { status: "ready", queue: loads.pileup } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Try 4")).toBeVisible();
+		await expect(canvas.getByText("Attempt 4")).toBeVisible();
 		const rows = within(canvas.getByRole("list", { name: "Work queue" })).getAllByRole("listitem");
 		await expect(rows[0]).toHaveTextContent("Usually under 31 min");
 		await expect(canvas.getByText("18 of 24 reached the time limit")).toBeVisible();
@@ -284,6 +284,6 @@ export const Unavailable = meta.story({
 		mentoring: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
+		await expect(canvas.queryByText("No reviews running or queued")).toBeNull();
 	},
 });

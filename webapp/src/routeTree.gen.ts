@@ -83,6 +83,7 @@ import { Route as AuthenticatedWWorkspaceSlugIntegrationsOutlineRouteImport } fr
 import { Route as AuthenticatedWWorkspaceSlugIntegrationsSlackRouteImport } from './routes/_authenticated/w/$workspaceSlug/integrations/slack'
 import { Route as AuthenticatedWWorkspaceSlugModelsIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/models/index'
 import { Route as AuthenticatedWWorkspaceSlugModelsUsageRouteImport } from './routes/_authenticated/w/$workspaceSlug/models/usage'
+import { Route as AuthenticatedWWorkspaceSlugOverviewActivityRouteImport } from './routes/_authenticated/w/$workspaceSlug/overview_.activity'
 import { Route as AuthenticatedWWorkspaceSlugSettingsIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/settings/index'
 import { Route as AuthenticatedWWorkspaceSlugSettingsAuditRouteImport } from './routes/_authenticated/w/$workspaceSlug/settings/audit'
 import { Route as AuthenticatedWWorkspaceSlugSettingsSecurityRouteImport } from './routes/_authenticated/w/$workspaceSlug/settings/security'
@@ -524,6 +525,12 @@ const AuthenticatedWWorkspaceSlugModelsUsageRoute =
     path: '/models/usage',
     getParentRoute: () => AuthenticatedWWorkspaceSlugRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceSlugOverviewActivityRoute =
+  AuthenticatedWWorkspaceSlugOverviewActivityRouteImport.update({
+    id: '/overview_/activity',
+    path: '/overview/activity',
+    getParentRoute: () => AuthenticatedWWorkspaceSlugRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceSlugSettingsIndexRoute =
   AuthenticatedWWorkspaceSlugSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -718,6 +725,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/integrations/outline': typeof AuthenticatedWWorkspaceSlugIntegrationsOutlineRoute
   '/w/$workspaceSlug/integrations/slack': typeof AuthenticatedWWorkspaceSlugIntegrationsSlackRoute
   '/w/$workspaceSlug/models/usage': typeof AuthenticatedWWorkspaceSlugModelsUsageRoute
+  '/w/$workspaceSlug/overview/activity': typeof AuthenticatedWWorkspaceSlugOverviewActivityRoute
   '/w/$workspaceSlug/settings/audit': typeof AuthenticatedWWorkspaceSlugSettingsAuditRoute
   '/w/$workspaceSlug/settings/security': typeof AuthenticatedWWorkspaceSlugSettingsSecurityRoute
   '/w/$workspaceSlug/admin/': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
@@ -806,6 +814,7 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug/integrations/outline': typeof AuthenticatedWWorkspaceSlugIntegrationsOutlineRoute
   '/w/$workspaceSlug/integrations/slack': typeof AuthenticatedWWorkspaceSlugIntegrationsSlackRoute
   '/w/$workspaceSlug/models/usage': typeof AuthenticatedWWorkspaceSlugModelsUsageRoute
+  '/w/$workspaceSlug/overview/activity': typeof AuthenticatedWWorkspaceSlugOverviewActivityRoute
   '/w/$workspaceSlug/settings/audit': typeof AuthenticatedWWorkspaceSlugSettingsAuditRoute
   '/w/$workspaceSlug/settings/security': typeof AuthenticatedWWorkspaceSlugSettingsSecurityRoute
   '/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
@@ -902,6 +911,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/integrations/outline': typeof AuthenticatedWWorkspaceSlugIntegrationsOutlineRoute
   '/_authenticated/w/$workspaceSlug/integrations/slack': typeof AuthenticatedWWorkspaceSlugIntegrationsSlackRoute
   '/_authenticated/w/$workspaceSlug/models/usage': typeof AuthenticatedWWorkspaceSlugModelsUsageRoute
+  '/_authenticated/w/$workspaceSlug/overview_/activity': typeof AuthenticatedWWorkspaceSlugOverviewActivityRoute
   '/_authenticated/w/$workspaceSlug/settings/audit': typeof AuthenticatedWWorkspaceSlugSettingsAuditRoute
   '/_authenticated/w/$workspaceSlug/settings/security': typeof AuthenticatedWWorkspaceSlugSettingsSecurityRoute
   '/_authenticated/w/$workspaceSlug/admin/': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
@@ -999,6 +1009,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/integrations/outline'
     | '/w/$workspaceSlug/integrations/slack'
     | '/w/$workspaceSlug/models/usage'
+    | '/w/$workspaceSlug/overview/activity'
     | '/w/$workspaceSlug/settings/audit'
     | '/w/$workspaceSlug/settings/security'
     | '/w/$workspaceSlug/admin/'
@@ -1087,6 +1098,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/integrations/outline'
     | '/w/$workspaceSlug/integrations/slack'
     | '/w/$workspaceSlug/models/usage'
+    | '/w/$workspaceSlug/overview/activity'
     | '/w/$workspaceSlug/settings/audit'
     | '/w/$workspaceSlug/settings/security'
     | '/w/$workspaceSlug/admin'
@@ -1182,6 +1194,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/integrations/outline'
     | '/_authenticated/w/$workspaceSlug/integrations/slack'
     | '/_authenticated/w/$workspaceSlug/models/usage'
+    | '/_authenticated/w/$workspaceSlug/overview_/activity'
     | '/_authenticated/w/$workspaceSlug/settings/audit'
     | '/_authenticated/w/$workspaceSlug/settings/security'
     | '/_authenticated/w/$workspaceSlug/admin/'
@@ -1746,6 +1759,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugModelsUsageRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceSlugRouteRoute
     }
+    '/_authenticated/w/$workspaceSlug/overview_/activity': {
+      id: '/_authenticated/w/$workspaceSlug/overview_/activity'
+      path: '/overview/activity'
+      fullPath: '/w/$workspaceSlug/overview/activity'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugOverviewActivityRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceSlugRouteRoute
+    }
     '/_authenticated/w/$workspaceSlug/settings/': {
       id: '/_authenticated/w/$workspaceSlug/settings/'
       path: '/settings'
@@ -2117,6 +2137,7 @@ interface AuthenticatedWWorkspaceSlugRouteRouteChildren {
   AuthenticatedWWorkspaceSlugWorkRoute: typeof AuthenticatedWWorkspaceSlugWorkRoute
   AuthenticatedWWorkspaceSlugFeedbackItemIdRoute: typeof AuthenticatedWWorkspaceSlugFeedbackItemIdRoute
   AuthenticatedWWorkspaceSlugModelsUsageRoute: typeof AuthenticatedWWorkspaceSlugModelsUsageRoute
+  AuthenticatedWWorkspaceSlugOverviewActivityRoute: typeof AuthenticatedWWorkspaceSlugOverviewActivityRoute
   AuthenticatedWWorkspaceSlugSettingsAuditRoute: typeof AuthenticatedWWorkspaceSlugSettingsAuditRoute
   AuthenticatedWWorkspaceSlugSettingsSecurityRoute: typeof AuthenticatedWWorkspaceSlugSettingsSecurityRoute
   AuthenticatedWWorkspaceSlugModelsIndexRoute: typeof AuthenticatedWWorkspaceSlugModelsIndexRoute
@@ -2150,6 +2171,8 @@ const AuthenticatedWWorkspaceSlugRouteRouteChildren: AuthenticatedWWorkspaceSlug
       AuthenticatedWWorkspaceSlugFeedbackItemIdRoute,
     AuthenticatedWWorkspaceSlugModelsUsageRoute:
       AuthenticatedWWorkspaceSlugModelsUsageRoute,
+    AuthenticatedWWorkspaceSlugOverviewActivityRoute:
+      AuthenticatedWWorkspaceSlugOverviewActivityRoute,
     AuthenticatedWWorkspaceSlugSettingsAuditRoute:
       AuthenticatedWWorkspaceSlugSettingsAuditRoute,
     AuthenticatedWWorkspaceSlugSettingsSecurityRoute:

@@ -28,13 +28,22 @@ class ReviewFlowTest extends BaseUnitTest {
                         0L))
                 .toList();
         return new ReviewFlow(pace, List.of(), List.of(), List.of(), List.of())
-                .describe(NOW, NOW.minusSeconds(7200), waiting, 0, 0, Map.of());
+                .describe(NOW, NOW.minusSeconds(7200), waiting, 0, 0, start -> finished > 0, Map.of());
     }
 
     @Test
     void hiddenRunningReviewsKeepTheQueueActiveWithoutATimedPreview() {
         var flow = new ReviewFlow(snapshot(0, 0, 0, 0, 0).pace(), List.of(), List.of(), List.of(), List.of());
-        assertThat(flow.describe(NOW, null, 0, 1, 0, Map.of()).verdict()).isEqualTo(Verdict.ACTIVE);
+        assertThat(flow.describe(NOW, null, 0, 1, 0, start -> false, Map.of()).verdict())
+                .isEqualTo(Verdict.ACTIVE);
+    }
+
+    @Test
+    void aPrivateFinishPreventsAStallWithoutAppearingOnTheHourlyChart() {
+        var flow = new ReviewFlow(snapshot(0, 0, 0, 1, 0).pace(), List.of(), List.of(), List.of(), List.of());
+        var result = flow.describe(NOW, NOW.minusSeconds(7200), 1, 0, 0, start -> true, Map.of());
+        assertThat(result.verdict()).isEqualTo(Verdict.ACTIVE);
+        assertThat(result.pace()).allMatch(hour -> hour.finished() == 0);
     }
 
     @Test

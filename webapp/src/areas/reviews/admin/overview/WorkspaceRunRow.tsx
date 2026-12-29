@@ -24,7 +24,7 @@ export function delayLabel(hold?: string | null) {
 			return "Provider paused";
 		}
 		case "BUDGET": {
-			return "Budget hold";
+			return "On hold for budget";
 		}
 		default: {
 			return null;
@@ -98,7 +98,7 @@ export function RunLine({
 			<div className="flex min-w-0 items-center gap-1.5 wrap-anywhere">{children}</div>
 			<div className="row-start-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground @2xl:row-start-auto">
 				{step}
-				{(attempt ?? 0) >= 3 && <span className="font-medium text-warning">Try {attempt}</span>}
+				{(attempt ?? 0) >= 3 && <span className="font-medium text-warning">Attempt {attempt}</span>}
 			</div>
 			<time
 				dateTime={since.toISOString()}
