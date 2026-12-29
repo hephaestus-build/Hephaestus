@@ -399,9 +399,17 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldKeepClosedAndForeignAnswersOutOfDetailsListsAndCounts() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
-        var closed = feedback(finding, "PRACTICE_PAGE", false, "OLDER");
-        answer(finding.getWorkspaceId(), closed, false, "CLOSED_EDIT", now.plusSeconds(1));
+        recordedJob(finding);
+        var closed = feedback(finding, "PRACTICE_PAGE", true, "OLDER");
         var cleared = feedback(finding, "ON_WORK", true, "CLEARED");
+        String request = "{\"feedbackId\":\"%s\"}".formatted(closed);
+        assertThat(result(FEEDBACK, request).path("response").path("comment").asString())
+                .isEqualTo("OLDER");
+        assertThat(result(LIST, "{\"signal\":\"ANSWERED\"}").path("reviews").values())
+                .extracting(row -> row.path("feedbackId").asString())
+                .containsExactlyInAnyOrder(closed.toString(), cleared.toString());
+
+        answer(finding.getWorkspaceId(), closed, false, "CLOSED_EDIT", now.plusSeconds(1));
         jdbc.sql("""
                 INSERT INTO feedback_response(id,workspace_id,feedback_id,admins_may_read,created_at)
                 VALUES(gen_random_uuid(),:ws,:feedback,true,:at)
@@ -414,7 +422,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var other = feedback(foreign, "ON_WORK", true, "FOREIGN");
         assertRefused(RESULT, "{\"resultId\":\"%s\"}".formatted(foreign.getId()));
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(other));
-        var detail = result(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(closed));
+        var detail = result(FEEDBACK, request);
         assertThat(detail.path("response").isNull()).isTrue();
         assertThat(detail.toString()).doesNotContain("CLOSED_EDIT", "OLDER");
         for (String signal : List.of("UNHELPFUL", "ANSWERED", "DISAGREE")) {
